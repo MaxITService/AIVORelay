@@ -232,6 +232,7 @@ let pendingCancellation: Promise<void> | null = null;
 let ownsRun = false;
 let latestSnapshotRequest = 0;
 let recoveryPoll: ReturnType<typeof setTimeout> | null = null;
+let stopRecordingInFlight = false;
 
 async function runBenchmarkRequests(requests: BenchmarkRunRequest[]): Promise<void> {
   const { getState, setState } = useBenchmarkStore;
@@ -377,7 +378,8 @@ export const useBenchmarkStore = create<BenchmarkStoreState>((set, get) => ({
   },
 
   stopRecording: async () => {
-    if (!get().isRecording) return;
+    if (!get().isRecording || stopRecordingInFlight) return;
+    stopRecordingInFlight = true;
     try {
       const clip = await invoke<BenchmarkClipInfo>("benchmark_stop_recording");
       set((prev) => ({
@@ -393,6 +395,8 @@ export const useBenchmarkStore = create<BenchmarkStoreState>((set, get) => ({
         recordingStartedAt: null,
         lastError: error instanceof Error ? error.message : String(error),
       });
+    } finally {
+      stopRecordingInFlight = false;
     }
   },
 
