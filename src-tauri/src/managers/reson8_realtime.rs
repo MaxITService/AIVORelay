@@ -1219,12 +1219,14 @@ fn build_runtime_session_events(
                 if let Some(session_id) = live_sound_session_id {
                     let trimmed = delta.trim();
                     if !trimmed.is_empty() {
+                        // `delta` is already normalized: it carries a leading space only when
+                        // the chunk needs one (punctuation-only chunks attach directly).
                         crate::managers::live_sound_transcription::append_final_result_if_session_matches(
                             &app_final,
                             session_id,
                             trimmed,
                             Vec::new(),
-                            true,
+                            delta.starts_with(char::is_whitespace),
                         );
                     }
                     crate::managers::live_sound_transcription::set_interim_result_if_session_matches(
