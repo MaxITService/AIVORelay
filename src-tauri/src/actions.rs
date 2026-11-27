@@ -8520,7 +8520,7 @@ mod transcription_post_process_tests {
             is_regex: false,
         }];
         let history = |raw: &str, after_llm: &str, llm: bool| {
-            finish_transcription_output(&settings, raw, after_llm.into(), llm, None, llm, None)
+            finish_transcription_output(&settings, raw, after_llm.into(), llm, None, llm, None, true)
                 .post_processed_text
         };
         // Replacements alone count as processing; the raw transcript stays separate.
@@ -8533,7 +8533,7 @@ mod transcription_post_process_tests {
         // Replacements before the LLM are already in its input.
         settings.text_replacements_before_llm = true;
         let before =
-            finish_transcription_output(&settings, "teh cat", "the cat".into(), false, None, false, None);
+            finish_transcription_output(&settings, "teh cat", "the cat".into(), false, None, false, None, true);
         assert_eq!(before.post_processed_text.as_deref(), Some("the cat"));
     }
 
@@ -8558,7 +8558,7 @@ mod transcription_post_process_tests {
         processor.finish();
         finish_transcription_output(
             &settings, "original dictation", processor.replaced_text().to_string(), true,
-            Some("prompt".into()), true, Some(&processor),
+            Some("prompt".into()), true, Some(&processor), true,
         )
     }
 
@@ -9163,10 +9163,35 @@ pub(crate) async fn process_transcription_output(
         current_app,
         force_post_process,
         None,
+        false,
     )
     .await
 }
 
+/// Same pipeline as `process_transcription_output`, but without touching dictation state:
+/// it neither consumes a pending Decapitalize-After-Edit nor records the text as
+/// `${short_prev_transcript}` context. Used by Benchmark so runs stay independent.
+pub(crate) async fn process_transcription_output_isolated(
+    app: &AppHandle,
+    settings: &AppSettings,
+    transcription: &str,
+    profile_id: Option<&str>,
+    current_app: &str,
+) -> Option<ProcessedTranscription> {
+    process_transcription_output_with_live_insert(
+        app,
+        settings,
+        transcription,
+        profile_id,
+        current_app,
+        false,
+        None,
+        true,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
 async fn process_transcription_output_with_live_insert(
     app: &AppHandle,
     settings: &AppSettings,
@@ -9175,6 +9200,7 @@ async fn process_transcription_output_with_live_insert(
     current_app: &str,
     force_post_process: bool,
     mut live: Option<&mut LlmLiveInsert>,
+    isolated: bool,
 ) -> Option<ProcessedTranscription> {
     let mut final_text = transcription.to_string();
     let mut llm_processed = false;
@@ -9232,11 +9258,14 @@ async fn process_transcription_output_with_live_insert(
         post_process_prompt,
         post_process_requested,
         live.as_deref().filter(|live| live.completed).map(|live| &live.processor),
+        !isolated,
     );
 
     // Keep recent transcript context per app for prompt variable ${short_prev_transcript}.
     // Use raw transcription (before post-processing) to avoid compounding LLM output.
-    update_short_prev_transcript(settings, current_app, transcription);
+    if !isolated {
+        update_short_prev_transcript(settings, current_app, transcription);
+    }
 
     Some(processed)
 }
@@ -9268,6 +9297,7 @@ fn finish_transcription_output(
     post_process_prompt: Option<String>,
     post_process_requested: bool,
     streamed_output: Option<&crate::llm_live_output::LlmLiveOutputProcessor>,
+    consume_decapitalize: bool,
 ) -> ProcessedTranscription {
     // The stream already owns replacements, leading whitespace and decapitalize.
     // History and the final clipboard reuse it, including intentionally empty output.
@@ -9288,8 +9318,11 @@ fn finish_transcription_output(
 
     // If the user recently edited text manually (for example with Backspace),
     // lower the first alphabetic uppercase character in the next matching output.
-    final_text =
-        crate::text_replacement_decapitalize::maybe_decapitalize_next_chunk_standard(&final_text);
+    if consume_decapitalize {
+        final_text = crate::text_replacement_decapitalize::maybe_decapitalize_next_chunk_standard(
+            &final_text,
+        );
+    }
 
     final_text = apply_output_whitespace_policy_for_settings(&final_text, settings);
 
@@ -9331,6 +9364,7 @@ async fn apply_post_processing_and_history(
         current_app,
         force_post_process,
         live,
+        false,
     )
     .await?;
 
