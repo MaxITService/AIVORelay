@@ -3115,6 +3115,27 @@ pub(crate) async fn perform_transcription_for_profile(
     .await
 }
 
+/// Like `perform_transcription_for_profile`, but remote errors are only returned, never
+/// shown in the global overlay. Used by Benchmark, which reports errors per result.
+pub(crate) async fn perform_transcription_for_profile_without_overlay(
+    app: &AppHandle,
+    samples: Vec<f32>,
+    captured_profile_id: Option<String>,
+    settings: &AppSettings,
+) -> TranscriptionOutcome {
+    perform_transcription_for_profile_with_retry_action(
+        app,
+        samples,
+        None,
+        captured_profile_id,
+        settings,
+        false,
+        false,
+        None,
+    )
+    .await
+}
+
 async fn perform_transcription_for_profile_with_retry_action(
     app: &AppHandle,
     samples: Vec<f32>,
@@ -3523,11 +3544,13 @@ async fn perform_transcription_for_profile_with_retry_action(
                 {
                     return TranscriptionOutcome::Cancelled;
                 }
-                let _ = app.emit("remote-stt-error", err_str.clone());
-                crate::plus_overlay_state::handle_transcription_error(app, &err_str);
+                if show_remote_error {
+                    let _ = app.emit("remote-stt-error", err_str.clone());
+                    crate::plus_overlay_state::handle_transcription_error(app, &err_str);
+                }
                 TranscriptionOutcome::Error {
                     message: err_str,
-                    shown_in_overlay: true,
+                    shown_in_overlay: show_remote_error,
                 }
             }
         }
@@ -3603,11 +3626,13 @@ async fn perform_transcription_for_profile_with_retry_action(
                 {
                     return TranscriptionOutcome::Cancelled;
                 }
-                let _ = app.emit("remote-stt-error", err_str.clone());
-                crate::plus_overlay_state::handle_transcription_error(app, &err_str);
+                if show_remote_error {
+                    let _ = app.emit("remote-stt-error", err_str.clone());
+                    crate::plus_overlay_state::handle_transcription_error(app, &err_str);
+                }
                 TranscriptionOutcome::Error {
                     message: err_str,
-                    shown_in_overlay: true,
+                    shown_in_overlay: show_remote_error,
                 }
             }
         }

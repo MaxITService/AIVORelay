@@ -4,7 +4,7 @@
 //! using the same transcription + post-processing pipeline as dictation/history.
 
 use crate::actions::{
-    perform_history_live_transcription, perform_transcription_for_profile,
+    perform_history_live_transcription, perform_transcription_for_profile_without_overlay,
     process_transcription_output_isolated, settings_for_history_transcription, should_use_live_streaming,
     TranscriptionOutcome,
 };
@@ -1303,10 +1303,9 @@ async fn run_benchmark_step(
         let task_settings = effective_settings.clone();
         let task_profile_id = profile_id.clone();
         let transcription = tauri::async_runtime::spawn(async move {
-            perform_transcription_for_profile(
+            perform_transcription_for_profile_without_overlay(
                 &task_app,
                 processed_samples,
-                None,
                 Some(task_profile_id),
                 &task_settings,
             )
