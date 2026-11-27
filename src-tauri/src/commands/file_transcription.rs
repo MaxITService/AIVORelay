@@ -1016,7 +1016,7 @@ async fn transcribe_audio_file_inner(
         }
 
         let transcript = remote_manager
-            .transcribe_file_with_operation(
+            .transcribe_file_with_operation_and_custom_words(
                 operation_id,
                 &settings.remote_stt,
                 &samples,
@@ -1025,6 +1025,7 @@ async fn transcribe_audio_file_inner(
                 translate_to_english,
                 needs_segments,
                 gemini_config.clone(),
+                Some(apply_custom_words_enabled),
             )
             .await
             .map_err(|e| format!("Remote transcription failed: {}", e))?;
