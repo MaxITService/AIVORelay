@@ -1013,10 +1013,12 @@ pub fn benchmark_update_clip(
 #[tauri::command]
 #[specta::specta]
 pub fn benchmark_delete_clip(app: AppHandle, clip_id: String) -> Result<(), String> {
-    if IS_RUNNING.load(Ordering::SeqCst) {
-        return Err("Cannot delete a clip while a benchmark run is in progress.".to_string());
-    }
     let removed = with_state_mut(&app, true, |_dir, state| {
+        // Checked under the state lock: a run marks itself running before it
+        // reads the clip, so a run either sees the clip or sees it gone.
+        if IS_RUNNING.load(Ordering::SeqCst) {
+            return Err("Cannot delete a clip while a benchmark run is in progress.".to_string());
+        }
         let before = state.clips.len();
         state.clips.retain(|clip| clip.id != clip_id);
         // Keep existing benchmark results intact so the user can delete them manually.
