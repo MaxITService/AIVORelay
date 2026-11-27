@@ -983,7 +983,8 @@ export const TranscribeFileSettings: React.FC = () => {
     !reson8SubtitleUnsupportedError &&
     !selectedFileExceedsGeminiLimit &&
     !selectedFileExceedsGoogleInlineLimit &&
-    !geminiCompatibilityError;
+    !geminiCompatibilityError &&
+    !(isGeminiFile && !parsedGeminiVocabulary.safeToPersist);
   const isFinalizingCancelledTranscription =
     transcriptionPhase === "cancelling";
   const activeFileTranscriptionModelId = fileSelection.model_id;
