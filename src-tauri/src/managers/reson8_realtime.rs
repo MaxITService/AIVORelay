@@ -135,6 +135,7 @@ pub struct Reson8RealtimeManager {
     // cannot mix two operations' buffered frames.
     pending_audio: Mutex<Option<PendingAudio>>,
     reported_runtime_error: Mutex<Arc<Mutex<Option<String>>>>,
+    reported_runtime_error_operation: Mutex<Option<u64>>,
 }
 
 impl Reson8RealtimeManager {
@@ -148,6 +149,7 @@ impl Reson8RealtimeManager {
                 overflow_error: None,
             })),
             reported_runtime_error: Mutex::new(Arc::new(Mutex::new(None))),
+            reported_runtime_error_operation: Mutex::new(None),
         })
     }
 
@@ -374,6 +376,7 @@ impl Reson8RealtimeManager {
         let session_control_tx = control_tx.clone();
         let reported_runtime_error = Arc::new(Mutex::new(None));
         *self.reported_runtime_error.lock() = Arc::clone(&reported_runtime_error);
+        *self.reported_runtime_error_operation.lock() = operation_id;
         let flush_id = next_flush_id();
 
         let buffered = pending_audio
@@ -459,13 +462,8 @@ impl Reson8RealtimeManager {
                 if callback_is_current {
                     *reported_runtime_error.lock() = Some(err_str.clone());
                 }
-                if callback_is_current && live_sound_session_id.is_none() {
-                    crate::actions::stop_transcription_after_realtime_error(
-                        &app_handle_for_task,
-                        &binding_id_for_task,
-                        operation_id,
-                    );
-                }
+                // Publish feedback before Stop so the stop path sees the reported error
+                // and does not replace it with a finalizing overlay.
                 if callback_is_current {
                     let _ = app_handle_for_task.emit("remote-stt-error", err_str.clone());
                     if live_sound_session_id.is_none() {
@@ -481,6 +479,13 @@ impl Reson8RealtimeManager {
                     crate::managers::preview_output_mode::set_error(
                         &app_handle_for_task,
                         Some(err_str.clone()),
+                    );
+                }
+                if callback_is_current && live_sound_session_id.is_none() {
+                    crate::actions::stop_transcription_after_realtime_error(
+                        &app_handle_for_task,
+                        &binding_id_for_task,
+                        operation_id,
                     );
                 }
                 if let Some(session_id) = live_sound_session_id {
@@ -578,6 +583,17 @@ impl Reson8RealtimeManager {
     pub fn clear_reported_runtime_error(&self) {
         let reported = Arc::clone(&self.reported_runtime_error.lock());
         *reported.lock() = None;
+    }
+
+    /// True while the current session's runtime error, published before Stop, belongs to
+    /// `operation_id`. Unlike `take_reported_runtime_error`, this does not consume it.
+    pub fn runtime_error_was_reported_for_operation(&self, operation_id: u64) -> bool {
+        if *self.reported_runtime_error_operation.lock() != Some(operation_id) {
+            return false;
+        }
+        let reported = Arc::clone(&self.reported_runtime_error.lock());
+        let is_reported = reported.lock().is_some();
+        is_reported
     }
 
     #[allow(clippy::too_many_arguments)]

@@ -219,6 +219,7 @@ pub struct ElevenLabsRealtimeManager {
     app_handle: AppHandle,
     coordinator: Arc<Mutex<SessionCoordinator>>,
     reported_runtime_error: Mutex<Arc<Mutex<Option<String>>>>,
+    reported_runtime_error_operation: Mutex<Option<u64>>,
 }
 
 impl ElevenLabsRealtimeManager {
@@ -227,6 +228,7 @@ impl ElevenLabsRealtimeManager {
             app_handle: app.clone(),
             coordinator: Arc::new(Mutex::new(SessionCoordinator::default())),
             reported_runtime_error: Mutex::new(Arc::new(Mutex::new(None))),
+            reported_runtime_error_operation: Mutex::new(None),
         }
     }
 
@@ -296,6 +298,17 @@ impl ElevenLabsRealtimeManager {
     pub fn clear_reported_runtime_error(&self) {
         let reported = Arc::clone(&self.reported_runtime_error.lock());
         *reported.lock() = None;
+    }
+
+    /// True while the current session's runtime error, published before Stop, belongs to
+    /// `operation_id`. Unlike `take_reported_runtime_error`, this does not consume it.
+    pub fn runtime_error_was_reported_for_operation(&self, operation_id: u64) -> bool {
+        if *self.reported_runtime_error_operation.lock() != Some(operation_id) {
+            return false;
+        }
+        let reported = Arc::clone(&self.reported_runtime_error.lock());
+        let is_reported = reported.lock().is_some();
+        is_reported
     }
 
     pub fn take_reported_runtime_error(&self, candidate: &str) -> bool {
@@ -439,6 +452,7 @@ impl ElevenLabsRealtimeManager {
         let session_control_tx = control_tx.clone();
         let reported_runtime_error = Arc::new(Mutex::new(None));
         *self.reported_runtime_error.lock() = Arc::clone(&reported_runtime_error);
+        *self.reported_runtime_error_operation.lock() = operation_id;
 
         let lease_for_task = Arc::clone(&lease);
         let join_handle = tauri::async_runtime::spawn(async move {

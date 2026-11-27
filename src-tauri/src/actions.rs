@@ -3852,10 +3852,9 @@ fn prepare_stop_recording_with_options(
         // Shared extension/voice actions must not replace it with "sending".
         let processing_generation = crate::plus_overlay_state::current_recording_overlay_generation();
         let is_gemini_live = should_use_gemini_realtime_live(&recording_settings);
-        let gemini_runtime_error_shown = is_gemini_live
-            && app.state::<Arc<GeminiRealtimeManager>>()
-                .runtime_error_was_reported(Some(operation_id), None, None);
-        if !gemini_runtime_error_shown {
+        let realtime_runtime_error_shown =
+            realtime_runtime_error_was_reported(app, &recording_settings, operation_id);
+        if !realtime_runtime_error_shown {
             change_tray_icon(app, TrayIconState::Transcribing);
             if show_processing_overlay {
                 if is_gemini_live {
@@ -3986,7 +3985,11 @@ async fn get_transcription_or_cleanup_detailed(
             if has_elevenlabs_realtime_session {
                 elevenlabs_realtime_manager.cancel_if_matches(Some(recording_operation_id));
             }
-            if has_gemini_realtime_session && gemini_realtime_manager.runtime_error_was_reported(Some(recording_operation_id), None, None) {
+            if (has_gemini_realtime_session
+                || has_reson8_realtime_session
+                || has_elevenlabs_realtime_session)
+                && realtime_runtime_error_was_reported(app, &recording_settings, recording_operation_id)
+            {
                 return TranscriptionFetchOutcome::ErrorOverlayShown;
             }
             return TranscriptionFetchOutcome::Success((String::new(), samples));
@@ -4208,7 +4211,11 @@ async fn get_transcription_or_cleanup_detailed(
             elevenlabs_realtime_manager.cancel_if_matches(Some(recording_operation_id));
         }
         debug!("No samples retrieved from recording stop");
-        if has_gemini_realtime_session && gemini_realtime_manager.runtime_error_was_reported(Some(recording_operation_id), None, None) {
+        if (has_gemini_realtime_session
+            || has_reson8_realtime_session
+            || has_elevenlabs_realtime_session)
+            && realtime_runtime_error_was_reported(app, &recording_settings, recording_operation_id)
+        {
             return TranscriptionFetchOutcome::ErrorOverlayShown;
         }
         utils::hide_recording_overlay(app);
@@ -5182,6 +5189,27 @@ fn is_elevenlabs_realtime_selected(settings: &AppSettings) -> bool {
 
 fn should_use_elevenlabs_realtime_live(settings: &AppSettings) -> bool {
     is_elevenlabs_realtime_selected(settings)
+}
+
+/// True when the live provider selected by `settings` already published a runtime error
+/// for `operation_id` before requesting Stop, so stop paths must keep that feedback.
+fn realtime_runtime_error_was_reported(
+    app: &AppHandle,
+    settings: &AppSettings,
+    operation_id: u64,
+) -> bool {
+    (should_use_gemini_realtime_live(settings)
+        && app
+            .state::<Arc<GeminiRealtimeManager>>()
+            .runtime_error_was_reported(Some(operation_id), None, None))
+        || (should_use_reson8_realtime_live(settings)
+            && app
+                .state::<Arc<Reson8RealtimeManager>>()
+                .runtime_error_was_reported_for_operation(operation_id))
+        || (should_use_elevenlabs_realtime_live(settings)
+            && app
+                .state::<Arc<ElevenLabsRealtimeManager>>()
+                .runtime_error_was_reported_for_operation(operation_id))
 }
 
 fn should_route_live_output_to_preview(settings: &AppSettings) -> bool {
@@ -10532,7 +10560,7 @@ impl ShortcutAction for TranscribeAction {
             if preview_output_only_enabled {
                 crate::managers::preview_output_mode::set_recording(app, false);
                 if !invoked_from_realtime_error
-                    && !gemini_realtime_manager.runtime_error_was_reported(Some(stop_context.operation_id), None, None)
+                    && !realtime_runtime_error_was_reported(app, &recording_settings, stop_context.operation_id)
                 {
                     crate::managers::preview_output_mode::set_error(app, None);
                 }
@@ -10594,7 +10622,10 @@ impl ShortcutAction for TranscribeAction {
             });
             // Live mode already streamed text while recording.
             // On stop, show explicit finalizing state unless instant-stop is enabled.
-            if !invoked_from_realtime_error && !gemini_runtime_error_shown {
+            let realtime_runtime_error_shown = gemini_runtime_error_shown
+                || ((is_reson8_live_provider || is_elevenlabs_live_provider)
+                    && realtime_runtime_error_was_reported(app, &recording_settings, recording_operation_id));
+            if !invoked_from_realtime_error && !realtime_runtime_error_shown {
                 if live_instant_stop && !preview_output_only_enabled {
                     utils::hide_recording_overlay(app);
                 } else if is_gemini_live_provider {
@@ -10870,7 +10901,7 @@ impl ShortcutAction for TranscribeAction {
                             crate::managers::preview_output_mode::set_error(&ah, Some(err));
                         }
                     }
-                    if !invoked_from_realtime_error && !(is_gemini_live_provider && gemini_realtime_manager.runtime_error_was_reported(Some(recording_operation_id), None, None)) {
+                    if !invoked_from_realtime_error && !realtime_runtime_error_was_reported(&ah, &recording_settings, recording_operation_id) {
                         crate::plus_overlay_state::hide_recording_overlay_if_generation_matches(&ah, stop_overlay_generation);
                     }
                     change_tray_icon(&ah, TrayIconState::Idle);
