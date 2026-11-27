@@ -5,7 +5,7 @@
 
 use crate::actions::{
     perform_history_live_transcription, perform_transcription_for_profile,
-    process_transcription_output, settings_for_history_transcription, should_use_live_streaming,
+    process_transcription_output_isolated, settings_for_history_transcription, should_use_live_streaming,
     TranscriptionOutcome,
 };
 use crate::audio_toolkit::audio::NoiseSuppressor;
@@ -1334,13 +1334,12 @@ async fn run_benchmark_step(
             // pending LLM request is simply dropped on Cancel.
             let _overlay_guard = ThinkingOverlayGuard(app);
             let processed = tokio::select! {
-                processed = process_transcription_output(
+                processed = process_transcription_output_isolated(
                     app,
                     &effective_settings,
                     &stt_text,
                     Some(profile_id.as_str()),
                     "Benchmark",
-                    false,
                 ) => processed,
                 _ = wait_for_benchmark_cancel() => None,
             }
@@ -1350,7 +1349,9 @@ async fn run_benchmark_step(
                 return Err(BENCHMARK_CANCELLED_MESSAGE.to_string());
             }
 
-            let llm_applied = processed.post_processed_text.is_some();
+            // `post_processed_text` is also set when only Text Replacements changed the
+            // text; the LLM ran only when a prompt was used.
+            let llm_applied = processed.post_process_prompt.is_some();
             let raw_opt = if llm_applied || processed.final_text != stt_text {
                 Some(stt_text)
             } else {
