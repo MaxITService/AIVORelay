@@ -868,6 +868,7 @@ fn apply_tts_provider_override(
     settings: &mut TtsSettings,
 ) -> Result<(), CliFailure> {
     if let Some(provider) = args.tts_provider {
+        let previous_provider = settings.provider;
         settings.provider = match provider {
             CliTtsProvider::Soniox => TtsProvider::Soniox,
             CliTtsProvider::Deepgram => TtsProvider::Deepgram,
@@ -881,6 +882,11 @@ fn apply_tts_provider_override(
             CliTtsProvider::LocalKokoro => TtsProvider::LocalKokoro,
             CliTtsProvider::Windows => TtsProvider::Windows,
         };
+        // Speed is shared across providers; a value tuned for the previous provider
+        // can be out of range for the new one, so start from the neutral default.
+        if settings.provider != previous_provider && args.tts_speed.is_none() {
+            settings.speed = 1.0;
+        }
         if provider == CliTtsProvider::Windows && args.tts_voice.is_none() {
             settings.windows_voice_id.clear();
             settings.windows_voice_language.clear();
