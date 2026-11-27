@@ -20,6 +20,28 @@ const SONIOX_WS_URL: &str = "wss://stt-rt.soniox.com/transcribe-websocket";
 const MAX_RETRIES: u32 = 3;
 const INITIAL_RETRY_DELAY_MS: u64 = 500;
 const MAX_RETRY_DELAY_MS: u64 = 5000;
+
+/// A Soniox REST error that keeps the HTTP status so retries can skip
+/// permanent client errors.
+#[derive(Debug)]
+struct SonioxHttpError {
+    status: reqwest::StatusCode,
+    message: String,
+}
+
+impl std::fmt::Display for SonioxHttpError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for SonioxHttpError {}
+
+fn is_permanent_client_error(status: reqwest::StatusCode) -> bool {
+    status.is_client_error()
+        && status != reqwest::StatusCode::REQUEST_TIMEOUT
+        && status != reqwest::StatusCode::TOO_MANY_REQUESTS
+}
 const ASYNC_STATUS_POLL_INTERVAL_MS: u64 = 500;
 const ASYNC_STATUS_MAX_POLL_INTERVAL_MS: u64 = 1000;
 const DEFAULT_CONNECT_TIMEOUT_SECS: u64 = 10;
@@ -251,6 +273,23 @@ impl SonioxSttManager {
         &self,
         operation_name: &str,
         operation_id: Option<u64>,
+        operation: F,
+    ) -> Result<T>
+    where
+        F: FnMut() -> Fut,
+        Fut: std::future::Future<Output = Result<T>>,
+    {
+        self.with_retry_impl(operation_name, operation_id, true, operation)
+            .await
+    }
+
+    /// `cancel_in_flight = false` lets an already sent attempt finish, while
+    /// cancellation is still observed before each attempt and during backoff.
+    async fn with_retry_impl<F, Fut, T>(
+        &self,
+        operation_name: &str,
+        operation_id: Option<u64>,
+        cancel_in_flight: bool,
         mut operation: F,
     ) -> Result<T>
     where
@@ -262,9 +301,12 @@ impl SonioxSttManager {
         for attempt in 0..MAX_RETRIES {
             self.ensure_not_cancelled(operation_id)?;
 
-            let attempt_result = self
-                .await_with_cancellation(operation_id, operation())
-                .await?;
+            let attempt_result = if cancel_in_flight {
+                self.await_with_cancellation(operation_id, operation())
+                    .await?
+            } else {
+                operation().await
+            };
             match attempt_result {
                 Ok(result) => return Ok(result),
                 Err(err)
@@ -299,6 +341,11 @@ impl SonioxSttManager {
     }
 
     fn should_retry(operation_name: &str, err: &anyhow::Error) -> bool {
+        if let Some(http_error) = err.downcast_ref::<SonioxHttpError>() {
+            if is_permanent_client_error(http_error.status) {
+                return false;
+            }
+        }
         // For non-live Soniox WS transcription, server-side 408 usually means
         // the request already timed out in a non-recoverable way for this clip.
         // Retrying the same payload tends to extend "sending" UX without benefit.
@@ -1134,9 +1181,14 @@ impl SonioxSttManager {
             .send()
             .await?;
 
-        if !response.status().is_success() {
+        let status = response.status();
+        if !status.is_success() {
             let body = response.text().await.unwrap_or_default();
-            return Err(anyhow!("Failed to create transcription: {}", body));
+            return Err(SonioxHttpError {
+                status,
+                message: format!("Failed to create transcription: {}", body),
+            }
+            .into());
         }
 
         let payload: CreateTranscriptionResponse = response.json().await?;
@@ -1428,6 +1480,14 @@ impl SonioxSttManager {
                         }
                     }
                 }
+                Ok(response) if is_permanent_client_error(response.status()) => {
+                    warn!(
+                        "Soniox cleanup: status check for {} returned {}; giving up",
+                        transcription_id,
+                        response.status()
+                    );
+                    return false;
+                }
                 Ok(response) => {
                     debug!(
                         "Soniox cleanup: status check for {} returned {}",
@@ -1694,10 +1754,10 @@ impl SonioxSttManager {
             self.ensure_not_cancelled(operation_id)?;
             // Not cancellable once sent: if Cancel dropped an accepted create
             // request, the job ID would be lost and cleanup would delete the
-            // upload while Soniox still needs it. Cancellation is observed again
-            // in `wait_for_completion`, where the ID is known.
+            // upload while Soniox still needs it. Cancel still stops further
+            // retries, and is observed again in `wait_for_completion`.
             let transcription_id = self
-                .with_retry("Soniox create transcription", None, || async {
+                .with_retry_impl("Soniox create transcription", operation_id, false, || async {
                     self.create_transcription_impl(
                         api_key,
                         &file_id,
