@@ -1267,8 +1267,8 @@ impl CompletionStreamParser {
         if let Some(message) = choice.get("delta").or_else(|| choice.get("message")) {
             if let Some(reasoning) = message
                 .get("reasoning")
-                .or_else(|| message.get("reasoning_content"))
                 .and_then(Value::as_str)
+                .or_else(|| message.get("reasoning_content").and_then(Value::as_str))
             {
                 self.reasoning.push_str(reasoning);
             }
