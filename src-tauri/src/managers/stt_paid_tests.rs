@@ -312,6 +312,7 @@ async fn stt_paid_soniox() {
             samples,
             Some("en"),
             None,
+            false,
         ))
         .await,
     );

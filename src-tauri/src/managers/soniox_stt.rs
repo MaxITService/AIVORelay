@@ -43,6 +43,8 @@ struct SonioxStartRequest {
     #[serde(skip_serializing_if = "Option::is_none")]
     language_hints: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    language_hints_strict: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     context: Option<SonioxContext>,
     // This fallback WS path keeps endpoint detection enabled to ensure the
     // server emits proper completion/finalization signals for full-clip uploads.
@@ -621,6 +623,7 @@ impl SonioxSttManager {
         audio_data: &[u8],
         language_hints: Option<Vec<String>>,
         context: Option<SonioxContext>,
+        language_hints_strict: bool,
     ) -> Result<String> {
         let started = Instant::now();
         self.ensure_not_cancelled(operation_id)?;
@@ -644,6 +647,8 @@ impl SonioxSttManager {
             audio_format: "pcm_s16le".to_string(),
             sample_rate: Some(SONIOX_FALLBACK_SAMPLE_RATE),
             num_channels: Some(SONIOX_FALLBACK_CHANNELS),
+            language_hints_strict: (language_hints_strict && language_hints.is_some())
+                .then_some(true),
             language_hints,
             context,
             // This manager's WS mode is a non-live full-clip upload fallback.
@@ -877,6 +882,7 @@ impl SonioxSttManager {
         audio_data: &[u8],
         language_hints: Option<Vec<String>>,
         context: Option<SonioxContext>,
+        language_hints_strict: bool,
         on_final_chunk: &mut F,
     ) -> Result<String>
     where
@@ -901,6 +907,8 @@ impl SonioxSttManager {
             audio_format: "pcm_s16le".to_string(),
             sample_rate: Some(SONIOX_FALLBACK_SAMPLE_RATE),
             num_channels: Some(SONIOX_FALLBACK_CHANNELS),
+            language_hints_strict: (language_hints_strict && language_hints.is_some())
+                .then_some(true),
             language_hints,
             context,
             enable_endpoint_detection: true,
@@ -1476,6 +1484,7 @@ impl SonioxSttManager {
         audio_samples: &[f32],
         language: Option<&str>,
         context: Option<SonioxContext>,
+        language_hints_strict: bool,
     ) -> Result<String> {
         if audio_samples.is_empty() {
             return Ok(String::new());
@@ -1513,6 +1522,7 @@ impl SonioxSttManager {
                     &audio_data,
                     language_hints.clone(),
                     context.clone(),
+                    language_hints_strict,
                 )
                 .await
             })
@@ -1538,6 +1548,7 @@ impl SonioxSttManager {
         audio_samples: &[f32],
         language: Option<&str>,
         context: Option<SonioxContext>,
+        language_hints_strict: bool,
         mut on_final_chunk: F,
     ) -> Result<String>
     where
@@ -1580,6 +1591,7 @@ impl SonioxSttManager {
                     &audio_data,
                     language_hints,
                     context,
+                    language_hints_strict,
                     &mut on_final_chunk,
                 ),
             )
@@ -1788,6 +1800,7 @@ mod tests {
             sample_rate: Some(16_000),
             num_channels: Some(1),
             language_hints: Some(vec!["zh".into()]),
+            language_hints_strict: None,
             context: None,
             enable_endpoint_detection: true,
         };

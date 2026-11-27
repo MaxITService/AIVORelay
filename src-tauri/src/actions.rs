@@ -3301,6 +3301,9 @@ async fn perform_transcription_for_profile_with_retry_action(
         let is_soniox_realtime_model =
             SonioxRealtimeManager::is_realtime_model(&settings.soniox_model);
         let soniox_context = crate::settings::resolve_soniox_context(profile, &settings);
+        let soniox_language_hints_strict = profile
+            .and_then(|p| p.soniox_language_hints_strict)
+            .unwrap_or(settings.soniox_language_hints_strict);
         let soniox_timeout_seconds =
             effective_soniox_timeout_seconds(settings.soniox_timeout_seconds, samples.len());
         let optimized_delivery_enabled = binding_id
@@ -3329,6 +3332,7 @@ async fn perform_transcription_for_profile_with_retry_action(
                     &samples,
                     Some(language.as_str()),
                     soniox_context.clone(),
+                    soniox_language_hints_strict,
                     move |chunk| {
                         if chunk.is_empty() {
                             return Ok(());
@@ -3418,7 +3422,7 @@ async fn perform_transcription_for_profile_with_retry_action(
                 let soniox_options =
                     build_soniox_async_options_for_shortcut(&settings, language.as_str(), profile);
                 soniox_manager
-                    .transcribe_file_async(
+                    .transcribe_file_async_with_strict(
                         Some(operation_id),
                         &api_key,
                         &settings.soniox_model,
@@ -3426,6 +3430,7 @@ async fn perform_transcription_for_profile_with_retry_action(
                         &samples,
                         Some(language.as_str()),
                         soniox_options,
+                        soniox_language_hints_strict,
                     )
                     .await
                     .map(|transcript| transcript.text)
@@ -3440,6 +3445,7 @@ async fn perform_transcription_for_profile_with_retry_action(
                             &samples,
                             Some(language.as_str()),
                             soniox_context.clone(),
+                            soniox_language_hints_strict,
                         )
                         .await
                 };
@@ -3493,6 +3499,7 @@ async fn perform_transcription_for_profile_with_retry_action(
                         &samples,
                         Some(language.as_str()),
                         soniox_context.clone(),
+                        soniox_language_hints_strict,
                     )
                     .await
             }
@@ -3500,7 +3507,7 @@ async fn perform_transcription_for_profile_with_retry_action(
             let soniox_options =
                 build_soniox_async_options_for_shortcut(&settings, language.as_str(), profile);
             soniox_manager
-                .transcribe_file_async(
+                .transcribe_file_async_with_strict(
                     Some(operation_id),
                     &api_key,
                     &settings.soniox_model,
@@ -3508,6 +3515,7 @@ async fn perform_transcription_for_profile_with_retry_action(
                     &samples,
                     Some(language.as_str()),
                     soniox_options,
+                    soniox_language_hints_strict,
                 )
                 .await
                 .map(|transcript| {
