@@ -847,6 +847,7 @@ fn stop_with_expected_session(app: &AppHandle, expected_id: Option<u64>) {
                     .await
                 {
                     Ok(text) => {
+                        manager.clear_reported_runtime_error();
                         if !text.trim().is_empty() {
                             let history_manager = app.state::<Arc<HistoryManager>>();
                             if let Err(error) = history_manager
@@ -860,9 +861,13 @@ fn stop_with_expected_session(app: &AppHandle, expected_id: Option<u64>) {
                         }
                     }
                     Err(e) => {
-                        let error_message = format!("Reson8 finalization failed: {}", e);
-                        warn!("Live Sound Reson8 finalization error: {}", e);
-                        if crate::managers::live_sound_transcription::is_session_current(session_id)
+                        let err_str = e.to_string();
+                        let error_message = format!("Reson8 finalization failed: {}", err_str);
+                        warn!("Live Sound Reson8 finalization error: {}", err_str);
+                        if !manager.take_reported_runtime_error(&err_str)
+                            && crate::managers::live_sound_transcription::is_session_current(
+                                session_id,
+                            )
                         {
                             crate::managers::live_sound_transcription::set_error_if_session_matches(
                                 &app,
