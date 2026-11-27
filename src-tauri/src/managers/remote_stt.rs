@@ -687,7 +687,7 @@ pub(crate) const ELEVENLABS_ZERO_RETENTION_HINT: &str = "Your ElevenLabs plan ma
 fn with_elevenlabs_zero_retention_hint(message: String, body: &[u8], zero_retention: bool) -> String {
     let lower = String::from_utf8_lossy(body).to_lowercase();
     if zero_retention
-        && ["retention", "enable_logging", "enterprise"]
+        && ["retention", "zrm", "enable_logging", "enterprise"]
             .iter()
             .any(|needle| lower.contains(needle))
     {

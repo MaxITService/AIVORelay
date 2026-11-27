@@ -464,7 +464,12 @@ impl ElevenLabsRealtimeManager {
                 )
                 .await
                 .map_err(|_| anyhow!("Timed out while connecting to ElevenLabs WebSocket"))?
-                .map_err(|error| anyhow!(format_handshake_error(error, &api_key_for_task)))?;
+                .map_err(|error| {
+                    anyhow!(with_zero_retention_error_hint(
+                        format_handshake_error(error, &api_key_for_task),
+                        zero_retention,
+                    ))
+                })?;
 
                 record_external_remote_stt_debug(
                     &app_handle_for_task,
@@ -739,7 +744,12 @@ impl ElevenLabsRealtimeManager {
         )
         .await
         .map_err(|_| anyhow!("Timed out while connecting to ElevenLabs WebSocket"))?
-        .map_err(|error| anyhow!(format_handshake_error(error, api_key)))?
+        .map_err(|error| {
+            anyhow!(with_zero_retention_error_hint(
+                format_handshake_error(error, api_key),
+                options.zero_retention,
+            ))
+        })?
         .0;
 
         let (write, mut read) = stream.split();
@@ -1142,7 +1152,13 @@ impl ElevenLabsRealtimeManager {
                     anyhow!("Invalid ElevenLabs WebSocket payload: {error} (body: {preview})")
                 })?;
 
-                match parse_server_event(&payload, api_key)? {
+                let event = parse_server_event(&payload, api_key).map_err(|error| {
+                    anyhow!(with_zero_retention_error_hint(
+                        error.to_string(),
+                        state.zero_retention,
+                    ))
+                })?;
+                match event {
                     ServerEvent::SessionStarted {
                         session_id,
                         commit_strategy,
@@ -1771,6 +1787,21 @@ fn parse_server_event(payload: &Value, api_key: &str) -> Result<ServerEvent> {
             debug!("Ignoring ElevenLabs realtime event '{}'", other);
             Ok(ServerEvent::Ignore)
         }
+    }
+}
+
+/// Appends the zero-retention hint to a fatal handshake or `error` event that points at
+/// ZRM. Fatal errors use a wider match than warnings because they end the session anyway.
+fn with_zero_retention_error_hint(message: String, zero_retention: bool) -> String {
+    let lower = message.to_ascii_lowercase();
+    if zero_retention
+        && !message.contains(ELEVENLABS_ZERO_RETENTION_HINT)
+        && (is_elevenlabs_zero_retention_warning(&message)
+            || ["retention", "enterprise"].iter().any(|needle| lower.contains(needle)))
+    {
+        format!("{message} {ELEVENLABS_ZERO_RETENTION_HINT}")
+    } else {
+        message
     }
 }
 
