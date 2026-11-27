@@ -1394,6 +1394,7 @@ impl RemoteSttManager {
             translate_to_english,
             false,
             gemini_config,
+            None,
         )
         .await
         .map(|result| result.text)
@@ -1410,6 +1411,34 @@ impl RemoteSttManager {
         request_segments: bool,
         gemini_config: Option<EffectiveGeminiConfig>,
     ) -> Result<RemoteFileTranscription> {
+        self.transcribe_file_with_operation_and_custom_words(
+            operation_id,
+            settings,
+            audio_samples,
+            prompt,
+            language,
+            translate_to_english,
+            request_segments,
+            gemini_config,
+            None,
+        )
+        .await
+    }
+
+    /// `custom_words_enabled` overrides the global Custom Words toggle for
+    /// providers that send them as request vocabulary (ElevenLabs keyterms).
+    pub async fn transcribe_file_with_operation_and_custom_words(
+        &self,
+        operation_id: u64,
+        settings: &RemoteSttSettings,
+        audio_samples: &[f32],
+        prompt: Option<String>,
+        language: Option<String>,
+        translate_to_english: bool,
+        request_segments: bool,
+        gemini_config: Option<EffectiveGeminiConfig>,
+        custom_words_enabled: Option<bool>,
+    ) -> Result<RemoteFileTranscription> {
         self.transcribe_with_operation_inner(
             operation_id,
             settings,
@@ -1419,6 +1448,7 @@ impl RemoteSttManager {
             translate_to_english,
             request_segments,
             gemini_config,
+            custom_words_enabled,
         )
         .await
     }
@@ -1433,6 +1463,7 @@ impl RemoteSttManager {
         translate_to_english: bool,
         request_segments: bool,
         gemini_config: Option<EffectiveGeminiConfig>,
+        custom_words_enabled: Option<bool>,
     ) -> Result<RemoteFileTranscription> {
         let cancel_token = CancellationToken::new();
         self.active_requests
@@ -1454,6 +1485,7 @@ impl RemoteSttManager {
                 translate_to_english,
                 request_segments,
                 gemini_config,
+                custom_words_enabled,
             ) => result,
         };
 
@@ -1470,6 +1502,7 @@ impl RemoteSttManager {
         translate_to_english: bool,
         request_segments: bool,
         gemini_config: Option<EffectiveGeminiConfig>,
+        custom_words_enabled: Option<bool>,
     ) -> Result<RemoteFileTranscription> {
         if audio_samples.is_empty() {
             return Ok(RemoteFileTranscription::default());
@@ -1779,6 +1812,7 @@ impl RemoteSttManager {
                     &wav_bytes,
                     language_resolution.code,
                     &api_key.value,
+                    custom_words_enabled,
                 )
                 .await;
         }
@@ -2272,6 +2306,7 @@ impl RemoteSttManager {
         wav_bytes: &[u8],
         language: Option<String>,
         api_key: &str,
+        custom_words_enabled: Option<bool>,
     ) -> Result<RemoteFileTranscription> {
         // xi-api-key is a custom header; an HTTP redirect must never forward
         // it to a different origin. Keep other providers' redirect policy unchanged.
@@ -2280,9 +2315,11 @@ impl RemoteSttManager {
             .timeout(Duration::from_secs(DEFAULT_REQUEST_TIMEOUT_SECS))
             .redirect(reqwest::redirect::Policy::none())
             .build()?;
-        let options = ElevenLabsPrerecordedOptions::from_settings(&crate::settings::get_settings(
-            &self.app_handle,
-        ));
+        let mut app_settings = crate::settings::get_settings(&self.app_handle);
+        if let Some(enabled) = custom_words_enabled {
+            app_settings.custom_words_enabled = enabled;
+        }
+        let options = ElevenLabsPrerecordedOptions::from_settings(&app_settings);
         let request = build_elevenlabs_prerecorded_request(
             &client,
             base_url,
