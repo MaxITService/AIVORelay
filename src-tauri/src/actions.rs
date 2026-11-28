@@ -11135,14 +11135,7 @@ impl ShortcutAction for TranscribeAction {
                         .finish_session(live_finalize_timeout_ms)
                         .await
                 };
-                // Buffered output takes the early-finalized text through the standard insertion below,
-                // with the same final separator direct early output would add.
-                let transcription_result = match transcription_result {
-                    Ok(text) if early_gemini_deadline.is_some() && buffered_output
-                        && recording_settings.gemini_live_early_finalization_append_space
-                        && !text.is_empty() => Ok(text + " "),
-                    result => result,
-                };
+                // Buffered output takes the early-finalized text through the standard insertion below.
                 if early_gemini_deadline.is_some() && !buffered_output {
                     if !finish_guard.is_current() || operation_stamp.was_cancelled(&ah) {
                         return;
@@ -11168,9 +11161,9 @@ impl ShortcutAction for TranscribeAction {
                     let append_final_space =
                         recording_settings.gemini_live_early_finalization_append_space;
                     // Words cut off at the deadline never reached the stream processor.
-                    let unfinalized_interim = gemini_early_window
+                    let undelivered_tail = gemini_early_window
                         .as_ref()
-                        .map(|window| window.unfinalized_interim())
+                        .map(|window| window.take_undelivered_tail())
                         .unwrap_or_default();
                     let output_result = crate::output_dispatch::run_sync(
                         recording_settings.paste_delay_ms.saturating_add(1500), move || {
@@ -11179,12 +11172,17 @@ impl ShortcutAction for TranscribeAction {
                             }
                             let tail = processor_for_output.and_then(|processor| {
                                 let tail = processor.lock().ok().map(|mut processor| {
-                                    let cut_off = processor.push_chunk(&unfinalized_interim);
-                                    cut_off + &if append_final_space {
+                                    let mut tail = processor.push_chunk(&undelivered_tail);
+                                    tail.push_str(&if append_final_space {
                                         processor.flush_with_trailing_space()
                                     } else {
                                         processor.flush_without_standalone_whitespace()
+                                    });
+                                    // The final separator follows the whole tail, as it did before cut-off words joined it.
+                                    if append_final_space && tail.chars().last().is_some_and(|ch| !ch.is_whitespace()) {
+                                        tail.push(' ');
                                     }
+                                    tail
                                 });
                                 tail
                             }).unwrap_or_default();

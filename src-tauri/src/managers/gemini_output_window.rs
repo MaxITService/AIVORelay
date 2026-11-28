@@ -12,6 +12,7 @@ struct WindowState {
     held_separator: String,
     words_pending: bool,
     unfinalized_interim: String,
+    late_chunks: String,
 }
 
 impl WindowState {
@@ -66,6 +67,27 @@ impl GeminiOutputWindow {
         self.state.lock().unwrap().unfinalized_interim.clone()
     }
 
+    /// Text the provider produced that direct output never received: chunks that arrived
+    /// after the window closed, then the cut-off interim, behind any held separator.
+    pub(crate) fn take_undelivered_tail(&self) -> String {
+        let mut state = self.state.lock().unwrap();
+        let late = std::mem::take(&mut state.late_chunks);
+        let interim = std::mem::take(&mut state.unfinalized_interim);
+        if late.trim().is_empty() && interim.is_empty() {
+            return String::new();
+        }
+        let mut tail = std::mem::take(&mut state.held_separator);
+        tail.push_str(&late);
+        if !interim.is_empty()
+            && tail.chars().last().is_some_and(|ch| !ch.is_whitespace())
+            && interim.chars().next().is_some_and(|ch| !ch.is_whitespace())
+        {
+            tail.push(' ');
+        }
+        tail.push_str(&interim);
+        tail
+    }
+
     pub(crate) fn closes_at(&self) -> Option<Instant> {
         self.state.lock().unwrap().closes_at()
     }
@@ -91,6 +113,7 @@ impl GeminiOutputWindow {
         if self.is_cancelled() { return String::new(); }
         let Some(closes_at) = state.closes_at() else { return chunk; };
         if now >= closes_at {
+            state.late_chunks.push_str(&chunk);
             return String::new();
         }
         // During the grace period, attach separators to the next real chunk.
