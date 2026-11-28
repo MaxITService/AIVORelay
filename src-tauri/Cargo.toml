@@ -93,7 +93,7 @@ tar = "0.4.44"
 flate2 = "1.0"
 bzip2 = "0.5"
 transcribe-rs = { version = "0.3.8", features = ["onnx", "vad-silero"] }
-transcribe-cpp = { version = "=0.4.2", default-features = false, features = ["serde"] }
+transcribe-cpp = { version = "=0.5.0", default-features = false, features = ["serde"] }
 hf-hub = { git = "https://github.com/cjpais/hf-hub", rev = "fc273554a88ce5f5372c84386a9adf535ba71a1c", features = ["tokio"] }
 handy-keys = "0.3.5"
 ferrous-opencc = "0.2.3"
@@ -129,13 +129,13 @@ tauri-plugin-single-instance = "2.3.2"
 tauri-plugin-updater = "2.10.1"
 
 [target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]
-transcribe-cpp = { version = "=0.4.2", default-features = false, features = ["serde",
+transcribe-cpp = { version = "=0.5.0", default-features = false, features = ["serde",
   "dynamic-backends",
   "vulkan",
 ] }
 
 [target.'cfg(all(windows, target_arch = "aarch64"))'.dependencies]
-transcribe-cpp = { version = "=0.4.2", default-features = false, features = ["serde"] }
+transcribe-cpp = { version = "=0.5.0", default-features = false, features = ["serde"] }
 
 [target.'cfg(windows)'.dependencies]
 transcribe-rs = { version = "0.3.8", features = ["ort-directml", "vad-silero"] }
@@ -184,10 +184,10 @@ objc2-core-foundation = { version = "0.3.2", default-features = false, features 
 
 # Intel Macs use CPU inference to avoid ggml Metal shader initialization hangs.
 [target.'cfg(all(target_os = "macos", target_arch = "aarch64"))'.dependencies]
-transcribe-cpp = { version = "=0.4.2", default-features = false, features = ["serde", "metal"] }
+transcribe-cpp = { version = "=0.5.0", default-features = false, features = ["serde", "metal"] }
 
 [target.'cfg(all(target_os = "macos", target_arch = "x86_64"))'.dependencies]
-transcribe-cpp = { version = "=0.4.2", default-features = false, features = ["serde"] }
+transcribe-cpp = { version = "=0.5.0", default-features = false, features = ["serde"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # Read the linked WebKitGTK version before selecting the overlay renderer.
@@ -197,7 +197,7 @@ gtk-layer-shell = { version = "0.8", features = ["v0_6"] }
 gtk = "0.18"
 # Persistent X11 PRIMARY selection ownership (reuses arboard already in Cargo.lock).
 arboard = { version = "3.6.1", default-features = false }
-transcribe-cpp = { version = "=0.4.2", default-features = false, features = ["serde",
+transcribe-cpp = { version = "=0.5.0", default-features = false, features = ["serde",
   "dynamic-backends",
   "vulkan",
 ] }
