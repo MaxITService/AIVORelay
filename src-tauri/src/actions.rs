@@ -10615,8 +10615,10 @@ impl ShortcutAction for TranscribeAction {
             let buffered_output = crate::clipboard::dictation_output_is_buffered(stop_context.operation_id);
             let protected_live_output = crate::live_output_buffer::enabled(stop_context.operation_id);
             // An opening key pressed at recording start needs the normal finish (after-insertion
-            // key, no cancel key), so instant stop and Gemini early/background finalization are off.
+            // key, no cancel key). Buffered output always takes that finish, so only direct live
+            // output turns instant stop and Gemini early/background finalization off.
             let early_opening_key = crate::early_open::cell_for_operation(stop_context.operation_id).is_some();
+            let fast_stop_blocked_by_opening_key = early_opening_key && !buffered_output;
             let streaming_clipboard_timeout_ms = crate::settings::ResolvedOutputSettings::resolve(
                 &recording_settings, stop_context.captured_profile_id.as_deref(),
             ).timeout_ms();
@@ -10642,7 +10644,7 @@ impl ShortcutAction for TranscribeAction {
                 should_use_reson8_realtime_live(&recording_settings);
             let is_elevenlabs_live_provider =
                 should_use_elevenlabs_realtime_live(&recording_settings);
-            let live_instant_stop = !early_opening_key
+            let live_instant_stop = !fast_stop_blocked_by_opening_key
                 && if is_deepgram_live_provider {
                 recording_settings.deepgram_live_instant_stop
             } else if is_openai_realtime_whisper_live_provider
@@ -10674,7 +10676,7 @@ impl ShortcutAction for TranscribeAction {
                 && gemini_realtime_manager.runtime_error_was_reported(Some(recording_operation_id), None, None);
             let early_gemini_deadline = gemini_early_finalization_delay(
                 &recording_settings,
-                is_gemini_live_provider && !protected_live_output && !early_opening_key,
+                is_gemini_live_provider && !protected_live_output && !fast_stop_blocked_by_opening_key,
                 preview_output_only_enabled,
                 invoked_from_realtime_error || gemini_runtime_error_shown,
                 invoked_from_gemini_time_limit,
