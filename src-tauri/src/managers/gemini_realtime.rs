@@ -1376,6 +1376,11 @@ impl GeminiRealtimeManager {
                                     &accumulated_text,
                                     interim_text,
                                 );
+                                // Early finalization aborts before segment completion would
+                                // promote the interim, so keep it as the provisional result.
+                                if direct_segment_text.is_empty() {
+                                    *final_text.lock() = display_text.clone();
+                                }
                                 (events.live_text)(display_text.trim());
                             }
                         }
