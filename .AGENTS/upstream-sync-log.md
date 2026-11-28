@@ -6,6 +6,19 @@ Small rolling log of upstream commits integrated into `main`.
 This file is maintained from `main` only.
 Non-`main` branches must not carry or update independent copies.
 
+Reviewed intake (2026-11-28)
+
+- Safe review cursor `e95d4888` — fix: connect directly to loopback
+  post-processing providers (#2580). Reviewed the four commits after
+  `1f2e9ea9`. The range has no merges.
+- `e95d4888` was adapted in `da1853c7c` — fix(llm): connect directly to local
+  post-processing providers. It reuses `url_security::is_loopback_host`.
+- `792625e9` was adapted in `1b7f09d16` — chore(deps): update transcribe-cpp to
+  0.5.0. The Rust API change is additive. Only the two lock entries changed.
+- Skipped `05efc5fc` (pulseaudio 0.3.2): the crate is not in the fork graph.
+  Skipped `f236901e` (BUILD.md): the fork has no BUILD.md.
+- Not built or tested. `cargo metadata --locked` passed.
+
 Reviewed intake (2026-11-25)
 
 - Safe review cursor `1f2e9ea9` — build(linux): drop the OpenBLAS dependency (#2565).
