@@ -11065,7 +11065,7 @@ impl ShortcutAction for TranscribeAction {
                     return;
                 }
 
-                let transcription_result = if live_instant_stop && buffered_output {
+                let transcription_result = if live_instant_stop && buffered_output && !preview_output_only_enabled {
                     // Same as direct instant stop: keep what is finalized, drop the pending tail.
                     Ok(if is_deepgram_live_provider {
                         deepgram_live_manager.cancel_and_take_text()
