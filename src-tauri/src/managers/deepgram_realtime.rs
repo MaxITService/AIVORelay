@@ -910,6 +910,11 @@ impl DeepgramRealtimeManager {
     }
 
     /// Instant stop: drops the unfinalized tail and returns the text finalized so far.
+    /// Whether the active session already holds finalized text.
+    pub fn has_final_text(&self) -> bool {
+        self.active_session.lock().as_ref().is_some_and(|session| !session.final_text.lock().trim().is_empty())
+    }
+
     pub fn cancel_and_take_text(&self) -> String {
         let hide_preview_if_needed = |binding_id: Option<&str>| {
             if binding_id == Some(crate::actions::LIVE_SOUND_TRANSCRIPTION_BINDING_ID) {

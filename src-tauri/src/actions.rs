@@ -10928,11 +10928,23 @@ impl ShortcutAction for TranscribeAction {
                         invoked_from_gemini_time_limit,
                         had_stream_output,
                     );
+                // Buffered output never marks streamed chunks; finalized provider text counts the same.
+                let had_buffered_final_text = buffered_output
+                    && !preview_output_only_enabled
+                    && if is_deepgram_live_provider {
+                        deepgram_live_manager.has_final_text()
+                    } else {
+                        !is_openai_realtime_whisper_live_provider
+                            && !is_gemini_live_provider
+                            && !is_reson8_live_provider
+                            && !is_elevenlabs_live_provider
+                            && soniox_live_manager.has_final_text()
+                    };
                 if should_cancel_live_quick_stop_without_finalize(
                     stop_context.recording_elapsed,
                     recording_settings.dictation_quick_tap_threshold_ms,
                     preview_output_only_enabled,
-                    had_stream_output,
+                    had_stream_output || had_buffered_final_text,
                 ) {
                     debug!(
                         "Quick live stop detected for {} after {:?}; cancelling without finalization",
@@ -11065,6 +11077,7 @@ impl ShortcutAction for TranscribeAction {
                     return;
                 }
 
+                let mut gemini_early_window = None;
                 let transcription_result = if live_instant_stop && buffered_output && !preview_output_only_enabled {
                     // Same as direct instant stop: keep what is finalized, drop the pending tail.
                     Ok(if is_deepgram_live_provider {
@@ -11082,6 +11095,7 @@ impl ShortcutAction for TranscribeAction {
                         .await
                 } else if is_gemini_live_provider {
                     if let Some(deadline) = early_gemini_deadline {
+                        gemini_early_window = gemini_realtime_manager.output_window(recording_operation_id);
                         gemini_realtime_manager
                             .begin_finish_session_if_matches(Some(recording_operation_id))
                             .finish_early(deadline).await
@@ -11096,9 +11110,16 @@ impl ShortcutAction for TranscribeAction {
                     reson8_realtime_manager
                         .finish_session_if_matches(Some(recording_operation_id), live_finalize_timeout_ms)
                         .await
-                } else if is_elevenlabs_live_provider {
+                } else if is_elevenlabs_live_provider && preview_output_only_enabled {
                     elevenlabs_realtime_manager
                         .finish_session_if_matches(
+                            Some(recording_operation_id),
+                            live_finalize_timeout_ms,
+                        )
+                        .await
+                } else if is_elevenlabs_live_provider {
+                    elevenlabs_realtime_manager
+                        .finish_session_if_matches_keeping_committed(
                             Some(recording_operation_id),
                             live_finalize_timeout_ms,
                         )
@@ -11114,7 +11135,14 @@ impl ShortcutAction for TranscribeAction {
                         .finish_session(live_finalize_timeout_ms)
                         .await
                 };
-                // Buffered output takes the early-finalized text through the standard insertion below.
+                // Buffered output takes the early-finalized text through the standard insertion below,
+                // with the same final separator direct early output would add.
+                let transcription_result = match transcription_result {
+                    Ok(text) if early_gemini_deadline.is_some() && buffered_output
+                        && recording_settings.gemini_live_early_finalization_append_space
+                        && !text.is_empty() => Ok(text + " "),
+                    result => result,
+                };
                 if early_gemini_deadline.is_some() && !buffered_output {
                     if !finish_guard.is_current() || operation_stamp.was_cancelled(&ah) {
                         return;
@@ -11139,6 +11167,11 @@ impl ShortcutAction for TranscribeAction {
                     let binding_for_output = binding_id.clone();
                     let append_final_space =
                         recording_settings.gemini_live_early_finalization_append_space;
+                    // Words cut off at the deadline never reached the stream processor.
+                    let unfinalized_interim = gemini_early_window
+                        .as_ref()
+                        .map(|window| window.unfinalized_interim())
+                        .unwrap_or_default();
                     let output_result = crate::output_dispatch::run_sync(
                         recording_settings.paste_delay_ms.saturating_add(1500), move || {
                             if !operation_stamp.is_current(&app_for_output) || operation_stamp.was_cancelled(&app_for_output) {
@@ -11146,7 +11179,8 @@ impl ShortcutAction for TranscribeAction {
                             }
                             let tail = processor_for_output.and_then(|processor| {
                                 let tail = processor.lock().ok().map(|mut processor| {
-                                    if append_final_space {
+                                    let cut_off = processor.push_chunk(&unfinalized_interim);
+                                    cut_off + &if append_final_space {
                                         processor.flush_with_trailing_space()
                                     } else {
                                         processor.flush_without_standalone_whitespace()

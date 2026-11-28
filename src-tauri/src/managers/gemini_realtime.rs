@@ -238,6 +238,7 @@ struct SessionEvents {
     time_limit_stop: Box<dyn Fn() + Send + Sync>,
     time_limit_completed: Box<dyn Fn(Value) + Send + Sync>,
     words_pending: Box<dyn Fn(bool) + Send + Sync>,
+    unfinalized_interim: Box<dyn Fn(&str) + Send + Sync>,
 }
 
 impl SessionEvents {
@@ -257,6 +258,7 @@ impl SessionEvents {
                 if is_current() { (self.time_limit_completed)(payload); }
             }),
             words_pending: self.words_pending,
+            unfinalized_interim: self.unfinalized_interim,
         }
     }
 }
@@ -416,6 +418,7 @@ impl GeminiRealtimeManager {
                 time_limit_stop: Box::new(|| {}),
                 time_limit_completed: Box::new(|_| {}),
                 words_pending: Box::new(|_| {}),
+                unfinalized_interim: Box::new(|_| {}),
             },
         );
         replay.run_audio(
@@ -883,6 +886,7 @@ impl GeminiRealtimeManager {
         let app_for_owner = app_handle.clone();
         let window_for_owner = Arc::clone(&output_window);
         let window_for_stop = Arc::clone(&output_window);
+        let window_for_interim = Arc::clone(&output_window);
         let events = SessionEvents {
             live_text: Box::new(move |text| {
                 emit_live_text(&app_for_text, &binding_for_text, live_sound_session_id, text);
@@ -916,6 +920,7 @@ impl GeminiRealtimeManager {
                 let _ = app_handle.emit(GEMINI_LIVE_TIME_LIMIT_COMPLETED_EVENT, payload);
             }),
             words_pending: Box::new(move |pending| output_window.set_words_pending(pending)),
+            unfinalized_interim: Box::new(move |text| window_for_interim.set_unfinalized_interim(text)),
         }.only_current(move || {
             !window_for_owner.is_cancelled()
                 && session_callback_is_current(&app_for_owner, operation_id, live_sound_session_id)
@@ -1376,10 +1381,9 @@ impl GeminiRealtimeManager {
                                     &accumulated_text,
                                     interim_text,
                                 );
-                                // Early finalization aborts before segment completion would
-                                // promote the interim, so keep it as the provisional result.
+                                // Early finalization may abort before segment completion promotes it.
                                 if direct_segment_text.is_empty() {
-                                    *final_text.lock() = display_text.clone();
+                                    (events.unfinalized_interim)(interim_text);
                                 }
                                 (events.live_text)(display_text.trim());
                             }
@@ -1401,6 +1405,7 @@ impl GeminiRealtimeManager {
                                     );
                                 }
                                 latest_interim.clear();
+                                (events.unfinalized_interim)("");
                                 direct_segment_text.push_str(fragment);
                                 if let Some(cb) = &on_final_chunk {
                                     cb(fragment.to_string());
@@ -1423,6 +1428,7 @@ impl GeminiRealtimeManager {
                                     &mut latest_interim,
                                     &final_text,
                                 );
+                                (events.unfinalized_interim)("");
                                 emit_direct_segment_completion(
                                     on_final_chunk.as_ref(),
                                     completed,
@@ -1437,6 +1443,7 @@ impl GeminiRealtimeManager {
                                 &mut latest_interim,
                                 &final_text,
                             );
+                            (events.unfinalized_interim)("");
                             emit_direct_segment_completion(on_final_chunk.as_ref(), completed);
                         }
 
@@ -1455,6 +1462,7 @@ impl GeminiRealtimeManager {
                                     &mut latest_interim,
                                     &final_text,
                                 );
+                                (events.unfinalized_interim)("");
                                 emit_direct_segment_completion(
                                     on_final_chunk.as_ref(),
                                     completed,
@@ -1484,6 +1492,7 @@ impl GeminiRealtimeManager {
                                     );
                                 }
                                 latest_interim.clear();
+                                (events.unfinalized_interim)("");
                                 direct_segment_text.push_str(fragment);
                                 if let Some(callback) = &on_final_chunk {
                                     callback(fragment.to_string());
@@ -1506,6 +1515,7 @@ impl GeminiRealtimeManager {
                                     &mut latest_interim,
                                     &final_text,
                                 );
+                                (events.unfinalized_interim)("");
                                 emit_direct_segment_completion(
                                     on_final_chunk.as_ref(),
                                     completed,
@@ -1539,6 +1549,7 @@ impl GeminiRealtimeManager {
                 &mut latest_interim,
                 &final_text,
             );
+            (events.unfinalized_interim)("");
             emit_direct_segment_completion(on_final_chunk.as_ref(), completed);
         }
 
@@ -2064,7 +2075,15 @@ async fn finish_early_session(session: ActiveSession, deadline: Instant) -> Resu
         // Keep the insertion time for success, but surface failures immediately.
         tokio::time::sleep_until(deadline).await;
     }
-    let text = final_text.lock().trim().to_string();
+    // Only a cut-off segment keeps its interim; the caller inserts it as the unconfirmed tail.
+    let interim = match result {
+        None => output_window.unfinalized_interim(),
+        Some(_) => {
+            output_window.set_unfinalized_interim("");
+            String::new()
+        }
+    };
+    let text = join_transcript_text(&final_text.lock(), &interim).trim().to_string();
     info!(
         "Gemini early finalization completed (partial_text={}, waited_past_deadline_ms={})",
         !text.is_empty(),
