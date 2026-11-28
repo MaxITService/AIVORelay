@@ -1495,27 +1495,33 @@ impl ElevenLabsFinalizingSession {
 
         let wait_ms = timeout_ms.clamp(500, 20_000);
         let join_result = timeout(Duration::from_millis(u64::from(wait_ms)), &mut join_handle).await;
-        match join_result {
-            Ok(Ok(Ok(()))) => {}
-            Ok(Ok(Err(error))) => {
+        // Keep committed text when the tail never settles, like Soniox and Deepgram.
+        let failure = match join_result {
+            Ok(Ok(Ok(()))) => None,
+            Ok(Ok(Err(error))) => Some(error),
+            Ok(Err(error)) => Some(anyhow!("ElevenLabs live session task failed: {error}")),
+            Err(_) => {
+                join_handle.abort();
+                Some(anyhow!(
+                    "Timed out while waiting for ElevenLabs final commit acknowledgement"
+                ))
+            }
+        };
+        if let Some(error) = failure {
+            let partial = read_final_text();
+            hide_preview();
+            if partial.is_empty() {
                 warn!(
                     "ElevenLabs live session ended with error before final acknowledgement (binding='{}'): {}",
                     binding_id, error
                 );
-                hide_preview();
                 return Err(error);
             }
-            Ok(Err(error)) => {
-                hide_preview();
-                return Err(anyhow!("ElevenLabs live session task failed: {error}"));
-            }
-            Err(_) => {
-                join_handle.abort();
-                hide_preview();
-                return Err(anyhow!(
-                    "Timed out while waiting for ElevenLabs final commit acknowledgement"
-                ));
-            }
+            warn!(
+                "ElevenLabs live session ended with error after committed output (binding='{}'): {}",
+                binding_id, error
+            );
+            return Ok(partial);
         }
 
         let text = read_final_text();
