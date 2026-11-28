@@ -1001,6 +1001,11 @@ impl SonioxRealtimeManager {
     }
 
     pub fn cancel(&self) {
+        self.cancel_and_take_text();
+    }
+
+    /// Instant stop: drops the unfinalized tail and returns the text finalized so far.
+    pub fn cancel_and_take_text(&self) -> String {
         let hide_preview_if_needed = |binding_id: Option<&str>| {
             if binding_id == Some(crate::actions::LIVE_SOUND_TRANSCRIPTION_BINDING_ID) {
                 return;
@@ -1014,6 +1019,7 @@ impl SonioxRealtimeManager {
         let active = self.active_session.lock().take();
 
         let cancelled_binding_id = active.as_ref().map(|session| session.binding_id.clone());
+        let text = active.as_ref().map(|session| session.final_text.lock().trim().to_string()).unwrap_or_default();
 
         if let Some(session) = active {
             let _ = session.control_tx.send(ControlMessage::Cancel);
@@ -1025,6 +1031,7 @@ impl SonioxRealtimeManager {
         }
         self.pending_audio.lock().clear();
         hide_preview_if_needed(cancelled_binding_id.as_deref());
+        text
     }
 }
 
