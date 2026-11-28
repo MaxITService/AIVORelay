@@ -11,6 +11,7 @@ struct WindowState {
     deadline: Option<Instant>,
     held_separator: String,
     words_pending: bool,
+    unfinalized_interim: String,
 }
 
 impl WindowState {
@@ -52,6 +53,17 @@ impl GeminiOutputWindow {
         if !pending {
             self.settled.notify_one();
         }
+    }
+
+    /// Google Direct interim words of the current segment that no final fragment confirmed yet.
+    pub(crate) fn set_unfinalized_interim(&self, text: &str) {
+        let mut state = self.state.lock().unwrap();
+        state.unfinalized_interim.clear();
+        state.unfinalized_interim.push_str(text);
+    }
+
+    pub(crate) fn unfinalized_interim(&self) -> String {
+        self.state.lock().unwrap().unfinalized_interim.clone()
     }
 
     pub(crate) fn closes_at(&self) -> Option<Instant> {

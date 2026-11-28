@@ -126,6 +126,7 @@ impl TestSession {
             time_limit_stop: Box::new(move || stop_events.lock().stop_count += 1),
             time_limit_completed: Box::new(move |payload| completion_events.lock().completions.push(payload)),
             words_pending: Box::new(move |pending| pending_window.set_words_pending(pending)),
+            unfinalized_interim: Box::new(|_| {}),
         };
         let mut write = MockWrite(Arc::clone(&wire));
         let mut read = MockRead(rx);
@@ -1796,6 +1797,7 @@ fn obsolete_session_events_cannot_update_preview_stop_or_complete_a_successor() 
         time_limit_stop: Box::new(move || { stop_counts[1].fetch_add(1, Ordering::Relaxed); }),
         time_limit_completed: Box::new(move |_| { completion_counts[2].fetch_add(1, Ordering::Relaxed); }),
         words_pending: Box::new(|_| {}),
+        unfinalized_interim: Box::new(|_| {}),
     }.only_current(move || owner.load(Ordering::Acquire));
     for owns_session in [true, false] {
         current.store(owns_session, Ordering::Release);
@@ -2003,6 +2005,7 @@ fn cancelled_transport_cannot_publish_events_under_the_same_recording_owner() {
         time_limit_stop: Box::new(move || { stop_count.fetch_add(1, Ordering::Relaxed); }),
         time_limit_completed: Box::new(move |_| { completion_count.fetch_add(1, Ordering::Relaxed); }),
         words_pending: Box::new(|_| {}),
+        unfinalized_interim: Box::new(|_| {}),
     }.only_current(move || !owner_window.is_cancelled());
     // The operation itself remains current throughout this transport replacement.
     (events.live_text)("before Clear");

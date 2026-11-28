@@ -665,7 +665,19 @@ impl ElevenLabsRealtimeManager {
         timeout_ms: u32,
     ) -> Result<String> {
         self.begin_finish_session_if_matches(expected_operation_id)
-            .finish(timeout_ms)
+            .finish(timeout_ms, false)
+            .await
+    }
+
+    /// Dictation stop: a failed tail keeps the committed text, like Soniox and Deepgram.
+    /// Reversible output (Preview) should use the strict `finish_session_if_matches`.
+    pub async fn finish_session_if_matches_keeping_committed(
+        &self,
+        expected_operation_id: Option<u64>,
+        timeout_ms: u32,
+    ) -> Result<String> {
+        self.begin_finish_session_if_matches(expected_operation_id)
+            .finish(timeout_ms, true)
             .await
     }
 
@@ -1467,7 +1479,7 @@ async fn wait_for_sleep(sleep: Option<&mut Pin<Box<tokio::time::Sleep>>>) {
 }
 
 impl ElevenLabsFinalizingSession {
-    pub(crate) async fn finish(self, timeout_ms: u32) -> Result<String> {
+    pub(crate) async fn finish(self, timeout_ms: u32, keep_committed_on_failure: bool) -> Result<String> {
         let Some(session) = self.session else {
             return Ok(String::new());
         };
@@ -1495,7 +1507,6 @@ impl ElevenLabsFinalizingSession {
 
         let wait_ms = timeout_ms.clamp(500, 20_000);
         let join_result = timeout(Duration::from_millis(u64::from(wait_ms)), &mut join_handle).await;
-        // Keep committed text when the tail never settles, like Soniox and Deepgram.
         let failure = match join_result {
             Ok(Ok(Ok(()))) => None,
             Ok(Ok(Err(error))) => Some(error),
@@ -1510,7 +1521,7 @@ impl ElevenLabsFinalizingSession {
         if let Some(error) = failure {
             let partial = read_final_text();
             hide_preview();
-            if partial.is_empty() {
+            if !keep_committed_on_failure || partial.is_empty() {
                 warn!(
                     "ElevenLabs live session ended with error before final acknowledgement (binding='{}'): {}",
                     binding_id, error
