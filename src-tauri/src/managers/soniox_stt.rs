@@ -1670,6 +1670,7 @@ impl SonioxSttManager {
     // This path uses the async transcriptions contract (language hints +
     // diarization/language-identification flags) and intentionally remains
     // separate from WS/live-only controls.
+    #[cfg(test)]
     pub async fn transcribe_file_async(
         &self,
         operation_id: Option<u64>,

@@ -1400,6 +1400,7 @@ impl RemoteSttManager {
         .map(|result| result.text)
     }
 
+    #[cfg(test)]
     pub async fn transcribe_file_with_operation(
         &self,
         operation_id: u64,
