@@ -8,6 +8,8 @@ Before starting a new `main` -> branch sync, verify the target branch directly w
 
 Last synced commit from `main` is `a177a84cb` — feat(benchmark): make reference text easy to find and set from results.
 
+Current alignment (2026-11-30): main df7b13d15 (chore: bump version to 1.0.58) maps to Store 071f36e24. 22 runtime commits 70e309f52..f43aa7495 picked cleanly in order (buffered live fast stop, Gemini/ElevenLabs/Soniox/Reson8 fixes, Benchmark fixes, local LLM proxy bypass, transcribe-cpp 0.5.0); docs-only 34dff6bb0 excluded. Application source identical to main; both lockfiles validated with `cargo metadata --locked`. No Store-side build or tests.
+
 Current alignment (2026-11-25) covers the ten source commits `51caafea9` through `a177a84cb`, ending at Store `8f59911d5`. The picks include Benchmark, ElevenLabs, TTS, Deepgram, CLI, and Linux tray fixes. The Store copy of TESTING and README and the branch-specific package configuration were preserved. Shared source and bindings match after the 1.0.57 What's New update. Both Windows lockfiles were resolved independently with only the app version changed.
 
 Current alignment (2026-11-24) covers `bbcad443c` → `3c81a6f12` (Benchmark recording and Cancel), `f3ec572b1` → `93f99433b` (Soniox upload cleanup), `373317e1d` → `403e620b6` (Benchmark Cancel isolation), and `4c76b3dd4` → `4066f1ea6` (macOS permissions). Each branch passed 1,439 Rust library tests (28 ignored), 433 frontend tests, TypeScript and release translation checks. The existing Store What's New differences remain. macOS compilation and prompts are unverified.
