@@ -67,10 +67,9 @@ const SMART_HELP_ACTIONS = [
 
 // A settings search entry opens the exact setting the same way settings search does.
 const WHATS_NEW_ITEMS = [
-  { key: "help.whatsNew.items.benchmark", destination: "benchmark", searchEntryId: "benchmark" },
   { key: "help.whatsNew.items.liveOutput", destination: "general", searchEntryId: "profile-buffer-live-until-stop" },
-  { key: "help.whatsNew.items.historyExport", destination: "history", searchEntryId: "history" },
   { key: "help.whatsNew.items.cloudSpeech", destination: "models", searchEntryId: "api-keys" },
+  { key: "help.whatsNew.items.localLlm", destination: "postprocessing", searchEntryId: "postprocess-api" },
 ] as const;
 
 export const HelpSettings: React.FC = () => {

@@ -745,14 +745,13 @@
       }
     },
     "whatsNew": {
-      "since": "Since version 1.0.56",
+      "since": "Since version 1.0.57",
       "title": "What's New",
       "description": "Highlights added since the previous release:",
       "items": {
-        "benchmark": "Compare speech recognition models on the same recording in Benchmark. Select a clip and add the exact words, or choose Use as reference on a result. Each run can then show missing, extra, and changed words.",
-        "liveOutput": "Cloud live models can recognize speech while you talk and insert the finished text only after you stop. You can turn this on for each transcription profile.",
-        "historyExport": "Export your entire transcription history as JSON to a file or the clipboard. You can also send a saved recording straight to Benchmark.",
-        "cloudSpeech": "Reson8 Rumble-2 shows words as you speak in Live Preview and Live Monitor. Connection tests are now available for Gemini and the Vercel AI Gateway."
+        "liveOutput": "Stopping a recording is much faster when cloud live dictation inserts the text only after you stop. Soniox and Deepgram can stop instantly, and Gemini returns its text quickly, even if you use a key to start recording or a key action after insertion.",
+        "cloudSpeech": "Cloud speech recognition is more reliable: ElevenLabs keeps the text it already recognized if finishing fails, Soniox follows strict language settings in every mode, and error messages from Reson8 and ElevenLabs stay visible after you stop.",
+        "localLlm": "AI post-processing with a model running on your own computer now works even when Windows or your network uses a proxy."
       }
     },
     "aboutLinkPrefix": "Version, updates, licenses, and project information:"
