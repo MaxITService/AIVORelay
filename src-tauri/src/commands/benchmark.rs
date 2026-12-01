@@ -605,13 +605,11 @@ fn format_settings_snapshot(args: &SettingsSnapshotArgs<'_>) -> String {
         TranscriptionProvider::RemoteOpenAiCompatible => {
             let preset = settings.remote_stt.provider_preset.trim();
             if preset == "google" || preset == "vercel" {
-                let mode = if args.is_live {
-                    settings.gemini_live_mode
-                } else {
-                    settings
-                        .gemini_dictation_mode
-                        .unwrap_or(settings.gemini_file_mode)
-                };
+                // Live Benchmark runs replay through the dictation workflow too.
+                let mode = crate::gemini_config::workflow_mode(
+                    settings,
+                    crate::gemini_config::GeminiWorkflow::Dictation,
+                );
                 let lang = profile
                     .and_then(|p| p.gemini_language_code_override.as_deref())
                     .unwrap_or(settings.gemini_language_code.as_str())
@@ -1910,7 +1908,9 @@ mod tests {
         vercel_gemini_settings.remote_stt.provider_preset = "vercel".to_string();
         vercel_gemini_settings.remote_stt.model_id =
             "google/gemini-3.5-transcribe-live".to_string();
-        vercel_gemini_settings.gemini_live_mode = GeminiTranscriptionMode::Smart;
+        // Live runs use the dictation mode, not the Live Monitor mode.
+        vercel_gemini_settings.gemini_live_mode = GeminiTranscriptionMode::Verbatim;
+        vercel_gemini_settings.gemini_dictation_mode = Some(GeminiTranscriptionMode::Smart);
         vercel_gemini_settings.gemini_language_code = String::new();
         vercel_gemini_settings.gemini_custom_vocabulary = vec!["Handy".to_string()];
         vercel_gemini_settings.post_process_enabled = true;
