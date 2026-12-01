@@ -602,6 +602,53 @@ fn google_turn_complete_can_commit_the_latest_interim_once() {
 }
 
 #[test]
+fn gateway_cumulative_smart_snapshots_insert_only_new_words() {
+    run_test(async {
+        let mut session = TestSession::new(GeminiLiveTransport::VercelGateway);
+        let first = "Металл какой-то синий.";
+        let second = "Металл какой-то синий. Настоящий металл не синий, он серебристый.";
+        let revised = "Металл выглядит синим, но он серебристый. Вот, в приложении что?";
+        let rewritten = "Металл выглядит серебристым. Давай так, работай вместе с субагентами.";
+        let mut frames = Vec::new();
+        for (partial, snapshot) in [
+            (first, first), (second, second), ("в приложении что", revised),
+            ("Мур.", revised), ("Давай так, работай вместе с субагентами.", rewritten),
+        ] {
+            frames.push(json!({ "type": "transcript-partial", "text": partial }));
+            frames.push(json!({ "type": "raw", "rawValue": { "serverContent": { "inputTranscription": { "text": snapshot } } } }));
+            frames.push(json!({ "type": "transcript-delta", "delta": snapshot }));
+            frames.push(json!({ "type": "raw", "rawValue": { "serverContent": { "generationComplete": true } } }));
+        }
+        // The gateway may close with the snapshots concatenated or with the last snapshot.
+        let concatenated = [first, second, revised, revised, rewritten].concat();
+        frames.push(json!({ "type": "transcript-final", "text": concatenated }));
+        frames.push(json!({ "type": "finish", "text": rewritten }));
+        for frame in frames { session.frame(frame); }
+        session.result().await.unwrap();
+        let expected = "Металл какой-то синий. Настоящий металл не синий, он серебристый. Вот, в приложении что? Давай так, работай вместе с субагентами. ";
+        assert_eq!(session.observed.lock().inserted, expected);
+        assert_eq!(*session.final_text.lock(), expected);
+    });
+}
+
+#[test]
+fn google_cumulative_smart_snapshots_insert_only_new_words() {
+    run_test(async {
+        let mut session = TestSession::new(GeminiLiveTransport::GoogleDirect);
+        session.ready_google().await;
+        for text in ["First sentence here.", "First sentence here. Second one.", "First sentence here. Second one."] {
+            session.frame(json!({ "serverContent": { "inputTranscription": { "text": text, "finished": true } } }));
+        }
+        session.pending().await;
+        session.finish_input().await;
+        session.frame(json!({ "serverContent": { "interactionStatus": "IDLE" } }));
+        session.result().await.unwrap();
+        assert_eq!(session.observed.lock().inserted, "First sentence here. Second one. ");
+        assert_eq!(*session.final_text.lock(), "First sentence here. Second one.");
+    });
+}
+
+#[test]
 fn ping_gets_matching_pong_and_non_text_frames_are_ignored_on_both_routes() {
     run_test(async {
         for route in [GeminiLiveTransport::GoogleDirect, GeminiLiveTransport::VercelGateway] {
