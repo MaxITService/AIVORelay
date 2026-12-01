@@ -4262,12 +4262,12 @@ mod tests {
         let direct_invalid = TtsSettings {
             provider: TtsProvider::OpenAi,
             openai_model: "tts-1".to_string(),
-            openai_voice: "marin".to_string(),
+            openai_voice: "cedar".to_string(),
             ..TtsSettings::default()
         };
         assert!(
             TtsManager::validate_synthesis_settings(&direct_invalid).is_err(),
-            "direct synthesis validation must still reject tts-1 with marin"
+            "direct synthesis validation must still reject tts-1 with cedar"
         );
     }
 
