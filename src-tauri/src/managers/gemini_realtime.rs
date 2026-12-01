@@ -963,6 +963,9 @@ impl GeminiRealtimeManager {
         let mut gateway_segment_start = 0;
         let mut gateway_turn_boundary = false;
         let mut gateway_boundary_after_delta = false;
+        let mut gateway_snapshot_filter = CumulativeTranscriptFilter::default();
+        let mut gateway_turn_partial = String::new();
+        let mut direct_snapshot_filter = CumulativeTranscriptFilter::default();
         let mut direct_segment_text = String::new();
         let mut latest_interim = String::new();
         let mut time_limit_finalizing = false;
@@ -1183,6 +1186,12 @@ impl GeminiRealtimeManager {
                         match part_type {
                             "transcript-delta" => {
                                 if let Some(delta) = payload.get("delta").and_then(Value::as_str) {
+                                    let delta = if delta.is_empty() {
+                                        String::new()
+                                    } else {
+                                        gateway_snapshot_filter.unseen_text(delta, &gateway_turn_partial)
+                                    };
+                                    gateway_turn_partial.clear();
                                     if delta.is_empty() {
                                         if std::mem::take(&mut gateway_boundary_after_delta) {
                                             gateway_turn_boundary = true;
@@ -1197,7 +1206,7 @@ impl GeminiRealtimeManager {
                                         // turn may be part of an abbreviation or token.
                                         delta.to_string()
                                     } else {
-                                        normalize_gateway_delta_boundary(&accumulated_text, delta)
+                                        normalize_gateway_delta_boundary(&accumulated_text, &delta)
                                     };
                                     let delta = if gateway_turn_boundary {
                                         gateway_turn_boundary = delta.chars().all(gateway_attached_punctuation);
@@ -1227,6 +1236,7 @@ impl GeminiRealtimeManager {
                                     if !partial.trim().is_empty() {
                                         (events.words_pending)(true);
                                     }
+                                    gateway_turn_partial = partial.to_string();
                                     let display = preserve_gateway_partial_fallback(
                                         &accumulated_text,
                                         partial,
@@ -1258,7 +1268,14 @@ impl GeminiRealtimeManager {
                             }
                             "transcript-final" => {
                                 if let Some(text) = payload.get("text").and_then(Value::as_str).filter(|text| !text.trim().is_empty()) {
-                                    if gateway_segment_has_delta {
+                                    if gateway_snapshot_filter.cumulative {
+                                        // SMART finals repeat or concatenate the snapshots already delivered.
+                                        let unseen = gateway_snapshot_filter.clone().unseen_text(text, "");
+                                        append_gateway_unseen_text(
+                                            &mut accumulated_text, &unseen, on_final_chunk.as_ref(),
+                                            &mut gateway_output_ends_with_whitespace,
+                                        );
+                                    } else if gateway_segment_has_delta {
                                         reconcile_gateway_authoritative_text(
                                             &mut accumulated_text, gateway_segment_start, text,
                                             on_final_chunk.as_ref(), &mut gateway_output_ends_with_whitespace,
@@ -1302,10 +1319,20 @@ impl GeminiRealtimeManager {
                             }
                             "finish" => {
                                 if let Some(text) = payload.get("text").and_then(Value::as_str) {
-                                    reconcile_gateway_authoritative_text(
-                                        &mut accumulated_text, 0, text, on_final_chunk.as_ref(),
-                                        &mut gateway_output_ends_with_whitespace,
-                                    );
+                                    if gateway_snapshot_filter.cumulative {
+                                        if !text.trim().is_empty() {
+                                            let unseen = gateway_snapshot_filter.clone().unseen_text(text, "");
+                                            append_gateway_unseen_text(
+                                                &mut accumulated_text, &unseen, on_final_chunk.as_ref(),
+                                                &mut gateway_output_ends_with_whitespace,
+                                            );
+                                        }
+                                    } else {
+                                        reconcile_gateway_authoritative_text(
+                                            &mut accumulated_text, 0, text, on_final_chunk.as_ref(),
+                                            &mut gateway_output_ends_with_whitespace,
+                                        );
+                                    }
                                     store_gateway_authoritative_text(
                                         &accumulated_text,
                                         &final_text,
@@ -1395,6 +1422,20 @@ impl GeminiRealtimeManager {
                                 .and_then(|t| t.as_str())
                                 .or_else(|| final_val.as_str())
                                 .unwrap_or("");
+                            let fragment = if fragment.is_empty() {
+                                String::new()
+                            } else {
+                                direct_snapshot_filter.unseen_text(fragment, &latest_interim)
+                            };
+                            // The completed previous segment already emitted its separator.
+                            let fragment = if direct_snapshot_filter.cumulative
+                                && direct_segment_text.is_empty()
+                                && !accumulated_text.is_empty()
+                            {
+                                fragment.trim_start().to_string()
+                            } else {
+                                fragment
+                            };
                             if !fragment.is_empty() {
                                 if end_signal_sent {
                                     google_finish_grace.as_mut().reset(
@@ -1406,9 +1447,9 @@ impl GeminiRealtimeManager {
                                 }
                                 latest_interim.clear();
                                 (events.unfinalized_interim)("");
-                                direct_segment_text.push_str(fragment);
+                                direct_segment_text.push_str(&fragment);
                                 if let Some(cb) = &on_final_chunk {
-                                    cb(fragment.to_string());
+                                    cb(fragment.clone());
                                 }
                                 let display_text = join_transcript_text(
                                     &accumulated_text,
@@ -1482,6 +1523,20 @@ impl GeminiRealtimeManager {
                                 .get("text")
                                 .and_then(Value::as_str)
                                 .unwrap_or("");
+                            let fragment = if fragment.is_empty() {
+                                String::new()
+                            } else {
+                                direct_snapshot_filter.unseen_text(fragment, &latest_interim)
+                            };
+                            // The completed previous segment already emitted its separator.
+                            let fragment = if direct_snapshot_filter.cumulative
+                                && direct_segment_text.is_empty()
+                                && !accumulated_text.is_empty()
+                            {
+                                fragment.trim_start().to_string()
+                            } else {
+                                fragment
+                            };
                             if !fragment.is_empty() {
                                 if end_signal_sent {
                                     google_finish_grace.as_mut().reset(
@@ -1493,9 +1548,9 @@ impl GeminiRealtimeManager {
                                 }
                                 latest_interim.clear();
                                 (events.unfinalized_interim)("");
-                                direct_segment_text.push_str(fragment);
+                                direct_segment_text.push_str(&fragment);
                                 if let Some(callback) = &on_final_chunk {
-                                    callback(fragment.to_string());
+                                    callback(fragment.clone());
                                 }
                                 let display_text = join_transcript_text(
                                     &accumulated_text,
@@ -2165,6 +2220,98 @@ fn build_live_websocket_request(
     }
 
     Ok(request)
+}
+
+/// Gemini SMART mode may resend the whole stabilized session transcript in every
+/// `inputTranscription`, sometimes with earlier words rewritten. Delivers only unseen text.
+#[derive(Clone, Default)]
+struct CumulativeTranscriptFilter {
+    provider_text: String,
+    cumulative: bool,
+}
+
+const CUMULATIVE_SNAPSHOT_MIN_CHARS: usize = 8;
+
+/// Lowercased alphanumeric chars with the byte offset just past each one.
+fn transcript_match_chars(text: &str) -> Vec<(char, usize)> {
+    text.char_indices()
+        .filter(|(_, ch)| ch.is_alphanumeric())
+        .flat_map(|(index, ch)| ch.to_lowercase().map(move |lower| (lower, index + ch.len_utf8())))
+        .collect()
+}
+
+fn transcript_tail_after(text: &str, byte_offset: usize) -> String {
+    let tail = text[byte_offset..].trim_start_matches(gateway_attached_punctuation);
+    if tail.trim().is_empty() {
+        String::new()
+    } else {
+        tail.to_string()
+    }
+}
+
+impl CumulativeTranscriptFilter {
+    fn unseen_text(&mut self, incoming: &str, turn_partial: &str) -> String {
+        let previous = transcript_match_chars(&self.provider_text);
+        let next = transcript_match_chars(incoming);
+        let is_prefix = previous.len() >= CUMULATIVE_SNAPSHOT_MIN_CHARS
+            && next.len() >= previous.len()
+            && previous.iter().zip(&next).all(|(left, right)| left.0 == right.0);
+        if is_prefix {
+            self.cumulative = true;
+            let tail = transcript_tail_after(incoming, next[previous.len() - 1].1);
+            self.provider_text = incoming.to_string();
+            return tail;
+        }
+        if self.cumulative && next.len() >= previous.len() / 2 {
+            // A revised snapshot: continue after the last words already delivered.
+            let tail = Self::anchored_tail(&self.provider_text, incoming, &next)
+                .unwrap_or_else(|| turn_partial.trim().to_string());
+            self.provider_text = incoming.to_string();
+            return tail;
+        }
+        self.cumulative = false;
+        self.provider_text.push_str(incoming);
+        incoming.to_string()
+    }
+
+    fn anchored_tail(previous: &str, incoming: &str, next: &[(char, usize)]) -> Option<String> {
+        let words: Vec<Vec<char>> = previous
+            .split_whitespace()
+            .map(|word| transcript_match_chars(word).into_iter().map(|(ch, _)| ch).collect::<Vec<_>>())
+            .filter(|word| !word.is_empty())
+            .collect();
+        let next_chars: Vec<char> = next.iter().map(|(ch, _)| *ch).collect();
+        for count in (2..=words.len().min(6)).rev() {
+            let anchor: Vec<char> = words[words.len() - count..].concat();
+            if anchor.len() < CUMULATIVE_SNAPSHOT_MIN_CHARS {
+                continue;
+            }
+            if let Some(start) = next_chars.windows(anchor.len()).rposition(|window| window == anchor.as_slice()) {
+                return Some(transcript_tail_after(incoming, next[start + anchor.len() - 1].1));
+            }
+        }
+        None
+    }
+}
+
+fn append_gateway_unseen_text(
+    accumulated_text: &mut String,
+    unseen: &str,
+    on_final_chunk: Option<&FinalChunkCallback>,
+    output_ends_with_whitespace: &mut bool,
+) {
+    if unseen.is_empty() {
+        return;
+    }
+    let previous_len = accumulated_text.len();
+    *accumulated_text = join_transcript_text(accumulated_text, unseen);
+    let delta = &accumulated_text[previous_len..];
+    if !delta.is_empty() {
+        *output_ends_with_whitespace = delta.chars().last().is_some_and(char::is_whitespace);
+        if let Some(callback) = on_final_chunk {
+            callback(delta.to_string());
+        }
+    }
 }
 
 fn join_transcript_text(committed: &str, next: &str) -> String {
