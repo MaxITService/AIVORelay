@@ -185,6 +185,19 @@ pub(crate) fn normalize_openai_tts_voice(model: &str, voice: &str) -> String {
     }
 }
 
+/// Voice sent to OpenAI. Only the default voice (empty or the app default) is
+/// swapped for the tts-1 default; a voice the user chose is kept as is.
+fn effective_openai_tts_voice<'a>(model: &str, voice: &'a str) -> &'a str {
+    let voice = voice.trim();
+    if openai_model_is_legacy_tts1(model)
+        && (voice.is_empty() || voice.eq_ignore_ascii_case(DEFAULT_TTS_OPENAI_VOICE))
+    {
+        OPENAI_TTS1_DEFAULT_VOICE
+    } else {
+        nonempty_or(voice, DEFAULT_TTS_OPENAI_VOICE)
+    }
+}
+
 fn normalize_openai_tts_speed(speed: f32) -> f32 {
     if speed.is_finite() {
         speed.clamp(0.25, 4.0)
@@ -730,7 +743,7 @@ impl TtsManager {
         }
         if settings.provider == TtsProvider::OpenAi {
             let model = nonempty_or(&settings.openai_model, "gpt-4o-mini-tts");
-            let voice = nonempty_or(&settings.openai_voice, DEFAULT_TTS_OPENAI_VOICE);
+            let voice = effective_openai_tts_voice(model, &settings.openai_voice);
             if openai_model_is_legacy_tts1(model) && !openai_tts1_supports_voice(voice) {
                 return Err(anyhow!(
                     "OpenAI model '{}' does not support voice '{}'. Supported voices for tts-1 and tts-1-hd are: {}",
@@ -3681,7 +3694,10 @@ impl TtsManager {
             TtsProvider::OpenAi => {
                 let mut body = json!({
                     "model": nonempty_or(&settings.openai_model, "gpt-4o-mini-tts"),
-                    "voice": nonempty_or(&settings.openai_voice, DEFAULT_TTS_OPENAI_VOICE),
+                    "voice": effective_openai_tts_voice(
+                        nonempty_or(&settings.openai_model, "gpt-4o-mini-tts"),
+                        &settings.openai_voice,
+                    ),
                     "input": text,
                     "response_format": "pcm",
                     "speed": normalize_openai_tts_speed(settings.speed),
@@ -7538,7 +7554,22 @@ mod tests {
     #[test]
     fn openai_tts1_validates_nine_supported_voices_and_filters_catalog() {
         for model in ["tts-1", "tts-1-hd", "TTS-1"] {
-            for voice in ["marin", "cedar", "ballad", "verse"] {
+            // The app default voice is swapped for the tts-1 default, not rejected.
+            for voice in ["", DEFAULT_TTS_OPENAI_VOICE] {
+                let settings = TtsSettings {
+                    provider: TtsProvider::OpenAi,
+                    openai_model: model.to_string(),
+                    openai_voice: voice.to_string(),
+                    ..TtsSettings::default()
+                };
+                TtsManager::validate_synthesis_settings(&settings)
+                    .expect("default voice must fall back to the tts-1 default");
+                assert_eq!(
+                    effective_openai_tts_voice(model, voice),
+                    OPENAI_TTS1_DEFAULT_VOICE
+                );
+            }
+            for voice in ["cedar", "ballad", "verse"] {
                 let settings = TtsSettings {
                     provider: TtsProvider::OpenAi,
                     openai_model: model.to_string(),
