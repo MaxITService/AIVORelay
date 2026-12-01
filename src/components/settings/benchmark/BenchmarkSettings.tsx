@@ -477,13 +477,15 @@ export const BenchmarkSettings: React.FC = () => {
   const currentBoostDb = useMemo(() => {
     const boostMap = ((settings as any)?.microphone_input_boost_db_by_device ??
       {}) as Record<string, number>;
+    // Mirrors the backend: a clip recorded on "Default" uses the default-device
+    // boost, not the currently selected microphone's.
+    const deviceName = selectedClip
+      ? selectedClip.deviceName
+      : settings?.selected_microphone;
     const deviceKey =
-      selectedClip?.deviceName && selectedClip.deviceName !== "Default"
-        ? selectedClip.deviceName
-        : settings?.selected_microphone &&
-            settings.selected_microphone !== "default"
-          ? settings.selected_microphone
-          : "__default__";
+      deviceName && deviceName.trim().toLowerCase() !== "default"
+        ? deviceName.trim()
+        : "__default__";
     return (
       boostMap[deviceKey] ??
       ((settings as any)?.microphone_input_boost_db as number | undefined) ??
