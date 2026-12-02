@@ -745,13 +745,13 @@
       }
     },
     "whatsNew": {
-      "since": "Since version 1.0.57",
+      "since": "Since version 1.0.58",
       "title": "What's New",
       "description": "Highlights added since the previous release:",
       "items": {
-        "liveOutput": "Stopping a recording is much faster when cloud live dictation inserts the text only after you stop. Soniox and Deepgram can stop instantly, and Gemini returns its text quickly, even if you use a key to start recording or a key action after insertion.",
-        "cloudSpeech": "Cloud speech recognition is more reliable: ElevenLabs keeps the text it already recognized if finishing fails, Soniox follows strict language settings in every mode, and error messages from Reson8 and ElevenLabs stay visible after you stop.",
-        "localLlm": "AI post-processing with a model running on your own computer now works even when Windows or your network uses a proxy."
+        "geminiRepeat": "Gemini Live dictation no longer inserts earlier text again when Gemini resends the whole transcript.",
+        "openAiVoice": "OpenAI text-to-speech with the tts-1 model now works when you keep the app's default voice.",
+        "benchmark": "Benchmark now shows the Gemini dictation mode and the microphone boost that its runs actually use."
       }
     },
     "aboutLinkPrefix": "Version, updates, licenses, and project information:"
