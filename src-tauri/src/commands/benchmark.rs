@@ -863,6 +863,37 @@ pub async fn benchmark_stop_recording(app: AppHandle) -> Result<BenchmarkClipInf
 /// recordings already went through the dictation-time boost/RNNoise/VAD.
 const HISTORY_CLIP_DEVICE_LABEL: &str = "History recording (already processed at capture)";
 
+/// Boost dB, RNNoise and Filter Silence for a run. History clips already went
+/// through them at capture, so by default they are not applied a second time;
+/// explicit request overrides still win.
+fn resolve_clip_preprocessing(
+    request: &BenchmarkRunRequest,
+    settings: &AppSettings,
+    clip_device_name: &str,
+) -> (f32, bool, bool) {
+    let is_history_clip = clip_device_name == HISTORY_CLIP_DEVICE_LABEL;
+    let boost_db = sanitize_microphone_input_boost_db(
+        request.boost_db_override.unwrap_or_else(|| {
+            if is_history_clip {
+                return 0.0;
+            }
+            let device_for_lookup = if clip_device_name == "Default" {
+                None
+            } else {
+                Some(clip_device_name)
+            };
+            settings.microphone_input_boost_db_for_device(device_for_lookup)
+        }),
+    );
+    let noise_cancellation = request
+        .noise_cancellation_override
+        .unwrap_or(!is_history_clip && settings.microphone_noise_cancellation_enabled);
+    let filter_silence = request
+        .filter_silence_override
+        .unwrap_or(!is_history_clip && settings.filter_silence);
+    (boost_db, noise_cancellation, filter_silence)
+}
+
 /// Copies a 16 kHz mono WAV into the benchmark dir as an independent clip and
 /// persists `state.json`. The source file is never referenced afterwards, so
 /// History retention or deletion cannot break the clip.
@@ -1172,22 +1203,8 @@ async fn run_benchmark_step(
         apply_stt_model_selection(&mut effective_settings, selection)?;
     }
 
-    let effective_boost_db = sanitize_microphone_input_boost_db(
-        request.boost_db_override.unwrap_or_else(|| {
-            let device_for_lookup = if clip_info.device_name == "Default" {
-                None
-            } else {
-                Some(clip_info.device_name.as_str())
-            };
-            effective_settings.microphone_input_boost_db_for_device(device_for_lookup)
-        }),
-    );
-    let effective_noise_cancellation = request
-        .noise_cancellation_override
-        .unwrap_or(effective_settings.microphone_noise_cancellation_enabled);
-    let effective_filter_silence = request
-        .filter_silence_override
-        .unwrap_or(effective_settings.filter_silence);
+    let (effective_boost_db, effective_noise_cancellation, effective_filter_silence) =
+        resolve_clip_preprocessing(&request, &effective_settings, &clip_info.device_name);
     let effective_vad_backend = request
         .vad_backend_override
         .unwrap_or(effective_settings.vad_backend);
@@ -1442,6 +1459,57 @@ mod tests {
     use super::*;
     use crate::audio_toolkit::constants::MAX_MICROPHONE_INPUT_BOOST_DB;
     use crate::settings::{get_default_settings, OpenAiRealtimeWhisperDelay};
+
+    fn preprocessing_request(
+        boost_db_override: Option<f32>,
+        noise_cancellation_override: Option<bool>,
+        filter_silence_override: Option<bool>,
+    ) -> BenchmarkRunRequest {
+        BenchmarkRunRequest {
+            clip_id: "clip".to_string(),
+            profile_id: None,
+            model_selection_override: None,
+            boost_db_override,
+            noise_cancellation_override,
+            filter_silence_override,
+            vad_threshold_override: None,
+            vad_backend_override: None,
+            label: None,
+        }
+    }
+
+    #[test]
+    fn history_clips_skip_capture_preprocessing_unless_overridden() {
+        let mut settings = get_default_settings();
+        settings.microphone_input_boost_db = 6.0;
+        settings.microphone_noise_cancellation_enabled = true;
+        settings.filter_silence = true;
+
+        assert_eq!(
+            resolve_clip_preprocessing(
+                &preprocessing_request(None, None, None),
+                &settings,
+                HISTORY_CLIP_DEVICE_LABEL,
+            ),
+            (0.0, false, false)
+        );
+        assert_eq!(
+            resolve_clip_preprocessing(
+                &preprocessing_request(Some(3.0), Some(true), Some(true)),
+                &settings,
+                HISTORY_CLIP_DEVICE_LABEL,
+            ),
+            (3.0, true, true)
+        );
+        let (boost_db, noise_cancellation, filter_silence) = resolve_clip_preprocessing(
+            &preprocessing_request(None, None, None),
+            &settings,
+            "USB Mic",
+        );
+        assert!(boost_db > 0.0);
+        assert!(noise_cancellation);
+        assert!(filter_silence);
+    }
 
     static NEXT_TEST_DIR_ID: AtomicU64 = AtomicU64::new(1);
 

@@ -474,7 +474,14 @@ export const BenchmarkSettings: React.FC = () => {
       ? settings.selected_microphone
       : t("benchmark.recording.defaultMic", "Default");
 
+  // Mirrors HISTORY_CLIP_DEVICE_LABEL in commands/benchmark.rs: History clips
+  // were already processed at capture, so runs skip boost/RNNoise/VAD by default.
+  const isHistoryClip =
+    selectedClip?.deviceName ===
+    "History recording (already processed at capture)";
+
   const currentBoostDb = useMemo(() => {
+    if (isHistoryClip) return 0;
     const boostMap = ((settings as any)?.microphone_input_boost_db_by_device ??
       {}) as Record<string, number>;
     // Mirrors the backend: a clip recorded on "Default" uses the default-device
@@ -491,12 +498,12 @@ export const BenchmarkSettings: React.FC = () => {
       ((settings as any)?.microphone_input_boost_db as number | undefined) ??
       0
     );
-  }, [selectedClip?.deviceName, settings]);
+  }, [isHistoryClip, selectedClip?.deviceName, settings]);
 
-  const currentNoiseCancellation = Boolean(
-    settings?.microphone_noise_cancellation_enabled,
-  );
-  const currentFilterSilence = settings?.filter_silence ?? true;
+  const currentNoiseCancellation =
+    !isHistoryClip && Boolean(settings?.microphone_noise_cancellation_enabled);
+  const currentFilterSilence =
+    !isHistoryClip && (settings?.filter_silence ?? true);
   const currentVadThreshold = settings?.vad_threshold ?? 0.3;
 
   const effectiveLlmEnabled = useMemo(() => {
