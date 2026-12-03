@@ -6,6 +6,14 @@ Small rolling log of upstream commits integrated into `main`.
 This file is maintained from `main` only.
 Non-`main` branches must not carry or update independent copies.
 
+Reviewed intake (2026-12-03)
+
+- Safe review cursor `ac669351` — fix(macos): mute faster through CoreAudio
+  (#2443). Reviewed the two commits after `e95d4888`. The range has no merges.
+- `48b327ab` was adapted in `d3dfd8561` (localized overlay cancel label).
+- `ac669351` was adapted in `d21fe2231` (CoreAudio mute). Its macOS-only test
+  was not ported because the fork's `audio.rs` has no test module. Not compiled.
+
 Reviewed intake (2026-11-28)
 
 - Safe review cursor `e95d4888` — fix: connect directly to loopback
