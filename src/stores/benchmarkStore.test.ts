@@ -219,6 +219,40 @@ describe("benchmarkStore state sync and clip management", () => {
     expect(useBenchmarkStore.getState().resultsFilter).toBe("all");
   });
 
+  test("syncState restores an active backend recording after a window reload, but not over a local start in flight", async () => {
+    backend = async (command) => {
+      if (command === "benchmark_get_state") {
+        return { clips: [], results: [], recordingStartedAtMs: 1234 };
+      }
+    };
+    await useBenchmarkStore.getState().syncState();
+    expect(useBenchmarkStore.getState().isRecording).toBe(true);
+    expect(useBenchmarkStore.getState().recordingStartedAt).toBe(1234);
+
+    backend = async (command) => {
+      if (command === "benchmark_get_state") {
+        return { clips: [], results: [], recordingStartedAtMs: null };
+      }
+    };
+    await useBenchmarkStore.getState().syncState();
+    expect(useBenchmarkStore.getState().isRecording).toBe(false);
+    expect(useBenchmarkStore.getState().recordingStartedAt).toBeNull();
+
+    const snapshot = deferred<any>();
+    const start = deferred<void>();
+    backend = async (command) => {
+      if (command === "benchmark_get_state") return snapshot.promise;
+      if (command === "benchmark_start_recording") return start.promise;
+    };
+    const sync = useBenchmarkStore.getState().syncState();
+    const recording = useBenchmarkStore.getState().startRecording();
+    start.resolve();
+    await recording;
+    snapshot.resolve({ clips: [], results: [], recordingStartedAtMs: null });
+    await sync;
+    expect(useBenchmarkStore.getState().isRecording).toBe(true);
+  });
+
   test("importFromHistory prepends and selects the imported clip, and propagates errors without touching clips", async () => {
     const existing = makeClip("clip-1", "Clip #1");
     const imported = makeClip("clip-2", "Clip #2 · History");

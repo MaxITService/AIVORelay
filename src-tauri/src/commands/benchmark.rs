@@ -47,6 +47,7 @@ const BENCHMARK_STATE_FILE: &str = "state.json";
 struct ActiveBenchmarkRecording {
     recorder: AudioRecorder,
     device_name: String,
+    started_at_ms: i64,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -153,6 +154,9 @@ pub struct BenchmarkStateSnapshot {
     pub results: Vec<BenchmarkRunResult>,
     pub is_running: bool,
     pub progress: Option<BenchmarkRunProgress>,
+    /// Start time of the active benchmark recording, so a reloaded window can
+    /// show Stop again instead of losing the running recording.
+    pub recording_started_at_ms: Option<i64>,
 }
 
 #[derive(Debug, Clone, Deserialize, Type)]
@@ -773,6 +777,7 @@ pub async fn benchmark_start_recording(app: AppHandle) -> Result<(), String> {
             Ok(ActiveBenchmarkRecording {
                 recorder,
                 device_name,
+                started_at_ms: now_unix_ms(),
             })
         },
     )
@@ -992,12 +997,18 @@ pub async fn benchmark_import_history_entry(
 #[tauri::command]
 #[specta::specta]
 pub fn benchmark_get_state(app: AppHandle) -> Result<BenchmarkStateSnapshot, String> {
+    let recording_started_at_ms = ACTIVE_RECORDING
+        .lock()
+        .map_err(|_| "Benchmark recorder lock poisoned".to_string())?
+        .as_ref()
+        .map(|active| active.started_at_ms);
     with_state_mut(&app, false, |_dir, state| {
         Ok(BenchmarkStateSnapshot {
             clips: state.clips.clone(),
             results: state.results.clone(),
             is_running: IS_RUNNING.load(Ordering::SeqCst),
             progress: RUN_PROGRESS.lock().unwrap_or_else(|err| err.into_inner()).clone(),
+            recording_started_at_ms,
         })
     })
 }

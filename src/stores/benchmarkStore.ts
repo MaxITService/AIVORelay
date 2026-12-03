@@ -56,6 +56,7 @@ export interface BenchmarkStateSnapshot {
   results: BenchmarkRunResult[];
   isRunning?: boolean;
   progress?: BenchmarkProgress | null;
+  recordingStartedAtMs?: number | null;
 }
 
 export type BenchmarkTargetMode = "active" | "profile" | "custom";
@@ -317,6 +318,21 @@ export const useBenchmarkStore = create<BenchmarkStoreState>((set, get) => ({
           progress: isRunning ? snapshot.progress ?? null : null,
           cancelling: isRunning && prev.cancelling,
         };
+        // A reloaded window starts with isRecording=false while the backend may
+        // still be recording; adopt the backend state unless a local start/stop
+        // changed it while this snapshot was in flight.
+        const recordingUntouched =
+          prev.isRecording === initial.isRecording &&
+          !prev.recordingStarting &&
+          !initial.recordingStarting &&
+          !stopRecordingInFlight;
+        const backendStartedAt = snapshot.recordingStartedAtMs ?? null;
+        const recoveredRecording = recordingUntouched
+          ? {
+              isRecording: backendStartedAt !== null,
+              recordingStartedAt: backendStartedAt,
+            }
+          : {};
         const selectedStillExists =
           prev.selectedClipId !== null &&
           clips.some((clip) => clip.id === prev.selectedClipId);
@@ -331,6 +347,7 @@ export const useBenchmarkStore = create<BenchmarkStoreState>((set, get) => ({
           selectedClipId: nextSelectedClipId,
           resultsFilter: nextFilter,
           ...recoveredRun,
+          ...recoveredRecording,
         };
       });
     } catch (error) {
