@@ -5236,7 +5236,12 @@ export type BenchmarkRunEvent = { type: "progress"; data: BenchmarkRunProgress }
 export type BenchmarkRunProgress = { current: number; total: number; stepLabel: string }
 export type BenchmarkRunRequest = { clipId: string; profileId: string | null; modelSelectionOverride: SttModelSelection | null; boostDbOverride: number | null; noiseCancellationOverride: boolean | null; filterSilenceOverride: boolean | null; vadThresholdOverride: number | null; vadBackendOverride: VadBackend | null; label: string | null }
 export type BenchmarkRunResult = { id: string; clipId?: string; clipName?: string; timestampMs: number; label: string; profileName: string; providerLabel: string; modelLabel: string; isLive: boolean; text: string; rawText?: string | null; llmPostProcessed?: boolean; error: string | null; durationMs: number; clipDurationSeconds: number; processedDurationSeconds: number; settingsText: string }
-export type BenchmarkStateSnapshot = { clips: BenchmarkClipInfo[]; results: BenchmarkRunResult[]; isRunning: boolean; progress: BenchmarkRunProgress | null }
+export type BenchmarkStateSnapshot = { clips: BenchmarkClipInfo[]; results: BenchmarkRunResult[]; isRunning: boolean; progress: BenchmarkRunProgress | null; 
+/**
+ * Start time of the active benchmark recording, so a reloaded window can
+ * show Stop again instead of losing the running recording.
+ */
+recordingStartedAtMs: number | null }
 export type BindingResponse = { success: boolean; binding: ShortcutBinding | null; error: string | null }
 export type BundledExtensionExportResult = { exportPath: string; extensionId: string; configuredOrigin: string; generatedPassword: string; reusedExistingId: boolean; replacedExistingExport: boolean }
 export type ChineseScript = "as_transcribed" | "simplified" | "traditional" | "traditional_tw" | "traditional_hk"
