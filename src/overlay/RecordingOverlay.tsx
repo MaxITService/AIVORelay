@@ -1800,6 +1800,7 @@ const RecordingOverlay: React.FC = () => {
               className={`cancel-button ${customOverlayEnabled ? "" : "cancel-button-legacy"} ${
                 appearance.cancel_button_invisible ? "cancel-button--invisible" : ""
               }`}
+              aria-label={t("tray.cancel")}
               onClick={() => {
                 commands.cancelOperation();
               }}
