@@ -1118,9 +1118,14 @@ impl SonioxSttManager {
             .send()
             .await?;
 
-        if !response.status().is_success() {
+        let status = response.status();
+        if !status.is_success() {
             let body = response.text().await.unwrap_or_default();
-            return Err(anyhow!("Failed to upload file: {}", body));
+            return Err(SonioxHttpError {
+                status,
+                message: format!("Failed to upload file: {}", body),
+            }
+            .into());
         }
 
         let payload: FileUploadResponse = response.json().await?;
@@ -1295,9 +1300,14 @@ impl SonioxSttManager {
             .send()
             .await?;
 
-        if !response.status().is_success() {
+        let status = response.status();
+        if !status.is_success() {
             let body = response.text().await.unwrap_or_default();
-            return Err(anyhow!("Failed to get transcript: {}", body));
+            return Err(SonioxHttpError {
+                status,
+                message: format!("Failed to get transcript: {}", body),
+            }
+            .into());
         }
 
         let raw_text = response.text().await?;
@@ -2008,6 +2018,31 @@ mod tests {
         let err = anyhow!("temporary network hiccup");
 
         assert!(SonioxSttManager::should_retry("Soniox file upload", &err));
+    }
+
+    #[test]
+    fn permanent_http_client_errors_are_not_retried() {
+        let http_error = |status| -> anyhow::Error {
+            SonioxHttpError {
+                status,
+                message: "Failed to upload file: rejected".to_string(),
+            }
+            .into()
+        };
+        for operation in ["Soniox file upload", "Soniox get transcript"] {
+            assert!(!SonioxSttManager::should_retry(
+                operation,
+                &http_error(reqwest::StatusCode::UNAUTHORIZED)
+            ));
+            assert!(SonioxSttManager::should_retry(
+                operation,
+                &http_error(reqwest::StatusCode::TOO_MANY_REQUESTS)
+            ));
+            assert!(SonioxSttManager::should_retry(
+                operation,
+                &http_error(reqwest::StatusCode::BAD_GATEWAY)
+            ));
+        }
     }
 
     #[test]
