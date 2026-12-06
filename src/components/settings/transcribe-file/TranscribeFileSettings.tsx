@@ -1259,7 +1259,11 @@ export const TranscribeFileSettings: React.FC = () => {
 
   const batchDisabledReason = isGeminiLiveFileUnsupported
     ? t("transcribeFile.liveModelUnsupported")
-    : reson8SubtitleUnsupportedError ?? geminiCompatibilityError;
+    : reson8SubtitleUnsupportedError ??
+      geminiCompatibilityError ??
+      (isGeminiFile && !parsedGeminiVocabulary.safeToPersist
+        ? (parsedGeminiVocabulary.errors[0]?.message ?? null)
+        : null);
   const addBatchFiles = useCallback((paths: string[]) => {
     if (batchDisabledReason) {
       setError(batchDisabledReason);
