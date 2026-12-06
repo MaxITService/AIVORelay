@@ -493,11 +493,12 @@ export const BenchmarkSettings: React.FC = () => {
       deviceName && deviceName.trim().toLowerCase() !== "default"
         ? deviceName.trim()
         : "__default__";
-    return (
+    const storedDb =
       boostMap[deviceKey] ??
       ((settings as any)?.microphone_input_boost_db as number | undefined) ??
-      0
-    );
+      0;
+    // Same 0..17 dB clamp the backend applies before boosting.
+    return Number.isFinite(storedDb) ? Math.min(Math.max(storedDb, 0), 17) : 0;
   }, [isHistoryClip, selectedClip?.deviceName, settings]);
 
   const currentNoiseCancellation =
