@@ -864,13 +864,15 @@ pub async fn benchmark_stop_recording(app: AppHandle) -> Result<BenchmarkClipInf
     saved
 }
 
-/// Label shown as the clip's "device" for audio copied from History. History
-/// recordings already went through the dictation-time boost/RNNoise/VAD.
+/// Label shown as the clip's "device" for audio copied from History; also how
+/// runs recognize History clips. History recordings already went through the
+/// dictation-time boost/RNNoise (and VAD, except for live dictation).
 const HISTORY_CLIP_DEVICE_LABEL: &str = "History recording (already processed at capture)";
 
-/// Boost dB, RNNoise and Filter Silence for a run. History clips already went
-/// through them at capture, so by default they are not applied a second time;
-/// explicit request overrides still win.
+/// Boost dB, RNNoise and Filter Silence for a run. History clips were already
+/// boosted and denoised at capture, so by default those are not applied a second
+/// time; explicit request overrides still win. Filter Silence still follows the
+/// settings: live dictation saves its History audio before silence filtering.
 fn resolve_clip_preprocessing(
     request: &BenchmarkRunRequest,
     settings: &AppSettings,
@@ -895,7 +897,7 @@ fn resolve_clip_preprocessing(
         .unwrap_or(!is_history_clip && settings.microphone_noise_cancellation_enabled);
     let filter_silence = request
         .filter_silence_override
-        .unwrap_or(!is_history_clip && settings.filter_silence);
+        .unwrap_or(settings.filter_silence);
     (boost_db, noise_cancellation, filter_silence)
 }
 
@@ -1490,7 +1492,7 @@ mod tests {
     }
 
     #[test]
-    fn history_clips_skip_capture_preprocessing_unless_overridden() {
+    fn history_clips_skip_capture_boost_and_rnnoise_unless_overridden() {
         let mut settings = get_default_settings();
         settings.microphone_input_boost_db = 6.0;
         settings.microphone_noise_cancellation_enabled = true;
@@ -1502,15 +1504,15 @@ mod tests {
                 &settings,
                 HISTORY_CLIP_DEVICE_LABEL,
             ),
-            (0.0, false, false)
+            (0.0, false, true)
         );
         assert_eq!(
             resolve_clip_preprocessing(
-                &preprocessing_request(Some(3.0), Some(true), Some(true)),
+                &preprocessing_request(Some(3.0), Some(true), Some(false)),
                 &settings,
                 HISTORY_CLIP_DEVICE_LABEL,
             ),
-            (3.0, true, true)
+            (3.0, true, false)
         );
         let (boost_db, noise_cancellation, filter_silence) = resolve_clip_preprocessing(
             &preprocessing_request(None, None, None),
