@@ -2122,21 +2122,28 @@ fn format_handshake_error(
                 .and_then(|value| value.to_str().ok())
                 .map(str::trim)
                 .filter(|value| !value.is_empty());
+            // Keep the body even when the header is present: a generic header can
+            // hide the ZRM code in the body that triggers the zero-retention hint.
+            let body_snippet = response
+                .body()
+                .as_deref()
+                .map(|body| String::from_utf8_lossy(body).trim().chars().take(300).collect::<String>())
+                .filter(|snippet| !snippet.is_empty() && Some(snippet.as_str()) != header_msg);
             if status.is_redirection() {
                 format!("ElevenLabs WebSocket redirects are disallowed ({status})")
-            } else if let Some(header_msg) = header_msg {
-                format!("ElevenLabs handshake rejected ({status}): {header_msg}")
-            } else if let Some(body) = response.body() {
-                let body_text = String::from_utf8_lossy(body);
-                let trimmed = body_text.trim();
-                if trimmed.is_empty() {
-                    format!("ElevenLabs handshake rejected ({status})")
-                } else {
-                    let snippet: String = trimmed.chars().take(300).collect();
-                    format!("ElevenLabs handshake rejected ({status}): {snippet}")
-                }
             } else {
-                format!("ElevenLabs handshake rejected ({status})")
+                match (header_msg, body_snippet) {
+                    (Some(header_msg), Some(snippet)) => {
+                        format!("ElevenLabs handshake rejected ({status}): {header_msg} ({snippet})")
+                    }
+                    (Some(message), None) => {
+                        format!("ElevenLabs handshake rejected ({status}): {message}")
+                    }
+                    (None, Some(message)) => {
+                        format!("ElevenLabs handshake rejected ({status}): {message}")
+                    }
+                    (None, None) => format!("ElevenLabs handshake rejected ({status})"),
+                }
             }
         }
         other => format!("Failed to connect to ElevenLabs WebSocket: {other}"),
@@ -2673,6 +2680,18 @@ mod tests {
         assert!(!redirect_msg.contains("evil.example.com"));
         assert!(!redirect_msg.contains("sutkn_secret123"));
         assert!(!redirect_msg.contains("secret-xi-api-key"));
+
+        let rejected_response = tokio_tungstenite::tungstenite::http::Response::builder()
+            .status(tokio_tungstenite::tungstenite::http::StatusCode::FORBIDDEN)
+            .header("x-error-message", "Forbidden")
+            .body(Some(br#"{"detail":"zrm_not_allowed"}"#.to_vec()))
+            .unwrap();
+        let rejected_msg = format_handshake_error(
+            tokio_tungstenite::tungstenite::Error::Http(rejected_response),
+            "secret-xi-api-key",
+        );
+        assert!(rejected_msg.contains("Forbidden"), "{rejected_msg}");
+        assert!(rejected_msg.contains("zrm_not_allowed"), "{rejected_msg}");
     }
 
     #[test]
