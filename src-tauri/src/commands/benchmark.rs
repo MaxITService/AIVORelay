@@ -157,6 +157,8 @@ pub struct BenchmarkStateSnapshot {
     /// Start time of the active benchmark recording, so a reloaded window can
     /// show Stop again instead of losing the running recording.
     pub recording_started_at_ms: Option<i64>,
+    /// True while a benchmark recording is opening the microphone.
+    pub recording_starting: bool,
 }
 
 #[derive(Debug, Clone, Deserialize, Type)]
@@ -1004,6 +1006,8 @@ pub fn benchmark_get_state(app: AppHandle) -> Result<BenchmarkStateSnapshot, Str
         .map_err(|_| "Benchmark recorder lock poisoned".to_string())?
         .as_ref()
         .map(|active| active.started_at_ms);
+    let recording_starting =
+        recording_started_at_ms.is_none() && RECORDING_STARTING.load(Ordering::SeqCst);
     with_state_mut(&app, false, |_dir, state| {
         Ok(BenchmarkStateSnapshot {
             clips: state.clips.clone(),
@@ -1011,6 +1015,7 @@ pub fn benchmark_get_state(app: AppHandle) -> Result<BenchmarkStateSnapshot, Str
             is_running: IS_RUNNING.load(Ordering::SeqCst),
             progress: RUN_PROGRESS.lock().unwrap_or_else(|err| err.into_inner()).clone(),
             recording_started_at_ms,
+            recording_starting,
         })
     })
 }

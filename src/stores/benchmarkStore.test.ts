@@ -30,10 +30,11 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-async function until(condition: () => boolean) {
-  for (let turn = 0; turn < 100; turn += 1) {
+async function until(condition: () => boolean, timeoutMs = 0) {
+  const deadline = Date.now() + timeoutMs;
+  for (let turn = 0; turn < 100 || Date.now() < deadline; turn += 1) {
     if (condition()) return;
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    await new Promise<void>((resolve) => setTimeout(resolve, timeoutMs ? 10 : 0));
   }
   throw new Error("Store did not reach the expected state");
 }
@@ -219,7 +220,7 @@ describe("benchmarkStore state sync and clip management", () => {
     expect(useBenchmarkStore.getState().resultsFilter).toBe("all");
   });
 
-  test("syncState restores an active backend recording after a window reload, but not over a local start in flight", async () => {
+  test("syncState restores a starting or active backend recording after a window reload, but not over a local start in flight", async () => {
     backend = async (command) => {
       if (command === "benchmark_get_state") {
         return { clips: [], results: [], recordingStartedAtMs: 1234 };
@@ -237,6 +238,30 @@ describe("benchmarkStore state sync and clip management", () => {
     await useBenchmarkStore.getState().syncState();
     expect(useBenchmarkStore.getState().isRecording).toBe(false);
     expect(useBenchmarkStore.getState().recordingStartedAt).toBeNull();
+
+    // Reload while the backend is still opening the microphone.
+    backend = async (command) => {
+      if (command === "benchmark_get_state") {
+        return { clips: [], results: [], recordingStartedAtMs: null, recordingStarting: true };
+      }
+    };
+    await useBenchmarkStore.getState().syncState();
+    expect(useBenchmarkStore.getState().recordingStarting).toBe(true);
+    expect(useBenchmarkStore.getState().isRecording).toBe(false);
+    backend = async (command) => {
+      if (command === "benchmark_get_state") {
+        return { clips: [], results: [], recordingStartedAtMs: 5678, recordingStarting: false };
+      }
+    };
+    await until(() => useBenchmarkStore.getState().isRecording, 2000);
+    expect(useBenchmarkStore.getState().recordingStarting).toBe(false);
+    expect(useBenchmarkStore.getState().recordingStartedAt).toBe(5678);
+    backend = async (command) => {
+      if (command === "benchmark_get_state") {
+        return { clips: [], results: [], recordingStartedAtMs: null };
+      }
+    };
+    await useBenchmarkStore.getState().syncState();
 
     const snapshot = deferred<any>();
     const start = deferred<void>();

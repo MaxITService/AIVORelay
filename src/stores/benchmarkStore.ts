@@ -57,6 +57,7 @@ export interface BenchmarkStateSnapshot {
   isRunning?: boolean;
   progress?: BenchmarkProgress | null;
   recordingStartedAtMs?: number | null;
+  recordingStarting?: boolean;
 }
 
 export type BenchmarkTargetMode = "active" | "profile" | "custom";
@@ -233,6 +234,7 @@ let pendingCancellation: Promise<void> | null = null;
 let ownsRun = false;
 let latestSnapshotRequest = 0;
 let recoveryPoll: ReturnType<typeof setTimeout> | null = null;
+let startRecordingInFlight = false;
 let stopRecordingInFlight = false;
 
 async function runBenchmarkRequests(requests: BenchmarkRunRequest[]): Promise<void> {
@@ -319,17 +321,19 @@ export const useBenchmarkStore = create<BenchmarkStoreState>((set, get) => ({
           cancelling: isRunning && prev.cancelling,
         };
         // A reloaded window starts with isRecording=false while the backend may
-        // still be recording; adopt the backend state unless a local start/stop
-        // changed it while this snapshot was in flight.
+        // still be starting or running a recording; adopt the backend state unless
+        // a local start/stop is in flight or changed it during this snapshot.
         const recordingUntouched =
           prev.isRecording === initial.isRecording &&
-          !prev.recordingStarting &&
-          !initial.recordingStarting &&
+          prev.recordingStarting === initial.recordingStarting &&
+          !startRecordingInFlight &&
           !stopRecordingInFlight;
         const backendStartedAt = snapshot.recordingStartedAtMs ?? null;
         const recoveredRecording = recordingUntouched
           ? {
               isRecording: backendStartedAt !== null,
+              recordingStarting:
+                backendStartedAt === null && Boolean(snapshot.recordingStarting),
               recordingStartedAt: backendStartedAt,
             }
           : {};
@@ -353,7 +357,11 @@ export const useBenchmarkStore = create<BenchmarkStoreState>((set, get) => ({
     } catch (error) {
       console.error("Failed to sync benchmark state:", error);
     } finally {
-      const recovering = !ownsRun && get().isRunning;
+      // Keep polling while recovering a run or a recording start owned by an
+      // earlier window, so the UI reaches its final state without a click.
+      const recovering =
+        (!ownsRun && get().isRunning) ||
+        (!startRecordingInFlight && get().recordingStarting);
       if (recovering && recoveryPoll === null) {
         recoveryPoll = setTimeout(() => {
           recoveryPoll = null;
@@ -377,6 +385,7 @@ export const useBenchmarkStore = create<BenchmarkStoreState>((set, get) => ({
     const state = get();
     if (state.isRecording || state.recordingStarting || state.isRunning) return;
     set({ lastError: null, recordingStarting: true });
+    startRecordingInFlight = true;
     try {
       await invoke("benchmark_start_recording");
       set({
@@ -391,6 +400,8 @@ export const useBenchmarkStore = create<BenchmarkStoreState>((set, get) => ({
         recordingStartedAt: null,
         lastError: error instanceof Error ? error.message : String(error),
       });
+    } finally {
+      startRecordingInFlight = false;
     }
   },
 
