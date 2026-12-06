@@ -475,7 +475,7 @@ export const BenchmarkSettings: React.FC = () => {
       : t("benchmark.recording.defaultMic", "Default");
 
   // Mirrors HISTORY_CLIP_DEVICE_LABEL in commands/benchmark.rs: History clips
-  // were already processed at capture, so runs skip boost/RNNoise/VAD by default.
+  // were already boosted/denoised at capture, so runs skip boost/RNNoise by default.
   const isHistoryClip =
     selectedClip?.deviceName ===
     "History recording (already processed at capture)";
@@ -502,8 +502,7 @@ export const BenchmarkSettings: React.FC = () => {
 
   const currentNoiseCancellation =
     !isHistoryClip && Boolean(settings?.microphone_noise_cancellation_enabled);
-  const currentFilterSilence =
-    !isHistoryClip && (settings?.filter_silence ?? true);
+  const currentFilterSilence = settings?.filter_silence ?? true;
   const currentVadThreshold = settings?.vad_threshold ?? 0.3;
 
   const effectiveLlmEnabled = useMemo(() => {
