@@ -1490,6 +1490,7 @@ mod llm_live_insert_tests {
 /// If `profile` is None (default profile), uses global settings.
 /// If `force_manual` is true, the enable flag gates are bypassed.
 /// If `live` is Some, the answer is streamed and inserted while it arrives.
+/// `notice_source` keeps Benchmark warnings apart from dictation warnings.
 async fn maybe_post_process_transcription(
     app: &AppHandle,
     settings: &AppSettings,
@@ -1497,12 +1498,13 @@ async fn maybe_post_process_transcription(
     template_context: &LlmTemplateContext,
     force_manual: bool,
     live: Option<&mut LlmLiveInsert>,
+    notice_source: &'static str,
 ) -> PostProcessTranscriptionOutcome {
-    let generation = crate::notices::begin_next(app, "postprocess");
+    let generation = crate::notices::begin_next(app, notice_source);
     let result = maybe_post_process_transcription_inner(app, settings, profile, template_context,
-        force_manual, live, generation).await;
+        force_manual, live, notice_source, generation).await;
     if matches!(&result, PostProcessTranscriptionOutcome::Processed { .. }) {
-        crate::notices::succeed(app, "postprocess", generation);
+        crate::notices::succeed(app, notice_source, generation);
     }
     result
 }
@@ -1514,6 +1516,7 @@ async fn maybe_post_process_transcription_inner(
     template_context: &LlmTemplateContext,
     force_manual: bool,
     live: Option<&mut LlmLiveInsert>,
+    notice_source: &'static str,
     notice_generation: u64,
 ) -> PostProcessTranscriptionOutcome {
     if is_blank_transcription(&template_context.output) {
@@ -1648,7 +1651,7 @@ async fn maybe_post_process_transcription_inner(
 
                     if result.trim().is_empty() {
                         debug!("Apple Intelligence returned an empty response");
-                        crate::notices::raise(app, "postprocess", Some(notice_generation), "warning", "Text processing failed",
+                        crate::notices::raise(app, notice_source, Some(notice_generation), "warning", "Text processing failed",
                             Some("errors.postProcessNoticeTitle"), Some("Apple Intelligence returned no text. The original transcript was kept.".into()), Some("speech"));
                         PostProcessTranscriptionOutcome::Skipped
                     } else {
@@ -1672,7 +1675,7 @@ async fn maybe_post_process_transcription_inner(
                     }
 
                     error!("Apple Intelligence post-processing failed: {}", err);
-                    crate::notices::raise(app, "postprocess", Some(notice_generation), "warning", "Text processing failed",
+                    crate::notices::raise(app, notice_source, Some(notice_generation), "warning", "Text processing failed",
                         Some("errors.postProcessNoticeTitle"), Some(err.to_string()), Some("speech"));
                     PostProcessTranscriptionOutcome::Skipped
                 }
@@ -1755,7 +1758,7 @@ async fn maybe_post_process_transcription_inner(
             };
             if is_blank_transcription(&content) {
                 warn!("LLM post-processing returned blank text; using the original transcription");
-                crate::notices::raise(app, "postprocess", Some(notice_generation), "warning", "Text processing failed",
+                crate::notices::raise(app, notice_source, Some(notice_generation), "warning", "Text processing failed",
                     Some("errors.postProcessNoticeTitle"), Some("The provider returned blank text. The original transcript was kept.".into()), Some("speech"));
                 return PostProcessTranscriptionOutcome::Skipped;
             }
@@ -1779,7 +1782,7 @@ async fn maybe_post_process_transcription_inner(
             }
 
             error!("LLM API response has no content");
-            crate::notices::raise(app, "postprocess", Some(notice_generation), "warning", "Text processing failed",
+            crate::notices::raise(app, notice_source, Some(notice_generation), "warning", "Text processing failed",
                 Some("errors.postProcessNoticeTitle"), Some("The provider returned no text. The original transcript was kept.".into()), Some("speech"));
             PostProcessTranscriptionOutcome::Skipped
         }
@@ -1797,7 +1800,7 @@ async fn maybe_post_process_transcription_inner(
                 provider.id,
                 e
             );
-            crate::notices::raise(app, "postprocess", Some(notice_generation), "warning", "Text processing failed",
+            crate::notices::raise(app, notice_source, Some(notice_generation), "warning", "Text processing failed",
                 Some("errors.postProcessNoticeTitle"), Some(e.to_string()), Some("speech"));
             PostProcessTranscriptionOutcome::Skipped
         }
@@ -7597,7 +7600,7 @@ pub(crate) async fn process_live_sound_transcription_text(app: AppHandle) -> Res
     );
 
     let result =
-        match maybe_post_process_transcription(&app, &settings, profile, &template_context, true, None)
+        match maybe_post_process_transcription(&app, &settings, profile, &template_context, true, None, "postprocess")
             .await
         {
             PostProcessTranscriptionOutcome::Processed { text, .. } => {
@@ -9265,6 +9268,7 @@ async fn process_transcription_output_with_live_insert(
             &template_context,
             force_post_process,
             live.as_deref_mut(),
+            if isolated { "benchmark_postprocess" } else { "postprocess" },
         )
         .await
         {
@@ -14992,6 +14996,7 @@ pub async fn preview_llm_process_action(app: AppHandle) -> Result<(), String> {
             &template_context,
             true,
             None,
+            "postprocess",
         )
         .await
         {
