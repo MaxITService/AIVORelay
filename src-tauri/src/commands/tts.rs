@@ -6,6 +6,7 @@ use crate::managers::local_tts::{
     LocalTtsKind, LocalTtsStatus, LOCAL_TTS_MODEL_REPO, LOCAL_TTS_MODEL_REVISION,
 };
 use crate::managers::provider_error::safe_text;
+use crate::managers::tts::effective_openai_tts_voice;
 use crate::managers::tts::{
     deepgram_tts_supports_speed, is_tts_output_collision, normalize_cartesia_language_code,
     normalize_deepgram_tts_speed, normalize_openai_tts_voice, FileConversionResult,
@@ -1029,7 +1030,17 @@ fn overlay_identity(settings: &TtsSettings) -> TtsOverlayIdentity {
             settings.deepgram_model.clone(),
             settings.deepgram_model.clone(),
         ),
-        TtsProvider::OpenAi => (settings.openai_model.clone(), settings.openai_voice.clone()),
+        TtsProvider::OpenAi => {
+            let model = if settings.openai_model.trim().is_empty() {
+                "gpt-4o-mini-tts"
+            } else {
+                settings.openai_model.trim()
+            };
+            (
+                settings.openai_model.clone(),
+                effective_openai_tts_voice(model, &settings.openai_voice).to_string(),
+            )
+        }
         TtsProvider::Murf => (settings.murf_model.clone(), settings.murf_voice.clone()),
         TtsProvider::ElevenLabs => (
             settings.elevenlabs_model.clone(),
@@ -4268,6 +4279,25 @@ mod tests {
         assert!(
             TtsManager::validate_synthesis_settings(&direct_invalid).is_err(),
             "direct synthesis validation must still reject tts-1 with cedar"
+        );
+    }
+
+    #[test]
+    fn overlay_identity_shows_the_voice_openai_tts1_actually_uses() {
+        let mut settings = TtsSettings {
+            provider: TtsProvider::OpenAi,
+            openai_model: "tts-1".to_string(),
+            openai_voice: crate::settings::DEFAULT_TTS_OPENAI_VOICE.to_string(),
+            ..TtsSettings::default()
+        };
+        assert_eq!(overlay_identity(&settings).voice, "alloy");
+        settings.openai_voice = "nova".to_string();
+        assert_eq!(overlay_identity(&settings).voice, "nova");
+        settings.openai_model = "gpt-4o-mini-tts".to_string();
+        settings.openai_voice = crate::settings::DEFAULT_TTS_OPENAI_VOICE.to_string();
+        assert_eq!(
+            overlay_identity(&settings).voice,
+            crate::settings::DEFAULT_TTS_OPENAI_VOICE
         );
     }
 

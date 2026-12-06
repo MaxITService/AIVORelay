@@ -187,7 +187,7 @@ pub(crate) fn normalize_openai_tts_voice(model: &str, voice: &str) -> String {
 
 /// Voice sent to OpenAI. Only the default voice (empty or the app default) is
 /// swapped for the tts-1 default; a voice the user chose is kept as is.
-fn effective_openai_tts_voice<'a>(model: &str, voice: &'a str) -> &'a str {
+pub(crate) fn effective_openai_tts_voice<'a>(model: &str, voice: &'a str) -> &'a str {
     let voice = voice.trim();
     if openai_model_is_legacy_tts1(model)
         && (voice.is_empty() || voice.eq_ignore_ascii_case(DEFAULT_TTS_OPENAI_VOICE))
