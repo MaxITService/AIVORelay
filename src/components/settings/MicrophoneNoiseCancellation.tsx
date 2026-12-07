@@ -1,4 +1,5 @@
 import React from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import { Wind } from "lucide-react";
 import { ToggleSwitch } from "../ui/ToggleSwitch";
@@ -22,6 +23,26 @@ export const MicrophoneNoiseCancellation: React.FC<MicrophoneNoiseCancellationPr
     const method = getSetting("microphone_noise_cancellation_method") ?? "rnnoise";
     const methodUpdating = isUpdating("microphone_noise_cancellation_method");
     const methodLabel = t("settings.sound.microphone.noiseCancellation.method");
+
+    const [preparingModel, setPreparingModel] = React.useState(false);
+
+    // A remembered DPDFNet-4 method may point at a deleted model file.
+    const setEnabled = async (checked: boolean) => {
+      if (checked && method === "dpdfnet4") {
+        setPreparingModel(true);
+        try {
+          await invoke("prepare_microphone_dpdfnet4_model");
+        } catch (error) {
+          toast.error(t("settings.sound.microphone.noiseCancellation.methodError"), {
+            description: error instanceof Error ? error.message : String(error),
+          });
+          return;
+        } finally {
+          setPreparingModel(false);
+        }
+      }
+      void updateSetting("microphone_noise_cancellation_enabled", checked);
+    };
 
     const selectMethod = async (value: string) => {
       if (value !== "rnnoise" && value !== "dpdfnet4") return;
@@ -79,13 +100,13 @@ export const MicrophoneNoiseCancellation: React.FC<MicrophoneNoiseCancellationPr
           <ToggleSwitch
             ariaLabel={t("settings.sound.microphone.noiseCancellation.title")}
             checked={enabled}
-            onChange={(checked) =>
-              updateSetting("microphone_noise_cancellation_enabled", checked)
+            onChange={(checked) => void setEnabled(checked)}
+            isUpdating={
+              preparingModel || isUpdating("microphone_noise_cancellation_enabled")
             }
-            isUpdating={isUpdating("microphone_noise_cancellation_enabled")}
           />
         </div>
-        {methodUpdating && (
+        {(methodUpdating || preparingModel) && (
           <p role="status" className="mt-1 text-xs text-[#b8b8b8]">
             {t("settings.sound.microphone.noiseCancellation.preparingMethod")}
           </p>
