@@ -8,7 +8,7 @@ pub mod vad;
 pub use audio::{
     encode_wav_bytes, is_microphone_access_denied, is_no_input_device_error, list_input_devices,
     list_output_devices, read_wav_samples, save_wav_file, verify_wav_file, AudioCaptureSource,
-    AudioRecorder, CpalDeviceInfo, StreamFrameCallback,
+    AudioRecorder, CaptureInterruption, CpalDeviceInfo, StreamFrameCallback,
 };
 pub use lang_id::detect_output_language;
 pub use text::{

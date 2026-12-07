@@ -3137,7 +3137,8 @@
           "rnnoise": "RNNoise",
           "dpdfnet4": "DPDFNet-4",
           "preparingMethod": "Preparing noise cancellation…",
-          "methodError": "Could not change the noise cancellation method"
+          "methodError": "Could not change the noise cancellation method",
+          "enableError": "Could not turn on noise cancellation"
         },
         "autoSelect": {
           "sectionTitle": "Automatic Microphone Selection",

@@ -3010,7 +3010,8 @@
           "rnnoise": "RNNoise",
           "dpdfnet4": "DPDFNet-4",
           "preparingMethod": "Подготовка шумоподавления…",
-          "methodError": "Не удалось изменить метод шумоподавления"
+          "methodError": "Не удалось изменить метод шумоподавления",
+          "enableError": "Не удалось включить шумоподавление"
         },
         "autoSelect": {
           "sectionTitle": "Автоматический выбор микрофона",
