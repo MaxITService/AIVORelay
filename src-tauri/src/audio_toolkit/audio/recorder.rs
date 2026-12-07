@@ -33,6 +33,12 @@ const MAX_DRAIN_CHUNK: Duration = Duration::from_millis(50);
 const PAUSE_ACK_TIMEOUT: Duration = Duration::from_secs(2);
 /// Bluetooth devices can take several seconds to start a stream.
 const OPEN_TIMEOUT: Duration = Duration::from_secs(10);
+/// An open stream that has never delivered a callback is treated as dead.
+const NO_AUDIO_TIMEOUT: Duration = Duration::from_secs(10);
+/// A stream whose callbacks stop for this long is treated as stalled.
+const STALL_TIMEOUT: Duration = Duration::from_secs(5);
+/// System sleep at least this long invalidates the capture stream.
+const SLEEP_DETECT_MIN: Duration = Duration::from_secs(1);
 
 enum Cmd {
     /// Begin capturing and acknowledge only after the first real audio chunk
@@ -54,6 +60,8 @@ struct CaptureTransportState {
     pause_requested: AtomicBool,
     pause_acknowledged: AtomicBool,
     overrun_samples: AtomicU64,
+    /// Device callbacks seen so far, for the consumer's stall watchdog.
+    callbacks: AtomicU64,
     /// The first error cpal reported for this stream, for the consumer to log.
     stream_error_detail: Mutex<Option<String>>,
 }
@@ -67,6 +75,22 @@ pub enum AudioCaptureSource {
 pub struct CaptureReport {
     pub samples: Vec<f32>,
     pub input_silent: bool,
+    /// Why the stream stopped delivering audio, when it did. The samples keep
+    /// whatever was captured before that.
+    pub interruption: Option<CaptureInterruption>,
+}
+
+/// A capture stream failure that the next recording recovers from by reopening.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CaptureInterruption {
+    /// The stream opened but never delivered audio.
+    NoAudio,
+    /// The stream delivered audio and then stopped.
+    Stalled,
+    /// The system went to sleep while the stream was open.
+    Suspended,
+    /// The audio backend reported an error.
+    StreamError,
 }
 
 pub type StreamFrameCallback = Arc<dyn Fn(Vec<f32>) + Send + Sync + 'static>;
@@ -668,6 +692,7 @@ impl AudioRecorder {
         T: Sample + SizedSample + Copy,
         f32: cpal::FromSample<T>,
     {
+        transport.callbacks.fetch_add(1, Ordering::Relaxed);
         if channels == 0 {
             return;
         }
@@ -923,7 +948,8 @@ fn visualizer_window_size(sample_rate: u32) -> usize {
 mod tests {
     use super::{
         drain_available_samples, is_microphone_access_denied, is_no_input_device_error,
-        run_consumer, AudioCaptureSource, AudioRecorder, CaptureTransportState, Cmd,
+        run_consumer, AudioCaptureSource, AudioRecorder, CaptureInterruption,
+        CaptureTransportState, CaptureWatchdog, Cmd,
     };
     use crate::audio_toolkit::constants;
     use rtrb::RingBuffer;
@@ -933,7 +959,7 @@ mod tests {
             mpsc, Arc, Mutex,
         },
         thread,
-        time::Duration,
+        time::{Duration, Instant},
     };
 
     #[test]
@@ -1153,6 +1179,53 @@ mod tests {
         // open() take the rebuild path.
         let recorder = AudioRecorder::new().expect("recorder");
         assert!(!recorder.needs_reopen());
+    }
+
+    #[test]
+    fn watchdog_reports_a_stream_that_never_delivers_audio() {
+        let opened = Instant::now();
+        let mut watchdog = CaptureWatchdog::new(opened);
+        assert_eq!(watchdog.tick(opened + Duration::from_secs(9), 0, Duration::ZERO), None);
+        assert_eq!(
+            watchdog.tick(opened + Duration::from_secs(10), 0, Duration::ZERO),
+            Some(CaptureInterruption::NoAudio)
+        );
+        assert_eq!(watchdog.tick(opened + Duration::from_secs(20), 0, Duration::ZERO), None);
+    }
+
+    #[test]
+    fn watchdog_reports_callbacks_that_stop() {
+        let opened = Instant::now();
+        let mut watchdog = CaptureWatchdog::new(opened);
+        assert_eq!(watchdog.tick(opened + Duration::from_secs(1), 50, Duration::ZERO), None);
+        assert_eq!(watchdog.tick(opened + Duration::from_secs(5), 50, Duration::ZERO), None);
+        assert_eq!(
+            watchdog.tick(opened + Duration::from_secs(6), 50, Duration::ZERO),
+            Some(CaptureInterruption::Stalled)
+        );
+    }
+
+    #[test]
+    fn watchdog_ignores_a_slow_consumer_while_callbacks_continue() {
+        let opened = Instant::now();
+        let mut watchdog = CaptureWatchdog::new(opened);
+        assert_eq!(watchdog.tick(opened + Duration::from_secs(30), 3_000, Duration::ZERO), None);
+        assert_eq!(watchdog.tick(opened + Duration::from_secs(34), 3_001, Duration::ZERO), None);
+    }
+
+    #[test]
+    fn watchdog_reports_system_sleep() {
+        let opened = Instant::now();
+        let mut watchdog = CaptureWatchdog::new(opened);
+        assert_eq!(
+            watchdog.tick(opened, 0, Duration::from_millis(100)),
+            None,
+            "clock jitter is not sleep"
+        );
+        assert_eq!(
+            watchdog.tick(opened, 10, Duration::from_secs(60)),
+            Some(CaptureInterruption::Suspended)
+        );
     }
 
     #[test]
@@ -1788,6 +1861,125 @@ impl CapturePipeline {
     }
 }
 
+/// Detects a capture stream that stopped calling back without reporting an
+/// error. It counts device callbacks rather than timing the consumer loop,
+/// which can itself block for seconds (for example while loading a model).
+struct CaptureWatchdog {
+    opened_at: Instant,
+    last_callbacks: u64,
+    last_progress: Instant,
+    tripped: bool,
+}
+
+impl CaptureWatchdog {
+    fn new(now: Instant) -> Self {
+        Self {
+            opened_at: now,
+            last_callbacks: 0,
+            last_progress: now,
+            tripped: false,
+        }
+    }
+
+    /// Returns the first failure observed; later ticks return nothing.
+    fn tick(
+        &mut self,
+        now: Instant,
+        callbacks: u64,
+        slept: Duration,
+    ) -> Option<CaptureInterruption> {
+        if self.tripped {
+            return None;
+        }
+        let verdict = if slept >= SLEEP_DETECT_MIN {
+            Some(CaptureInterruption::Suspended)
+        } else if callbacks != self.last_callbacks {
+            self.last_callbacks = callbacks;
+            self.last_progress = now;
+            None
+        } else if callbacks == 0 {
+            (now.duration_since(self.opened_at) >= NO_AUDIO_TIMEOUT)
+                .then_some(CaptureInterruption::NoAudio)
+        } else {
+            (now.duration_since(self.last_progress) >= STALL_TIMEOUT)
+                .then_some(CaptureInterruption::Stalled)
+        };
+        self.tripped = verdict.is_some();
+        verdict
+    }
+}
+
+/// Reports how long the system slept between calls, from OS clocks that do
+/// and do not advance during sleep.
+#[derive(Default)]
+struct SleepClock {
+    last_total: Option<Duration>,
+}
+
+impl SleepClock {
+    fn slept_since_last_call(&mut self) -> Duration {
+        let Some(total) = system_sleep_total() else {
+            return Duration::ZERO;
+        };
+        let slept = self
+            .last_total
+            .map_or(Duration::ZERO, |last| total.saturating_sub(last));
+        self.last_total = Some(total);
+        slept
+    }
+}
+
+/// Total time the system has spent asleep since boot, up to clock resolution.
+#[cfg(target_os = "windows")]
+fn system_sleep_total() -> Option<Duration> {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetTickCount64() -> u64;
+        fn QueryUnbiasedInterruptTime(unbiased_time: *mut u64) -> i32;
+    }
+    let mut unbiased_100ns = 0u64;
+    // SAFETY: both functions only read system clocks; the pointer is valid.
+    let (ticks_ms, ok) = unsafe {
+        (
+            GetTickCount64(),
+            QueryUnbiasedInterruptTime(&mut unbiased_100ns),
+        )
+    };
+    if ok == 0 {
+        return None;
+    }
+    let total_100ns = ticks_ms.saturating_mul(10_000);
+    Some(Duration::from_nanos(
+        total_100ns.saturating_sub(unbiased_100ns).saturating_mul(100),
+    ))
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn system_sleep_total() -> Option<Duration> {
+    #[cfg(target_os = "linux")]
+    let (with_sleep, without_sleep) = (libc::CLOCK_BOOTTIME, libc::CLOCK_MONOTONIC);
+    #[cfg(target_os = "macos")]
+    let (with_sleep, without_sleep) = (libc::CLOCK_MONOTONIC_RAW, libc::CLOCK_UPTIME_RAW);
+
+    fn read(clock: libc::clockid_t) -> Option<Duration> {
+        let mut time = libc::timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
+        // SAFETY: clock_gettime writes only into the provided timespec.
+        if unsafe { libc::clock_gettime(clock, &mut time) } != 0 {
+            return None;
+        }
+        Some(Duration::new(time.tv_sec as u64, time.tv_nsec as u32))
+    }
+    Some(read(with_sleep)?.saturating_sub(read(without_sleep)?))
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+fn system_sleep_total() -> Option<Duration> {
+    None
+}
+
 fn run_consumer(
     in_sample_rate: u32,
     vad: Option<Arc<Mutex<Box<dyn vad::VoiceActivityDetector>>>>,
@@ -1813,6 +2005,11 @@ fn run_consumer(
     );
     let mut recording = false;
     let mut stream_error_logged = false;
+    let mut watchdog = CaptureWatchdog::new(Instant::now());
+    let mut sleep_clock = SleepClock::default();
+    // One consumer serves one stream, and a failed stream is never reused, so
+    // its first failure applies to every recording that ends after it.
+    let mut failure: Option<CaptureInterruption> = None;
 
     loop {
         // Commands are checked before every bounded drain so Stop cannot wait
@@ -1882,7 +2079,11 @@ fn run_consumer(
                         pipeline
                             .observe_overrun(transport.overrun_samples.swap(0, Ordering::AcqRel));
                         let samples = pipeline.finish_recording();
-                        let report = CaptureReport { samples, input_silent: pipeline.input_silent() };
+                        let report = CaptureReport {
+                            samples,
+                            input_silent: pipeline.input_silent(),
+                            interruption: failure,
+                        };
                         hold_headset(false);
 
                         if !pause_timed_out {
@@ -1923,15 +2124,37 @@ fn run_consumer(
             pipeline.observe_overrun(overrun_samples);
         }
 
-        if stream_error.load(Ordering::Acquire) && !stream_error_logged {
-            let detail = transport
-                .stream_error_detail
-                .lock()
-                .ok()
-                .and_then(|detail| detail.clone())
-                .unwrap_or_else(|| "no details".to_string());
-            log::error!("Audio backend reported a stream error; it will be rebuilt: {detail}");
+        if stream_error.load(Ordering::Acquire) {
+            if !stream_error_logged {
+                let detail = transport
+                    .stream_error_detail
+                    .lock()
+                    .ok()
+                    .and_then(|detail| detail.clone())
+                    .unwrap_or_else(|| "no details".to_string());
+                log::error!("Audio backend reported a stream error; it will be rebuilt: {detail}");
+                stream_error_logged = true;
+                failure.get_or_insert(CaptureInterruption::StreamError);
+            }
+        } else if let Some(interruption) = watchdog.tick(
+            Instant::now(),
+            transport.callbacks.load(Ordering::Relaxed),
+            sleep_clock.slept_since_last_call(),
+        ) {
+            let reason = match interruption {
+                CaptureInterruption::NoAudio => "the device has not delivered audio since it opened",
+                CaptureInterruption::Stalled => "the device stopped delivering audio",
+                CaptureInterruption::Suspended => "the system was asleep",
+                CaptureInterruption::StreamError => "the backend reported an error",
+            };
+            log::warn!(
+                "{:?} capture stream will be rebuilt ({}recording): {reason}",
+                source,
+                if recording { "" } else { "not " }
+            );
+            stream_error.store(true, Ordering::Release);
             stream_error_logged = true;
+            failure.get_or_insert(interruption);
         }
     }
 }

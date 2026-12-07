@@ -4840,6 +4840,7 @@
     "noInputDeviceTitle": "Микрофон не найден",
     "noModelSelectedTitle": "Модель не выбрана",
     "microphoneSilentTitle": "Микрофон передаёт тишину",
+    "microphoneStoppedTitle": "Микрофон перестал передавать звук",
     "noInputDevice": "Аудиоустройство ввода не обнаружено. Подключите микрофон или гарнитуру и попробуйте снова.",
     "microphonePermissionDeniedTitle": "Доступ к микрофону заблокирован",
     "microphonePermissionDenied": "Настройки конфиденциальности Windows не разрешают AivoRelay использовать микрофон. Разрешите доступ к микрофону для классических приложений и попробуйте снова."
