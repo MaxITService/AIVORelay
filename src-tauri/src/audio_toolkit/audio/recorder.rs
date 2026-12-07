@@ -54,6 +54,8 @@ struct CaptureTransportState {
     pause_requested: AtomicBool,
     pause_acknowledged: AtomicBool,
     overrun_samples: AtomicU64,
+    /// The first error cpal reported for this stream, for the consumer to log.
+    stream_error_detail: Mutex<Option<String>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -620,6 +622,7 @@ impl AudioRecorder {
 
         let use_channel = selected_channel.filter(|channel| *channel < channels);
         let callback_transport = Arc::clone(&transport);
+        let error_transport = Arc::clone(&transport);
 
         let stream_cb = move |data: &[T], _: &cpal::InputCallbackInfo| {
             AudioRecorder::write_input_to_ring(
@@ -636,9 +639,15 @@ impl AudioRecorder {
         let stream = device.build_input_stream(
             &stream_config,
             stream_cb,
-            move |_err| {
+            move |err| {
                 // Some backends invoke this on their audio thread. Defer
-                // logging and recovery to the consumer/manager path.
+                // logging and recovery to the consumer/manager path; only the
+                // first error is formatted, and never while the slot is busy.
+                if let Ok(mut detail) = error_transport.stream_error_detail.try_lock() {
+                    if detail.is_none() {
+                        *detail = Some(describe_audio_error(&err.to_string()));
+                    }
+                }
                 stream_error.store(true, Ordering::Release);
             },
             None,
@@ -862,8 +871,44 @@ fn normalize_capture_open_error(source: AudioCaptureSource, error_message: Strin
     if source == AudioCaptureSource::Microphone && is_microphone_access_denied(&error_message) {
         return "Microphone access was denied by Windows. Enable Settings > Privacy & security > Microphone, make sure desktop app access is allowed, then restart the app.".to_string();
     }
+    if source == AudioCaptureSource::Microphone && is_device_in_use_error(&error_message) {
+        return "Another application has exclusive control of the microphone. Close it, or turn off \"Allow applications to take exclusive control of this device\" in the microphone's Windows Sound properties, then try again.".to_string();
+    }
 
-    error_message
+    describe_audio_error(&error_message)
+}
+
+/// WASAPI codes whose system text is missing or localized: (HRESULT, name, meaning).
+const WASAPI_ERRORS: &[(u32, &str, &str)] = &[
+    (0x8889_0004, "AUDCLNT_E_DEVICE_INVALIDATED", "the device was removed or disabled"),
+    (0x8889_000A, "AUDCLNT_E_DEVICE_IN_USE", "another application has exclusive use of the device"),
+    (0x8889_0010, "AUDCLNT_E_SERVICE_NOT_RUNNING", "the Windows Audio service is not running"),
+    (0x8889_0026, "AUDCLNT_E_RESOURCES_INVALIDATED", "the stream's resources were invalidated"),
+    (0x8007_0490, "ERROR_NOT_FOUND", "the audio endpoint is gone (the Windows Audio service restarted?)"),
+    (0x8007_0057, "E_INVALIDARG", "the device rejected the stream parameters"),
+];
+
+/// Finds a known WASAPI HRESULT, written as hex or as cpal's decimal "os error".
+fn wasapi_error(message: &str) -> Option<(u32, &'static str, &'static str)> {
+    let normalized = message.to_lowercase();
+    WASAPI_ERRORS.iter().copied().find(|(code, _, _)| {
+        normalized.contains(&format!("0x{code:08x}"))
+            || normalized.contains(&format!("os error {}", *code as i32))
+    })
+}
+
+fn is_device_in_use_error(message: &str) -> bool {
+    wasapi_error(message).is_some_and(|(code, _, _)| code == 0x8889_000A)
+}
+
+/// Names a known WASAPI code in an audio error so logs explain it in English.
+fn describe_audio_error(message: &str) -> String {
+    match wasapi_error(message) {
+        Some((_, name, meaning)) if !message.contains(name) => {
+            format!("{message}: {meaning} ({name})")
+        }
+        _ => message.to_string(),
+    }
 }
 
 fn visualizer_window_size(sample_rate: u32) -> usize {
@@ -1135,6 +1180,26 @@ mod tests {
     #[test]
     fn does_not_match_unrelated_errors() {
         assert!(!is_microphone_access_denied("device not found"));
+    }
+
+    #[test]
+    fn names_wasapi_codes_in_hex_or_decimal() {
+        assert_eq!(
+            describe_audio_error("Failed to build audio stream: 0x8889000A"),
+            "Failed to build audio stream: 0x8889000A: another application has exclusive use of the device (AUDCLNT_E_DEVICE_IN_USE)"
+        );
+        assert!(describe_audio_error("stream failed (os error -2147023728)").ends_with("(ERROR_NOT_FOUND)"));
+        assert_eq!(describe_audio_error("Device not available"), "Device not available");
+    }
+
+    #[test]
+    fn device_in_use_opens_with_an_actionable_message() {
+        let message = normalize_capture_open_error(
+            AudioCaptureSource::Microphone,
+            "Failed to build audio stream: Device in use. (0x8889000A)".to_string(),
+        );
+        assert!(message.starts_with("Another application has exclusive control"));
+        assert!(!is_device_in_use_error("Failed to build audio stream: 0x88890004"));
     }
 
     #[test]
@@ -1859,7 +1924,13 @@ fn run_consumer(
         }
 
         if stream_error.load(Ordering::Acquire) && !stream_error_logged {
-            log::error!("Audio backend reported a stream error; it will be rebuilt");
+            let detail = transport
+                .stream_error_detail
+                .lock()
+                .ok()
+                .and_then(|detail| detail.clone())
+                .unwrap_or_else(|| "no details".to_string());
+            log::error!("Audio backend reported a stream error; it will be rebuilt: {detail}");
             stream_error_logged = true;
         }
     }
