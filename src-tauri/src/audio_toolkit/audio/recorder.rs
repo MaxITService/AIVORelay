@@ -31,6 +31,8 @@ const AUDIO_RING_SECONDS: usize = 2;
 const CONSUMER_POLL_INTERVAL: Duration = Duration::from_millis(10);
 const MAX_DRAIN_CHUNK: Duration = Duration::from_millis(50);
 const PAUSE_ACK_TIMEOUT: Duration = Duration::from_secs(2);
+/// Bluetooth devices can take several seconds to start a stream.
+const OPEN_TIMEOUT: Duration = Duration::from_secs(10);
 
 enum Cmd {
     /// Begin capturing and acknowledge only after the first real audio chunk
@@ -386,7 +388,7 @@ impl AudioRecorder {
             }
         });
 
-        match init_rx.recv_timeout(Duration::from_secs(5)) {
+        match init_rx.recv_timeout(OPEN_TIMEOUT) {
             Ok(Ok(())) => {
                 self.device = Some(device);
                 self.cmd_tx = Some(cmd_tx);
