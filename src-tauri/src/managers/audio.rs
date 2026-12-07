@@ -4,7 +4,7 @@ use crate::audio_toolkit::{
         frames_for_duration_ms, EarshotVad, SmoothedVad, VAD_OFFLINE_HANGOVER_MS, VAD_ONSET_MS,
         VAD_PREFILL_MS,
     },
-    AudioCaptureSource, AudioRecorder, SileroVad, StreamFrameCallback, VoiceActivityDetector,
+    AudioCaptureSource, AudioRecorder, CaptureInterruption, SileroVad, StreamFrameCallback, VoiceActivityDetector,
 };
 use crate::helpers::clamshell;
 use crate::settings::{
@@ -1783,16 +1783,23 @@ impl AudioRecordingManager {
                     return None;
                 }
 
-                if is_microphone && interruption.is_some() {
+                if let Some(interruption) = interruption.filter(|_| is_microphone) {
+                    let body = match interruption {
+                        CaptureInterruption::NoAudio => "The microphone did not send any audio during this recording. It will be reopened for the next recording.",
+                        CaptureInterruption::Suspended => "The computer went to sleep during this recording. The audio captured before that was kept, and the microphone will be reopened for the next recording.",
+                        CaptureInterruption::Stalled | CaptureInterruption::StreamError => "The microphone stopped sending audio during this recording. The audio captured before that was kept, and the microphone will be reopened for the next recording.",
+                    };
                     crate::notices::raise(&self.app_handle, "dictation", Some(active_operation_id), "warning",
                         "Microphone stopped sending audio", Some("errors.microphoneStoppedTitle"),
-                        Some("The microphone stopped sending audio during this recording. The audio captured before that was kept, and the microphone will be reopened for the next recording.".to_string()),
-                        Some("general"));
-                } else if is_microphone && input_silent {
+                        Some(body.to_string()), Some("general"));
+                }
+                if is_microphone && input_silent {
+                    if interruption.is_none() {
                     crate::notices::raise(&self.app_handle, "dictation", Some(active_operation_id), "warning",
                         "Microphone is silent", Some("errors.microphoneSilentTitle"),
                         Some("The microphone sent only digital silence. Check that it is not muted, or select another microphone in Settings.".to_string()),
                         Some("general"));
+                    }
                     let timestamp_ms = std::time::SystemTime::now()
                         .duration_since(std::time::UNIX_EPOCH)
                         .unwrap_or_default().as_millis() as u64;

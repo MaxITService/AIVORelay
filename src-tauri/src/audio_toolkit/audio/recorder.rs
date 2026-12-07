@@ -669,7 +669,7 @@ impl AudioRecorder {
                 // first error is formatted, and never while the slot is busy.
                 if let Ok(mut detail) = error_transport.stream_error_detail.try_lock() {
                     if detail.is_none() {
-                        *detail = Some(describe_audio_error(&err.to_string()));
+                        *detail = Some(err.to_string());
                     }
                 }
                 stream_error.store(true, Ordering::Release);
@@ -1591,7 +1591,10 @@ impl MicrophoneEnhancer {
             return Vec::new();
         };
         let output = model.finish();
-        self.dpdfnet4_idle = Some(model);
+        // A session that failed to flush is not reused for the next recording.
+        if output.is_ok() {
+            self.dpdfnet4_idle = Some(model);
+        }
         self.resolve_dpdfnet4_output(output, true)
     }
 
@@ -2167,7 +2170,7 @@ fn run_consumer(
                     .stream_error_detail
                     .lock()
                     .ok()
-                    .and_then(|detail| detail.clone())
+                    .and_then(|detail| detail.as_deref().map(describe_audio_error))
                     .unwrap_or_else(|| "no details".to_string());
                 log::error!("Audio backend reported a stream error; it will be rebuilt: {detail}");
                 stream_error_logged = true;

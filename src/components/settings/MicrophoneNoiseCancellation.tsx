@@ -33,7 +33,7 @@ export const MicrophoneNoiseCancellation: React.FC<MicrophoneNoiseCancellationPr
         try {
           await invoke("prepare_microphone_dpdfnet4_model");
         } catch (error) {
-          toast.error(t("settings.sound.microphone.noiseCancellation.methodError"), {
+          toast.error(t("settings.sound.microphone.noiseCancellation.enableError"), {
             description: error instanceof Error ? error.message : String(error),
           });
           return;
