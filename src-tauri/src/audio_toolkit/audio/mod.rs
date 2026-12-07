@@ -1,5 +1,6 @@
 // Re-export all audio components
 mod device;
+pub(crate) mod dpdfnet4;
 #[cfg(target_os = "macos")]
 mod headset_macos;
 mod noise_suppression;

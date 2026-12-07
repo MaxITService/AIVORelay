@@ -1,6 +1,6 @@
 //! STT Benchmark commands: capture raw 16 kHz microphone clips on disk and run
 //! repeated transcription comparisons across profiles, providers, microphone
-//! input boost levels, RNNoise noise cancellation, and VAD sensitivity levels
+//! input boost levels, microphone noise cancellation, and VAD sensitivity levels
 //! using the same transcription + post-processing pipeline as dictation/history.
 
 use crate::actions::{
@@ -8,7 +8,7 @@ use crate::actions::{
     process_transcription_output_isolated, settings_for_history_transcription, should_use_live_streaming,
     TranscriptionOutcome,
 };
-use crate::audio_toolkit::audio::NoiseSuppressor;
+use crate::audio_toolkit::audio::{dpdfnet4, NoiseSuppressor};
 use crate::audio_toolkit::constants::WHISPER_SAMPLE_RATE;
 use crate::audio_toolkit::vad::{VadFrame, VoiceActivityDetector};
 use crate::audio_toolkit::{
@@ -21,8 +21,8 @@ use crate::portable::app_data_dir;
 use crate::session_manager::{ManagedSessionState, SessionState};
 use crate::settings::{
     apply_stt_model_selection, get_settings, normalize_soniox_terms, resolve_stt_prompt,
-    sanitize_microphone_input_boost_db, AppSettings, GeminiTranscriptionMode, SttModelSelection,
-    TranscriptionProvider, VadBackend,
+    sanitize_microphone_input_boost_db, AppSettings, GeminiTranscriptionMode,
+    MicrophoneNoiseCancellationMethod, SttModelSelection, TranscriptionProvider, VadBackend,
 };
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -169,10 +169,37 @@ pub struct BenchmarkRunRequest {
     pub model_selection_override: Option<SttModelSelection>,
     pub boost_db_override: Option<f32>,
     pub noise_cancellation_override: Option<bool>,
+    pub noise_cancellation_method_override: Option<BenchmarkNoiseCancellation>,
     pub filter_silence_override: Option<bool>,
     pub vad_threshold_override: Option<f32>,
     pub vad_backend_override: Option<VadBackend>,
     pub label: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Type)]
+#[serde(rename_all = "lowercase")]
+pub enum BenchmarkNoiseCancellation {
+    Off,
+    Rnnoise,
+    DpdfNet4,
+}
+
+impl BenchmarkNoiseCancellation {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Off => "Off",
+            Self::Rnnoise => "RNNoise",
+            Self::DpdfNet4 => "DPDFNet-4",
+        }
+    }
+
+    fn microphone_method(self) -> Option<MicrophoneNoiseCancellationMethod> {
+        match self {
+            Self::Off => None,
+            Self::Rnnoise => Some(MicrophoneNoiseCancellationMethod::Rnnoise),
+            Self::DpdfNet4 => Some(MicrophoneNoiseCancellationMethod::DpdfNet4),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
@@ -366,6 +393,30 @@ fn apply_rnnoise(samples: &[f32]) -> Result<Vec<f32>, String> {
     Ok(output)
 }
 
+fn apply_noise_cancellation(
+    samples: Vec<f32>,
+    method: BenchmarkNoiseCancellation,
+    dpdfnet4_model_path: &Path,
+) -> Result<Vec<f32>, String> {
+    match method {
+        BenchmarkNoiseCancellation::Off => Ok(samples),
+        BenchmarkNoiseCancellation::Rnnoise => apply_rnnoise(&samples),
+        BenchmarkNoiseCancellation::DpdfNet4 => {
+            let mut denoiser = dpdfnet4::DpdfNet4::load(dpdfnet4_model_path)?;
+            let mut output = denoiser.process(&samples)?;
+            output.extend(denoiser.finish()?);
+            if output.len() != samples.len() {
+                return Err(format!(
+                    "Expected {} samples after denoising, received {}.",
+                    samples.len(),
+                    output.len()
+                ));
+            }
+            Ok(output)
+        }
+    }
+}
+
 fn apply_vad_filter(
     app: &AppHandle,
     samples: &[f32],
@@ -457,7 +508,8 @@ struct SettingsSnapshotArgs<'a> {
     processed_duration_seconds: f64,
     duration_ms: u64,
     boost_db: f32,
-    noise_cancellation_enabled: bool,
+    noise_cancellation: BenchmarkNoiseCancellation,
+    denoise_duration: Duration,
     filter_silence_enabled: bool,
     vad_backend: VadBackend,
     vad_threshold: f32,
@@ -541,13 +593,16 @@ fn format_settings_snapshot(args: &SettingsSnapshotArgs<'_>) -> String {
     }
     let _ = writeln!(
         out,
-        "Noise Cancellation (RNNoise): {}",
-        if args.noise_cancellation_enabled {
-            "On"
-        } else {
-            "Off"
-        }
+        "Noise Cancellation: {}",
+        args.noise_cancellation.label()
     );
+    if args.noise_cancellation != BenchmarkNoiseCancellation::Off {
+        let _ = writeln!(
+            out,
+            "Noise cancellation time: {:.2} ms",
+            args.denoise_duration.as_secs_f64() * 1000.0
+        );
+    }
     if args.is_live {
         let _ = writeln!(out, "Filter Silence (VAD): Bypassed in live mode");
     } else if args.filter_silence_enabled {
@@ -868,18 +923,18 @@ pub async fn benchmark_stop_recording(app: AppHandle) -> Result<BenchmarkClipInf
 
 /// Label shown as the clip's "device" for audio copied from History; also how
 /// runs recognize History clips. History recordings already went through the
-/// dictation-time boost/RNNoise (and VAD, except for live dictation).
+/// dictation-time boost and denoising (and VAD, except for live dictation).
 const HISTORY_CLIP_DEVICE_LABEL: &str = "History recording (already processed at capture)";
 
-/// Boost dB, RNNoise and Filter Silence for a run. History clips were already
-/// boosted and denoised at capture, so by default those are not applied a second
-/// time; explicit request overrides still win. Filter Silence still follows the
-/// settings: live dictation saves its History audio before silence filtering.
+/// Boost, noise cancellation and Filter Silence for a run. History clips were
+/// already boosted and denoised at capture, so those steps require an explicit
+/// override. Filter Silence follows the settings because live dictation saves
+/// its History audio before silence filtering.
 fn resolve_clip_preprocessing(
     request: &BenchmarkRunRequest,
     settings: &AppSettings,
     clip_device_name: &str,
-) -> (f32, bool, bool) {
+) -> (f32, BenchmarkNoiseCancellation, bool) {
     let is_history_clip = clip_device_name == HISTORY_CLIP_DEVICE_LABEL;
     let boost_db = sanitize_microphone_input_boost_db(
         request.boost_db_override.unwrap_or_else(|| {
@@ -895,8 +950,19 @@ fn resolve_clip_preprocessing(
         }),
     );
     let noise_cancellation = request
-        .noise_cancellation_override
-        .unwrap_or(!is_history_clip && settings.microphone_noise_cancellation_enabled);
+        .noise_cancellation_method_override
+        .unwrap_or_else(|| match request.noise_cancellation_override {
+            // Older callers used `true` to explicitly request RNNoise.
+            Some(true) => BenchmarkNoiseCancellation::Rnnoise,
+            Some(false) => BenchmarkNoiseCancellation::Off,
+            None if is_history_clip || !settings.microphone_noise_cancellation_enabled => {
+                BenchmarkNoiseCancellation::Off
+            }
+            None => match settings.microphone_noise_cancellation_method {
+                MicrophoneNoiseCancellationMethod::Rnnoise => BenchmarkNoiseCancellation::Rnnoise,
+                MicrophoneNoiseCancellationMethod::DpdfNet4 => BenchmarkNoiseCancellation::DpdfNet4,
+            },
+        });
     let filter_silence = request
         .filter_silence_override
         .unwrap_or(settings.filter_silence);
@@ -1231,7 +1297,11 @@ async fn run_benchmark_step(
         .unwrap_or(effective_settings.vad_threshold)
         .clamp(0.1, 0.9);
 
-    effective_settings.microphone_noise_cancellation_enabled = effective_noise_cancellation;
+    let microphone_method = effective_noise_cancellation.microphone_method();
+    effective_settings.microphone_noise_cancellation_enabled = microphone_method.is_some();
+    if let Some(method) = microphone_method {
+        effective_settings.microphone_noise_cancellation_method = method;
+    }
     effective_settings.filter_silence = effective_filter_silence;
     effective_settings.vad_backend = effective_vad_backend;
     effective_settings.vad_threshold = effective_vad_threshold;
@@ -1269,26 +1339,46 @@ async fn run_benchmark_step(
         .map(ToOwned::to_owned)
         .unwrap_or_else(|| format!("{} · {}", provider_label, model_label));
 
+    let dpdfnet4_model_path = dpdfnet4::model_path(app);
+    if effective_noise_cancellation == BenchmarkNoiseCancellation::DpdfNet4 {
+        let model_ready = tokio::select! {
+            result = dpdfnet4::ensure_model(&dpdfnet4_model_path) => result,
+            _ = wait_for_benchmark_cancel() => {
+                return Err(BENCHMARK_CANCELLED_MESSAGE.to_string());
+            }
+        };
+        if CANCEL_REQUESTED.load(Ordering::SeqCst) {
+            return Err(BENCHMARK_CANCELLED_MESSAGE.to_string());
+        }
+        model_ready.map_err(|err| format!("Could not prepare DPDFNet-4 for Benchmark: {err}"))?;
+    }
+
     let preprocess_app = app.clone();
     let preprocess_settings = effective_settings.clone();
-    let processed_samples =
-        tauri::async_runtime::spawn_blocking(move || -> Result<Vec<f32>, String> {
+    let (processed_samples, denoise_duration) =
+        tauri::async_runtime::spawn_blocking(move || -> Result<(Vec<f32>, Duration), String> {
             let boosted = apply_input_boost(&raw_samples, effective_boost_db);
-            let denoised = if effective_noise_cancellation {
-                apply_rnnoise(&boosted)?
-            } else {
-                boosted
-            };
-            if !is_live && effective_filter_silence {
+            let started_at = Instant::now();
+            let denoised =
+                apply_noise_cancellation(boosted, effective_noise_cancellation, &dpdfnet4_model_path)
+                    .map_err(|err| {
+                        format!(
+                            "Benchmark {} noise cancellation failed: {err}",
+                            effective_noise_cancellation.label()
+                        )
+                    })?;
+            let denoise_duration = started_at.elapsed();
+            let processed = if !is_live && effective_filter_silence {
                 apply_vad_filter(
                     &preprocess_app,
                     &denoised,
                     &preprocess_settings,
                     effective_vad_backend,
-                )
+                )?
             } else {
-                Ok(denoised)
-            }
+                denoised
+            };
+            Ok((processed, denoise_duration))
         })
         .await
         .map_err(|err| format!("Audio preprocessing failed: {err}"))??;
@@ -1418,7 +1508,8 @@ async fn run_benchmark_step(
         processed_duration_seconds,
         duration_ms,
         boost_db: effective_boost_db,
-        noise_cancellation_enabled: effective_noise_cancellation,
+        noise_cancellation: effective_noise_cancellation,
+        denoise_duration,
         filter_silence_enabled: effective_filter_silence,
         vad_backend: effective_vad_backend,
         vad_threshold: effective_vad_threshold,
@@ -1489,6 +1580,7 @@ mod tests {
             model_selection_override: None,
             boost_db_override,
             noise_cancellation_override,
+            noise_cancellation_method_override: None,
             filter_silence_override,
             vad_threshold_override: None,
             vad_backend_override: None,
@@ -1497,10 +1589,11 @@ mod tests {
     }
 
     #[test]
-    fn history_clips_skip_capture_boost_and_rnnoise_unless_overridden() {
+    fn history_clips_skip_capture_boost_and_denoising_unless_overridden() {
         let mut settings = get_default_settings();
         settings.microphone_input_boost_db = 6.0;
         settings.microphone_noise_cancellation_enabled = true;
+        settings.microphone_noise_cancellation_method = MicrophoneNoiseCancellationMethod::DpdfNet4;
         settings.filter_silence = true;
 
         assert_eq!(
@@ -1509,7 +1602,7 @@ mod tests {
                 &settings,
                 HISTORY_CLIP_DEVICE_LABEL,
             ),
-            (0.0, false, true)
+            (0.0, BenchmarkNoiseCancellation::Off, true)
         );
         assert_eq!(
             resolve_clip_preprocessing(
@@ -1517,7 +1610,7 @@ mod tests {
                 &settings,
                 HISTORY_CLIP_DEVICE_LABEL,
             ),
-            (3.0, true, false)
+            (3.0, BenchmarkNoiseCancellation::Rnnoise, false)
         );
         let (boost_db, noise_cancellation, filter_silence) = resolve_clip_preprocessing(
             &preprocessing_request(None, None, None),
@@ -1525,8 +1618,93 @@ mod tests {
             "USB Mic",
         );
         assert!(boost_db > 0.0);
-        assert!(noise_cancellation);
+        assert_eq!(noise_cancellation, BenchmarkNoiseCancellation::DpdfNet4);
         assert!(filter_silence);
+
+        let mut explicit = preprocessing_request(None, Some(false), None);
+        explicit.noise_cancellation_method_override = Some(BenchmarkNoiseCancellation::DpdfNet4);
+        assert_eq!(
+            resolve_clip_preprocessing(&explicit, &settings, HISTORY_CLIP_DEVICE_LABEL),
+            (0.0, BenchmarkNoiseCancellation::DpdfNet4, true)
+        );
+
+        explicit.noise_cancellation_method_override = Some(BenchmarkNoiseCancellation::Off);
+        assert_eq!(
+            resolve_clip_preprocessing(&explicit, &settings, "USB Mic").1,
+            BenchmarkNoiseCancellation::Off
+        );
+
+        settings.microphone_noise_cancellation_enabled = false;
+        assert_eq!(
+            resolve_clip_preprocessing(
+                &preprocessing_request(None, None, None),
+                &settings,
+                "USB Mic",
+            )
+            .1,
+            BenchmarkNoiseCancellation::Off
+        );
+    }
+
+    #[test]
+    #[ignore = "requires a synthetic-noise fixture and the real DPDFNet-4 model"]
+    fn benchmark_denoise_fixture() -> anyhow::Result<()> {
+        let env_path = |key| {
+            std::env::var_os(key)
+                .map(PathBuf::from)
+                .ok_or_else(|| anyhow::anyhow!("Set {key} before running this test"))
+        };
+        let input_path = env_path("AIVORELAY_BENCHMARK_INPUT_WAV")?;
+        let model_path = env_path("AIVORELAY_BENCHMARK_DPDFNET4_MODEL")?;
+        let output_dir = env_path("AIVORELAY_BENCHMARK_OUTPUT_DIR")?;
+        let spec = hound::WavReader::open(&input_path)?.spec();
+        anyhow::ensure!(
+            spec.channels == 1
+                && spec.sample_rate == WHISPER_SAMPLE_RATE
+                && spec.bits_per_sample == 16
+                && spec.sample_format == hound::SampleFormat::Int,
+            "Expected a 16 kHz mono 16-bit PCM WAV"
+        );
+        let input = read_wav_samples(&input_path)?;
+        anyhow::ensure!(input.len() >= MIN_CLIP_SAMPLES, "Input WAV is too short");
+        fs::create_dir_all(&output_dir)?;
+
+        for (method, filename) in [
+            (BenchmarkNoiseCancellation::Off, "off.wav"),
+            (BenchmarkNoiseCancellation::Rnnoise, "rnnoise.wav"),
+            (BenchmarkNoiseCancellation::DpdfNet4, "dpdfnet4.wav"),
+        ] {
+            let samples = input.clone();
+            let started_at = Instant::now();
+            let output = apply_noise_cancellation(samples, method, &model_path)
+                .map_err(|err| anyhow::anyhow!("{} failed: {err}", method.label()))?;
+            let elapsed = started_at.elapsed();
+            assert_eq!(output.len(), input.len(), "{}", method.label());
+            assert!(
+                output.iter().all(|sample| sample.is_finite()),
+                "{} produced a non-finite sample",
+                method.label()
+            );
+            if method == BenchmarkNoiseCancellation::Off {
+                assert_eq!(output, input);
+            } else {
+                assert_ne!(
+                    output,
+                    input,
+                    "{} did not modify the noisy fixture",
+                    method.label()
+                );
+            }
+            save_wav_file(output_dir.join(filename), &output)?;
+            println!(
+                "{}: {} samples, {:.2} ms, {}",
+                method.label(),
+                output.len(),
+                elapsed.as_secs_f64() * 1000.0,
+                filename,
+            );
+        }
+        Ok(())
     }
 
     static NEXT_TEST_DIR_ID: AtomicU64 = AtomicU64::new(1);
@@ -1603,6 +1781,7 @@ mod tests {
                 model_selection_override: None,
                 boost_db_override: None,
                 noise_cancellation_override: None,
+                noise_cancellation_method_override: None,
                 filter_silence_override: None,
                 vad_threshold_override: None,
                 vad_backend_override: None,
@@ -1708,7 +1887,8 @@ mod tests {
             processed_duration_seconds: 3.9,
             duration_ms: 820,
             boost_db: 6.0,
-            noise_cancellation_enabled: true,
+            noise_cancellation: BenchmarkNoiseCancellation::DpdfNet4,
+            denoise_duration: Duration::from_micros(1234),
             filter_silence_enabled: true,
             vad_backend: VadBackend::Silero,
             vad_threshold: 0.5,
@@ -1719,7 +1899,8 @@ mod tests {
         assert!(text.contains("Clip: Clip #1"));
         assert!(text.contains("Run: Boost +6 dB"));
         assert!(text.contains("Microphone Input Boost: +6 dB"));
-        assert!(text.contains("Noise Cancellation (RNNoise): On"));
+        assert!(text.contains("Noise Cancellation: DPDFNet-4"));
+        assert!(text.contains("Noise cancellation time: 1.23 ms"));
         assert!(text.contains("Filter Silence (VAD): On (Silero, sensitivity 0.5)"));
         assert!(text.contains("Clip duration: 4.50 s (after Filter Silence: 3.90 s)"));
         assert!(text.contains("Custom Words: On (1 words)"));
@@ -1894,7 +2075,8 @@ mod tests {
             processed_duration_seconds: 3.0,
             duration_ms: 400,
             boost_db: 0.0,
-            noise_cancellation_enabled: false,
+            noise_cancellation: BenchmarkNoiseCancellation::Off,
+            denoise_duration: Duration::ZERO,
             filter_silence_enabled: true,
             vad_backend: VadBackend::Silero,
             vad_threshold: 0.5,
@@ -1931,7 +2113,8 @@ mod tests {
             processed_duration_seconds: 2.5,
             duration_ms: 310,
             boost_db: 0.0,
-            noise_cancellation_enabled: false,
+            noise_cancellation: BenchmarkNoiseCancellation::Off,
+            denoise_duration: Duration::ZERO,
             filter_silence_enabled: false,
             vad_backend: VadBackend::Silero,
             vad_threshold: 0.5,
@@ -1971,7 +2154,8 @@ mod tests {
             processed_duration_seconds: 3.6,
             duration_ms: 620,
             boost_db: 3.0,
-            noise_cancellation_enabled: true,
+            noise_cancellation: BenchmarkNoiseCancellation::Rnnoise,
+            denoise_duration: Duration::ZERO,
             filter_silence_enabled: true,
             vad_backend: VadBackend::Earshot,
             vad_threshold: 0.4,
@@ -2016,7 +2200,8 @@ mod tests {
             processed_duration_seconds: 5.0,
             duration_ms: 910,
             boost_db: 0.0,
-            noise_cancellation_enabled: false,
+            noise_cancellation: BenchmarkNoiseCancellation::Off,
+            denoise_duration: Duration::ZERO,
             filter_silence_enabled: true,
             vad_backend: VadBackend::Silero,
             vad_threshold: 0.5,
@@ -2058,7 +2243,8 @@ mod tests {
             processed_duration_seconds: 3.5,
             duration_ms: 500,
             boost_db: 0.0,
-            noise_cancellation_enabled: false,
+            noise_cancellation: BenchmarkNoiseCancellation::Off,
+            denoise_duration: Duration::ZERO,
             filter_silence_enabled: false,
             vad_backend: VadBackend::Silero,
             vad_threshold: 0.5,

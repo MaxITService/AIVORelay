@@ -24,7 +24,7 @@ export interface BenchmarkRunRequest {
   profileId: string | null;
   modelSelectionOverride: SttModelSelection | null;
   boostDbOverride: number | null;
-  noiseCancellationOverride: boolean | null;
+  noiseCancellationMethodOverride: BenchmarkNoiseCancellation | null;
   filterSilenceOverride: boolean | null;
   vadThresholdOverride: number | null;
   vadBackendOverride: VadBackend | null;
@@ -62,6 +62,14 @@ export interface BenchmarkStateSnapshot {
 
 export type BenchmarkTargetMode = "active" | "profile" | "custom";
 export type BenchmarkResultsFilter = "selected" | "all";
+
+export const BENCHMARK_NOISE_CANCELLATION_METHODS = [
+  "off",
+  "rnnoise",
+  "dpdfnet4",
+] as const;
+export type BenchmarkNoiseCancellation =
+  (typeof BENCHMARK_NOISE_CANCELLATION_METHODS)[number];
 
 export interface BenchmarkProgress {
   current: number;
@@ -150,6 +158,7 @@ interface BenchmarkStoreState {
   targetMode: BenchmarkTargetMode;
   selectedProfileId: string | null;
   customSelection: SttModelSelection | null;
+  noiseCancellationMethodOverride: BenchmarkNoiseCancellation | null;
   isRunning: boolean;
   cancelling: boolean;
   progress: BenchmarkProgress | null;
@@ -171,14 +180,14 @@ interface BenchmarkStoreState {
   setTargetMode: (mode: BenchmarkTargetMode) => void;
   setSelectedProfileId: (profileId: string | null) => void;
   setCustomSelection: (selection: SttModelSelection | null) => void;
+  setNoiseCancellationMethodOverride: (method: BenchmarkNoiseCancellation | null) => void;
   setResultsFilter: (filter: BenchmarkResultsFilter) => void;
   runCurrent: (label: string) => Promise<void>;
   runBoostSweep: (formatStepLabel: (db: number) => string) => Promise<void>;
   runNoiseSweep: (
     settings: AppSettings | null,
     formatLabels: {
-      rnnoiseOff: string;
-      rnnoiseOn: string;
+      denoiser: (method: BenchmarkNoiseCancellation) => string;
       vadLevel: (threshold: number) => string;
     },
   ) => Promise<void>;
@@ -196,7 +205,7 @@ const buildBaseRequest = (
   modelSelectionOverride:
     state.targetMode === "custom" ? state.customSelection : null,
   boostDbOverride: null,
-  noiseCancellationOverride: null,
+  noiseCancellationMethodOverride: state.noiseCancellationMethodOverride,
   filterSilenceOverride: null,
   vadThresholdOverride: null,
   vadBackendOverride: null,
@@ -287,6 +296,7 @@ export const useBenchmarkStore = create<BenchmarkStoreState>((set, get) => ({
   targetMode: "active",
   selectedProfileId: null,
   customSelection: null,
+  noiseCancellationMethodOverride: null,
   isRunning: false,
   cancelling: false,
   progress: null,
@@ -491,6 +501,8 @@ export const useBenchmarkStore = create<BenchmarkStoreState>((set, get) => ({
   setTargetMode: (targetMode) => set({ targetMode }),
   setSelectedProfileId: (selectedProfileId) => set({ selectedProfileId }),
   setCustomSelection: (customSelection) => set({ customSelection }),
+  setNoiseCancellationMethodOverride: (noiseCancellationMethodOverride) =>
+    set({ noiseCancellationMethodOverride }),
   setResultsFilter: (resultsFilter) => set({ resultsFilter }),
 
   runCurrent: async (label) => {
@@ -525,41 +537,24 @@ export const useBenchmarkStore = create<BenchmarkStoreState>((set, get) => ({
     );
     const isLive = isSelectionLiveForSettings(settings, effectiveSelection);
 
-    const steps: BenchmarkRunRequest[] = isLive
-      ? [
-          {
-            ...base,
-            noiseCancellationOverride: false,
-            filterSilenceOverride: false,
-            label: formatLabels.rnnoiseOff,
-          },
-          {
-            ...base,
-            noiseCancellationOverride: true,
-            filterSilenceOverride: false,
-            label: formatLabels.rnnoiseOn,
-          },
-        ]
-      : [
-          {
-            ...base,
-            noiseCancellationOverride: false,
-            filterSilenceOverride: false,
-            label: formatLabels.rnnoiseOff,
-          },
-          {
-            ...base,
-            noiseCancellationOverride: true,
-            filterSilenceOverride: false,
-            label: formatLabels.rnnoiseOn,
-          },
-          ...VAD_SWEEP_THRESHOLDS.map((threshold) => ({
-            ...base,
-            filterSilenceOverride: true,
-            vadThresholdOverride: threshold,
-            label: formatLabels.vadLevel(threshold),
-          })),
-        ];
+    const steps: BenchmarkRunRequest[] = BENCHMARK_NOISE_CANCELLATION_METHODS.map(
+      (method) => ({
+        ...base,
+        noiseCancellationMethodOverride: method,
+        filterSilenceOverride: false,
+        label: formatLabels.denoiser(method),
+      }),
+    );
+    if (!isLive) {
+      for (const threshold of VAD_SWEEP_THRESHOLDS) {
+        steps.push({
+          ...base,
+          filterSilenceOverride: true,
+          vadThresholdOverride: threshold,
+          label: formatLabels.vadLevel(threshold),
+        });
+      }
+    }
 
     await runBenchmarkRequests(steps);
   },
