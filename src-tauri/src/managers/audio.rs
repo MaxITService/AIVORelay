@@ -1785,9 +1785,10 @@ impl AudioRecordingManager {
 
                 if let Some(interruption) = interruption.filter(|_| is_microphone) {
                     let body = match interruption {
-                        CaptureInterruption::NoAudio => "The microphone did not send any audio during this recording. It will be reopened for the next recording.",
-                        CaptureInterruption::Suspended => "The computer went to sleep during this recording. The audio captured before that was kept, and the microphone will be reopened for the next recording.",
-                        CaptureInterruption::Stalled | CaptureInterruption::StreamError => "The microphone stopped sending audio during this recording. The audio captured before that was kept, and the microphone will be reopened for the next recording.",
+                        CaptureInterruption::Suspended if !samples.is_empty() => "The computer went to sleep during this recording. The audio captured before that was kept, and the microphone will be reopened for the next recording.",
+                        CaptureInterruption::Suspended => "The computer went to sleep during this recording. The microphone will be reopened for the next recording.",
+                        CaptureInterruption::Stalled | CaptureInterruption::StreamError if !samples.is_empty() => "The microphone stopped sending audio during this recording. The audio captured before that was kept, and the microphone will be reopened for the next recording. If this keeps happening, select another microphone in Settings.",
+                        _ => "The microphone did not send any audio during this recording. It will be reopened for the next recording. If this keeps happening, select another microphone in Settings.",
                     };
                     crate::notices::raise(&self.app_handle, "dictation", Some(active_operation_id), "warning",
                         "Microphone stopped sending audio", Some("errors.microphoneStoppedTitle"),

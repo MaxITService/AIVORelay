@@ -878,10 +878,21 @@ fn build_with_rdp_headroom<S>(
     build(cpal::BufferSize::Default)
 }
 
+fn stream_error_detail(transport: &CaptureTransportState) -> String {
+    transport
+        .stream_error_detail
+        .lock()
+        .ok()
+        .and_then(|detail| detail.as_deref().map(describe_audio_error))
+        .unwrap_or_else(|| "no details".to_string())
+}
+
 pub fn is_microphone_access_denied(error_message: &str) -> bool {
     let normalized = error_message.to_lowercase();
     normalized.contains("access is denied")
         || normalized.contains("permission denied")
+        // The normalized open error from normalize_capture_open_error.
+        || normalized.contains("denied by windows")
         || normalized.contains("0x80070005")
 }
 
@@ -1591,11 +1602,12 @@ impl MicrophoneEnhancer {
             return Vec::new();
         };
         let output = model.finish();
+        let tail = self.resolve_dpdfnet4_output(output, true);
         // A session that failed to flush is not reused for the next recording.
-        if output.is_ok() {
+        if !self.dpdfnet4_unavailable {
             self.dpdfnet4_idle = Some(model);
         }
-        self.resolve_dpdfnet4_output(output, true)
+        tail
     }
 
     fn resolve_dpdfnet4_output(
@@ -2108,10 +2120,17 @@ fn run_consumer(
                             } else {
                                 CaptureInterruption::Stalled
                             });
-                            log::warn!(
-                                "Audio callback did not pause ({:?}); the stream will be rebuilt",
-                                failure
-                            );
+                            if already_failed && !stream_error_logged {
+                                log::error!(
+                                    "Audio backend reported a stream error; it will be rebuilt: {}",
+                                    stream_error_detail(&transport)
+                                );
+                            } else {
+                                log::warn!(
+                                    "Audio callback did not pause ({:?}); the stream will be rebuilt",
+                                    failure
+                                );
+                            }
                             stream_error.store(true, Ordering::Release);
                         }
 
@@ -2166,13 +2185,10 @@ fn run_consumer(
 
         if stream_error.load(Ordering::Acquire) {
             if !stream_error_logged {
-                let detail = transport
-                    .stream_error_detail
-                    .lock()
-                    .ok()
-                    .and_then(|detail| detail.as_deref().map(describe_audio_error))
-                    .unwrap_or_else(|| "no details".to_string());
-                log::error!("Audio backend reported a stream error; it will be rebuilt: {detail}");
+                log::error!(
+                    "Audio backend reported a stream error; it will be rebuilt: {}",
+                    stream_error_detail(&transport)
+                );
                 stream_error_logged = true;
                 failure.get_or_insert(CaptureInterruption::StreamError);
             }
