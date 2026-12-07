@@ -112,6 +112,7 @@ pub(crate) async fn ensure_model(path: &Path) -> Result<(), String> {
 pub(crate) struct DpdfNet4 {
     session: Session,
     state: DynValue,
+    initial_state: Vec<f32>,
     forward: Arc<dyn Fft<f32>>,
     inverse: Arc<dyn Fft<f32>>,
     window: [f32; WINDOW],
@@ -158,7 +159,8 @@ impl DpdfNet4 {
             initial[range].copy_from_slice(&values);
         }
         drop(metadata);
-        let state = Tensor::from_array(([STATE_SIZE], initial)).map_err(|err| err.to_string())?;
+        let state = Tensor::from_array(([STATE_SIZE], initial.clone()))
+            .map_err(|err| err.to_string())?;
         let mut planner = FftPlanner::new();
         let forward = planner.plan_fft_forward(WINDOW);
         let inverse = planner.plan_fft_inverse(WINDOW);
@@ -173,6 +175,7 @@ impl DpdfNet4 {
         Ok(Self {
             session,
             state: state.into_dyn(),
+            initial_state: initial,
             forward,
             inverse,
             window,
@@ -185,6 +188,20 @@ impl DpdfNet4 {
             fft: [Complex32::default(); WINDOW],
             scratch: vec![Complex32::default(); scratch_len],
         })
+    }
+
+    /// Start a new independent stream on the already loaded session.
+    pub(crate) fn reset(&mut self) -> Result<(), String> {
+        self.state = Tensor::from_array(([STATE_SIZE], self.initial_state.clone()))
+            .map_err(|err| err.to_string())?
+            .into_dyn();
+        self.input = [0.0; WINDOW];
+        self.filled = HOP;
+        self.overlap = [0.0; HOP];
+        self.skip_hops = 1 + GRAPH_DELAY_HOPS;
+        self.owed = 0;
+        self.finished = false;
+        Ok(())
     }
 
     pub(crate) fn process(&mut self, mut samples: &[f32]) -> Result<Vec<f32>, String> {
