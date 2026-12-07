@@ -278,7 +278,17 @@ impl AudioRecorder {
                 );
 
                 let build_started = Instant::now();
-                let (stream, sample_consumer) = match config.sample_format() {
+                if !matches!(
+                    config.sample_format(),
+                    cpal::SampleFormat::U8
+                        | cpal::SampleFormat::I8
+                        | cpal::SampleFormat::I16
+                        | cpal::SampleFormat::I32
+                        | cpal::SampleFormat::F32
+                ) {
+                    return Err(format!("Unsupported sample format: {:?}", config.sample_format()));
+                }
+                let build = |buffer_size: cpal::BufferSize| match config.sample_format() {
                     cpal::SampleFormat::U8 => AudioRecorder::build_stream::<u8>(
                         &thread_device,
                         &config,
@@ -286,6 +296,7 @@ impl AudioRecorder {
                         selected_channel,
                         Arc::clone(&transport),
                         Arc::clone(&stream_error),
+                        buffer_size,
                     ),
                     cpal::SampleFormat::I8 => AudioRecorder::build_stream::<i8>(
                         &thread_device,
@@ -294,6 +305,7 @@ impl AudioRecorder {
                         selected_channel,
                         Arc::clone(&transport),
                         Arc::clone(&stream_error),
+                        buffer_size,
                     ),
                     cpal::SampleFormat::I16 => AudioRecorder::build_stream::<i16>(
                         &thread_device,
@@ -302,6 +314,7 @@ impl AudioRecorder {
                         selected_channel,
                         Arc::clone(&transport),
                         Arc::clone(&stream_error),
+                        buffer_size,
                     ),
                     cpal::SampleFormat::I32 => AudioRecorder::build_stream::<i32>(
                         &thread_device,
@@ -310,6 +323,7 @@ impl AudioRecorder {
                         selected_channel,
                         Arc::clone(&transport),
                         Arc::clone(&stream_error),
+                        buffer_size,
                     ),
                     cpal::SampleFormat::F32 => AudioRecorder::build_stream::<f32>(
                         &thread_device,
@@ -318,10 +332,17 @@ impl AudioRecorder {
                         selected_channel,
                         Arc::clone(&transport),
                         Arc::clone(&stream_error),
+                        buffer_size,
                     ),
-                    other => return Err(format!("Unsupported sample format: {:?}", other)),
-                }
-                .map_err(|e| format!("Failed to build audio stream: {}", e))?;
+                    _ => Err(cpal::BuildStreamError::StreamConfigNotSupported),
+                };
+                let built = if source == AudioCaptureSource::Microphone {
+                    build_with_rdp_headroom(sample_rate, build)
+                } else {
+                    build(cpal::BufferSize::Default)
+                };
+                let (stream, sample_consumer) =
+                    built.map_err(|e| format!("Failed to build audio stream: {}", e))?;
                 let build_elapsed = build_started.elapsed();
 
                 let play_started = Instant::now();
@@ -573,6 +594,7 @@ impl AudioRecorder {
         selected_channel: Option<usize>,
         transport: Arc<CaptureTransportState>,
         stream_error: Arc<AtomicBool>,
+        buffer_size: cpal::BufferSize,
     ) -> Result<(cpal::Stream, Consumer<f32>), cpal::BuildStreamError>
     where
         T: Sample + SizedSample + Copy + Send + 'static,
@@ -609,8 +631,10 @@ impl AudioRecorder {
             );
         };
 
+        let mut stream_config: cpal::StreamConfig = config.clone().into();
+        stream_config.buffer_size = buffer_size;
         let stream = device.build_input_stream(
-            &config.clone().into(),
+            &stream_config,
             stream_cb,
             move |_err| {
                 // Some backends invoke this on their audio thread. Defer
@@ -791,6 +815,33 @@ impl AudioRecorder {
             AudioCaptureSource::SystemOutputLoopback => device.default_output_config()?,
         })
     }
+}
+
+/// Builds a microphone stream with a 500 ms WASAPI capture buffer, which keeps
+/// bursty Remote Desktop audio from overrunning, and falls back to the default
+/// buffer when the device rejects it (some fail `Initialize` with E_INVALIDARG).
+/// Callbacks still arrive at the device period. Do not clamp to the reported
+/// buffer range: Remote Audio reports only the device period.
+#[cfg(target_os = "windows")]
+fn build_with_rdp_headroom<S>(
+    sample_rate: u32,
+    build: impl Fn(cpal::BufferSize) -> Result<S, cpal::BuildStreamError>,
+) -> Result<S, cpal::BuildStreamError> {
+    match build(cpal::BufferSize::Fixed(sample_rate / 2)) {
+        Ok(stream) => Ok(stream),
+        Err(error) => {
+            log::warn!("WASAPI rejected the 500 ms capture buffer ({error}); using the default buffer");
+            build(cpal::BufferSize::Default)
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn build_with_rdp_headroom<S>(
+    _sample_rate: u32,
+    build: impl Fn(cpal::BufferSize) -> Result<S, cpal::BuildStreamError>,
+) -> Result<S, cpal::BuildStreamError> {
+    build(cpal::BufferSize::Default)
 }
 
 pub fn is_microphone_access_denied(error_message: &str) -> bool {
