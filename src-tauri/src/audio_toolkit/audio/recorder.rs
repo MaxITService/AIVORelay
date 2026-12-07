@@ -864,7 +864,7 @@ fn build_with_rdp_headroom<S>(
     match build(cpal::BufferSize::Fixed(sample_rate / 2)) {
         Ok(stream) => Ok(stream),
         Err(error) => {
-            log::warn!("WASAPI rejected the 500 ms capture buffer ({error}); using the default buffer");
+            log::warn!("Could not open the microphone with a 500 ms buffer ({error}); retrying with the default buffer");
             build(cpal::BufferSize::Default)
         }
     }
@@ -949,7 +949,8 @@ mod tests {
     use super::{
         drain_available_samples, is_microphone_access_denied, is_no_input_device_error,
         run_consumer, AudioCaptureSource, AudioRecorder, CaptureInterruption,
-        CaptureTransportState, CaptureWatchdog, Cmd,
+        CaptureTransportState, CaptureWatchdog, Cmd, describe_audio_error,
+        is_device_in_use_error, normalize_capture_open_error,
     };
     use crate::audio_toolkit::constants;
     use rtrb::RingBuffer;
@@ -1184,7 +1185,7 @@ mod tests {
     #[test]
     fn watchdog_reports_a_stream_that_never_delivers_audio() {
         let opened = Instant::now();
-        let mut watchdog = CaptureWatchdog::new(opened);
+        let mut watchdog = CaptureWatchdog::new(opened, true);
         assert_eq!(watchdog.tick(opened + Duration::from_secs(9), 0, Duration::ZERO), None);
         assert_eq!(
             watchdog.tick(opened + Duration::from_secs(10), 0, Duration::ZERO),
@@ -1196,7 +1197,7 @@ mod tests {
     #[test]
     fn watchdog_reports_callbacks_that_stop() {
         let opened = Instant::now();
-        let mut watchdog = CaptureWatchdog::new(opened);
+        let mut watchdog = CaptureWatchdog::new(opened, true);
         assert_eq!(watchdog.tick(opened + Duration::from_secs(1), 50, Duration::ZERO), None);
         assert_eq!(watchdog.tick(opened + Duration::from_secs(5), 50, Duration::ZERO), None);
         assert_eq!(
@@ -1208,7 +1209,7 @@ mod tests {
     #[test]
     fn watchdog_ignores_a_slow_consumer_while_callbacks_continue() {
         let opened = Instant::now();
-        let mut watchdog = CaptureWatchdog::new(opened);
+        let mut watchdog = CaptureWatchdog::new(opened, true);
         assert_eq!(watchdog.tick(opened + Duration::from_secs(30), 3_000, Duration::ZERO), None);
         assert_eq!(watchdog.tick(opened + Duration::from_secs(34), 3_001, Duration::ZERO), None);
     }
@@ -1216,7 +1217,7 @@ mod tests {
     #[test]
     fn watchdog_reports_system_sleep() {
         let opened = Instant::now();
-        let mut watchdog = CaptureWatchdog::new(opened);
+        let mut watchdog = CaptureWatchdog::new(opened, true);
         assert_eq!(
             watchdog.tick(opened, 0, Duration::from_millis(100)),
             None,
@@ -1450,6 +1451,8 @@ fn apply_input_gain_if_needed<'a>(
 struct MicrophoneEnhancer {
     rnnoise: Option<NoiseSuppressor>,
     dpdfnet4: Option<DpdfNet4>,
+    /// Loaded model kept between recordings; reset before reuse.
+    dpdfnet4_idle: Option<DpdfNet4>,
     // Keep only the input whose enhanced output has yet to reach consumers.
     dpdfnet4_pending: VecDeque<f32>,
     /// Latched for the rest of the recording after a load or runtime failure so
@@ -1460,7 +1463,9 @@ struct MicrophoneEnhancer {
 impl MicrophoneEnhancer {
     /// Drop all processing state so independent recordings never share it.
     fn reset(&mut self) {
+        let idle = self.dpdfnet4.take().or_else(|| self.dpdfnet4_idle.take());
         *self = Self::default();
+        self.dpdfnet4_idle = idle;
     }
 
     /// Load DPDFNet-4 at recording start (not on the first frame) when needed.
@@ -1469,6 +1474,8 @@ impl MicrophoneEnhancer {
             && control.active_method() == Some(MicrophoneNoiseCancellationMethod::DpdfNet4)
         {
             self.ensure_dpdfnet4(control);
+        } else {
+            self.dpdfnet4_idle = None;
         }
     }
 
@@ -1478,6 +1485,15 @@ impl MicrophoneEnhancer {
         }
         if self.dpdfnet4_unavailable {
             return false;
+        }
+        if let Some(mut model) = self.dpdfnet4_idle.take() {
+            match model.reset() {
+                Ok(()) => {
+                    self.dpdfnet4 = Some(model);
+                    return true;
+                }
+                Err(err) => log::warn!("Failed to reset DPDFNet-4; reloading it: {err}"),
+            }
         }
         let loaded = control
             .dpdfnet4_model_path
@@ -1575,6 +1591,7 @@ impl MicrophoneEnhancer {
             return Vec::new();
         };
         let output = model.finish();
+        self.dpdfnet4_idle = Some(model);
         self.resolve_dpdfnet4_output(output, true)
     }
 
@@ -1865,6 +1882,9 @@ impl CapturePipeline {
 /// error. It counts device callbacks rather than timing the consumer loop,
 /// which can itself block for seconds (for example while loading a model).
 struct CaptureWatchdog {
+    /// WASAPI loopback sends no callbacks while nothing plays, so only
+    /// microphones are checked for missing callbacks.
+    watch_callbacks: bool,
     opened_at: Instant,
     last_callbacks: u64,
     last_progress: Instant,
@@ -1872,8 +1892,9 @@ struct CaptureWatchdog {
 }
 
 impl CaptureWatchdog {
-    fn new(now: Instant) -> Self {
+    fn new(now: Instant, watch_callbacks: bool) -> Self {
         Self {
+            watch_callbacks,
             opened_at: now,
             last_callbacks: 0,
             last_progress: now,
@@ -1896,6 +1917,8 @@ impl CaptureWatchdog {
         } else if callbacks != self.last_callbacks {
             self.last_callbacks = callbacks;
             self.last_progress = now;
+            None
+        } else if !self.watch_callbacks {
             None
         } else if callbacks == 0 {
             (now.duration_since(self.opened_at) >= NO_AUDIO_TIMEOUT)
@@ -1921,11 +1944,11 @@ impl SleepClock {
         let Some(total) = system_sleep_total() else {
             return Duration::ZERO;
         };
-        let slept = self
-            .last_total
-            .map_or(Duration::ZERO, |last| total.saturating_sub(last));
-        self.last_total = Some(total);
-        slept
+        // Keep the high-water mark: a preempted read between the two clocks
+        // can dip, and the rebound must not look like sleep.
+        let last = self.last_total.unwrap_or(total);
+        self.last_total = Some(last.max(total));
+        total.saturating_sub(last)
     }
 }
 
@@ -2005,7 +2028,8 @@ fn run_consumer(
     );
     let mut recording = false;
     let mut stream_error_logged = false;
-    let mut watchdog = CaptureWatchdog::new(Instant::now());
+    let mut watchdog =
+        CaptureWatchdog::new(Instant::now(), source == AudioCaptureSource::Microphone);
     let mut sleep_clock = SleepClock::default();
     // One consumer serves one stream, and a failed stream is never reused, so
     // its first failure applies to every recording that ends after it.
@@ -2060,7 +2084,10 @@ fn run_consumer(
                         transport.pause_acknowledged.store(false, Ordering::Relaxed);
                         transport.pause_requested.store(true, Ordering::Release);
                         let pause_started = Instant::now();
-                        while !transport.pause_acknowledged.load(Ordering::Acquire)
+                        // A stream already known to be broken cannot acknowledge.
+                        let already_failed = stream_error.load(Ordering::Acquire);
+                        while !already_failed
+                            && !transport.pause_acknowledged.load(Ordering::Acquire)
                             && pause_started.elapsed() < PAUSE_ACK_TIMEOUT
                         {
                             if pipeline.drain(&mut sample_consumer, ChunkDisposition::Capture) == 0
@@ -2071,7 +2098,17 @@ fn run_consumer(
 
                         let pause_timed_out = !transport.pause_acknowledged.load(Ordering::Acquire);
                         if pause_timed_out {
-                            log::warn!("Timed out waiting for the audio callback to pause");
+                            failure.get_or_insert(if already_failed {
+                                CaptureInterruption::StreamError
+                            } else if transport.callbacks.load(Ordering::Relaxed) == 0 {
+                                CaptureInterruption::NoAudio
+                            } else {
+                                CaptureInterruption::Stalled
+                            });
+                            log::warn!(
+                                "Audio callback did not pause ({:?}); the stream will be rebuilt",
+                                failure
+                            );
                             stream_error.store(true, Ordering::Release);
                         }
 
