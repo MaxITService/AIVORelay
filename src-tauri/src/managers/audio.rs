@@ -1752,10 +1752,12 @@ impl AudioRecordingManager {
                 let is_microphone = self.active_selection.lock().unwrap().as_ref()
                     .is_some_and(|selection| selection.source == AudioCaptureSource::Microphone);
                 let mut input_silent = false;
+                let mut interruption = None;
                 let samples = if let Some(rec) = self.recorder.lock().unwrap().as_ref() {
                     match rec.stop_with_report() {
                         Ok(report) => {
                             input_silent = report.input_silent;
+                            interruption = report.interruption;
                             report.samples
                         },
                         Err(e) => {
@@ -1781,7 +1783,12 @@ impl AudioRecordingManager {
                     return None;
                 }
 
-                if is_microphone && input_silent {
+                if is_microphone && interruption.is_some() {
+                    crate::notices::raise(&self.app_handle, "dictation", Some(active_operation_id), "warning",
+                        "Microphone stopped sending audio", Some("errors.microphoneStoppedTitle"),
+                        Some("The microphone stopped sending audio during this recording. The audio captured before that was kept, and the microphone will be reopened for the next recording.".to_string()),
+                        Some("general"));
+                } else if is_microphone && input_silent {
                     crate::notices::raise(&self.app_handle, "dictation", Some(active_operation_id), "warning",
                         "Microphone is silent", Some("errors.microphoneSilentTitle"),
                         Some("The microphone sent only digital silence. Check that it is not muted, or select another microphone in Settings.".to_string()),
