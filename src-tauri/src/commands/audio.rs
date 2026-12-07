@@ -1,11 +1,12 @@
 use crate::audio_feedback;
+use crate::audio_toolkit::audio::dpdfnet4::{self, DpdfNet4};
 use crate::audio_toolkit::audio::{list_input_devices, list_output_devices, AudioRecorder};
 use crate::managers::audio::{AudioRecordingManager, MicrophoneMode};
 use crate::managers::microphone_auto_switch;
 use crate::settings::{
     get_settings, lock_settings_mutation, microphone_input_boost_device_key,
     sanitize_microphone_input_boost_db, write_settings, write_settings_checked,
-    LiveSoundCaptureSource, VadBackend,
+    LiveSoundCaptureSource, MicrophoneNoiseCancellationMethod, VadBackend,
 };
 use log::warn;
 use serde::{Deserialize, Serialize};
@@ -644,13 +645,57 @@ pub fn change_microphone_noise_cancellation_enabled_setting(
     app: AppHandle,
     enabled: bool,
 ) -> Result<(), String> {
+    let _settings_guard = lock_settings_mutation("changing microphone noise cancellation")?;
     let mut settings = get_settings(&app);
     settings.microphone_noise_cancellation_enabled = enabled;
-    write_settings(&app, settings);
+    write_settings_checked(&app, settings)?;
 
     let rm = app.state::<Arc<AudioRecordingManager>>();
     rm.refresh_microphone_noise_cancellation_from_settings();
     crate::managers::live_sound_audio::refresh_microphone_noise_cancellation_from_settings(&app);
 
     Ok(())
+}
+
+/// Prepare the optional model before entering the settings write queue.
+#[tauri::command]
+#[specta::specta]
+pub async fn prepare_microphone_dpdfnet4_model(app: AppHandle) -> Result<(), String> {
+    dpdfnet4::ensure_model(&dpdfnet4::model_path(&app)).await
+}
+
+/// Persist the method only after the installed model can run locally.
+#[tauri::command]
+#[specta::specta]
+pub async fn change_microphone_noise_cancellation_method_setting(
+    app: AppHandle,
+    method: MicrophoneNoiseCancellationMethod,
+) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || {
+        if method == MicrophoneNoiseCancellationMethod::DpdfNet4 {
+            let mut model = DpdfNet4::load(&dpdfnet4::model_path(&app))?;
+            let probe = [0.0; 480];
+            let mut output = model.process(&probe)?;
+            output.extend(model.finish()?);
+            if output.len() != probe.len() || output.iter().any(|sample| !sample.is_finite()) {
+                return Err("DPDFNet-4 produced invalid audio during the local model check".into());
+            }
+        }
+
+        let _settings_guard =
+            lock_settings_mutation("changing the microphone noise cancellation method")?;
+        let mut settings = get_settings(&app);
+        if settings.microphone_noise_cancellation_method == method {
+            return Ok(());
+        }
+        settings.microphone_noise_cancellation_method = method;
+        write_settings_checked(&app, settings)?;
+
+        let rm = app.state::<Arc<AudioRecordingManager>>();
+        rm.refresh_microphone_noise_cancellation_from_settings();
+        crate::managers::live_sound_audio::refresh_microphone_noise_cancellation_from_settings(&app);
+        Ok(())
+    })
+    .await
+    .map_err(|error| format!("audio task join failed: {error}"))?
 }

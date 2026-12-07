@@ -3,7 +3,9 @@ import { useTranslation } from "react-i18next";
 import { Wind } from "lucide-react";
 import { ToggleSwitch } from "../ui/ToggleSwitch";
 import { SettingContainer } from "../ui/SettingContainer";
+import { Dropdown } from "../ui/Dropdown";
 import { useSettings } from "../../hooks/useSettings";
+import { sessionToast as toast } from "@/lib/sessionToast";
 
 interface MicrophoneNoiseCancellationProps {
   descriptionMode?: "inline" | "tooltip";
@@ -13,10 +15,27 @@ interface MicrophoneNoiseCancellationProps {
 export const MicrophoneNoiseCancellation: React.FC<MicrophoneNoiseCancellationProps> =
   React.memo(({ descriptionMode = "tooltip", grouped = false }) => {
     const { t } = useTranslation();
-    const { getSetting, updateSetting, isUpdating } = useSettings();
+    const { settings, getSetting, updateSetting, isUpdating } = useSettings();
 
     const enabled =
       (getSetting("microphone_noise_cancellation_enabled") ?? false) === true;
+    const method = getSetting("microphone_noise_cancellation_method") ?? "rnnoise";
+    const methodUpdating = isUpdating("microphone_noise_cancellation_method");
+    const methodLabel = t("settings.sound.microphone.noiseCancellation.method");
+
+    const selectMethod = async (value: string) => {
+      if (value !== "rnnoise" && value !== "dpdfnet4") return;
+      if (value === "rnnoise" && value === method) return;
+      try {
+        await updateSetting("microphone_noise_cancellation_method", value, {
+          throwOnError: true,
+        });
+      } catch (error) {
+        toast.error(t("settings.sound.microphone.noiseCancellation.methodError"), {
+          description: error instanceof Error ? error.message : String(error),
+        });
+      }
+    };
 
     return (
       <SettingContainer
@@ -34,18 +53,43 @@ export const MicrophoneNoiseCancellation: React.FC<MicrophoneNoiseCancellationPr
         }
         description={t(
           "settings.sound.microphone.noiseCancellation.description",
-          "Uses RNNoise to reduce steady background noise from microphone input before voice detection and speech-to-text. Leave it off if your voice becomes metallic or clipped.",
         )}
         descriptionMode={descriptionMode}
         grouped={grouped}
       >
-        <ToggleSwitch
-          checked={enabled}
-          onChange={(checked) =>
-            updateSetting("microphone_noise_cancellation_enabled", checked)
-          }
-          isUpdating={isUpdating("microphone_noise_cancellation_enabled")}
-        />
+        <div className="flex flex-wrap items-center gap-3">
+          {enabled && (
+            <Dropdown
+              ariaLabel={methodLabel}
+              options={[
+                {
+                  value: "rnnoise",
+                  label: t("settings.sound.microphone.noiseCancellation.rnnoise"),
+                },
+                {
+                  value: "dpdfnet4",
+                  label: t("settings.sound.microphone.noiseCancellation.dpdfnet4"),
+                },
+              ]}
+              selectedValue={method}
+              onSelect={(value) => void selectMethod(value)}
+              disabled={!settings || methodUpdating}
+            />
+          )}
+          <ToggleSwitch
+            ariaLabel={t("settings.sound.microphone.noiseCancellation.title")}
+            checked={enabled}
+            onChange={(checked) =>
+              updateSetting("microphone_noise_cancellation_enabled", checked)
+            }
+            isUpdating={isUpdating("microphone_noise_cancellation_enabled")}
+          />
+        </div>
+        {methodUpdating && (
+          <p role="status" className="mt-1 text-xs text-[#b8b8b8]">
+            {t("settings.sound.microphone.noiseCancellation.preparingMethod")}
+          </p>
+        )}
       </SettingContainer>
     );
   });

@@ -405,6 +405,7 @@ fn start_live_session(
 /// This ensures audio always reaches the WebSocket even when speakers are
 /// silent (loopback produces no callbacks during silence on Windows WASAPI).
 fn open_mic_recorder_for_both(
+    app: &AppHandle,
     settings: &AppSettings,
     loopback_recorder: &mut AudioRecorder,
     realtime: Option<&ActiveRealtimeManager>,
@@ -444,7 +445,11 @@ fn open_mic_recorder_for_both(
         .with_microphone_input_boost_db(
             settings.microphone_input_boost_db_for_device(mic_device_name),
         )
-        .with_microphone_noise_cancellation_enabled(settings.microphone_noise_cancellation_enabled);
+        .with_microphone_noise_cancellation(
+            settings.microphone_noise_cancellation_enabled,
+            settings.microphone_noise_cancellation_method,
+        )
+        .with_dpdfnet4_model_path(crate::audio_toolkit::audio::dpdfnet4::model_path(app));
 
     let mic_device = resolve_device(&AudioCaptureSource::Microphone, mic_device_name);
     mic_rec
@@ -590,10 +595,12 @@ pub fn start(app: &AppHandle, session_id: u64) -> Result<(), String> {
         } else {
             0.0
         })
-        .with_microphone_noise_cancellation_enabled(
+        .with_microphone_noise_cancellation(
             source == AudioCaptureSource::Microphone
                 && settings.microphone_noise_cancellation_enabled,
-        );
+            settings.microphone_noise_cancellation_method,
+        )
+        .with_dpdfnet4_model_path(crate::audio_toolkit::audio::dpdfnet4::model_path(app));
 
     let device = resolve_device(&source, device_name.as_deref());
 
@@ -617,7 +624,7 @@ pub fn start(app: &AppHandle, session_id: u64) -> Result<(), String> {
     // In Both mode, open a second recorder for the mic and wire a mixer so
     // the loopback callback blends in mic samples before pushing to WebSocket.
     let mut mic_recorder = if is_both {
-        match open_mic_recorder_for_both(&settings, &mut recorder, realtime.as_ref()) {
+        match open_mic_recorder_for_both(app, &settings, &mut recorder, realtime.as_ref()) {
             Ok(r) => Some(r),
             Err(e) => {
                 warn!(
@@ -973,13 +980,15 @@ pub fn refresh_microphone_noise_cancellation_from_settings(app: &AppHandle) {
     if let Ok(mut guard) = SESSION.lock() {
         if let Some(session) = guard.as_mut() {
             let settings = get_settings(app);
-            session.recorder.set_microphone_noise_cancellation_enabled(
+            session.recorder.set_microphone_noise_cancellation(
                 session.primary_source == AudioCaptureSource::Microphone
                     && settings.microphone_noise_cancellation_enabled,
+                settings.microphone_noise_cancellation_method,
             );
             if let Some(mic_recorder) = session.mic_recorder.as_ref() {
-                mic_recorder.set_microphone_noise_cancellation_enabled(
+                mic_recorder.set_microphone_noise_cancellation(
                     settings.microphone_noise_cancellation_enabled,
+                    settings.microphone_noise_cancellation_method,
                 );
             }
         }

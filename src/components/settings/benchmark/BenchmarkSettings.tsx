@@ -30,10 +30,12 @@ import { useSettings } from "@/hooks/useSettings";
 import { useModels } from "@/hooks/useModels";
 import { useNavigationStore } from "@/stores/navigationStore";
 import {
+  BENCHMARK_NOISE_CANCELLATION_METHODS,
   BOOST_SWEEP_DB_LEVELS,
   VAD_SWEEP_THRESHOLDS,
   useBenchmarkStore,
   type BenchmarkClipInfo,
+  type BenchmarkNoiseCancellation,
   type BenchmarkRunResult,
 } from "@/stores/benchmarkStore";
 import { globalSttSelection } from "@/lib/sttModelSelection";
@@ -305,6 +307,7 @@ export const BenchmarkSettings: React.FC = () => {
     targetMode,
     selectedProfileId,
     customSelection,
+    noiseCancellationMethodOverride,
     isRunning,
     cancelling,
     progress,
@@ -320,6 +323,7 @@ export const BenchmarkSettings: React.FC = () => {
     setTargetMode,
     setSelectedProfileId,
     setCustomSelection,
+    setNoiseCancellationMethodOverride,
     setResultsFilter,
     runCurrent,
     runBoostSweep,
@@ -475,7 +479,7 @@ export const BenchmarkSettings: React.FC = () => {
       : t("benchmark.recording.defaultMic", "Default");
 
   // Mirrors HISTORY_CLIP_DEVICE_LABEL in commands/benchmark.rs: History clips
-  // were already boosted/denoised at capture, so runs skip boost/RNNoise by default.
+  // were already boosted/denoised at capture, so runs skip boost/denoising by default.
   const isHistoryClip =
     selectedClip?.deviceName ===
     "History recording (already processed at capture)";
@@ -501,8 +505,19 @@ export const BenchmarkSettings: React.FC = () => {
     return Number.isFinite(storedDb) ? Math.min(Math.max(storedDb, 0), 17) : 0;
   }, [isHistoryClip, selectedClip?.deviceName, settings]);
 
-  const currentNoiseCancellation =
-    !isHistoryClip && Boolean(settings?.microphone_noise_cancellation_enabled);
+  const noiseCancellationLabels: Record<BenchmarkNoiseCancellation, string> = {
+    off: t("benchmark.run.noiseCancellationOff", "Off"),
+    rnnoise: "RNNoise",
+    dpdfnet4: "DPDFNet-4",
+  };
+  const configuredNoiseMethod = (
+    settings as { microphone_noise_cancellation_method?: "rnnoise" | "dpdfnet4" } | null
+  )?.microphone_noise_cancellation_method;
+  const currentNoiseCancellation: BenchmarkNoiseCancellation =
+    !isHistoryClip && settings?.microphone_noise_cancellation_enabled
+      ? configuredNoiseMethod ?? "rnnoise"
+      : "off";
+  const noiseCancellationTitle = t("benchmark.run.noiseCancellationTitle", "Noise cancellation");
   const currentFilterSilence = settings?.filter_silence ?? true;
   const currentVadThreshold = settings?.vad_threshold ?? 0.3;
 
@@ -606,7 +621,11 @@ export const BenchmarkSettings: React.FC = () => {
                     selectedProfileId,
             })
           : t("benchmark.runLabels.custom", "Custom provider");
-    void runCurrent(label);
+    void runCurrent(
+      noiseCancellationMethodOverride
+        ? `${label} · ${noiseCancellationLabels[noiseCancellationMethodOverride]}`
+        : label,
+    );
   };
 
   const handleRunBoostSweep = () => {
@@ -622,14 +641,11 @@ export const BenchmarkSettings: React.FC = () => {
 
   const handleRunNoiseSweep = () => {
     void runNoiseSweep(settings, {
-      rnnoiseOff: t(
-        "benchmark.runLabels.rnnoiseOff",
-        "Noise: RNNoise Off · Filter Silence Off",
-      ),
-      rnnoiseOn: t(
-        "benchmark.runLabels.rnnoiseOn",
-        "Noise: RNNoise On · Filter Silence Off",
-      ),
+      denoiser: (method) =>
+        t("benchmark.runLabels.denoiser", {
+          defaultValue: "Noise cancellation: {{method}} · Filter Silence Off",
+          method: noiseCancellationLabels[method],
+        }),
       vadLevel: (threshold) =>
         t("benchmark.runLabels.vadLevel", {
           defaultValue: "Noise: VAD {{threshold}}",
@@ -921,6 +937,44 @@ export const BenchmarkSettings: React.FC = () => {
           </div>
         </SettingContainer>
 
+        <SettingContainer
+          title={noiseCancellationTitle}
+          description={null}
+          descriptionMode="none"
+          layout="stacked"
+          grouped={true}
+        >
+          <Dropdown
+            ariaLabel={noiseCancellationTitle}
+            options={[
+              {
+                value: "current",
+                label: isHistoryClip
+                  ? t(
+                      "benchmark.run.skipHistoryNoiseCancellation",
+                      "Skip denoising (History recording)",
+                    )
+                  : t("benchmark.run.useCurrentNoiseCancellation", {
+                      defaultValue: "Use microphone settings ({{method}})",
+                      method: noiseCancellationLabels[currentNoiseCancellation],
+                    }),
+              },
+              ...BENCHMARK_NOISE_CANCELLATION_METHODS.map((method) => ({
+                value: method,
+                label: noiseCancellationLabels[method],
+              })),
+            ]}
+            selectedValue={noiseCancellationMethodOverride ?? "current"}
+            onSelect={(value) =>
+              setNoiseCancellationMethodOverride(
+                BENCHMARK_NOISE_CANCELLATION_METHODS.find((method) => method === value) ?? null,
+              )
+            }
+            disabled={recordingBusy}
+            className="w-full"
+          />
+        </SettingContainer>
+
         <div className="px-4 py-4 space-y-3">
           <div className="text-xs text-[#9a9a9a] flex flex-wrap items-center gap-x-2 gap-y-1">
             <span>
@@ -938,9 +992,10 @@ export const BenchmarkSettings: React.FC = () => {
                     db: currentBoostDb.toFixed(0),
                   })}
               {" · "}
-              {currentNoiseCancellation
-                ? t("benchmark.run.rnnoiseOnChip", "RNNoise On")
-                : t("benchmark.run.rnnoiseOffChip", "RNNoise Off")}
+              {t("benchmark.run.noiseCancellationChip", {
+                defaultValue: "Noise cancellation: {{method}}",
+                method: noiseCancellationLabels[currentNoiseCancellation],
+              })}
             </button>
             <span>·</span>
             <button
@@ -983,7 +1038,9 @@ export const BenchmarkSettings: React.FC = () => {
             >
               <Play className="w-4 h-4" />
               <span>
-                {t("benchmark.run.runCurrent", "Benchmark Current Settings")}
+                {noiseCancellationMethodOverride
+                  ? t("benchmark.run.runSelected", "Run Benchmark")
+                  : t("benchmark.run.runCurrent", "Benchmark Current Settings")}
               </span>
             </Button>
 
@@ -1015,7 +1072,7 @@ export const BenchmarkSettings: React.FC = () => {
               className="flex items-center gap-2"
               title={t("benchmark.run.noiseSweepTooltip", {
                 defaultValue:
-                  "Run RNNoise Off/On and all voice detection sensitivity levels ({{min}}–{{max}})",
+                  "Compare Off, RNNoise, and DPDFNet-4, then test voice detection sensitivity levels ({{min}}–{{max}}) for non-live models",
                 min: VAD_SWEEP_THRESHOLDS[0].toFixed(1),
                 max: VAD_SWEEP_THRESHOLDS[VAD_SWEEP_THRESHOLDS.length - 1].toFixed(1),
               })}

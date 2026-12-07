@@ -366,7 +366,7 @@ describe("benchmarkStore single run and sweeps", () => {
       profileId: "profile_work",
       modelSelectionOverride: null,
       boostDbOverride: null,
-      noiseCancellationOverride: null,
+      noiseCancellationMethodOverride: null,
       filterSilenceOverride: null,
       vadThresholdOverride: null,
       vadBackendOverride: null,
@@ -386,6 +386,7 @@ describe("benchmarkStore single run and sweeps", () => {
     };
     useBenchmarkStore.getState().setTargetMode("custom");
     useBenchmarkStore.getState().setCustomSelection(customSelection);
+    useBenchmarkStore.getState().setNoiseCancellationMethodOverride("dpdfnet4");
 
     await useBenchmarkStore.getState().runCurrent("Custom Run");
     expect(receivedRequests[1]).toEqual({
@@ -393,7 +394,7 @@ describe("benchmarkStore single run and sweeps", () => {
       profileId: null,
       modelSelectionOverride: customSelection,
       boostDbOverride: null,
-      noiseCancellationOverride: null,
+      noiseCancellationMethodOverride: "dpdfnet4",
       filterSilenceOverride: null,
       vadThresholdOverride: null,
       vadBackendOverride: null,
@@ -442,11 +443,10 @@ describe("benchmarkStore single run and sweeps", () => {
     expect(useBenchmarkStore.getState().lastError).toBeNull();
   });
 
-  test("runNoiseSweep runs 11 steps for non-live providers and 2 steps for live providers", async () => {
+  test("runNoiseSweep compares all three noise cancellation methods and includes VAD for non-live providers", async () => {
     const clip = makeClip("clip-1", "Clip #1");
     const labels = {
-      rnnoiseOff: "RNNoise Off",
-      rnnoiseOn: "RNNoise On",
+      denoiser: (method: string) => method,
       vadLevel: (threshold: number) => `VAD ${threshold.toFixed(1)}`,
     };
 
@@ -458,46 +458,45 @@ describe("benchmarkStore single run and sweeps", () => {
       });
     };
 
-    // 1. Non-live (local) provider -> 11 steps (RNNoise Off, RNNoise On, VAD 0.1..0.9)
+    // Non-live providers also run the VAD sensitivity sweep.
     useBenchmarkStore.setState({
       clips: [clip],
       selectedClipId: "clip-1",
       results: [],
       targetMode: "active",
+      noiseCancellationMethodOverride: "rnnoise",
     });
 
     await useBenchmarkStore
       .getState()
       .runNoiseSweep(makeSettings({ transcription_provider: "local" }), labels);
 
-    expect(receivedRequests).toHaveLength(11);
-    expect(receivedRequests[0]).toMatchObject({
-      noiseCancellationOverride: false,
+    expect(receivedRequests).toHaveLength(12);
+    const denoiserSteps = ["off", "rnnoise", "dpdfnet4"].map((method) => ({
+      clipId: clip.id,
+      noiseCancellationMethodOverride: method,
       filterSilenceOverride: false,
       vadThresholdOverride: null,
-      label: "RNNoise Off",
-    });
-    expect(receivedRequests[1]).toMatchObject({
-      noiseCancellationOverride: true,
-      filterSilenceOverride: false,
-      vadThresholdOverride: null,
-      label: "RNNoise On",
-    });
+      label: method,
+    }));
+    expect(receivedRequests.slice(0, 3)).toMatchObject(denoiserSteps);
     expect(
-      receivedRequests.slice(2).map((r) => ({
+      receivedRequests.slice(3).map((r) => ({
+        noiseCancellationMethodOverride: r.noiseCancellationMethodOverride,
         filterSilenceOverride: r.filterSilenceOverride,
         vadThresholdOverride: r.vadThresholdOverride,
         label: r.label,
       })),
     ).toEqual(
       VAD_SWEEP_THRESHOLDS.map((t) => ({
+        noiseCancellationMethodOverride: "rnnoise",
         filterSilenceOverride: true,
         vadThresholdOverride: t,
         label: `VAD ${t.toFixed(1)}`,
       })),
     );
 
-    // 2. Live provider (Soniox live enabled) -> 2 steps (RNNoise Off, RNNoise On)
+    // Live providers bypass VAD.
     receivedRequests = [];
     useBenchmarkStore.setState({ results: [] });
 
@@ -510,19 +509,7 @@ describe("benchmarkStore single run and sweeps", () => {
       labels,
     );
 
-    expect(receivedRequests).toHaveLength(2);
-    expect(receivedRequests[0]).toMatchObject({
-      noiseCancellationOverride: false,
-      filterSilenceOverride: false,
-      vadThresholdOverride: null,
-      label: "RNNoise Off",
-    });
-    expect(receivedRequests[1]).toMatchObject({
-      noiseCancellationOverride: true,
-      filterSilenceOverride: false,
-      vadThresholdOverride: null,
-      label: "RNNoise On",
-    });
+    expect(receivedRequests).toMatchObject(denoiserSteps);
   });
 
   test("cancelRun aborts an in-progress sweep cleanly without recording a spurious lastError", async () => {
@@ -589,6 +576,7 @@ describe("benchmarkStore single run and sweeps", () => {
       receivedRequests.push(request);
       if (receivedRequests.length === 1) return firstStep.promise;
       if (receivedRequests.length === 2) return secondStep.promise;
+      if (receivedRequests.length === 3) return makeResult("third", request.clipId);
       return makeResult("next-result", request.clipId);
     };
     backend = async (command) => {
@@ -605,8 +593,7 @@ describe("benchmarkStore single run and sweeps", () => {
     });
     const store = useBenchmarkStore.getState();
     const sweep = store.runNoiseSweep(makeSettings({ soniox_live_enabled: true }), {
-      rnnoiseOff: "Off",
-      rnnoiseOn: "On",
+      denoiser: String,
       vadLevel: (level) => `VAD ${level}`,
     });
 
@@ -631,11 +618,11 @@ describe("benchmarkStore single run and sweeps", () => {
     await sweep;
     snapshot.resolve({ clips: [clip1, clip2], results: [makeResult("first", clip1.id)] });
     await sync;
-    expect(useBenchmarkStore.getState().results.map((result) => result.id)).toEqual(["second", "first"]);
+    expect(useBenchmarkStore.getState().results.map((result) => result.id)).toEqual(["third", "second", "first"]);
     expect(useBenchmarkStore.getState().selectedClipId).toBe(clip2.id);
 
     await store.runCurrent("Next model");
-    expect(receivedRequests[2]).toMatchObject({ clipId: clip2.id, modelSelectionOverride: model2 });
+    expect(receivedRequests[3]).toMatchObject({ clipId: clip2.id, modelSelectionOverride: model2 });
     expect(useBenchmarkStore.getState().results[0].id).toBe("next-result");
     expect(useBenchmarkStore.getState().progress).toBeNull();
   });
@@ -672,12 +659,16 @@ describe("benchmarkStore single run and sweeps", () => {
     const clip = makeClip("clip-1", "Clip #1");
     const firstResult = makeResult("first", clip.id);
     const secondResult = makeResult("second", clip.id);
+    const thirdResult = makeResult("third", clip.id);
     const firstEvent = deferred<BenchmarkRunResult>();
     let step = 0;
-    executeStep = async () => (++step === 1 ? firstEvent.promise : secondResult);
+    executeStep = async () => {
+      if (++step === 1) return firstEvent.promise;
+      return step === 2 ? secondResult : thirdResult;
+    };
     backend = async (command) => {
       if (command === "benchmark_get_state") {
-        return { clips: [clip], results: [secondResult, firstResult] };
+        return { clips: [clip], results: [thirdResult, secondResult, firstResult] };
       }
     };
     useBenchmarkStore.setState({ clips: [clip], selectedClipId: clip.id });
@@ -687,13 +678,13 @@ describe("benchmarkStore single run and sweeps", () => {
       transcription_provider: "remote_soniox",
       soniox_live_enabled: true,
       soniox_model: STT_MODEL_IDS.sonioxLive,
-    }), { rnnoiseOff: "Off", rnnoiseOn: "On", vadLevel: String });
+    }), { denoiser: String, vadLevel: String });
     await store.syncState();
     firstEvent.resolve(firstResult);
     await sweep;
 
-    expect(step).toBe(2);
-    expect(useBenchmarkStore.getState().results).toEqual([secondResult, firstResult]);
+    expect(step).toBe(3);
+    expect(useBenchmarkStore.getState().results).toEqual([thirdResult, secondResult, firstResult]);
   });
 
   test("loads the saved result before unlocking controls and ignores its event after clearing", async () => {

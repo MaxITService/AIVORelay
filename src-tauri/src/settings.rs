@@ -2911,6 +2911,16 @@ pub enum VadBackend {
     Earshot,
 }
 
+/// Algorithm used when microphone noise cancellation is enabled. The enable
+/// toggle stays separate so "off" keeps meaning raw microphone audio.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum MicrophoneNoiseCancellationMethod {
+    #[default]
+    Rnnoise,
+    DpdfNet4,
+}
+
 pub const SONIOX_DEFAULT_MODEL: &str = "stt-rt-v6";
 pub const SONIOX_DEFAULT_MAX_ENDPOINT_DELAY_MS: u32 = 2000;
 pub const SONIOX_DEFAULT_ENDPOINT_SENSITIVITY: f32 = 0.0;
@@ -4540,9 +4550,12 @@ pub struct AppSettings {
     /// Optional microphone-only preamp in dB (0.0-12.0). Zero keeps the capture path vanilla.
     #[serde(default = "default_microphone_input_boost_db")]
     pub microphone_input_boost_db: f32,
-    /// Microphone-only RNNoise suppression before VAD/STT. Loopback capture is left untouched.
+    /// Apply noise cancellation to microphone input before VAD and speech-to-text.
     #[serde(default = "default_false")]
     pub microphone_noise_cancellation_enabled: bool,
+    /// Algorithm used by microphone noise cancellation (RNNoise or DPDFNet-4).
+    #[serde(default)]
+    pub microphone_noise_cancellation_method: MicrophoneNoiseCancellationMethod,
     #[serde(default = "default_connector_port")]
     pub connector_port: u16,
     #[serde(default = "default_connector_enabled")]
@@ -6799,6 +6812,7 @@ pub fn get_default_settings() -> AppSettings {
         microphone_input_boost_db_by_device: default_microphone_input_boost_db_by_device(),
         microphone_input_boost_db: default_microphone_input_boost_db(),
         microphone_noise_cancellation_enabled: false,
+        microphone_noise_cancellation_method: MicrophoneNoiseCancellationMethod::default(),
         connector_port: default_connector_port(),
         connector_enabled: default_connector_enabled(),
         connector_encryption_enabled: default_connector_encryption_enabled(),

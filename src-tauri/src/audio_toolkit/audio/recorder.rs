@@ -1,8 +1,10 @@
 use std::{
     borrow::Cow,
+    collections::VecDeque,
     io::{Error, ErrorKind},
+    path::PathBuf,
     sync::{
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering},
         mpsc, Arc, Mutex,
     },
     time::{Duration, Instant},
@@ -14,12 +16,14 @@ use cpal::{
 };
 use rtrb::{Consumer, Producer, RingBuffer};
 
+use super::dpdfnet4::DpdfNet4;
 use crate::audio_toolkit::{
     audio::{AudioVisualiser, FrameResampler, NoiseSuppressor},
     constants,
     vad::{self, VadFrame},
     VoiceActivityDetector,
 };
+use crate::settings::MicrophoneNoiseCancellationMethod;
 
 const CONTROL_REPLY_TIMEOUT: Duration = Duration::from_secs(5);
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(3);
@@ -63,6 +67,32 @@ pub struct CaptureReport {
 
 pub type StreamFrameCallback = Arc<dyn Fn(Vec<f32>) + Send + Sync + 'static>;
 
+/// Publish the effective method as a single update to the capture worker.
+#[derive(Clone, Default)]
+struct NoiseCancellationControl {
+    active_method: Arc<AtomicU8>,
+    dpdfnet4_model_path: Option<PathBuf>,
+}
+
+impl NoiseCancellationControl {
+    fn set(&self, enabled: bool, method: MicrophoneNoiseCancellationMethod) {
+        let value = match (enabled, method) {
+            (false, _) => 0,
+            (true, MicrophoneNoiseCancellationMethod::Rnnoise) => 1,
+            (true, MicrophoneNoiseCancellationMethod::DpdfNet4) => 2,
+        };
+        self.active_method.store(value, Ordering::Relaxed);
+    }
+
+    fn active_method(&self) -> Option<MicrophoneNoiseCancellationMethod> {
+        match self.active_method.load(Ordering::Relaxed) {
+            1 => Some(MicrophoneNoiseCancellationMethod::Rnnoise),
+            2 => Some(MicrophoneNoiseCancellationMethod::DpdfNet4),
+            _ => None,
+        }
+    }
+}
+
 pub struct AudioRecorder {
     device: Option<Device>,
     cmd_tx: Option<mpsc::Sender<Cmd>>,
@@ -71,7 +101,7 @@ pub struct AudioRecorder {
     level_cb: Option<Arc<dyn Fn(Vec<f32>) + Send + Sync + 'static>>,
     stream_frame_cb: Arc<Mutex<Option<StreamFrameCallback>>>,
     microphone_input_gain: Arc<Mutex<f32>>,
-    microphone_noise_cancellation_enabled: Arc<AtomicBool>,
+    noise_cancellation: NoiseCancellationControl,
     /// Which microphone input channel to use. None averages all channels.
     selected_channel: Option<usize>,
     #[cfg(target_os = "macos")]
@@ -91,7 +121,7 @@ impl AudioRecorder {
             level_cb: None,
             stream_frame_cb: Arc::new(Mutex::new(None)),
             microphone_input_gain: Arc::new(Mutex::new(1.0)),
-            microphone_noise_cancellation_enabled: Arc::new(AtomicBool::new(false)),
+            noise_cancellation: NoiseCancellationControl::default(),
             selected_channel: None,
             #[cfg(target_os = "macos")]
             airpods_mode: Arc::new(AtomicBool::new(false)),
@@ -119,7 +149,20 @@ impl AudioRecorder {
     }
 
     pub fn with_microphone_noise_cancellation_enabled(self, enabled: bool) -> Self {
-        self.set_microphone_noise_cancellation_enabled(enabled);
+        self.with_microphone_noise_cancellation(enabled, MicrophoneNoiseCancellationMethod::Rnnoise)
+    }
+
+    pub fn with_microphone_noise_cancellation(
+        self,
+        enabled: bool,
+        method: MicrophoneNoiseCancellationMethod,
+    ) -> Self {
+        self.set_microphone_noise_cancellation(enabled, method);
+        self
+    }
+
+    pub fn with_dpdfnet4_model_path(mut self, path: PathBuf) -> Self {
+        self.noise_cancellation.dpdfnet4_model_path = Some(path);
         self
     }
 
@@ -185,8 +228,7 @@ impl AudioRecorder {
         let level_cb = self.level_cb.clone();
         let stream_frame_cb = Arc::clone(&self.stream_frame_cb);
         let microphone_input_gain = Arc::clone(&self.microphone_input_gain);
-        let microphone_noise_cancellation_enabled =
-            Arc::clone(&self.microphone_noise_cancellation_enabled);
+        let noise_cancellation = self.noise_cancellation.clone();
         #[cfg(target_os = "macos")]
         let airpods_mode = Arc::clone(&self.airpods_mode);
         let selected_channel = if source == AudioCaptureSource::Microphone {
@@ -314,7 +356,7 @@ impl AudioRecorder {
                         stream_frame_cb,
                         source,
                         microphone_input_gain,
-                        microphone_noise_cancellation_enabled,
+                        noise_cancellation,
                         transport,
                         Arc::clone(&stream_error),
                         |_active| {
@@ -514,9 +556,12 @@ impl AudioRecorder {
         }
     }
 
-    pub fn set_microphone_noise_cancellation_enabled(&self, enabled: bool) {
-        self.microphone_noise_cancellation_enabled
-            .store(enabled, Ordering::Relaxed);
+    pub fn set_microphone_noise_cancellation(
+        &self,
+        enabled: bool,
+        method: MicrophoneNoiseCancellationMethod,
+    ) {
+        self.noise_cancellation.set(enabled, method);
     }
 
     fn build_stream<T>(
@@ -816,7 +861,7 @@ mod tests {
         let mut pipeline = super::CapturePipeline::new(
             16_000, None, None, Arc::new(Mutex::new(None)),
             AudioCaptureSource::Microphone, Arc::new(Mutex::new(1.0)),
-            Arc::new(AtomicBool::new(false)),
+            super::NoiseCancellationControl::default(),
         );
         assert!(!pipeline.input_silent());
         pipeline.process_raw_chunk(&[0.0; 480], super::ChunkDisposition::Capture);
@@ -828,6 +873,64 @@ mod tests {
         let (ready_tx, _ready_rx) = mpsc::channel();
         pipeline.begin_recording(std::time::Instant::now(), ready_tx);
         assert!(!pipeline.input_silent());
+    }
+
+    #[test]
+    fn dpdfnet4_failure_releases_only_audio_not_already_delivered() {
+        let mut enhancer = super::MicrophoneEnhancer::default();
+        enhancer.dpdfnet4_pending.extend([0.1, 0.2, 0.3, 0.4]);
+        assert_eq!(
+            enhancer.resolve_dpdfnet4_output(Ok(vec![0.05, 0.1]), false),
+            [0.05, 0.1],
+        );
+
+        enhancer.dpdfnet4_pending.extend([0.5, 0.6]);
+        assert_eq!(
+            enhancer.resolve_dpdfnet4_output(Err("inference failed".into()), false),
+            [0.3, 0.4, 0.5, 0.6],
+        );
+        assert!(enhancer.dpdfnet4_pending.is_empty());
+        assert!(enhancer.dpdfnet4_unavailable);
+        enhancer.reset();
+        assert!(!enhancer.dpdfnet4_unavailable);
+    }
+
+    #[test]
+    fn enhanced_audio_reaches_live_capture_and_vad_once_in_order() {
+        struct SpeechVad;
+
+        impl super::VoiceActivityDetector for SpeechVad {
+            fn push_frame<'a>(&'a mut self, frame: &'a [f32]) -> anyhow::Result<super::VadFrame<'a>> {
+                assert_eq!(frame.len(), self.frame_samples());
+                Ok(super::VadFrame::Speech(frame))
+            }
+
+            fn frame_samples(&self) -> usize {
+                160
+            }
+        }
+
+        let vad: Box<dyn super::VoiceActivityDetector> = Box::new(SpeechVad);
+        let live_samples = Arc::new(Mutex::new(Vec::new()));
+        let callback: super::StreamFrameCallback = Arc::new({
+            let live_samples = Arc::clone(&live_samples);
+            move |samples| live_samples.lock().unwrap().extend(samples)
+        });
+        let mut pipeline = super::CapturePipeline::new(
+            16_000,
+            Some(Arc::new(Mutex::new(vad))),
+            None,
+            Arc::new(Mutex::new(Some(callback))),
+            AudioCaptureSource::Microphone,
+            Arc::new(Mutex::new(1.0)),
+            super::NoiseCancellationControl::default(),
+        );
+        let input = vec![0.25; 500];
+        pipeline.process_raw_chunk(&input, super::ChunkDisposition::Capture);
+        let mut expected = input;
+        expected.resize(960, 0.0);
+        assert_eq!(pipeline.finish_recording(), expected);
+        assert_eq!(*live_samples.lock().unwrap(), expected);
     }
 
     #[test]
@@ -930,7 +1033,7 @@ mod tests {
                 Arc::new(Mutex::new(None)),
                 AudioCaptureSource::Microphone,
                 Arc::new(Mutex::new(1.0)),
-                Arc::new(AtomicBool::new(false)),
+                super::NoiseCancellationControl::default(),
                 Arc::new(CaptureTransportState::default()),
                 Arc::new(AtomicBool::new(false)),
                 |_| {},
@@ -1062,22 +1165,21 @@ fn handle_frame(
     }
 }
 
-fn emit_stream_frame(stream_frame_cb: &Arc<Mutex<Option<StreamFrameCallback>>>, samples: &[f32]) {
+/// Send enhanced audio to live consumers, then apply recording-side VAD once.
+fn deliver_enhanced_audio(
+    samples: &[f32],
+    vad: &Option<Arc<Mutex<Box<dyn vad::VoiceActivityDetector>>>>,
+    vad_frame_resampler: &mut Option<FrameResampler>,
+    stream_frame_cb: &Arc<Mutex<Option<StreamFrameCallback>>>,
+    out_buf: &mut Vec<f32>,
+) {
+    if samples.is_empty() {
+        return;
+    }
     let callback = stream_frame_cb.lock().ok().and_then(|guard| guard.clone());
     if let Some(callback) = callback {
         callback(samples.to_vec());
     }
-}
-
-/// Feed an enhanced 16 kHz frame into the detector-sized VAD framer. The
-/// stream callback is intentionally invoked by the caller before this stage,
-/// so live providers continue to receive enhanced 480-sample frames.
-fn handle_enhanced_frame(
-    samples: &[f32],
-    vad: &Option<Arc<Mutex<Box<dyn vad::VoiceActivityDetector>>>>,
-    vad_frame_resampler: &mut Option<FrameResampler>,
-    out_buf: &mut Vec<f32>,
-) {
     if let Some(resampler) = vad_frame_resampler.as_mut() {
         resampler.push(samples, |frame: &[f32]| {
             handle_frame(frame, true, vad, out_buf)
@@ -1094,24 +1196,17 @@ fn process_enhanced_capture_frame(
     stream_frame_cb: &Arc<Mutex<Option<StreamFrameCallback>>>,
     source: AudioCaptureSource,
     microphone_input_gain: &Arc<Mutex<f32>>,
-    microphone_noise_cancellation_enabled: &Arc<AtomicBool>,
-    noise_suppressor: &mut Option<NoiseSuppressor>,
+    noise_cancellation: &NoiseCancellationControl,
+    enhancer: &mut MicrophoneEnhancer,
     processed_samples: &mut Vec<f32>,
 ) {
     let adjusted = apply_input_gain_if_needed(frame, source, microphone_input_gain);
-    let enhanced = apply_noise_cancellation_if_needed(
-        adjusted,
-        source,
-        microphone_noise_cancellation_enabled,
-        noise_suppressor,
-    );
-    // Live streaming consumers must continue to see the enhanced main frame,
-    // before recording-side silence filtering is applied.
-    emit_stream_frame(stream_frame_cb, enhanced.as_ref());
-    handle_enhanced_frame(
+    let enhanced = enhancer.process(adjusted, source, noise_cancellation);
+    deliver_enhanced_audio(
         enhanced.as_ref(),
         vad,
         vad_frame_resampler,
+        stream_frame_cb,
         processed_samples,
     );
 }
@@ -1154,31 +1249,177 @@ fn apply_input_gain_if_needed<'a>(
     )
 }
 
-fn apply_noise_cancellation_if_needed<'a>(
-    samples: Cow<'a, [f32]>,
-    source: AudioCaptureSource,
-    microphone_noise_cancellation_enabled: &Arc<AtomicBool>,
-    noise_suppressor: &mut Option<NoiseSuppressor>,
-) -> Cow<'a, [f32]> {
-    if source != AudioCaptureSource::Microphone
-        || !microphone_noise_cancellation_enabled.load(Ordering::Relaxed)
-    {
-        return samples;
+/// Per-recording microphone enhancement state (RNNoise or DPDFNet-4).
+///
+/// RNNoise keeps its fixed-frame, same-length behavior. DPDFNet-4 is a
+/// streaming model: it may return fewer or more samples than it was given while
+/// it accumulates input, and its delayed tail must be flushed (`finish`) into
+/// the same stream/VAD path when the recording ends or the method changes.
+#[derive(Default)]
+struct MicrophoneEnhancer {
+    rnnoise: Option<NoiseSuppressor>,
+    dpdfnet4: Option<DpdfNet4>,
+    // Keep only the input whose enhanced output has yet to reach consumers.
+    dpdfnet4_pending: VecDeque<f32>,
+    /// Latched for the rest of the recording after a load or runtime failure so
+    /// the failure is logged once and audio passes through unchanged.
+    dpdfnet4_unavailable: bool,
+}
+
+impl MicrophoneEnhancer {
+    /// Drop all processing state so independent recordings never share it.
+    fn reset(&mut self) {
+        *self = Self::default();
     }
 
-    if noise_suppressor.is_none() {
-        match NoiseSuppressor::new_16khz() {
-            Ok(suppressor) => *noise_suppressor = Some(suppressor),
+    /// Load DPDFNet-4 at recording start (not on the first frame) when needed.
+    fn prepare(&mut self, source: AudioCaptureSource, control: &NoiseCancellationControl) {
+        if source == AudioCaptureSource::Microphone
+            && control.active_method() == Some(MicrophoneNoiseCancellationMethod::DpdfNet4)
+        {
+            self.ensure_dpdfnet4(control);
+        }
+    }
+
+    fn ensure_dpdfnet4(&mut self, control: &NoiseCancellationControl) -> bool {
+        if self.dpdfnet4.is_some() {
+            return true;
+        }
+        if self.dpdfnet4_unavailable {
+            return false;
+        }
+        let loaded = control
+            .dpdfnet4_model_path
+            .as_deref()
+            .ok_or_else(|| "DPDFNet-4 model path is not configured".to_string())
+            .and_then(DpdfNet4::load);
+        match loaded {
+            Ok(model) => {
+                self.dpdfnet4 = Some(model);
+                true
+            }
             Err(err) => {
-                log::warn!("Failed to initialize RNNoise noise cancellation: {err}");
-                return samples;
+                log::warn!(
+                    "Failed to load DPDFNet-4 noise cancellation; passing microphone audio through unchanged for this recording: {err}"
+                );
+                self.dpdfnet4_unavailable = true;
+                false
             }
         }
     }
 
-    match noise_suppressor.as_mut() {
-        Some(suppressor) => Cow::Owned(suppressor.process_16khz_frame(samples.as_ref())),
-        None => samples,
+    fn process<'a>(
+        &mut self,
+        samples: Cow<'a, [f32]>,
+        source: AudioCaptureSource,
+        control: &NoiseCancellationControl,
+    ) -> Cow<'a, [f32]> {
+        let desired = if source == AudioCaptureSource::Microphone {
+            control.active_method()
+        } else {
+            None
+        };
+
+        // Leaving DPDFNet-4 (disabled or switched away): deliver its delayed
+        // audio first so no valid samples are lost at the transition.
+        let tail = if desired != Some(MicrophoneNoiseCancellationMethod::DpdfNet4) {
+            self.finish_dpdfnet4()
+        } else {
+            Vec::new()
+        };
+
+        let body = match desired {
+            None => samples,
+            Some(MicrophoneNoiseCancellationMethod::Rnnoise) => self.process_rnnoise(samples),
+            Some(MicrophoneNoiseCancellationMethod::DpdfNet4) => {
+                self.process_dpdfnet4(samples, control)
+            }
+        };
+
+        if tail.is_empty() {
+            body
+        } else {
+            let mut combined = tail;
+            combined.extend_from_slice(&body);
+            Cow::Owned(combined)
+        }
+    }
+
+    fn process_rnnoise<'a>(&mut self, samples: Cow<'a, [f32]>) -> Cow<'a, [f32]> {
+        if self.rnnoise.is_none() {
+            match NoiseSuppressor::new_16khz() {
+                Ok(suppressor) => self.rnnoise = Some(suppressor),
+                Err(err) => {
+                    log::warn!("Failed to initialize RNNoise noise cancellation: {err}");
+                    return samples;
+                }
+            }
+        }
+
+        match self.rnnoise.as_mut() {
+            Some(suppressor) => Cow::Owned(suppressor.process_16khz_frame(samples.as_ref())),
+            None => samples,
+        }
+    }
+
+    fn process_dpdfnet4<'a>(
+        &mut self,
+        samples: Cow<'a, [f32]>,
+        control: &NoiseCancellationControl,
+    ) -> Cow<'a, [f32]> {
+        if !self.ensure_dpdfnet4(control) {
+            return samples;
+        }
+        let Some(model) = self.dpdfnet4.as_mut() else {
+            return samples;
+        };
+        self.dpdfnet4_pending.extend(samples.iter().copied());
+        let output = model.process(samples.as_ref());
+        Cow::Owned(self.resolve_dpdfnet4_output(output, false))
+    }
+
+    /// Flush and drop the DPDFNet-4 state, returning its remaining delayed audio.
+    fn finish_dpdfnet4(&mut self) -> Vec<f32> {
+        let Some(mut model) = self.dpdfnet4.take() else {
+            return Vec::new();
+        };
+        let output = model.finish();
+        self.resolve_dpdfnet4_output(output, true)
+    }
+
+    fn resolve_dpdfnet4_output(
+        &mut self,
+        output: Result<Vec<f32>, String>,
+        finishing: bool,
+    ) -> Vec<f32> {
+        let pending = self.dpdfnet4_pending.len();
+        let output = output.and_then(|samples| {
+            if samples.len() > pending || (finishing && samples.len() != pending) {
+                return Err(format!(
+                    "expected {}{pending} samples, got {}",
+                    if finishing { "" } else { "at most " },
+                    samples.len()
+                ));
+            }
+            if samples.iter().any(|sample| !sample.is_finite()) {
+                return Err("received non-finite audio samples".into());
+            }
+            Ok(samples)
+        });
+        match output {
+            Ok(samples) => {
+                drop(self.dpdfnet4_pending.drain(..samples.len()));
+                samples
+            }
+            Err(err) => {
+                log::warn!(
+                    "DPDFNet-4 noise cancellation failed; using original audio for pending and subsequent DPDFNet-4 frames in this recording: {err}"
+                );
+                self.dpdfnet4 = None;
+                self.dpdfnet4_unavailable = true;
+                self.dpdfnet4_pending.drain(..).collect()
+            }
+        }
     }
 }
 
@@ -1218,8 +1459,8 @@ struct CapturePipeline {
     stream_frame_cb: Arc<Mutex<Option<StreamFrameCallback>>>,
     source: AudioCaptureSource,
     microphone_input_gain: Arc<Mutex<f32>>,
-    microphone_noise_cancellation_enabled: Arc<AtomicBool>,
-    noise_suppressor: Option<NoiseSuppressor>,
+    noise_cancellation: NoiseCancellationControl,
+    enhancer: MicrophoneEnhancer,
     visualizer: AudioVisualiser,
     frame_resampler: FrameResampler,
     vad_frame_resampler: Option<FrameResampler>,
@@ -1240,7 +1481,7 @@ impl CapturePipeline {
         stream_frame_cb: Arc<Mutex<Option<StreamFrameCallback>>>,
         source: AudioCaptureSource,
         microphone_input_gain: Arc<Mutex<f32>>,
-        microphone_noise_cancellation_enabled: Arc<AtomicBool>,
+        noise_cancellation: NoiseCancellationControl,
     ) -> Self {
         let frame_resampler = FrameResampler::new(
             in_sample_rate as usize,
@@ -1269,8 +1510,8 @@ impl CapturePipeline {
             stream_frame_cb,
             source,
             microphone_input_gain,
-            microphone_noise_cancellation_enabled,
-            noise_suppressor: None,
+            noise_cancellation,
+            enhancer: MicrophoneEnhancer::default(),
             visualizer,
             frame_resampler,
             vad_frame_resampler,
@@ -1290,7 +1531,7 @@ impl CapturePipeline {
             sent_at.elapsed()
         );
         self.processed_samples.clear();
-        self.noise_suppressor = None;
+        self.enhancer.reset();
         self.capture_ready_tx = Some(ready_tx);
         self.total_dropped_samples = 0;
         self.overrun_warning_logged = false;
@@ -1304,6 +1545,8 @@ impl CapturePipeline {
         if let Some(detector) = &self.vad {
             detector.lock().unwrap().reset();
         }
+        // Initialize the selected model before processing the first capture frame.
+        self.enhancer.prepare(self.source, &self.noise_cancellation);
     }
 
     fn cancel_ready_signal(&mut self) {
@@ -1343,8 +1586,8 @@ impl CapturePipeline {
                 &self.stream_frame_cb,
                 self.source,
                 &self.microphone_input_gain,
-                &self.microphone_noise_cancellation_enabled,
-                &mut self.noise_suppressor,
+                &self.noise_cancellation,
+                &mut self.enhancer,
                 &mut self.processed_samples,
             );
         });
@@ -1392,11 +1635,21 @@ impl CapturePipeline {
                 &self.stream_frame_cb,
                 self.source,
                 &self.microphone_input_gain,
-                &self.microphone_noise_cancellation_enabled,
-                &mut self.noise_suppressor,
+                &self.noise_cancellation,
+                &mut self.enhancer,
                 &mut self.processed_samples,
             );
         });
+        // Flush DPDFNet-4's delayed tail through the same stream and VAD path
+        // before the VAD framer itself is finished.
+        let enhancer_tail = self.enhancer.finish_dpdfnet4();
+        deliver_enhanced_audio(
+            &enhancer_tail,
+            &self.vad,
+            &mut self.vad_frame_resampler,
+            &self.stream_frame_cb,
+            &mut self.processed_samples,
+        );
         if let Some(resampler) = self.vad_frame_resampler.as_mut() {
             resampler.finish(|frame: &[f32]| {
                 handle_frame(frame, true, &self.vad, &mut self.processed_samples)
@@ -1408,7 +1661,7 @@ impl CapturePipeline {
                 self.total_dropped_samples
             );
         }
-        self.noise_suppressor = None;
+        self.enhancer.reset();
         std::mem::take(&mut self.processed_samples)
     }
 
@@ -1426,7 +1679,7 @@ fn run_consumer(
     stream_frame_cb: Arc<Mutex<Option<StreamFrameCallback>>>,
     source: AudioCaptureSource,
     microphone_input_gain: Arc<Mutex<f32>>,
-    microphone_noise_cancellation_enabled: Arc<AtomicBool>,
+    noise_cancellation: NoiseCancellationControl,
     transport: Arc<CaptureTransportState>,
     stream_error: Arc<AtomicBool>,
     mut hold_headset: impl FnMut(bool),
@@ -1438,7 +1691,7 @@ fn run_consumer(
         stream_frame_cb,
         source,
         microphone_input_gain,
-        microphone_noise_cancellation_enabled,
+        noise_cancellation,
     );
     let mut recording = false;
     let mut stream_error_logged = false;

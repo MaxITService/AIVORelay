@@ -3132,7 +3132,12 @@
         },
         "noiseCancellation": {
           "title": "Noise Cancellation",
-          "description": "Uses RNNoise to reduce steady background noise from microphone input before voice detection and speech-to-text. Leave it off if your voice becomes metallic or clipped."
+          "description": "Reduces microphone background noise before voice detection and speech-to-text. RNNoise is the default. DPDFNet-4 downloads a model the first time you select it and then runs offline.",
+          "method": "Noise cancellation method",
+          "rnnoise": "RNNoise",
+          "dpdfnet4": "DPDFNet-4",
+          "preparingMethod": "Preparing noise cancellation…",
+          "methodError": "Could not change the noise cancellation method"
         },
         "autoSelect": {
           "sectionTitle": "Automatic Microphone Selection",
@@ -5859,17 +5864,21 @@
       "currentAudioSummary": "Current settings:",
       "boostOffChip": "Boost Off",
       "boostOnChip": "Boost +{{db}} dB",
-      "rnnoiseOnChip": "RNNoise On",
-      "rnnoiseOffChip": "RNNoise Off",
+      "noiseCancellationTitle": "Noise cancellation",
+      "noiseCancellationOff": "Off",
+      "useCurrentNoiseCancellation": "Use microphone settings ({{method}})",
+      "skipHistoryNoiseCancellation": "Skip denoising (History recording)",
+      "noiseCancellationChip": "Noise cancellation: {{method}}",
       "vadOnChip": "VAD {{threshold}}",
       "vadOffChip": "Filter Silence Off",
       "llmOnChip": "LLM Post-Processing On",
       "llmOffChip": "LLM Post-Processing Off",
       "runCurrent": "Benchmark Current Settings",
+      "runSelected": "Run Benchmark",
       "boostSweep": "Auto: All Boost Levels (0–17 dB)",
       "boostSweepTooltip": "Run all {{count}} microphone boost levels (0 to +17 dB, step 1 dB)",
       "noiseSweep": "Auto: All Noise Removal Levels",
-      "noiseSweepTooltip": "Run RNNoise Off/On and all voice detection sensitivity levels ({{min}}–{{max}})",
+      "noiseSweepTooltip": "Compare Off, RNNoise, and DPDFNet-4, then test voice detection sensitivity levels ({{min}}–{{max}}) for non-live models",
       "progress": "Running {{current}} / {{total}} — {{step}}",
       "cancelling": "Cancelling…"
     },
@@ -5879,8 +5888,7 @@
       "custom": "Custom provider",
       "boostOff": "Boost: Off (0 dB)",
       "boostDb": "Boost: +{{db}} dB",
-      "rnnoiseOff": "Noise: RNNoise Off · Filter Silence Off",
-      "rnnoiseOn": "Noise: RNNoise On · Filter Silence Off",
+      "denoiser": "Noise cancellation: {{method}} · Filter Silence Off",
       "vadLevel": "Noise: VAD {{threshold}}"
     },
     "results": {

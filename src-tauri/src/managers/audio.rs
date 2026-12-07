@@ -693,7 +693,9 @@ fn create_audio_recorder(
         recorder = recorder.with_vad(Box::new(create_smoothed_detector(app_handle, settings, backend)?));
     }
 
-    recorder = recorder.with_selected_channel(settings.selected_channel);
+    recorder = recorder
+        .with_selected_channel(settings.selected_channel)
+        .with_dpdfnet4_model_path(crate::audio_toolkit::audio::dpdfnet4::model_path(app_handle));
     #[cfg(target_os = "macos")]
     recorder.set_airpods_mode(settings.airpods_mode);
 
@@ -1337,9 +1339,10 @@ impl AudioRecordingManager {
             rec.set_microphone_input_boost_db(
                 settings.microphone_input_boost_db_for_device(boost_device_name),
             );
-            rec.set_microphone_noise_cancellation_enabled(
+            rec.set_microphone_noise_cancellation(
                 selection.source == AudioCaptureSource::Microphone
                     && settings.microphone_noise_cancellation_enabled,
+                settings.microphone_noise_cancellation_method,
             );
             if let Err(first_err) =
                 rec.open_with_source(resolution.device.clone(), selection.source)
@@ -1503,8 +1506,13 @@ impl AudioRecordingManager {
             }
 
             if let Some(rec) = self.recorder.lock().unwrap().as_ref() {
+                let capture_settings = get_settings(&self.app_handle);
+                rec.set_microphone_noise_cancellation(
+                    capture_settings.microphone_noise_cancellation_enabled,
+                    capture_settings.microphone_noise_cancellation_method,
+                );
                 #[cfg(target_os = "macos")]
-                rec.set_airpods_mode(get_settings(&self.app_handle).airpods_mode);
+                rec.set_airpods_mode(capture_settings.airpods_mode);
                 let receiver = rec.start().map_err(|err| {
                     let message = err.to_string();
                     error!(
@@ -1910,18 +1918,12 @@ impl AudioRecordingManager {
     }
 
     pub fn refresh_microphone_noise_cancellation_from_settings(&self) {
-        let selection = self.active_selection.lock().unwrap().clone();
-        let settings = get_settings(&self.app_handle);
-
         if let Some(rec) = self.recorder.lock().unwrap().as_ref() {
-            let enabled = selection
-                .as_ref()
-                .map(|selection| {
-                    selection.source == AudioCaptureSource::Microphone
-                        && settings.microphone_noise_cancellation_enabled
-                })
-                .unwrap_or(false);
-            rec.set_microphone_noise_cancellation_enabled(enabled);
+            let settings = get_settings(&self.app_handle);
+            rec.set_microphone_noise_cancellation(
+                settings.microphone_noise_cancellation_enabled,
+                settings.microphone_noise_cancellation_method,
+            );
         }
     }
 

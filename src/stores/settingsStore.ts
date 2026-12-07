@@ -19,9 +19,11 @@ import { sessionToast as toast } from "@/lib/sessionToast";
 import type { ProfileOutputSettings } from "@/lib/profileOutputSettings";
 
 export type ChineseScript = "as_transcribed" | "simplified" | "traditional" | "traditional_tw" | "traditional_hk";
+export type MicrophoneNoiseCancellationMethod = "rnnoise" | "dpdfnet4";
 export type Settings = GeneratedSettings & {
   chinese_script?: ChineseScript;
   external_script_capture_stdout?: boolean;
+  microphone_noise_cancellation_method?: MicrophoneNoiseCancellationMethod;
   mute_immediately?: boolean;
   transcription_output_defaults?: ProfileOutputSettings;
 };
@@ -189,6 +191,10 @@ const microphoneInputBoostDeviceKey = (deviceName: string) => {
 const settingUpdaters: {
   [K in keyof Settings]?: (value: Settings[K]) => Promise<unknown>;
 } = {
+  microphone_noise_cancellation_method: (method) =>
+    invoke<void>("change_microphone_noise_cancellation_method_setting", {
+      method: method ?? "rnnoise",
+    }),
   always_on_microphone: (value) =>
     commands.updateMicrophoneMode(value as boolean),
   audio_feedback: (value) =>
@@ -1274,6 +1280,8 @@ export const useSettingsStore = create<SettingsStore>()(
       options?: { throwOnError?: boolean },
     ) => {
       const updateKey = String(key);
+      const needsValidation = key === "microphone_noise_cancellation_method";
+      if (needsValidation && get().isUpdating[updateKey]) return;
       if (get().isUpdating.recording_overlay_appearance && (
         updateKey === "recording_overlay_custom_enabled" ||
         RECORDING_OVERLAY_STYLE_SETTING_ENTRIES(DEFAULT_RECORDING_OVERLAY_STYLE_CONFIG)
@@ -1296,17 +1304,22 @@ export const useSettingsStore = create<SettingsStore>()(
       setUpdating(updateKey, true);
 
       try {
-        set((state) => ({
-          settings: state.settings
-            ? updatesActiveProfilePostProcessing
-              ? withActiveProfilePostProcessingEnabled(
-                  state.settings,
-                  Boolean(value),
-                  targetProfileId,
-                )
-              : { ...state.settings, [key]: value }
-            : null,
-        }));
+        if (needsValidation && value === "dpdfnet4") {
+          await invoke<void>("prepare_microphone_dpdfnet4_model");
+        }
+        if (!needsValidation) {
+          set((state) => ({
+            settings: state.settings
+              ? updatesActiveProfilePostProcessing
+                ? withActiveProfilePostProcessingEnabled(
+                    state.settings,
+                    Boolean(value),
+                    targetProfileId,
+                  )
+                : { ...state.settings, [key]: value }
+              : null,
+          }));
+        }
 
         const updater = settingUpdaters[key];
         if (updater) {
@@ -1326,6 +1339,11 @@ export const useSettingsStore = create<SettingsStore>()(
           ) {
             throw new Error(String((result as any).error));
           }
+          if (needsValidation) {
+            set((state) => ({
+              settings: state.settings ? { ...state.settings, [key]: value } : null,
+            }));
+          }
         } else if (key !== "bindings" && key !== "selected_model") {
           const error = new Error(
             `No persistence handler for setting: ${String(key)}`,
@@ -1339,7 +1357,7 @@ export const useSettingsStore = create<SettingsStore>()(
           toast.error(String(error));
         }
         set((state) => {
-          if (!state.settings) return state;
+          if (!state.settings || needsValidation) return state;
 
           if (updatesActiveProfilePostProcessing) {
             if (targetProfileId !== "default" && !state.settings.transcription_profiles?.some(

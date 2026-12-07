@@ -3005,7 +3005,12 @@
         "loading": "Загрузка...",
         "noiseCancellation": {
           "title": "Шумоподавление",
-          "description": "Использует RNNoise для снижения стабильного фонового шума микрофона перед детектором голоса и распознаванием речи. Оставьте выключенным, если голос становится металлическим или обрезанным."
+          "description": "Снижает фоновый шум микрофона перед обнаружением голоса и распознаванием речи. По умолчанию используется RNNoise. При первом выборе DPDFNet-4 скачивается модель, после чего она работает без интернета.",
+          "method": "Метод шумоподавления",
+          "rnnoise": "RNNoise",
+          "dpdfnet4": "DPDFNet-4",
+          "preparingMethod": "Подготовка шумоподавления…",
+          "methodError": "Не удалось изменить метод шумоподавления"
         },
         "autoSelect": {
           "sectionTitle": "Автоматический выбор микрофона",
@@ -5004,17 +5009,21 @@
       "currentAudioSummary": "Текущие настройки:",
       "boostOffChip": "Усиление выкл.",
       "boostOnChip": "Усиление +{{db}} дБ",
-      "rnnoiseOnChip": "RNNoise вкл.",
-      "rnnoiseOffChip": "RNNoise выкл.",
+      "noiseCancellationTitle": "Шумоподавление",
+      "noiseCancellationOff": "Выкл.",
+      "useCurrentNoiseCancellation": "Как в настройках микрофона ({{method}})",
+      "skipHistoryNoiseCancellation": "Без повторного шумоподавления (запись из истории)",
+      "noiseCancellationChip": "Шумоподавление: {{method}}",
       "vadOnChip": "VAD {{threshold}}",
       "vadOffChip": "Фильтр тишины выкл.",
       "llmOnChip": "LLM-постобработка вкл.",
       "llmOffChip": "LLM-постобработка выкл.",
       "runCurrent": "Бенчмарк (текущие настройки)",
+      "runSelected": "Запустить бенчмарк",
       "boostSweep": "Авто: все уровни усиления (0–17 дБ)",
       "boostSweepTooltip": "Прогнать все {{count}} уровней усиления микрофона (от 0 до +17 дБ с шагом 1 дБ)",
       "noiseSweep": "Авто: все уровни удаления шума",
-      "noiseSweepTooltip": "Прогнать RNNoise выкл./вкл. и все уровни чувствительности голоса ({{min}}–{{max}})",
+      "noiseSweepTooltip": "Сравнить режимы без шумоподавления, RNNoise и DPDFNet-4. Для моделей без режима Live также проверить уровни чувствительности детектора голоса ({{min}}–{{max}})",
       "progress": "Выполняется {{current}} / {{total}} — {{step}}",
       "cancelling": "Отмена…"
     },
@@ -5024,8 +5033,7 @@
       "custom": "Выбранный провайдер",
       "boostOff": "Усиление: Выкл. (0 дБ)",
       "boostDb": "Усиление: +{{db}} дБ",
-      "rnnoiseOff": "Шум: RNNoise выкл. · Фильтр тишины выкл.",
-      "rnnoiseOn": "Шум: RNNoise вкл. · Фильтр тишины выкл.",
+      "denoiser": "Шумоподавление: {{method}} · Фильтр тишины выкл.",
       "vadLevel": "Шум: VAD {{threshold}}"
     },
     "results": {
