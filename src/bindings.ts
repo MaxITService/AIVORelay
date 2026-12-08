@@ -2776,6 +2776,31 @@ async setPortableStorage(mode: StorageMode) : Promise<Result<null, string>> {
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Whether this copy may keep API keys in the plaintext portable key file.
+ * Only a Windows portable copy using its Data folder offers this; other builds
+ * report `available: false`.
+ */
+async getPlaintextKeyStorage() : Promise<Result<PlaintextKeyStorageStatus, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_plaintext_key_storage") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Turns the plaintext key file on (in `folder`, or the Data folder when `None`)
+ * or off (keys moved back to Windows Credential Manager, then the file is deleted).
+ */
+async setPlaintextKeyStorage(enabled: boolean, folder: string | null) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_plaintext_key_storage", { enabled, folder }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async getAppSettings() : Promise<Result<AppSettings, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("get_app_settings") };
@@ -3796,6 +3821,14 @@ async changeVadBackendSetting(backend: VadBackend) : Promise<Result<null, string
     else return { status: "error", error: e  as any };
 }
 },
+async changeDictationWhisperChunkingSetting(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_dictation_whisper_chunking_setting", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async changeMicrophoneInputBoostDbSetting(db: number) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_microphone_input_boost_db_setting", { db }) };
@@ -3815,6 +3848,28 @@ async changeMicrophoneInputBoostForDeviceSetting(deviceName: string, db: number)
 async changeMicrophoneNoiseCancellationEnabledSetting(enabled: boolean) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_microphone_noise_cancellation_enabled_setting", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Prepare the optional model before entering the settings write queue.
+ */
+async prepareMicrophoneDpdfnet4Model() : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("prepare_microphone_dpdfnet4_model") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Persist the method only after the installed model can run locally.
+ */
+async changeMicrophoneNoiseCancellationMethodSetting(method: MicrophoneNoiseCancellationMethod) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_microphone_noise_cancellation_method_setting", { method }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -4891,7 +4946,7 @@ mute_immediately?: boolean; pause_media_while_recording?: boolean;
  * Start a recording requested while the previous one is processing once
  * that processing finishes, instead of ignoring the request.
  */
-queue_recording_during_processing?: boolean; filter_silence?: boolean; vad_backend?: VadBackend; file_transcription_chunking_mode?: FileTranscriptionChunkingMode; file_transcription_chunking_max_minutes?: number;
+queue_recording_during_processing?: boolean; filter_silence?: boolean; vad_backend?: VadBackend; dictation_whisper_chunking?: boolean; file_transcription_chunking_mode?: FileTranscriptionChunkingMode; file_transcription_chunking_max_minutes?: number;
 /**
  * Optional microphone-only preamp in dB, saved per microphone device name.
  */
@@ -4901,9 +4956,13 @@ microphone_input_boost_db_by_device?: Partial<{ [key in string]: number }>;
  */
 microphone_input_boost_db?: number;
 /**
- * Microphone-only RNNoise suppression before VAD/STT. Loopback capture is left untouched.
+ * Apply noise cancellation to microphone input before VAD and speech-to-text.
  */
-microphone_noise_cancellation_enabled?: boolean; connector_port?: number; connector_enabled?: boolean; connector_encryption_enabled?: boolean; connector_allow_any_cors?: boolean; connector_cors?: string; connector_auto_open_enabled?: boolean; connector_auto_open_url?: string; screenshot_capture_method?: ScreenshotCaptureMethod; native_region_capture_mode?: NativeRegionCaptureMode; screenshot_capture_command?: string; screenshot_folder?: string; screenshot_require_recent?: boolean; screenshot_timeout_seconds?: number; screenshot_include_subfolders?: boolean; screenshot_allow_no_voice?: boolean; screenshot_quick_tap_threshold_ms?: number; screenshot_no_voice_default_prompt?: string;
+microphone_noise_cancellation_enabled?: boolean;
+/**
+ * Algorithm used by microphone noise cancellation (RNNoise or DPDFNet-4).
+ */
+microphone_noise_cancellation_method?: MicrophoneNoiseCancellationMethod; connector_port?: number; connector_enabled?: boolean; connector_encryption_enabled?: boolean; connector_allow_any_cors?: boolean; connector_cors?: string; connector_auto_open_enabled?: boolean; connector_auto_open_url?: string; screenshot_capture_method?: ScreenshotCaptureMethod; native_region_capture_mode?: NativeRegionCaptureMode; screenshot_capture_command?: string; screenshot_folder?: string; screenshot_require_recent?: boolean; screenshot_timeout_seconds?: number; screenshot_include_subfolders?: boolean; screenshot_allow_no_voice?: boolean; screenshot_quick_tap_threshold_ms?: number; screenshot_no_voice_default_prompt?: string;
 /**
  * Whether the "Send Transcription + Screenshot to Extension" action is enabled (risky feature)
  */
@@ -5232,9 +5291,10 @@ export type AutoUnavailableReason =
 { kind: "no_match" }
 export type AvailableAccelerators = { whisper: string[]; ort: string[]; gpu_devices: GpuDeviceOption[] }
 export type BenchmarkClipInfo = { id: string; name: string; referenceText?: string | null; durationSeconds: number; sampleCount: number; deviceName: string; recordedAtMs: number }
+export type BenchmarkNoiseCancellation = "off" | "rnnoise" | "dpdfnet4"
 export type BenchmarkRunEvent = { type: "progress"; data: BenchmarkRunProgress } | { type: "result"; data: BenchmarkRunResult }
 export type BenchmarkRunProgress = { current: number; total: number; stepLabel: string }
-export type BenchmarkRunRequest = { clipId: string; profileId: string | null; modelSelectionOverride: SttModelSelection | null; boostDbOverride: number | null; noiseCancellationOverride: boolean | null; filterSilenceOverride: boolean | null; vadThresholdOverride: number | null; vadBackendOverride: VadBackend | null; label: string | null }
+export type BenchmarkRunRequest = { clipId: string; profileId: string | null; modelSelectionOverride: SttModelSelection | null; boostDbOverride: number | null; noiseCancellationOverride: boolean | null; noiseCancellationMethodOverride: BenchmarkNoiseCancellation | null; filterSilenceOverride: boolean | null; vadThresholdOverride: number | null; vadBackendOverride: VadBackend | null; label: string | null }
 export type BenchmarkRunResult = { id: string; clipId?: string; clipName?: string; timestampMs: number; label: string; profileName: string; providerLabel: string; modelLabel: string; isLive: boolean; text: string; rawText?: string | null; llmPostProcessed?: boolean; error: string | null; durationMs: number; clipDurationSeconds: number; processedDurationSeconds: number; settingsText: string }
 export type BenchmarkStateSnapshot = { clips: BenchmarkClipInfo[]; results: BenchmarkRunResult[]; isRunning: boolean; progress: BenchmarkRunProgress | null;
 /**
@@ -5469,6 +5529,11 @@ export type LocalTtsKind = "qwen" | "kokoro"
 export type LocalTtsStatus = { kind?: LocalTtsKind; installed: boolean; installing: boolean; phase: string; downloaded_bytes: number; total_bytes: number; percentage: number; runtime_profile: string; model_repository: string; model_revision: string; model_download_bytes: number; install_root?: string; installed_size_bytes?: number; estimated_install_bytes?: number; model_author?: string; model_source_url?: string; model_license_name?: string; model_license_url?: string; model_license_path?: string; model_license_declaration_path?: string; model_license_available?: boolean; error: string | null }
 export type LogLevel = "trace" | "debug" | "info" | "warn" | "error"
 /**
+ * Algorithm used when microphone noise cancellation is enabled. The enable
+ * toggle stays separate so "off" keeps meaning raw microphone audio.
+ */
+export type MicrophoneNoiseCancellationMethod = "rnnoise" | "dpdfnet4"
+/**
  * Startup notice that the saved local model is unknown to this build.
  */
 export type MissingModelSelectionNotice = { missing_model: string;
@@ -5526,6 +5591,7 @@ export type PasteMethod = "ctrl_v" | "direct" | "none" | "shift_insert" | "ctrl_
  */
 "external_script"
 export type PermissionAccess = "allowed" | "denied" | "unknown"
+export type PlaintextKeyStorageStatus = { available: boolean; enabled: boolean; path: string | null; default_path: string | null; custom_location: boolean; missing: boolean; problem: string | null }
 export type PortableStorageStatus = { active_mode: StorageMode; configured_mode: StorageMode; portable_path: string; desktop_path: string }
 export type PostProcessProvider = { id: string; label: string; base_url: string; allow_base_url_edit?: boolean; allow_insecure_http?: boolean; models_endpoint?: string | null }
 export type PreviewOutputModeStatePayload = { active: boolean; recording: boolean; processing_llm: boolean; flush_visible: boolean; is_realtime: boolean; binding_id: string | null; profile_id: string | null; error_message: string | null }
