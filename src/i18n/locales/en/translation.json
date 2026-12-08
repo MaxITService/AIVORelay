@@ -745,13 +745,14 @@
       }
     },
     "whatsNew": {
-      "since": "Since version 1.0.58",
+      "since": "Since version 1.0.59",
       "title": "What's New",
       "description": "Highlights added since the previous release:",
       "items": {
-        "geminiRepeat": "Gemini Live dictation no longer inserts earlier text again when Gemini resends the whole transcript.",
-        "openAiVoice": "OpenAI text-to-speech with the tts-1 model now works when you keep the app's default voice.",
-        "benchmark": "Benchmark now shows the Gemini dictation mode and the microphone boost that its runs actually use."
+        "noiseCancellation": "New, stronger noise cancellation option: choose DPDFNet-4 under Noise Cancellation to remove more background noise from your microphone. It downloads once and then works offline.",
+        "microphoneRecovery": "Dictation now recovers by itself when the microphone suddenly stops sending sound, waits longer for slow microphones, keeps Remote Desktop microphones from dropping out, and explains microphone errors more clearly.",
+        "whisperChunking": "New \"Split long dictation\" option for local Whisper models: long recordings are split at pauses and transcribed after you stop.",
+        "portableKeys": "Portable version (experimental): you can now choose to keep API keys in a file with the app data, so they travel with the portable folder."
       }
     },
     "aboutLinkPrefix": "Version, updates, licenses, and project information:"
