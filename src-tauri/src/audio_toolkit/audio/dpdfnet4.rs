@@ -281,3 +281,161 @@ impl DpdfNet4 {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const RATE: usize = 16_000;
+
+    fn energy_db(samples: &[f32]) -> f64 {
+        let power = samples.iter().map(|&s| (s as f64).powi(2)).sum::<f64>() / samples.len() as f64;
+        10.0 * (power + 1e-20).log10()
+    }
+
+    /// Scale-invariant signal-to-distortion ratio of `estimate` against `reference`.
+    fn si_sdr(estimate: &[f32], reference: &[f32]) -> f64 {
+        let dot: f64 = estimate.iter().zip(reference).map(|(&e, &r)| e as f64 * r as f64).sum();
+        let ref_power: f64 = reference.iter().map(|&r| (r as f64).powi(2)).sum();
+        let scale = dot / ref_power;
+        let (mut target, mut error) = (0.0f64, 0.0f64);
+        for (&e, &r) in estimate.iter().zip(reference) {
+            let t = scale * r as f64;
+            target += t * t;
+            error += (e as f64 - t).powi(2);
+        }
+        10.0 * (target / error).log10()
+    }
+
+    /// Lag (in samples) at which `output` best matches `reference`.
+    fn best_lag(output: &[f32], reference: &[f32], max_lag: isize) -> isize {
+        (-max_lag..=max_lag)
+            .max_by(|&a, &b| {
+                let score = |lag: isize| -> f64 {
+                    reference
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(i, &r)| {
+                            let j = i as isize + lag;
+                            (j >= 0 && (j as usize) < output.len())
+                                .then(|| r as f64 * output[j as usize] as f64)
+                        })
+                        .sum()
+                };
+                score(a).total_cmp(&score(b))
+            })
+            .unwrap()
+    }
+
+    fn noise(len: usize, seed: u64) -> Vec<f32> {
+        // Sum of uniform values approximates Gaussian white noise.
+        let mut state = seed;
+        let mut next = || {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((state >> 40) as f32 / (1u64 << 24) as f32) - 0.5
+        };
+        (0..len).map(|_| (0..4).map(|_| next()).sum::<f32>()).collect()
+    }
+
+    fn run(model: &mut DpdfNet4, input: &[f32], chunk: usize) -> Vec<f32> {
+        model.reset().unwrap();
+        let mut output = Vec::new();
+        for part in input.chunks(chunk) {
+            output.extend(model.process(part).unwrap());
+        }
+        output.extend(model.finish().unwrap());
+        output
+    }
+
+    /// Real-model smoke test. Needs network on first run (model is cached in the
+    /// system temp folder, never the app's model cache) and a 16 kHz mono speech
+    /// WAV in `AIVORELAY_DPDFNET_SPEECH_WAV`.
+    #[test]
+    #[ignore = "downloads the DPDFNet-4 model and needs a speech WAV"]
+    fn dpdfnet4_removes_noise_and_keeps_speech_aligned() {
+        let wav = std::env::var("AIVORELAY_DPDFNET_SPEECH_WAV")
+            .expect("set AIVORELAY_DPDFNET_SPEECH_WAV to a 16 kHz mono speech WAV");
+        let mut reader = hound::WavReader::open(&wav).unwrap();
+        let spec = reader.spec();
+        assert_eq!((spec.sample_rate, spec.channels), (RATE as u32, 1));
+        let speech: Vec<f32> = reader
+            .samples::<i16>()
+            .map(|s| s.unwrap() as f32 / 32768.0)
+            .collect();
+
+        let model_path = std::env::temp_dir().join("aivorelay-dpdfnet4-test/dpdfnet4.onnx");
+        tokio::runtime::Runtime::new()
+            .unwrap()
+            .block_on(ensure_model(&model_path))
+            .unwrap();
+        let mut model = DpdfNet4::load(&model_path).unwrap();
+
+        // 1 s noise-only lead-in and tail around the speech.
+        let pad = RATE;
+        let mut clean = vec![0.0f32; pad];
+        clean.extend(&speech);
+        clean.extend(vec![0.0f32; pad]);
+        let speech_range = pad..pad + speech.len();
+        let speech_db = energy_db(&clean[speech_range.clone()]);
+
+        for snr_db in [10.0f64, 5.0, 0.0] {
+            let mut hiss = noise(clean.len(), 7);
+            let gain = 10f64.powf((speech_db - snr_db - energy_db(&hiss)) / 20.0) as f32;
+            hiss.iter_mut().for_each(|s| *s *= gain);
+            let noisy: Vec<f32> = clean.iter().zip(&hiss).map(|(c, n)| c + n).collect();
+
+            let start = std::time::Instant::now();
+            let output = run(&mut model, &noisy, 480);
+            let elapsed = start.elapsed().as_secs_f64();
+            assert_eq!(output.len(), noisy.len(), "output length must match input");
+            assert!(output.iter().all(|s| s.is_finite()));
+
+            let lead = 4_000..pad; // skip the first 0.25 s while normalization settles
+            let noise_drop = energy_db(&noisy[lead.clone()]) - energy_db(&output[lead.clone()]);
+            let sdr_in = si_sdr(&noisy[speech_range.clone()], &clean[speech_range.clone()]);
+            let sdr_out = si_sdr(&output[speech_range.clone()], &clean[speech_range.clone()]);
+            let lag = best_lag(
+                &output[speech_range.clone()],
+                &clean[speech_range.clone()],
+                640,
+            );
+            let rtf = elapsed / (noisy.len() as f64 / RATE as f64);
+            println!(
+                "SNR {snr_db:>4} dB: noise-only drop {noise_drop:.1} dB, SI-SDR {sdr_in:.1} -> {sdr_out:.1} dB, lag {lag} samples, real-time factor {rtf:.3}"
+            );
+            assert!(noise_drop > 15.0, "noise-only part reduced by only {noise_drop:.1} dB");
+            assert!(sdr_out > sdr_in, "speech quality did not improve");
+            assert!(lag.abs() <= 16, "output is shifted by {lag} samples");
+            assert!(rtf < 1.0, "slower than real time ({rtf:.2})");
+        }
+
+        // Chunking must not change the result, and reset must start a fresh stream.
+        let mut hiss = noise(clean.len(), 11);
+        hiss.iter_mut().for_each(|s| *s *= 0.02);
+        let noisy: Vec<f32> = clean.iter().zip(&hiss).map(|(c, n)| c + n).collect();
+        let whole = run(&mut model, &noisy, noisy.len());
+        for chunk in [1usize, 159, 160, 161, 1024] {
+            let streamed = run(&mut model, &noisy, chunk);
+            let max_diff = whole
+                .iter()
+                .zip(&streamed)
+                .map(|(a, b)| (a - b).abs())
+                .fold(0.0f32, f32::max);
+            assert_eq!(streamed.len(), whole.len());
+            assert!(max_diff < 1e-5, "chunk {chunk}: max difference {max_diff}");
+        }
+
+        // Output for listening checks.
+        let out_dir = std::path::Path::new(&wav).with_file_name("dpdfnet4-out");
+        std::fs::create_dir_all(&out_dir).unwrap();
+        let write = |name: &str, samples: &[f32]| {
+            let mut w = hound::WavWriter::create(out_dir.join(name), spec).unwrap();
+            for &s in samples {
+                w.write_sample((s.clamp(-1.0, 1.0) * 32767.0) as i16).unwrap();
+            }
+            w.finalize().unwrap();
+        };
+        write("noisy.wav", &noisy);
+        write("denoised.wav", &whole);
+    }
+}
