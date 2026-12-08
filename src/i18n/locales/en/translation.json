@@ -1674,6 +1674,8 @@
     "vadBackendSilero": "Silero",
     "vadBackendEarshot": "Earshot (Experimental)",
     "vadThreshold": "Voice Detection Sensitivity",
+    "whisperChunkingLabel": "Split long dictation",
+    "whisperChunkingDescription": "With local Whisper models, including Breeze ASR, recordings over 25 seconds are split at pauses where possible and transcribed after you stop recording.",
     "moreSensitive": "More sensitive",
     "lessSensitive": "Less sensitive",
     "vadHelpTitle": "Tell me more about voice detection sensitivity",

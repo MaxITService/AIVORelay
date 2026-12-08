@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { RotateCcw, AlertTriangle } from "lucide-react";
 import { useSettings } from "@/hooks/useSettings";
 import { SettingsGroup } from "@/components/ui/SettingsGroup";
+import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
 import { FilterSilence } from "@/components/settings/FilterSilence";
 import { VadBackendSelector } from "@/components/settings/VadBackendSelector";
 import { TellMeMore } from "@/components/ui/TellMeMore";
@@ -132,6 +133,16 @@ export const AudioProcessingSettings: React.FC = () => {
             </div>
           </TellMeMore>
         </div>
+
+        <ToggleSwitch
+          id="settings-dictation-whisper-chunking"
+          label={t("audioProcessing.whisperChunkingLabel")}
+          description={t("audioProcessing.whisperChunkingDescription")}
+          checked={settings?.dictation_whisper_chunking ?? false}
+          onChange={(enabled) => updateSetting("dictation_whisper_chunking", enabled)}
+          isUpdating={isUpdating("dictation_whisper_chunking")}
+          grouped
+        />
       </SettingsGroup>
     </div>
   );
