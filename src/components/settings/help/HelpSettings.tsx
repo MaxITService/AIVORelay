@@ -67,9 +67,10 @@ const SMART_HELP_ACTIONS = [
 
 // A settings search entry opens the exact setting the same way settings search does.
 const WHATS_NEW_ITEMS = [
-  { key: "help.whatsNew.items.geminiRepeat", destination: "models", searchEntryId: "api-keys" },
-  { key: "help.whatsNew.items.openAiVoice", destination: "textToSpeech", searchEntryId: "tts-voice-settings" },
-  { key: "help.whatsNew.items.benchmark", destination: "benchmark", searchEntryId: "benchmark" },
+  { key: "help.whatsNew.items.noiseCancellation", destination: "general", searchEntryId: "microphone-noise-cancellation" },
+  { key: "help.whatsNew.items.microphoneRecovery", destination: "general", searchEntryId: "microphone" },
+  { key: "help.whatsNew.items.whisperChunking", destination: "audioProcessing", searchEntryId: "dictation-whisper-chunking" },
+  { key: "help.whatsNew.items.portableKeys", destination: "advanced", searchEntryId: "portable-storage" },
 ] as const;
 
 export const HelpSettings: React.FC = () => {
