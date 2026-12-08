@@ -1709,6 +1709,8 @@ pub fn run(cli_args: CliArgs) {
         commands::is_portable,
         commands::get_portable_storage,
         commands::set_portable_storage,
+        commands::get_plaintext_key_storage,
+        commands::set_plaintext_key_storage,
         commands::get_app_settings,
         commands::take_settings_store_reset_notice,
         commands::consume_speech_only_recovery_notice,

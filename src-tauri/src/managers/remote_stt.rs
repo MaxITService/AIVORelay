@@ -3248,6 +3248,9 @@ fn remote_stt_api_key_clear_targets(
 #[cfg(target_os = "windows")]
 pub fn set_remote_stt_api_key(settings: &RemoteSttSettings, key: &str) -> Result<()> {
     let user = remote_stt_api_key_user(settings);
+    if crate::secure_keys::plaintext::set(&user, key)? {
+        return Ok(());
+    }
     let entry = keyring::Entry::new(REMOTE_STT_SERVICE, &user)?;
     entry
         .set_password(key)
@@ -3256,6 +3259,9 @@ pub fn set_remote_stt_api_key(settings: &RemoteSttSettings, key: &str) -> Result
 
 #[cfg(target_os = "windows")]
 fn read_remote_stt_api_key_user(user: &str) -> Result<String> {
+    if let Some(key) = crate::secure_keys::plaintext::get(user)? {
+        return Ok(key);
+    }
     let entry = keyring::Entry::new(REMOTE_STT_SERVICE, user)?;
     match entry.get_password() {
         Ok(key) => Ok(key),
@@ -3266,6 +3272,9 @@ fn read_remote_stt_api_key_user(user: &str) -> Result<String> {
 
 #[cfg(target_os = "windows")]
 fn delete_remote_stt_api_key_user(user: &str) -> Result<()> {
+    if crate::secure_keys::plaintext::set(user, "")? {
+        return Ok(());
+    }
     let entry = keyring::Entry::new(REMOTE_STT_SERVICE, user)?;
     match entry.delete_password() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),

@@ -1,6 +1,7 @@
 //! API key storage.
 //!
-//! On Windows, API keys are stored in the OS credential vault (Credential Manager).
+//! On Windows, API keys are stored in the OS credential vault (Credential Manager),
+//! unless a portable copy has opted into the plaintext `Data\api-keys.json` file.
 //! On Linux and macOS they are stored in the app's settings store file, under a
 //! dedicated entry that is separate from the serialized settings, matching upstream
 //! Handy's plain settings-file storage.
@@ -61,6 +62,10 @@ pub fn set_api_key(key_type: KeyType, provider_id: Option<&str>, key: &str) -> R
     let credential_name = key_type.credential_name(provider_id);
     debug!("Storing API key in credential manager: {}", credential_name);
 
+    if plaintext::set(&credential_name, key)? {
+        return Ok(());
+    }
+
     let entry = keyring::Entry::new(SERVICE_NAME, &credential_name)?;
 
     if key.trim().is_empty() {
@@ -86,6 +91,9 @@ pub fn set_api_key(key_type: KeyType, provider_id: Option<&str>, key: &str) -> R
 #[cfg(target_os = "windows")]
 pub fn get_api_key(key_type: KeyType, provider_id: Option<&str>) -> Result<String> {
     let credential_name = key_type.credential_name(provider_id);
+    if let Some(key) = plaintext::get(&credential_name)? {
+        return Ok(key);
+    }
 
     let entry = keyring::Entry::new(SERVICE_NAME, &credential_name)?;
     match entry.get_password() {
@@ -95,6 +103,325 @@ pub fn get_api_key(key_type: KeyType, provider_id: Option<&str>) -> Result<Strin
             Ok(String::new())
         }
         Err(e) => Err(anyhow!("Failed to read API key: {}", e)),
+    }
+}
+
+// ============================================================================
+// Windows portable opt-in: plaintext key file in the portable Data folder
+// ============================================================================
+
+/// Opt-in plaintext key storage for portable Windows copies.
+///
+/// While switched on and the portable Data folder is active, every key read and
+/// write goes to `api-keys.json` (in the Data folder or a folder the user chose)
+/// instead of Credential Manager. An unreadable or missing file is an error, never
+/// a silent fallback to Credential Manager.
+#[cfg(target_os = "windows")]
+pub mod plaintext {
+    use anyhow::{anyhow, bail, Context, Result};
+    use std::collections::BTreeMap;
+    use std::path::{Path, PathBuf};
+    use std::sync::Mutex;
+
+    pub const FILE_NAME: &str = "api-keys.json";
+    /// Lives in the Data folder. Its existence switches plaintext storage on; it
+    /// records the folder holding the key file (`null` = the Data folder itself).
+    const LOCATION_FILE_NAME: &str = "api-keys-location.json";
+
+    static LOCK: Mutex<()> = Mutex::new(());
+
+    #[derive(serde::Serialize, serde::Deserialize, Default)]
+    struct Location {
+        /// Relative paths are resolved against the portable app folder, so a
+        /// location inside that folder travels with it.
+        folder: Option<String>,
+    }
+
+    pub struct PlaintextKeyStorageStatus {
+        pub available: bool,
+        pub enabled: bool,
+        /// The key file in use, or the default one while switched off.
+        pub path: Option<String>,
+        pub default_path: Option<String>,
+        pub custom_location: bool,
+        /// Switched on, but the key file cannot be found (for example a removed drive).
+        pub missing: bool,
+        /// Switched on, but the location file cannot be read.
+        pub problem: Option<String>,
+    }
+
+    fn lock() -> std::sync::MutexGuard<'static, ()> {
+        LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn data_dir() -> Option<&'static PathBuf> {
+        crate::portable::data_dir()
+    }
+
+    fn exists(path: &Path) -> Result<bool> {
+        path.try_exists()
+            .with_context(|| format!("Cannot check {}", path.display()))
+    }
+
+    fn resolve_folder(data_dir: &Path, folder: Option<&str>) -> PathBuf {
+        match folder {
+            None => data_dir.to_path_buf(),
+            Some(folder) => {
+                let folder = Path::new(folder);
+                if folder.is_absolute() {
+                    folder.to_path_buf()
+                } else {
+                    data_dir.parent().unwrap_or(data_dir).join(folder)
+                }
+            }
+        }
+    }
+
+    fn read_location(data_dir: &Path) -> Result<Option<Location>> {
+        let path = data_dir.join(LOCATION_FILE_NAME);
+        if !exists(&path)? {
+            return Ok(None);
+        }
+        let text = std::fs::read_to_string(&path)
+            .with_context(|| format!("Cannot read {}", path.display()))?;
+        serde_json::from_str(&text)
+            .map(Some)
+            .with_context(|| format!("{} is not valid JSON", path.display()))
+    }
+
+    /// The key file while plaintext storage is on.
+    fn active_path() -> Result<Option<PathBuf>> {
+        let Some(data_dir) = data_dir() else {
+            return Ok(None);
+        };
+        let Some(location) = read_location(data_dir)? else {
+            return Ok(None);
+        };
+        let path = resolve_folder(data_dir, location.folder.as_deref()).join(FILE_NAME);
+        if !exists(&path)? {
+            bail!(
+                "API key file {} was not found. Make the folder available again, or move keys back to Windows Credential Manager in Settings",
+                path.display()
+            );
+        }
+        Ok(Some(path))
+    }
+
+    fn read_map(path: &Path) -> Result<BTreeMap<String, String>> {
+        let text = std::fs::read_to_string(path)
+            .with_context(|| format!("Cannot read API key file {}", path.display()))?;
+        // A healthy file always holds at least `{}`; an empty one means it was
+        // truncated, so report it instead of treating it as "no keys".
+        if text.trim().is_empty() {
+            bail!("API key file {} is empty or damaged", path.display());
+        }
+        serde_json::from_str(&text)
+            .with_context(|| format!("API key file {} is not valid JSON", path.display()))
+    }
+
+    fn write_json<T: serde::Serialize>(path: &Path, value: &T) -> Result<()> {
+        use std::io::Write;
+        let text = serde_json::to_string_pretty(value)?;
+        let temp = path.with_extension("json.tmp");
+        let written = std::fs::File::create(&temp).and_then(|mut file| {
+            file.write_all(text.as_bytes())?;
+            file.sync_all()
+        });
+        if let Err(error) = written {
+            let _ = std::fs::remove_file(&temp);
+            return Err(error).with_context(|| format!("Cannot write {}", temp.display()));
+        }
+        if let Err(error) = std::fs::rename(&temp, path) {
+            let _ = std::fs::remove_file(&temp);
+            return Err(error).with_context(|| format!("Cannot replace {}", path.display()));
+        }
+        Ok(())
+    }
+
+    /// Returns `None` when plaintext storage is off, so the caller uses Credential Manager.
+    pub fn get(credential_name: &str) -> Result<Option<String>> {
+        let _guard = lock();
+        let Some(path) = active_path()? else {
+            return Ok(None);
+        };
+        Ok(Some(
+            read_map(&path)?
+                .get(credential_name)
+                .cloned()
+                .unwrap_or_default(),
+        ))
+    }
+
+    /// Returns `false` when plaintext storage is off. An empty key removes the entry.
+    pub fn set(credential_name: &str, key: &str) -> Result<bool> {
+        let _guard = lock();
+        let Some(path) = active_path()? else {
+            return Ok(false);
+        };
+        let mut map = read_map(&path)?;
+        let changed = if key.trim().is_empty() {
+            map.remove(credential_name).is_some()
+        } else {
+            map.insert(credential_name.to_string(), key.to_string()).as_deref() != Some(key)
+        };
+        if changed {
+            write_json(&path, &map)?;
+        }
+        Ok(true)
+    }
+
+    pub fn status() -> Result<PlaintextKeyStorageStatus> {
+        let _guard = lock();
+        let Some(data_dir) = data_dir() else {
+            return Ok(PlaintextKeyStorageStatus {
+                available: false,
+                enabled: false,
+                path: None,
+                default_path: None,
+                custom_location: false,
+                missing: false,
+                problem: None,
+            });
+        };
+        let default_path = data_dir.join(FILE_NAME);
+        let location = match read_location(data_dir) {
+            Ok(location) => location,
+            Err(error) => {
+                return Ok(PlaintextKeyStorageStatus {
+                    available: true,
+                    enabled: true,
+                    path: None,
+                    default_path: Some(default_path.display().to_string()),
+                    custom_location: false,
+                    missing: true,
+                    problem: Some(format!("{error:#}")),
+                })
+            }
+        };
+        let folder = location.as_ref().and_then(|location| location.folder.as_deref());
+        let path = resolve_folder(data_dir, folder).join(FILE_NAME);
+        let missing = location.is_some() && !exists(&path)?;
+        Ok(PlaintextKeyStorageStatus {
+            available: true,
+            enabled: location.is_some(),
+            path: Some(path.display().to_string()),
+            default_path: Some(default_path.display().to_string()),
+            custom_location: folder.is_some(),
+            missing,
+            problem: None,
+        })
+    }
+
+    /// Switches plaintext storage on. `folder` is `None` for the Data folder.
+    /// An existing key file in the chosen folder is reused; otherwise an empty one
+    /// is created. Keys in Credential Manager are left untouched.
+    pub fn enable(folder: Option<&str>) -> Result<()> {
+        let _guard = lock();
+        let data_dir = data_dir().ok_or_else(|| {
+            anyhow!("Plaintext API key storage is available only in the portable Data folder mode")
+        })?;
+        if read_location(data_dir)?.is_some() {
+            bail!("Plaintext API key storage is already on");
+        }
+        let folder = folder.map(str::trim).filter(|folder| !folder.is_empty());
+        let stored_folder = match folder {
+            None => None,
+            Some(folder) => {
+                let folder = PathBuf::from(folder);
+                if !folder.is_absolute() {
+                    bail!("Choose a full folder path for the API key file");
+                }
+                if !folder.is_dir() {
+                    bail!("Folder {} does not exist", folder.display());
+                }
+                // Inside the portable app folder, store a relative path so the
+                // location keeps working after the folder is moved.
+                // Canonical forms make the comparison immune to drive-letter and
+                // folder-name case differences.
+                let app_dir = data_dir.parent().unwrap_or(data_dir);
+                let canonical_folder = folder.canonicalize().unwrap_or_else(|_| folder.clone());
+                let canonical_app_dir =
+                    app_dir.canonicalize().unwrap_or_else(|_| app_dir.to_path_buf());
+                let stored = match canonical_folder.strip_prefix(&canonical_app_dir) {
+                    Ok(relative) if relative.as_os_str().is_empty() => ".".to_string(),
+                    Ok(relative) => relative.display().to_string(),
+                    Err(_) => folder.display().to_string(),
+                };
+                let points_to_data_dir = matches!(
+                    (
+                        resolve_folder(data_dir, Some(&stored)).canonicalize(),
+                        data_dir.canonicalize(),
+                    ),
+                    (Ok(chosen), Ok(data)) if chosen == data
+                );
+                (!points_to_data_dir).then_some(stored)
+            }
+        };
+        let path = resolve_folder(data_dir, stored_folder.as_deref()).join(FILE_NAME);
+        if exists(&path)? {
+            read_map(&path)?;
+        } else {
+            write_json(&path, &BTreeMap::<String, String>::new())?;
+        }
+        write_json(
+            &data_dir.join(LOCATION_FILE_NAME),
+            &Location {
+                folder: stored_folder,
+            },
+        )
+    }
+
+    /// Copies every stored key into Credential Manager, then deletes the key file
+    /// and switches plaintext storage off. Nothing is deleted if any key cannot be
+    /// written. If the key file is missing, storage is switched off without moving
+    /// anything.
+    pub fn disable() -> Result<()> {
+        let _guard = lock();
+        let Some(data_dir) = data_dir() else {
+            return Ok(());
+        };
+        let location_path = data_dir.join(LOCATION_FILE_NAME);
+        let location = match read_location(data_dir) {
+            Ok(Some(location)) => location,
+            Ok(None) => return Ok(()),
+            Err(error) => {
+                // The key file's folder is unknown, so leave it untouched and only
+                // drop the damaged switch to get back to Credential Manager.
+                log::warn!("Removing unreadable API key location file: {error:#}");
+                return std::fs::remove_file(&location_path)
+                    .with_context(|| format!("Cannot delete {}", location_path.display()));
+            }
+        };
+        let path = resolve_folder(data_dir, location.folder.as_deref()).join(FILE_NAME);
+        if !exists(&path)? {
+            return std::fs::remove_file(&location_path)
+                .with_context(|| format!("Cannot delete {}", location_path.display()));
+        }
+        let map = read_map(&path)?;
+        let mut failed = Vec::new();
+        for (name, key) in map.iter().filter(|(_, key)| !key.trim().is_empty()) {
+            let result = keyring::Entry::new(super::SERVICE_NAME, name)
+                .and_then(|entry| entry.set_password(key));
+            if let Err(error) = result {
+                log::warn!("Failed to move API key {} to Credential Manager: {}", name, error);
+                failed.push(name.clone());
+            }
+        }
+        if !failed.is_empty() {
+            bail!(
+                "Could not move {} API key(s) to Windows Credential Manager ({}); the key file was kept",
+                failed.len(),
+                failed.join(", ")
+            );
+        }
+        std::fs::remove_file(&location_path)
+            .with_context(|| format!("Cannot delete {}", location_path.display()))?;
+        std::fs::remove_file(&path).with_context(|| {
+            format!(
+                "Keys were moved to Credential Manager, but {} could not be deleted",
+                path.display()
+            )
+        })
     }
 }
 

@@ -107,6 +107,71 @@ pub fn set_portable_storage(mode: crate::portable::StorageMode) -> Result<(), St
     crate::portable::set_storage_mode(mode)
 }
 
+/// Whether this copy may keep API keys in the plaintext portable key file.
+/// Only a Windows portable copy using its Data folder offers this; other builds
+/// report `available: false`.
+#[tauri::command]
+#[specta::specta]
+pub fn get_plaintext_key_storage() -> Result<PlaintextKeyStorageStatus, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let status = crate::secure_keys::plaintext::status().map_err(|e| format!("{e:#}"))?;
+        Ok(PlaintextKeyStorageStatus {
+            available: status.available,
+            enabled: status.enabled,
+            path: status.path,
+            default_path: status.default_path,
+            custom_location: status.custom_location,
+            missing: status.missing,
+            problem: status.problem,
+        })
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Ok(PlaintextKeyStorageStatus {
+            available: false,
+            enabled: false,
+            path: None,
+            default_path: None,
+            custom_location: false,
+            missing: false,
+            problem: None,
+        })
+    }
+}
+
+#[derive(Debug, Clone, serde::Serialize, specta::Type)]
+pub struct PlaintextKeyStorageStatus {
+    pub available: bool,
+    pub enabled: bool,
+    pub path: Option<String>,
+    pub default_path: Option<String>,
+    pub custom_location: bool,
+    pub missing: bool,
+    pub problem: Option<String>,
+}
+
+/// Turns the plaintext key file on (in `folder`, or the Data folder when `None`)
+/// or off (keys moved back to Windows Credential Manager, then the file is deleted).
+#[tauri::command]
+#[specta::specta]
+pub fn set_plaintext_key_storage(enabled: bool, folder: Option<String>) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        let result = if enabled {
+            crate::secure_keys::plaintext::enable(folder.as_deref())
+        } else {
+            crate::secure_keys::plaintext::disable()
+        };
+        result.map_err(|e| format!("{e:#}"))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (enabled, folder);
+        Err("Plaintext API key storage is available only in the Windows portable version".into())
+    }
+}
+
 #[tauri::command]
 #[specta::specta]
 pub fn get_app_settings(app: AppHandle) -> Result<AppSettings, String> {
