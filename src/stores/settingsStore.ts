@@ -22,6 +22,7 @@ export type ChineseScript = "as_transcribed" | "simplified" | "traditional" | "t
 export type MicrophoneNoiseCancellationMethod = "rnnoise" | "dpdfnet4";
 export type Settings = GeneratedSettings & {
   chinese_script?: ChineseScript;
+  dictation_whisper_chunking?: boolean;
   external_script_capture_stdout?: boolean;
   microphone_noise_cancellation_method?: MicrophoneNoiseCancellationMethod;
   mute_immediately?: boolean;
@@ -430,6 +431,10 @@ const settingUpdaters: {
     commands.changeSonioxTimeoutSetting(Math.round(value as number)),
   vad_threshold: (value) => commands.changeVadThresholdSetting(value as number),
   vad_backend: (value) => commands.changeVadBackendSetting(value as VadBackend),
+  dictation_whisper_chunking: (value) =>
+    invoke<void>("change_dictation_whisper_chunking_setting", {
+      enabled: value ?? false,
+    }),
   remember_window_size: (value) =>
     commands.changeRememberWindowSizeSetting(value as boolean),
   remember_window_position: (value) =>

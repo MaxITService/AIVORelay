@@ -1843,6 +1843,7 @@ pub fn run(cli_args: CliArgs) {
         commands::audio::is_recording,
         commands::audio::change_vad_threshold_setting,
         commands::audio::change_vad_backend_setting,
+        commands::audio::change_dictation_whisper_chunking_setting,
         commands::audio::change_microphone_input_boost_db_setting,
         commands::audio::change_microphone_input_boost_for_device_setting,
         commands::audio::change_microphone_noise_cancellation_enabled_setting,

@@ -597,6 +597,18 @@ pub async fn change_vad_backend_setting(app: AppHandle, backend: VadBackend) -> 
 
 #[tauri::command]
 #[specta::specta]
+pub fn change_dictation_whisper_chunking_setting(
+    app: AppHandle,
+    enabled: bool,
+) -> Result<(), String> {
+    let _settings_guard = lock_settings_mutation("changing long Whisper dictation splitting")?;
+    let mut settings = get_settings(&app);
+    settings.dictation_whisper_chunking = enabled;
+    write_settings_checked(&app, settings)
+}
+
+#[tauri::command]
+#[specta::specta]
 pub fn change_microphone_input_boost_db_setting(app: AppHandle, db: f32) -> Result<(), String> {
     let sanitized = sanitize_microphone_input_boost_db(db);
 

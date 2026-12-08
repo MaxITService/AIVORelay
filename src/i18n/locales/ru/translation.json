@@ -1977,6 +1977,8 @@
     "vadBackendSilero": "Silero",
     "vadBackendEarshot": "Earshot (экспериментальный)",
     "vadThreshold": "Чувствительность голоса",
+    "whisperChunkingLabel": "Разбивать длинную диктовку на части",
+    "whisperChunkingDescription": "При использовании локальных моделей Whisper, включая Breeze ASR, записи длиннее 25 секунд по возможности делятся на части в местах пауз. Распознавание начинается после остановки записи.",
     "moreSensitive": "Чувствительнее",
     "lessSensitive": "Менее чувствительно",
     "vadHelpTitle": "Подробнее о чувствительности",

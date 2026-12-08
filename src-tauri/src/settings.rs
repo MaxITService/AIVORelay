@@ -4540,6 +4540,8 @@ pub struct AppSettings {
     pub filter_silence: bool,
     #[serde(default)]
     pub vad_backend: VadBackend,
+    #[serde(default)]
+    pub dictation_whisper_chunking: bool,
     #[serde(default = "default_file_transcription_chunking_mode")]
     pub file_transcription_chunking_mode: FileTranscriptionChunkingMode,
     #[serde(default = "default_file_transcription_chunking_max_minutes")]
@@ -6807,6 +6809,7 @@ pub fn get_default_settings() -> AppSettings {
         queue_recording_during_processing: false,
         filter_silence: default_filter_silence(),
         vad_backend: VadBackend::default(),
+        dictation_whisper_chunking: false,
         file_transcription_chunking_mode: default_file_transcription_chunking_mode(),
         file_transcription_chunking_max_minutes: default_file_transcription_chunking_max_minutes(),
         microphone_input_boost_db_by_device: default_microphone_input_boost_db_by_device(),

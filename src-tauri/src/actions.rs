@@ -3717,6 +3717,11 @@ async fn perform_transcription_for_profile_with_retry_action(
         }
 
         // Use profile overrides for local transcription if available
+        // Only a stopped recording supplies its capture-time cancellation generation.
+        // Local preview flushes, History and Benchmark also use this transcription path.
+        let chunk_whisper_dictation = settings.dictation_whisper_chunking
+            && audio_cancel_generation.is_some()
+            && binding_id.is_some_and(is_transcribe_binding_id);
         let result = if let Some(p) = &profile {
             log::info!(
                 "Transcription using Local model '{}' with profile '{}' (lang={}, translate={})",
@@ -3741,6 +3746,7 @@ async fn perform_transcription_for_profile_with_retry_action(
                 &p.spoken_languages,
                 p.language_detection,
                 p.language_detection_window_secs,
+                chunk_whisper_dictation,
                 &check_cancelled,
             )
         } else {
@@ -3763,6 +3769,7 @@ async fn perform_transcription_for_profile_with_retry_action(
                 &settings.spoken_languages,
                 settings.language_detection,
                 settings.language_detection_window_secs,
+                chunk_whisper_dictation,
                 &check_cancelled,
             )
         };

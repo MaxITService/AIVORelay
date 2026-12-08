@@ -586,6 +586,44 @@ const FILE_TRANSCRIPTION_VAD_PREFILL_FRAMES: usize = 15;
 const FILE_TRANSCRIPTION_VAD_HANGOVER_FRAMES: usize = 15;
 const FILE_TRANSCRIPTION_VAD_ONSET_FRAMES: usize = 2;
 const FILE_TRANSCRIPTION_COHERE_MAX_CHUNK_SECS: f32 = 15.0;
+const WHISPER_DICTATION_MAX_SECS: f32 = 25.0;
+
+enum VadChunkLimit {
+    File(f32),
+    WhisperDictation,
+}
+
+impl VadChunkLimit {
+    fn content_secs(&self, frame_size: usize) -> f32 {
+        match self {
+            Self::File(secs) => *secs,
+            Self::WhisperDictation => {
+                // VAD checks the limit after appending a whole frame. Round down
+                // so even continuous speech fits the Whisper window with padding.
+                let secs = WHISPER_DICTATION_MAX_SECS - 2.0 * FILE_TRANSCRIPTION_CHUNK_PADDING_SECS;
+                let samples = (secs * FILE_TRANSCRIPTION_SAMPLE_RATE) as usize;
+                (samples / frame_size * frame_size) as f32 / FILE_TRANSCRIPTION_SAMPLE_RATE
+            }
+        }
+    }
+}
+
+#[derive(Debug)]
+struct ChunkingVadError(String);
+
+impl std::fmt::Display for ChunkingVadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for ChunkingVadError {}
+
+fn should_chunk_whisper_dictation(enabled: bool, arch: &str, sample_count: usize) -> bool {
+    enabled
+        && arch == "whisper"
+        && sample_count > (WHISPER_DICTATION_MAX_SECS * FILE_TRANSCRIPTION_SAMPLE_RATE) as usize
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum FileTranscriptionChunkProfile {
@@ -609,6 +647,12 @@ pub struct FileTranscriptionExecutionMeta {
     pub chunk_count: usize,
     pub chunking_trace: Vec<FileTranscriptionChunkTraceEntry>,
 }
+
+type ChunkedTranscription = (
+    TranscriptionResult,
+    usize,
+    Vec<FileTranscriptionChunkTraceEntry>,
+);
 
 fn rms_energy(frame: &[f32]) -> f32 {
     if frame.is_empty() {
@@ -685,6 +729,29 @@ fn contains_unspaced_cjk_script(text: &str) -> bool {
                 | '\u{20000}'..='\u{2fa1f}'
         )
     })
+}
+
+fn padded_chunk_audio(samples: &[f32]) -> Vec<f32> {
+    let padding = (FILE_TRANSCRIPTION_CHUNK_PADDING_SECS * FILE_TRANSCRIPTION_SAMPLE_RATE) as usize;
+    let minimum = (FILE_TRANSCRIPTION_MIN_CHUNK_SECS * FILE_TRANSCRIPTION_SAMPLE_RATE) as usize;
+    let total = minimum.max(samples.len() + 2 * padding);
+    let mut padded = vec![0.0; total];
+    padded[padding..padding + samples.len()].copy_from_slice(samples);
+    padded
+}
+
+fn append_vad_prefill(
+    buffer: &mut Vec<f32>,
+    vad: &mut dyn Vad,
+    frame_start: usize,
+    earliest_sample: usize,
+) -> usize {
+    let prefill = vad.drain_prefill();
+    let keep = prefill
+        .len()
+        .min(frame_start.saturating_sub(earliest_sample));
+    buffer.extend_from_slice(&prefill[prefill.len() - keep..]);
+    frame_start - keep
 }
 
 fn chunk_sample_ranges(total_samples: usize, max_chunk_secs: f32) -> Vec<(usize, usize)> {
@@ -2394,6 +2461,7 @@ impl TranscriptionManager {
         spoken_languages: &[String],
         detection_mode: crate::language_detection::LanguageDetectionMode,
         detection_window_secs: u32,
+        chunk_whisper_dictation: bool,
         check_cancelled: impl Fn() -> Result<()>,
     ) -> Result<(String, Option<crate::language_detection::LanguageDecision>)> {
         check_cancelled()?;
@@ -2480,9 +2548,10 @@ impl TranscriptionManager {
                                 .filter(|prompt| !prompt.trim().is_empty())
                                 .cloned()
                         });
-                    transcribe_cpp_transcription_with_prompt(
+                    self.transcribe_cpp_dictation(
                         session,
                         &audio,
+                        &settings,
                         &effective_language,
                         translate_to_english,
                         build_whisper_initial_prompt(
@@ -2490,6 +2559,8 @@ impl TranscriptionManager {
                             &settings.custom_words,
                             apply_custom_words_enabled,
                         ),
+                        chunk_whisper_dictation,
+                        &check_cancelled,
                     )?
                 }
                 LoadedEngine::Parakeet(parakeet_engine) => {
@@ -2599,6 +2670,57 @@ impl TranscriptionManager {
 
         let recorded_language = language_applied.then_some(language_decision);
         Ok((final_result, recorded_language))
+    }
+
+    fn transcribe_cpp_dictation(
+        &self,
+        session: &mut Session,
+        audio: &[f32],
+        settings: &AppSettings,
+        effective_language: &str,
+        translate_to_english: bool,
+        initial_prompt: Option<String>,
+        chunk_whisper_dictation: bool,
+        check_cancelled: &dyn Fn() -> Result<()>,
+    ) -> Result<TranscriptionResult> {
+        let chunk = should_chunk_whisper_dictation(
+            chunk_whisper_dictation,
+            &session.model().arch(),
+            audio.len(),
+        );
+        let mut recognize = |samples: &[f32]| {
+            transcribe_cpp_transcription_with_prompt(
+                session,
+                samples,
+                effective_language,
+                translate_to_english,
+                initial_prompt.clone(),
+            )
+        };
+        if chunk {
+            let separator = if translate_to_english {
+                " "
+            } else {
+                merge_separator_for_language(effective_language)
+            };
+            match self.transcribe_with_vad_chunking(
+                audio,
+                settings,
+                separator,
+                VadChunkLimit::WhisperDictation,
+                check_cancelled,
+                |samples, _| recognize(&padded_chunk_audio(&samples)),
+            ) {
+                Ok((result, _, _)) => return Ok(result),
+                Err(error) if error.is::<ChunkingVadError>() => {
+                    check_cancelled()?;
+                    warn!("Dictation VAD failed; transcribing the complete recording: {error}");
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        check_cancelled()?;
+        recognize(audio)
     }
 
     pub fn transcribe_file_text(
@@ -2873,11 +2995,12 @@ impl TranscriptionManager {
                         let (use_chunking, max_chunk_secs) =
                             chunking_for(FileTranscriptionChunkProfile::Default);
                         if use_chunking {
-                            match self.transcribe_file_with_vad_chunking(
+                            match self.transcribe_with_vad_chunking(
                                 &audio,
                                 &settings,
                                 merge_separator,
-                                max_chunk_secs,
+                                VadChunkLimit::File(max_chunk_secs),
+                                &|| self.ensure_file_transcription_not_cancelled(),
                                 |samples, chunk_start_secs| {
                                     self.transcribe_cpp_chunk(
                                         session,
@@ -2952,11 +3075,12 @@ impl TranscriptionManager {
                     let (use_chunking, max_chunk_secs) =
                         chunking_for(FileTranscriptionChunkProfile::Default);
                     if use_chunking {
-                        match self.transcribe_file_with_vad_chunking(
+                        match self.transcribe_with_vad_chunking(
                             &audio,
                             &settings,
                             merge_separator,
-                            max_chunk_secs,
+                            VadChunkLimit::File(max_chunk_secs),
+                            &|| self.ensure_file_transcription_not_cancelled(),
                             |samples, chunk_start_secs| {
                                 self.transcribe_parakeet_chunk(
                                     parakeet_engine,
@@ -3169,14 +3293,14 @@ impl TranscriptionManager {
         duration_secs > max_chunk_secs
     }
 
-    fn resolve_file_transcription_vad_model_path(&self) -> Result<std::path::PathBuf> {
+    fn resolve_chunking_vad_model_path(&self) -> Result<std::path::PathBuf> {
         self.app_handle
             .path()
             .resolve(
                 "resources/models/silero_vad_v4.onnx",
                 tauri::path::BaseDirectory::Resource,
             )
-            .map_err(|e| anyhow::anyhow!("Failed to resolve VAD path: {}", e))
+            .map_err(|e| ChunkingVadError(format!("Failed to resolve VAD path: {e}")).into())
     }
 
     fn transcribe_speech_model_file(
@@ -3191,11 +3315,12 @@ impl TranscriptionManager {
         engine_name: &str,
     ) -> Result<(TranscriptionResult, FileTranscriptionExecutionMeta)> {
         if use_chunking {
-            match self.transcribe_file_with_vad_chunking(
+            match self.transcribe_with_vad_chunking(
                 audio,
                 settings,
                 merge_separator,
-                max_chunk_secs,
+                VadChunkLimit::File(max_chunk_secs),
+                &|| self.ensure_file_transcription_not_cancelled(),
                 |samples, chunk_start_secs| {
                     self.transcribe_speech_model_chunk(model, samples, chunk_start_secs, options)
                 },
@@ -3242,45 +3367,67 @@ impl TranscriptionManager {
         }
     }
 
-    fn transcribe_file_with_vad_chunking<F>(
+    fn transcribe_with_vad_chunking<F>(
         &self,
         audio: &[f32],
         settings: &AppSettings,
         merge_separator: &str,
-        max_chunk_secs: f32,
-        mut transcribe_chunk: F,
-    ) -> Result<(
-        TranscriptionResult,
-        usize,
-        Vec<FileTranscriptionChunkTraceEntry>,
-    )>
+        limit: VadChunkLimit,
+        check_cancelled: &dyn Fn() -> Result<()>,
+        recognize: F,
+    ) -> Result<ChunkedTranscription>
     where
         F: FnMut(Vec<f32>, f32) -> Result<TranscriptionResult>,
     {
-        self.ensure_file_transcription_not_cancelled()?;
-        let vad_model_path = self.resolve_file_transcription_vad_model_path()?;
+        check_cancelled()?;
+        let vad_model_path = self.resolve_chunking_vad_model_path()?;
         let silero = ChunkingSileroVad::new(&vad_model_path, settings.vad_threshold)
-            .map_err(|e| anyhow::anyhow!("Failed to create chunking VAD: {}", e))?;
+            .map_err(|e| ChunkingVadError(format!("Failed to create chunking VAD: {e}")))?;
         let mut vad = ChunkingSmoothedVad::new(
             Box::new(silero),
             FILE_TRANSCRIPTION_VAD_PREFILL_FRAMES,
             FILE_TRANSCRIPTION_VAD_HANGOVER_FRAMES,
             FILE_TRANSCRIPTION_VAD_ONSET_FRAMES,
         );
+        Self::transcribe_vad_chunks(
+            audio,
+            &mut vad,
+            merge_separator,
+            limit,
+            check_cancelled,
+            recognize,
+        )
+    }
 
+    fn transcribe_vad_chunks(
+        audio: &[f32],
+        vad: &mut dyn Vad,
+        merge_separator: &str,
+        limit: VadChunkLimit,
+        check_cancelled: &dyn Fn() -> Result<()>,
+        mut recognize: impl FnMut(Vec<f32>, f32) -> Result<TranscriptionResult>,
+    ) -> Result<ChunkedTranscription> {
+        let mut transcribe_chunk = |samples, start_secs| {
+            check_cancelled()?;
+            let result = recognize(samples, start_secs)?;
+            check_cancelled()?;
+            Ok(result)
+        };
         let frame_size = vad.frame_size();
+        let max_chunk_secs = limit.content_secs(frame_size);
         let search_secs = FILE_TRANSCRIPTION_SMART_SPLIT_SEARCH_SECS.min(max_chunk_secs / 2.0);
 
         let mut chunk_buffer = Vec::new();
         let mut pending = Vec::new();
         let mut elapsed_samples = 0usize;
+        let mut earliest_prefill_sample = 0;
         let mut chunk_start_sample: Option<usize> = None;
         let mut chunk_results = Vec::new();
         let mut chunk_count = 0usize;
         let mut chunking_trace = Vec::new();
 
         for frame in audio.chunks(frame_size) {
-            self.ensure_file_transcription_not_cancelled()?;
+            check_cancelled()?;
             if frame.len() < frame_size {
                 pending.extend_from_slice(frame);
                 continue;
@@ -3289,16 +3436,17 @@ impl TranscriptionManager {
             let frame_start_sample = elapsed_samples;
             let is_speech = vad
                 .is_speech(frame)
-                .map_err(|e| anyhow::anyhow!("Chunking VAD failed: {}", e))?;
+                .map_err(|e| ChunkingVadError(format!("Chunking VAD failed: {e}")))?;
             elapsed_samples += frame_size;
 
             if is_speech {
                 if chunk_start_sample.is_none() {
-                    let prefill = vad.drain_prefill();
-                    if chunk_start_sample.is_none() {
-                        chunk_start_sample = Some(frame_start_sample.saturating_sub(prefill.len()));
-                    }
-                    chunk_buffer.extend_from_slice(&prefill);
+                    chunk_start_sample = Some(append_vad_prefill(
+                        &mut chunk_buffer,
+                        vad,
+                        frame_start_sample,
+                        earliest_prefill_sample,
+                    ));
                 }
 
                 chunk_buffer.extend_from_slice(frame);
@@ -3307,7 +3455,7 @@ impl TranscriptionManager {
 
                 let chunk_secs = chunk_buffer.len() as f32 / FILE_TRANSCRIPTION_SAMPLE_RATE;
                 if chunk_secs >= FILE_TRANSCRIPTION_MIN_CHUNK_SECS {
-                    let result = self.flush_file_transcription_chunk(
+                    let result = Self::flush_transcription_chunk(
                         &mut chunk_buffer,
                         &mut chunk_start_sample,
                         elapsed_samples,
@@ -3320,11 +3468,18 @@ impl TranscriptionManager {
                         chunk_count += 1;
                     }
                 }
+            } else {
+                continue;
+            }
+            if matches!(limit, VadChunkLimit::WhisperDictation) {
+                // SmoothedVad can return previous hangover frames at the next onset.
+                // Dictation must not submit any of those samples to Whisper twice.
+                earliest_prefill_sample = elapsed_samples;
             }
 
             let chunk_secs = chunk_buffer.len() as f32 / FILE_TRANSCRIPTION_SAMPLE_RATE;
             if chunk_secs >= max_chunk_secs {
-                let result = self.flush_or_split_file_transcription_chunk(
+                let result = Self::flush_or_split_transcription_chunk(
                     &mut chunk_buffer,
                     &mut chunk_start_sample,
                     elapsed_samples,
@@ -3340,21 +3495,24 @@ impl TranscriptionManager {
             }
         }
 
-        self.ensure_file_transcription_not_cancelled()?;
+        check_cancelled()?;
         if !pending.is_empty() {
             let frame_start_sample = elapsed_samples;
             let pending_len = pending.len();
             let mut padded_frame = pending.clone();
             padded_frame.resize(frame_size, 0.0);
-            let is_speech = vad
-                .is_speech(&padded_frame)
-                .map_err(|e| anyhow::anyhow!("Chunking VAD failed at end of file: {}", e))?;
+            let is_speech = vad.is_speech(&padded_frame).map_err(|e| {
+                ChunkingVadError(format!("Chunking VAD failed at end of audio: {e}"))
+            })?;
             elapsed_samples += pending_len;
 
             if is_speech && chunk_start_sample.is_none() {
-                let prefill = vad.drain_prefill();
-                chunk_start_sample = Some(frame_start_sample.saturating_sub(prefill.len()));
-                chunk_buffer.extend_from_slice(&prefill);
+                chunk_start_sample = Some(append_vad_prefill(
+                    &mut chunk_buffer,
+                    vad,
+                    frame_start_sample,
+                    earliest_prefill_sample,
+                ));
             }
             if chunk_start_sample.is_some() {
                 // Feed a full frame to VAD, but preserve only real input in
@@ -3364,7 +3522,7 @@ impl TranscriptionManager {
         }
 
         if !chunk_buffer.is_empty() {
-            let result = self.flush_file_transcription_chunk(
+            let result = Self::flush_transcription_chunk(
                 &mut chunk_buffer,
                 &mut chunk_start_sample,
                 elapsed_samples,
@@ -3383,7 +3541,7 @@ impl TranscriptionManager {
                 "VAD chunking produced no speech regions for {:.2}s of audio; falling back to bounded fixed-size chunks",
                 audio.len() as f32 / FILE_TRANSCRIPTION_SAMPLE_RATE
             );
-            let (fallback_results, fallback_chunk_count) = self.transcribe_file_with_fixed_chunks(
+            let (fallback_results, fallback_chunk_count) = Self::transcribe_with_fixed_chunks(
                 audio,
                 max_chunk_secs,
                 &mut chunking_trace,
@@ -3406,7 +3564,7 @@ impl TranscriptionManager {
             ));
         }
 
-        self.ensure_file_transcription_not_cancelled()?;
+        check_cancelled()?;
         Ok((
             merge_transcription_results(chunk_results, merge_separator),
             chunk_count,
@@ -3414,8 +3572,7 @@ impl TranscriptionManager {
         ))
     }
 
-    fn transcribe_file_with_fixed_chunks<F>(
-        &self,
+    fn transcribe_with_fixed_chunks<F>(
         audio: &[f32],
         max_chunk_secs: f32,
         trace: &mut Vec<FileTranscriptionChunkTraceEntry>,
@@ -3428,7 +3585,6 @@ impl TranscriptionManager {
         let mut chunk_count = 0usize;
 
         for (start, end) in chunk_sample_ranges(audio.len(), max_chunk_secs) {
-            self.ensure_file_transcription_not_cancelled()?;
             let chunk_start_secs = start as f32 / FILE_TRANSCRIPTION_SAMPLE_RATE;
             push_chunk_trace(
                 trace,
@@ -3437,7 +3593,6 @@ impl TranscriptionManager {
                 "fixed_fallback",
             );
             let result = transcribe_chunk(audio[start..end].to_vec(), chunk_start_secs)?;
-            self.ensure_file_transcription_not_cancelled()?;
             if !result.text.trim().is_empty() {
                 results.push(result);
                 chunk_count += 1;
@@ -3447,8 +3602,7 @@ impl TranscriptionManager {
         Ok((results, chunk_count))
     }
 
-    fn flush_or_split_file_transcription_chunk<F>(
-        &self,
+    fn flush_or_split_transcription_chunk<F>(
         speech_buffer: &mut Vec<f32>,
         speech_start_sample: &mut Option<usize>,
         elapsed_samples: usize,
@@ -3461,7 +3615,7 @@ impl TranscriptionManager {
         F: FnMut(Vec<f32>, f32) -> Result<TranscriptionResult>,
     {
         if search_secs <= 0.0 || speech_buffer.len() <= frame_size {
-            return self.flush_file_transcription_chunk(
+            return Self::flush_transcription_chunk(
                 speech_buffer,
                 speech_start_sample,
                 elapsed_samples,
@@ -3500,20 +3654,16 @@ impl TranscriptionManager {
             *speech_start_sample = speech_start_sample.map(|start| start + best_offset);
         }
 
-        self.ensure_file_transcription_not_cancelled()?;
         push_chunk_trace(
             trace,
             chunk_start_secs,
             chunk.len(),
             "quiet_point_near_limit",
         );
-        let result = transcribe_chunk(chunk, chunk_start_secs)?;
-        self.ensure_file_transcription_not_cancelled()?;
-        Ok(result)
+        transcribe_chunk(chunk, chunk_start_secs)
     }
 
-    fn flush_file_transcription_chunk<F>(
-        &self,
+    fn flush_transcription_chunk<F>(
         speech_buffer: &mut Vec<f32>,
         speech_start_sample: &mut Option<usize>,
         elapsed_samples: usize,
@@ -3530,11 +3680,8 @@ impl TranscriptionManager {
             as f32
             / FILE_TRANSCRIPTION_SAMPLE_RATE;
         *speech_start_sample = None;
-        self.ensure_file_transcription_not_cancelled()?;
         push_chunk_trace(trace, chunk_start_secs, samples.len(), reason);
-        let result = transcribe_chunk(samples, chunk_start_secs)?;
-        self.ensure_file_transcription_not_cancelled()?;
-        Ok(result)
+        transcribe_chunk(samples, chunk_start_secs)
     }
 
     fn transcribe_speech_model_chunk(
@@ -3580,25 +3727,7 @@ impl TranscriptionManager {
         translate_to_english: bool,
         initial_prompt: Option<String>,
     ) -> Result<TranscriptionResult> {
-        let padding_samples =
-            (FILE_TRANSCRIPTION_CHUNK_PADDING_SECS * FILE_TRANSCRIPTION_SAMPLE_RATE) as usize;
-        let min_total_samples =
-            (FILE_TRANSCRIPTION_MIN_CHUNK_SECS * FILE_TRANSCRIPTION_SAMPLE_RATE) as usize;
-        let min_content_samples = min_total_samples.saturating_sub(padding_samples * 2);
-
-        let mut content = samples;
-        if content.len() < min_content_samples {
-            content.resize(min_content_samples, 0.0);
-        }
-
-        let mut padded = Vec::with_capacity(
-            content
-                .len()
-                .saturating_add(padding_samples.saturating_mul(2)),
-        );
-        padded.resize(padding_samples, 0.0);
-        padded.extend_from_slice(&content);
-        padded.extend(std::iter::repeat(0.0).take(padding_samples));
+        let padded = padded_chunk_audio(&samples);
 
         let mut result = self.run_cancelable_file_transcription(|| {
             transcribe_cpp_transcription_with_prompt(
@@ -3620,25 +3749,7 @@ impl TranscriptionManager {
         samples: Vec<f32>,
         chunk_start_secs: f32,
     ) -> Result<TranscriptionResult> {
-        let padding_samples =
-            (FILE_TRANSCRIPTION_CHUNK_PADDING_SECS * FILE_TRANSCRIPTION_SAMPLE_RATE) as usize;
-        let min_total_samples =
-            (FILE_TRANSCRIPTION_MIN_CHUNK_SECS * FILE_TRANSCRIPTION_SAMPLE_RATE) as usize;
-        let min_content_samples = min_total_samples.saturating_sub(padding_samples * 2);
-
-        let mut content = samples;
-        if content.len() < min_content_samples {
-            content.resize(min_content_samples, 0.0);
-        }
-
-        let mut padded = Vec::with_capacity(
-            content
-                .len()
-                .saturating_add(padding_samples.saturating_mul(2)),
-        );
-        padded.resize(padding_samples, 0.0);
-        padded.extend_from_slice(&content);
-        padded.extend(std::iter::repeat(0.0).take(padding_samples));
+        let padded = padded_chunk_audio(&samples);
 
         let params = ParakeetParams {
             timestamp_granularity: Some(TimestampGranularity::Segment),
@@ -4554,6 +4665,89 @@ mod tests {
         );
 
         assert_eq!(merged.segments.unwrap().len(), 1);
+    }
+
+    #[test]
+    fn dictation_chunking_requires_opt_in_long_audio_and_whisper_architecture() {
+        let limit = 25 * 16_000;
+        assert!(!should_chunk_whisper_dictation(false, "whisper", limit + 1));
+        assert!(!should_chunk_whisper_dictation(true, "parakeet", limit + 1));
+        assert!(!should_chunk_whisper_dictation(true, "whisper", limit));
+        assert!(should_chunk_whisper_dictation(true, "whisper", limit + 1));
+    }
+
+    #[test]
+    fn long_dictation_splits_on_pauses_and_bounds_continuous_speech_with_padding() {
+        let mut vad = ChunkingSmoothedVad::new(
+            Box::new(transcribe_rs::vad::EnergyVad::new(480, 0.1)),
+            FILE_TRANSCRIPTION_VAD_PREFILL_FRAMES,
+            FILE_TRANSCRIPTION_VAD_HANGOVER_FRAMES,
+            FILE_TRANSCRIPTION_VAD_ONSET_FRAMES,
+        );
+        let mut audio = vec![1.0; 500 * 480];
+        // Just beyond the 15-frame hangover: the next onset's prefill overlaps
+        // the end of the preceding chunk.
+        audio.resize(517 * 480, 0.0);
+        audio.resize(2600 * 480 + 17, 1.0);
+        let mut recognized_speech_samples = 0;
+        let mut phrases = Vec::new();
+        let (result, _, trace) = TranscriptionManager::transcribe_vad_chunks(
+            &audio,
+            &mut vad,
+            " ",
+            VadChunkLimit::WhisperDictation,
+            &|| Ok(()),
+            |samples, _| {
+                let padded = padded_chunk_audio(&samples);
+                assert!(padded.len() <= 25 * 16_000);
+                recognized_speech_samples += padded.iter().filter(|&&s| s == 1.0).count();
+                let text = format!("Phrase {}.", phrases.len() + 1);
+                phrases.push(text.clone());
+                Ok(TranscriptionResult {
+                    text,
+                    segments: None,
+                })
+            },
+        )
+        .unwrap();
+        assert_eq!(trace[0].reason, "silence_boundary");
+        assert!(trace
+            .windows(2)
+            .all(|pair| pair[0].end_secs <= pair[1].start_secs + 0.0001));
+        assert!(trace
+            .iter()
+            .any(|entry| entry.reason == "quiet_point_near_limit"));
+        assert_eq!(recognized_speech_samples, audio.len() - 17 * 480);
+        assert_eq!(result.text, phrases.join(" "));
+    }
+
+    #[test]
+    fn cancellation_stops_recognition_between_vad_or_fixed_fallback_chunks() {
+        for sample in [0.0, 1.0] {
+            let mut vad = transcribe_rs::vad::EnergyVad::new(480, 0.1);
+            let cancelled = std::cell::Cell::new(false);
+            let mut calls = 0;
+            let result = TranscriptionManager::transcribe_vad_chunks(
+                &vec![sample; 30 * 16_000],
+                &mut vad,
+                " ",
+                VadChunkLimit::WhisperDictation,
+                &|| {
+                    anyhow::ensure!(!cancelled.get(), "recording cancelled");
+                    Ok(())
+                },
+                |_, _| {
+                    calls += 1;
+                    cancelled.set(true);
+                    Ok(TranscriptionResult {
+                        text: "partial".into(),
+                        segments: None,
+                    })
+                },
+            );
+            assert_eq!(calls, 1);
+            assert_eq!(result.err().unwrap().to_string(), "recording cancelled");
+        }
     }
 
     #[test]
