@@ -6,6 +6,8 @@ import { useTranslation } from "react-i18next";
 import { SettingContainer } from "../ui/SettingContainer";
 import { Dropdown } from "../ui/Dropdown";
 import { Button } from "../ui/Button";
+import Badge from "../ui/Badge";
+import { PlaintextKeyStorageSettings } from "./PlaintextKeyStorageSettings";
 
 type StorageMode = "portable" | "desktop";
 
@@ -117,7 +119,14 @@ export const PortableStorageSettings: React.FC = () => {
   return (
     <SettingContainer
       id="settings-portable-storage"
-      title={t("settings.advanced.portableStorage.title")}
+      title={
+        <span className="inline-flex flex-wrap items-center gap-2">
+          {t("settings.advanced.portableStorage.title")}
+          <Badge variant="warning" className="!px-2 !py-0.5">
+            {t("settings.advanced.portableStorage.experimentalBadge")}
+          </Badge>
+        </span>
+      }
       description={t("settings.advanced.portableStorage.description")}
       descriptionMode="inline"
       grouped={true}
@@ -126,6 +135,9 @@ export const PortableStorageSettings: React.FC = () => {
       <div className="space-y-3">
         {status && (
           <>
+            <p className="text-xs text-amber-300/90">
+              {t("settings.advanced.portableStorage.experimentalNotice")}
+            </p>
             <Dropdown
               ariaLabel={t("settings.advanced.portableStorage.title")}
               selectedValue={status.configured_mode}
@@ -173,6 +185,7 @@ export const PortableStorageSettings: React.FC = () => {
                 </Button>
               </div>
             )}
+            {status.active_mode === "portable" && <PlaintextKeyStorageSettings />}
             <details className="group rounded-lg border border-mid-gray/20 bg-mid-gray/5 overflow-hidden">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-xs font-medium text-[#d7b9ff] outline-none transition-colors hover:bg-mid-gray/10 hover:text-[#eadcff] focus-visible:ring-2 focus-visible:ring-[#ff4d8d]/40 [&::-webkit-details-marker]:hidden">
                 <span className="flex min-w-0 items-center gap-2">
