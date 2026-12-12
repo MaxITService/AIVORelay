@@ -48,6 +48,7 @@ impl DeepgramSttManager {
     pub fn new(_app_handle: &AppHandle) -> Result<Self> {
         let client = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(DEFAULT_CONNECT_TIMEOUT_SECS))
+            .redirect(crate::managers::remote_stt::same_origin_redirect_policy())
             .build()
             .map_err(|e| anyhow!("Failed to build Deepgram HTTP client: {}", e))?;
 
