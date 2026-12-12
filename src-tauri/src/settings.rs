@@ -2847,7 +2847,18 @@ pub struct FileTranscriptionModelConfig {
     pub gemini_diarization: bool,
 }
 
+/// Applies a model selection all or nothing: on error `settings` is unchanged.
 pub fn apply_stt_model_selection(
+    settings: &mut AppSettings,
+    selection: &SttModelSelection,
+) -> Result<(), String> {
+    let mut updated = settings.clone();
+    apply_stt_model_selection_to(&mut updated, selection)?;
+    *settings = updated;
+    Ok(())
+}
+
+fn apply_stt_model_selection_to(
     settings: &mut AppSettings,
     selection: &SttModelSelection,
 ) -> Result<(), String> {
@@ -9294,6 +9305,31 @@ mod tests {
         assert_eq!(settings.remote_stt.model_id, "scribe_v3_live");
         assert_eq!(settings.remote_stt.base_url, "https://api.elevenlabs.io/v1");
         assert!(!settings.remote_stt.allow_insecure_http);
+    }
+
+    /// Finding 9: an invalid selection leaves every setting unchanged, so a
+    /// failed per-binding override never switches the provider halfway.
+    #[test]
+    fn invalid_stt_model_selection_changes_nothing() {
+        let selection = |provider, preset: &str, model: &str| SttModelSelection {
+            provider,
+            provider_preset: preset.to_string(),
+            model_id: model.to_string(),
+        };
+        let mut settings = get_default_settings();
+        settings.transcription_provider = TranscriptionProvider::RemoteSoniox;
+        settings.remote_stt.provider_preset = "groq".to_string();
+        let before = serde_json::to_value(&settings).unwrap();
+
+        for invalid in [
+            selection(TranscriptionProvider::RemoteOpenAiCompatible, "custom", "vendor-model"),
+            selection(TranscriptionProvider::RemoteOpenAiCompatible, "no-such-preset", "m"),
+            selection(TranscriptionProvider::RemoteOpenAiCompatible, "", "m"),
+            selection(TranscriptionProvider::Local, "", "  "),
+        ] {
+            assert!(apply_stt_model_selection(&mut settings, &invalid).is_err());
+            assert_eq!(serde_json::to_value(&settings).unwrap(), before);
+        }
     }
 
     #[test]

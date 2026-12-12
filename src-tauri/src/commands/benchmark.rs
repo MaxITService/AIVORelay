@@ -1282,7 +1282,7 @@ async fn run_benchmark_step(
         effective_settings.active_profile_id = profile_id.to_string();
     }
 
-    let mut effective_settings = settings_for_history_transcription(effective_settings);
+    let mut effective_settings = settings_for_history_transcription(effective_settings)?;
     if let Some(selection) = request.model_selection_override.as_ref() {
         apply_stt_model_selection(&mut effective_settings, selection)?;
     }
