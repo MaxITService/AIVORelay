@@ -4,6 +4,8 @@ import { REMOTE_STT_PRESETS } from "@/lib/constants/remoteSttProviders";
 import {
   buildOpenAiReadinessSelection,
   createCredentialRequestGate,
+  keyReuseDialogMessage,
+  type RemoteSttKeyReuseOffer,
   DEFAULT_DEEPGRAM_MODEL,
   DEFAULT_SONIOX_MODEL,
   getOpenAiCredentialAccessMode,
@@ -13,7 +15,12 @@ import {
   planProviderChange,
   planRemoteInterfaceChange,
   planRemoteModelIdChange,
+  planKeyReuse,
+  remoteSttKeyDraftContext,
+  remoteSttKeyDraftMatches,
+  remoteSttKeyDraftSaveArgs,
   planSonioxModelChange,
+  remoteSttCustomOrigin,
   resolveActiveTranscriptionProfile,
   resolveRemoteSttProfileContext,
 } from "./remoteSttProfileContext";
@@ -606,5 +613,214 @@ describe("remoteSttProfileContext", () => {
       }),
       null,
     );
+  });
+});
+
+describe("remoteSttCustomOrigin", () => {
+  test("normalizes scheme, host and default port and ignores the path", () => {
+    expect(remoteSttCustomOrigin("https://API.Example.com/v1/")).toBe(
+      "https://api.example.com:443",
+    );
+    expect(remoteSttCustomOrigin(" HTTP://localhost:8080/openai/v1 ")).toBe(
+      "http://localhost:8080",
+    );
+    expect(remoteSttCustomOrigin("http://[::1]/v1")).toBe("http://[::1]:80");
+    expect(remoteSttCustomOrigin("https://example.com:443/a")).toBe(
+      remoteSttCustomOrigin("https://example.com/b"),
+    );
+  });
+
+  test("distinguishes ports and schemes", () => {
+    expect(remoteSttCustomOrigin("https://example.com:8443/v1")).not.toBe(
+      remoteSttCustomOrigin("https://example.com/v1"),
+    );
+    expect(remoteSttCustomOrigin("http://example.com/v1")).not.toBe(
+      remoteSttCustomOrigin("https://example.com/v1"),
+    );
+  });
+
+  test("returns empty for missing or unusable URLs", () => {
+    expect(remoteSttCustomOrigin("")).toBe("");
+    expect(remoteSttCustomOrigin(undefined)).toBe("");
+    expect(remoteSttCustomOrigin("example.com/v1")).toBe("");
+    expect(remoteSttCustomOrigin("ftp://example.com")).toBe("");
+  });
+});
+
+describe("key reuse dialog", () => {
+  const offer: RemoteSttKeyReuseOffer = {
+    sourceId: "https://old.example.com:443",
+    keyNumber: 1,
+    keyName: "Work",
+    sourceKind: "customOrigin",
+    sourceLabel: "old.example.com",
+    targetLabel: "new.example.com",
+    providerPreset: "custom",
+    baseUrl: "https://new.example.com/v1",
+  };
+  const expected = {
+    sourceId: "https://old.example.com:443",
+    keyNumber: 1,
+    providerPreset: "custom",
+    baseUrl: "https://new.example.com/v1",
+  };
+
+  test("copies only to the server the dialog was shown for", () => {
+    expect(planKeyReuse(offer, "custom", "https://new.example.com/v1")).toEqual(
+      expected,
+    );
+    // Same server, different path: still the server the dialog named.
+    expect(
+      planKeyReuse(offer, "custom", "https://NEW.example.com:443/other"),
+    ).toEqual(expected);
+  });
+
+  test("copies nothing when the saved URL moved to another server", () => {
+    for (const url of [
+      "https://third.example.com/v1",
+      "https://new.example.com:8443/v1",
+      "http://new.example.com/v1",
+      "",
+    ]) {
+      expect(planKeyReuse(offer, "custom", url)).toBeNull();
+    }
+  });
+
+  test("copies nothing when the provider changed", () => {
+    expect(planKeyReuse(offer, "groq", "https://new.example.com/v1")).toBeNull();
+    const shared: RemoteSttKeyReuseOffer = {
+      sourceId: "legacy_shared",
+      keyNumber: 2,
+      keyName: "unnamed key 2",
+      sourceKind: "legacyShared",
+      sourceLabel: null,
+      targetLabel: "Groq",
+      providerPreset: "groq",
+      baseUrl: "",
+    };
+    expect(planKeyReuse(shared, "groq", "https://api.groq.com/openai/v1")).toEqual({
+      sourceId: "legacy_shared",
+      keyNumber: 2,
+      providerPreset: "groq",
+      baseUrl: "",
+    });
+    expect(planKeyReuse(shared, "openai", "")).toBeNull();
+    expect(planKeyReuse(shared, "custom", "https://x.example.com")).toBeNull();
+  });
+
+  test("confirmation identifies the selected key even if two offers have the same server", () => {
+    const second = { ...offer, keyNumber: 17, keyName: "Other" };
+    expect(planKeyReuse(second, "custom", offer.baseUrl)?.keyNumber).toBe(17);
+    expect(planKeyReuse({ ...offer, keyNumber: 0 }, "custom", offer.baseUrl)).toBeNull();
+  });
+
+  test("copies nothing without a usable offer", () => {
+    expect(planKeyReuse(null, "custom", "https://new.example.com/v1")).toBeNull();
+    expect(
+      planKeyReuse({ ...offer, sourceId: "" }, "custom", offer.baseUrl),
+    ).toBeNull();
+    expect(
+      planKeyReuse({ ...offer, baseUrl: "not a url" }, "custom", "not a url"),
+    ).toBeNull();
+  });
+
+  test("message names both servers and says where the key goes", () => {
+    expect(keyReuseDialogMessage(offer)).toEqual({
+      key: "settings.advanced.remoteStt.apiKey.reuseDialogMessage",
+      values: { oldHost: "old.example.com", newHost: "new.example.com" },
+    });
+    expect(
+      keyReuseDialogMessage({
+        ...offer,
+        sourceId: "legacy_custom",
+        sourceKind: "legacyCustom",
+        sourceLabel: null,
+      }),
+    ).toEqual({
+      key: "settings.advanced.remoteStt.apiKey.reuseDialogMessageUnknownHost",
+      values: { newHost: "new.example.com" },
+    });
+    expect(
+      keyReuseDialogMessage({
+        ...offer,
+        sourceId: "legacy_shared",
+        sourceKind: "legacyShared",
+        sourceLabel: null,
+        targetLabel: "Groq",
+        providerPreset: "groq",
+        baseUrl: "",
+      }),
+    ).toEqual({
+      key: "settings.advanced.remoteStt.apiKey.reuseDialogMessageLegacyShared",
+      values: { newHost: "Groq" },
+    });
+  });
+
+  test("full origins from the backend reach the dialog unchanged", () => {
+    expect(
+      keyReuseDialogMessage({
+        ...offer,
+        sourceLabel: "https://example.com",
+        targetLabel: "http://example.com:8080",
+      }).values,
+    ).toEqual({
+      oldHost: "https://example.com",
+      newHost: "http://example.com:8080",
+    });
+  });
+
+  test("en strings exist for the dialog", async () => {
+    const en = (await import("@/i18n/locales/en/translation.json")).default as {
+      settings: { advanced: { remoteStt: { apiKey: Record<string, string> } } };
+    };
+    const apiKey = en.settings.advanced.remoteStt.apiKey;
+    expect(apiKey.reuseDialogTitle).toBe("Use saved API key?");
+    expect(apiKey.reuseDialogMessage).toBe(
+      "Use your saved key from {{oldHost}} for {{newHost}}? The key will be sent to {{newHost}}.",
+    );
+    expect(apiKey.reuseDialogMessageUnknownHost).toContain(
+      "The key will be sent to {{newHost}}.",
+    );
+    expect(apiKey.reuseDialogMessageLegacyShared).toContain(
+      "The key will be sent to {{newHost}}.",
+    );
+    expect(apiKey.reuseUse).toBe("Use it");
+    expect(apiKey.reuseEnterAnother).toBe("Enter another");
+  });
+});
+
+describe("wizard API key draft", () => {
+  test("a draft belongs to the provider and server it was typed for", () => {
+    const draft = remoteSttKeyDraftContext("custom", " https://a.example.com/v1 ");
+    expect(draft).toEqual({
+      preset: "custom",
+      origin: "https://a.example.com:443",
+      baseUrl: "https://a.example.com/v1",
+    });
+    expect(remoteSttKeyDraftMatches(draft, "custom", "https://a.example.com/other")).toBe(true);
+    expect(remoteSttKeyDraftMatches(draft, "custom", "https://b.example.com/v1")).toBe(false);
+    expect(remoteSttKeyDraftMatches(draft, "custom", "http://a.example.com/v1")).toBe(false);
+    expect(remoteSttKeyDraftMatches(draft, "custom", "https://a.example.com:8443/v1")).toBe(false);
+    expect(remoteSttKeyDraftMatches(draft, "groq", "https://api.groq.com/openai/v1")).toBe(false);
+    expect(remoteSttKeyDraftMatches(null, "custom", "https://a.example.com/v1")).toBe(false);
+  });
+
+  test("save uses the draft's own context and refuses after a change", () => {
+    const groq = remoteSttKeyDraftContext("groq", "https://api.groq.com/openai/v1");
+    expect(remoteSttKeyDraftSaveArgs(groq, "groq", "https://api.groq.com/openai/v1")).toEqual({
+      providerPreset: "groq",
+      baseUrl: "",
+    });
+    // Typed for Groq, then the preset changed to Custom: never sent there.
+    expect(remoteSttKeyDraftSaveArgs(groq, "custom", "https://evil.example.com")).toBeNull();
+    expect(remoteSttKeyDraftSaveArgs(groq, "vercel", "")).toBeNull();
+
+    const custom = remoteSttKeyDraftContext("custom", "https://a.example.com/v1");
+    expect(remoteSttKeyDraftSaveArgs(custom, "custom", "https://a.example.com/v1")).toEqual({
+      providerPreset: "custom",
+      baseUrl: "https://a.example.com/v1",
+    });
+    expect(remoteSttKeyDraftSaveArgs(custom, "custom", "https://b.example.com/v1")).toBeNull();
+    expect(remoteSttKeyDraftSaveArgs(null, "custom", "https://a.example.com/v1")).toBeNull();
   });
 });

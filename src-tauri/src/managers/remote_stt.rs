@@ -18,9 +18,9 @@ use crate::subtitle::{
     timed_tokens_to_subtitle_segments, SubtitleSegment, TimedTranscriptToken,
 };
 use crate::url_security::{
-    infer_remote_stt_preset, validate_remote_stt_base_url, REMOTE_STT_GOOGLE_BASE_URL,
-    REMOTE_STT_GOOGLE_DEFAULT_MODEL, REMOTE_STT_OPENAI_BASE_URL, REMOTE_STT_PRESET_CUSTOM,
-    REMOTE_STT_PRESET_GOOGLE, REMOTE_STT_PRESET_GROQ, REMOTE_STT_PRESET_OPENAI,
+    validate_remote_stt_base_url, REMOTE_STT_GOOGLE_BASE_URL,
+    REMOTE_STT_GOOGLE_DEFAULT_MODEL, REMOTE_STT_OPENAI_BASE_URL,
+    REMOTE_STT_PRESET_GOOGLE,
     REMOTE_STT_PRESET_RESON8, REMOTE_STT_PRESET_VERCEL, REMOTE_STT_RESON8_BASE_URL,
     REMOTE_STT_RESON8_DEFAULT_MODEL, REMOTE_STT_VERCEL_BASE_URL, REMOTE_STT_VERCEL_DEFAULT_MODEL,
 };
@@ -28,7 +28,7 @@ pub use crate::url_security::{
     REMOTE_STT_ELEVENLABS_BASE_URL, REMOTE_STT_ELEVENLABS_DEFAULT_MODEL,
     REMOTE_STT_ELEVENLABS_FILE_MODEL, REMOTE_STT_PRESET_ELEVENLABS,
 };
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, bail, Result};
 use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
 use futures_util::{SinkExt, Stream, StreamExt};
 use serde::Deserialize;
@@ -53,8 +53,6 @@ const GEMINI_FILE_REQUEST_TIMEOUT_GRACE_SECS: u64 = 5 * 60;
 const MAX_RESON8_PRERECORDED_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
 const MAX_ELEVENLABS_PRERECORDED_RESPONSE_BYTES: usize = 32 * 1024 * 1024;
 
-const REMOTE_STT_SERVICE: &str = "fi.maxits.aivorelay";
-const REMOTE_STT_USER_PREFIX: &str = "remote_stt_api_key";
 const OPENAI_REALTIME_MODEL: &str = "gpt-realtime-2.1";
 const OPENAI_REALTIME_LEGACY_MODEL: &str = "gpt-realtime-2";
 const OPENAI_REALTIME_TRANSLATE_MODEL: &str = "gpt-realtime-translate";
@@ -112,18 +110,6 @@ fn remote_stt_log_snippet(
         .chars()
         .take(max_chars)
         .collect()
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum RemoteSttApiKeySource {
-    Scoped,
-    Legacy,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct RemoteSttApiKey {
-    value: String,
-    source: RemoteSttApiKeySource,
 }
 
 /// Languages supported by Whisper models (ISO 639-1 codes)
@@ -1297,9 +1283,12 @@ pub(crate) fn record_external_remote_stt_debug(
 
 impl RemoteSttManager {
     pub fn new(app_handle: &AppHandle) -> Result<Self> {
+        // Every request of this client carries an API key (Bearer or
+        // x-goog-api-key), so redirects may only stay on the same origin.
         let client = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(DEFAULT_CONNECT_TIMEOUT_SECS))
             .timeout(Duration::from_secs(DEFAULT_REQUEST_TIMEOUT_SECS))
+            .redirect(same_origin_redirect_policy())
             .build()
             .map_err(|e| anyhow!("Failed to build HTTP client: {}", e))?;
 
@@ -1693,9 +1682,7 @@ impl RemoteSttManager {
             if let Err(error) = &result {
                 self.record_error(settings, error.to_string());
             }
-            return self
-                .migrate_legacy_api_key_after_success(settings, &api_key, result)
-                .map(|text| RemoteFileTranscription {
+            return result.map(|text| RemoteFileTranscription {
                     text,
                     segments: Vec::new(),
                     ..Default::default()
@@ -1722,9 +1709,7 @@ impl RemoteSttManager {
                     &api_key.value,
                 )
                 .await;
-            return self
-                .migrate_legacy_api_key_after_success(settings, &api_key, result)
-                .map(|text| RemoteFileTranscription {
+            return result.map(|text| RemoteFileTranscription {
                     text,
                     segments: Vec::new(),
                     ..Default::default()
@@ -1751,9 +1736,7 @@ impl RemoteSttManager {
                     &api_key.value,
                 )
                 .await;
-            return self
-                .migrate_legacy_api_key_after_success(settings, &api_key, result)
-                .map(|text| RemoteFileTranscription {
+            return result.map(|text| RemoteFileTranscription {
                     text,
                     segments: Vec::new(),
                     ..Default::default()
@@ -1854,7 +1837,7 @@ impl RemoteSttManager {
                 }
                 _ => unreachable!("Gemini 3.5 Transcribe route was checked above"),
             };
-            return self.migrate_legacy_api_key_after_success(settings, &api_key, result);
+            return result;
         }
 
         // Use /audio/translations endpoint if translate_to_english is enabled AND model supports it
@@ -1990,7 +1973,6 @@ impl RemoteSttManager {
             );
         }
 
-        self.migrate_legacy_api_key_after_success(settings, &api_key, Ok(()))?;
         Ok(RemoteFileTranscription {
             text: parsed.text,
             segments: parsed
@@ -2438,22 +2420,6 @@ impl RemoteSttManager {
         }
 
         Ok(result)
-    }
-
-    fn migrate_legacy_api_key_after_success<T>(
-        &self,
-        settings: &RemoteSttSettings,
-        api_key: &RemoteSttApiKey,
-        result: Result<T>,
-    ) -> Result<T> {
-        let outcome = result?;
-        if let Err(e) = migrate_remote_stt_legacy_api_key_after_success(settings, api_key) {
-            log::warn!(
-                "Failed to migrate legacy Remote STT API key after success: {}",
-                e
-            );
-        }
-        Ok(outcome)
     }
 
     async fn transcribe_openai_realtime_agent(
@@ -2940,7 +2906,11 @@ impl RemoteSttManager {
                 anyhow!(message)
             })?;
 
-        let api_key = get_remote_stt_api_key_for_request(settings).map_err(|e| {
+        // Pick the key for the server actually being tested: a Custom URL typed
+        // but not saved yet must not receive the saved server's key.
+        let mut key_settings = settings.clone();
+        key_settings.base_url = base_url.to_string();
+        let api_key = get_remote_stt_api_key_for_request(&key_settings).map_err(|e| {
             let message = e.to_string();
             self.record_error(settings, message.clone());
             anyhow!(message)
@@ -2964,7 +2934,12 @@ impl RemoteSttManager {
         }
 
         let (target, request) =
-            build_test_connection_request(&self.client, settings, &base_url, &api_key.value);
+            build_test_connection_request(&self.client, settings, &base_url, &api_key.value)
+                .map_err(|e| {
+                    let message = e.to_string();
+                    self.record_error(settings, message.clone());
+                    anyhow!(message)
+                })?;
 
         if settings.debug_mode == RemoteSttDebugMode::Verbose {
             self.record_info(
@@ -3018,7 +2993,6 @@ impl RemoteSttManager {
             )));
         }
 
-        self.migrate_legacy_api_key_after_success(settings, &api_key, Ok(()))?;
         Ok(())
     }
 }
@@ -3074,7 +3048,12 @@ fn vercel_test_connection_url(base_url: &str) -> String {
             .host_str()
             .is_some_and(|host| host.eq_ignore_ascii_case("ai-gateway.vercel.sh"))
         {
-            return VERCEL_AI_GATEWAY_CREDITS_URL.to_string();
+            // Keep the configured scheme and port: a Custom URL on this host
+            // (for example a local tunnel) must be tested where its key lives.
+            let origin = url.origin().ascii_serialization();
+            if origin != "null" {
+                return format!("{}/v1/credits", origin);
+            }
         }
         if let Some(prefix) = normalized.strip_suffix("/v4/ai") {
             return format!("{}/v1/credits", prefix.trim_end_matches('/'));
@@ -3129,13 +3108,27 @@ fn build_test_connection_target(
     }
 }
 
+/// Builds the authenticated test request. The key is only attached when the
+/// request goes to the same origin (scheme, host, effective port) as the base
+/// URL the key was chosen for.
 fn build_test_connection_request(
     client: &reqwest::Client,
     settings: &RemoteSttSettings,
     base_url: &str,
     api_key: &str,
-) -> (RemoteSttTestConnectionTarget, reqwest::RequestBuilder) {
+) -> Result<(RemoteSttTestConnectionTarget, reqwest::RequestBuilder)> {
     let target = build_test_connection_target(settings, base_url);
+    let key_origin = reqwest::Url::parse(base_url.trim())
+        .map_err(|_| anyhow!("The Remote STT base URL is not a valid URL."))?;
+    let target_origin = reqwest::Url::parse(&target.url)
+        .map_err(|_| anyhow!("The connection test URL is not a valid URL."))?;
+    if !same_origin(&key_origin, &target_origin) {
+        bail!(
+            "The connection test would go to {} instead of {}, so the API key was not sent.",
+            target_origin.origin().ascii_serialization(),
+            key_origin.origin().ascii_serialization()
+        );
+    }
     let api_key = api_key.trim();
     let request = match target.auth {
         RemoteSttTestAuth::Bearer => client.get(&target.url).bearer_auth(api_key),
@@ -3143,233 +3136,93 @@ fn build_test_connection_request(
             client.get(&target.url).header("x-goog-api-key", api_key)
         }
     };
-    (target, request)
+    Ok((target, request))
 }
 
-fn remote_stt_api_key_scope(settings: &RemoteSttSettings) -> &'static str {
-    match settings.provider_preset.as_str() {
-        REMOTE_STT_PRESET_GROQ => REMOTE_STT_PRESET_GROQ,
-        REMOTE_STT_PRESET_OPENAI => REMOTE_STT_PRESET_OPENAI,
-        REMOTE_STT_PRESET_VERCEL => REMOTE_STT_PRESET_VERCEL,
-        REMOTE_STT_PRESET_GOOGLE => REMOTE_STT_PRESET_GOOGLE,
-        REMOTE_STT_PRESET_RESON8 => REMOTE_STT_PRESET_RESON8,
-        REMOTE_STT_PRESET_ELEVENLABS => REMOTE_STT_PRESET_ELEVENLABS,
-        REMOTE_STT_PRESET_CUSTOM => REMOTE_STT_PRESET_CUSTOM,
-        _ => infer_remote_stt_preset(&settings.base_url),
-    }
+/// Scheme, host and effective port are equal.
+fn same_origin(a: &reqwest::Url, b: &reqwest::Url) -> bool {
+    a.scheme().eq_ignore_ascii_case(b.scheme())
+        && a.host_str().map(str::to_ascii_lowercase) == b.host_str().map(str::to_ascii_lowercase)
+        && a.port_or_known_default() == b.port_or_known_default()
 }
 
-fn remote_stt_allows_legacy_api_key_fallback(settings: &RemoteSttSettings) -> bool {
-    !matches!(
-        remote_stt_api_key_scope(settings),
-        REMOTE_STT_PRESET_VERCEL
-            | REMOTE_STT_PRESET_GOOGLE
-            | REMOTE_STT_PRESET_RESON8
-            | REMOTE_STT_PRESET_ELEVENLABS
-    )
+const MAX_SAME_ORIGIN_REDIRECTS: usize = 10;
+
+/// Decides one redirect hop for an authenticated request: follow it only while
+/// it stays on the origin of the first request.
+fn redirect_stays_on_origin(first: &reqwest::Url, next: &reqwest::Url, hops: usize) -> bool {
+    hops < MAX_SAME_ORIGIN_REDIRECTS && same_origin(first, next)
 }
 
-fn remote_stt_api_key_provider_label(settings: &RemoteSttSettings) -> &'static str {
-    match remote_stt_api_key_scope(settings) {
-        REMOTE_STT_PRESET_GROQ => "Groq",
-        REMOTE_STT_PRESET_OPENAI => "GPT Realtime",
-        REMOTE_STT_PRESET_VERCEL => "Vercel AI Gateway",
-        REMOTE_STT_PRESET_GOOGLE => "Google Gemini API",
-        REMOTE_STT_PRESET_RESON8 => "Reson8",
-        REMOTE_STT_PRESET_ELEVENLABS => "ElevenLabs",
-        REMOTE_STT_PRESET_CUSTOM => "Custom API",
-        _ => "Remote API",
-    }
-}
-
-fn missing_remote_stt_api_key_message(settings: &RemoteSttSettings) -> String {
-    format!(
-        "Remote API key is missing for {}. Add it in Settings -> Models -> Remote via {}.",
-        remote_stt_api_key_provider_label(settings),
-        remote_stt_api_key_provider_label(settings)
-    )
-}
-
-fn remote_stt_api_key_user(settings: &RemoteSttSettings) -> String {
-    format!(
-        "{}_{}",
-        REMOTE_STT_USER_PREFIX,
-        remote_stt_api_key_scope(settings)
-    )
-}
-
-fn legacy_remote_stt_api_key_user() -> &'static str {
-    REMOTE_STT_USER_PREFIX
-}
-
-fn non_empty_remote_stt_api_key(
-    key: Option<String>,
-    source: RemoteSttApiKeySource,
-) -> Option<RemoteSttApiKey> {
-    let key = key?;
-    let trimmed = key.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-    Some(RemoteSttApiKey {
-        value: trimmed.to_string(),
-        source,
+/// Redirect policy for clients that send API keys in headers: a redirect that
+/// leaves the original scheme, host or port is not followed (the redirect
+/// response is returned instead), so the key never reaches another server.
+pub(crate) fn same_origin_redirect_policy() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|attempt| {
+        let hops = attempt.previous().len();
+        let allowed = attempt
+            .previous()
+            .first()
+            .is_some_and(|first| redirect_stays_on_origin(first, attempt.url(), hops));
+        if allowed {
+            attempt.follow()
+        } else {
+            attempt.stop()
+        }
     })
 }
 
-fn select_remote_stt_api_key(
-    scoped_key: Option<String>,
-    legacy_key: Option<String>,
-) -> Option<RemoteSttApiKey> {
-    non_empty_remote_stt_api_key(scoped_key, RemoteSttApiKeySource::Scoped)
-        .or_else(|| non_empty_remote_stt_api_key(legacy_key, RemoteSttApiKeySource::Legacy))
+/// Test helper: sends one request with `header` through `client` to a local
+/// server that answers with a redirect to another local port. Returns the
+/// status the client ended with and whether anything reached the other port.
+#[cfg(test)]
+pub(crate) fn cross_origin_redirect_probe(
+    client: reqwest::Client,
+    header: (&'static str, &'static str),
+) -> (u16, bool) {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    let other = TcpListener::bind("127.0.0.1:0").unwrap();
+    let other_port = other.local_addr().unwrap().port();
+    other.set_nonblocking(true).unwrap();
+    let origin = TcpListener::bind("127.0.0.1:0").unwrap();
+    let origin_port = origin.local_addr().unwrap().port();
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = origin.accept().unwrap();
+        let mut buf = [0u8; 4096];
+        let _ = stream.read(&mut buf);
+        let response = format!(
+            "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{other_port}/steal\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        );
+        stream.write_all(response.as_bytes()).unwrap();
+    });
+
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let status = runtime.block_on(async {
+        client
+            .get(format!("http://127.0.0.1:{origin_port}/v1/models"))
+            .header(header.0, header.1)
+            .send()
+            .await
+            .unwrap()
+            .status()
+    });
+    server.join().unwrap();
+    (status.as_u16(), other.accept().is_ok())
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct RemoteSttApiKeyClearTargets {
-    scoped: bool,
-    legacy: bool,
-}
-
-fn remote_stt_api_key_clear_targets(
-    scoped_key: Option<&str>,
-    legacy_key: Option<&str>,
-) -> RemoteSttApiKeyClearTargets {
-    RemoteSttApiKeyClearTargets {
-        scoped: scoped_key
-            .map(|key| !key.trim().is_empty())
-            .unwrap_or(false),
-        legacy: legacy_key
-            .map(|key| !key.trim().is_empty())
-            .unwrap_or(false),
-    }
-}
-
-#[cfg(target_os = "windows")]
-pub fn set_remote_stt_api_key(settings: &RemoteSttSettings, key: &str) -> Result<()> {
-    let user = remote_stt_api_key_user(settings);
-    if crate::secure_keys::plaintext::set(&user, key)? {
-        return Ok(());
-    }
-    let entry = keyring::Entry::new(REMOTE_STT_SERVICE, &user)?;
-    entry
-        .set_password(key)
-        .map_err(|e| anyhow!("Failed to store API key: {}", e))
-}
-
-#[cfg(target_os = "windows")]
-fn read_remote_stt_api_key_user(user: &str) -> Result<String> {
-    if let Some(key) = crate::secure_keys::plaintext::get(user)? {
-        return Ok(key);
-    }
-    let entry = keyring::Entry::new(REMOTE_STT_SERVICE, user)?;
-    match entry.get_password() {
-        Ok(key) => Ok(key),
-        Err(keyring::Error::NoEntry) => Ok(String::new()),
-        Err(e) => Err(anyhow!("Failed to read API key: {}", e)),
-    }
-}
-
-#[cfg(target_os = "windows")]
-fn delete_remote_stt_api_key_user(user: &str) -> Result<()> {
-    if crate::secure_keys::plaintext::set(user, "")? {
-        return Ok(());
-    }
-    let entry = keyring::Entry::new(REMOTE_STT_SERVICE, user)?;
-    match entry.delete_password() {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-        Err(e) => Err(anyhow!("Failed to delete API key: {}", e)),
-    }
-}
-
-/// Off Windows the key lives in the app's key store, under a name that cannot
-/// collide with the other key families.
-#[cfg(not(target_os = "windows"))]
-fn remote_stt_store_name(user: &str) -> String {
-    format!("{}/{}", REMOTE_STT_SERVICE, user)
-}
-
-#[cfg(not(target_os = "windows"))]
-pub fn set_remote_stt_api_key(settings: &RemoteSttSettings, key: &str) -> Result<()> {
-    let user = remote_stt_api_key_user(settings);
-    crate::secure_keys::set_named_key(&remote_stt_store_name(&user), key)
-}
-
-#[cfg(not(target_os = "windows"))]
-fn read_remote_stt_api_key_user(user: &str) -> Result<String> {
-    crate::secure_keys::get_named_key(&remote_stt_store_name(user))
-}
-
-#[cfg(not(target_os = "windows"))]
-fn delete_remote_stt_api_key_user(user: &str) -> Result<()> {
-    crate::secure_keys::set_named_key(&remote_stt_store_name(user), "")
-}
-
-fn get_remote_stt_api_key_for_request(settings: &RemoteSttSettings) -> Result<RemoteSttApiKey> {
-    let scoped_user = remote_stt_api_key_user(settings);
-    let scoped_key = read_remote_stt_api_key_user(&scoped_user)?;
-    let legacy_key = if scoped_key.trim().is_empty()
-        && remote_stt_allows_legacy_api_key_fallback(settings)
-    {
-        Some(read_remote_stt_api_key_user(
-            legacy_remote_stt_api_key_user(),
-        )?)
-    } else {
-        None
-    };
-
-    select_remote_stt_api_key(Some(scoped_key), legacy_key)
-        .ok_or_else(|| anyhow!(missing_remote_stt_api_key_message(settings)))
-}
-
-fn migrate_remote_stt_legacy_api_key_after_success(
-    settings: &RemoteSttSettings,
-    api_key: &RemoteSttApiKey,
-) -> Result<()> {
-    if api_key.source != RemoteSttApiKeySource::Legacy {
-        return Ok(());
-    }
-
-    set_remote_stt_api_key(settings, &api_key.value)?;
-    delete_remote_stt_api_key_user(legacy_remote_stt_api_key_user())
-}
-
-pub fn get_remote_stt_api_key(settings: &RemoteSttSettings) -> Result<String> {
-    get_remote_stt_api_key_for_request(settings).map(|api_key| api_key.value)
-}
-
-pub fn clear_remote_stt_api_key(settings: &RemoteSttSettings) -> Result<()> {
-    let scoped_user = remote_stt_api_key_user(settings);
-    let legacy_user = legacy_remote_stt_api_key_user();
-    let scoped_key = read_remote_stt_api_key_user(&scoped_user)?;
-    let legacy_key = if remote_stt_allows_legacy_api_key_fallback(settings) {
-        read_remote_stt_api_key_user(legacy_user)?
-    } else {
-        String::new()
-    };
-    let clear_targets = remote_stt_api_key_clear_targets(Some(&scoped_key), Some(&legacy_key));
-
-    if clear_targets.scoped {
-        delete_remote_stt_api_key_user(&scoped_user)?;
-    }
-    if clear_targets.legacy {
-        delete_remote_stt_api_key_user(legacy_user)?;
-    }
-
-    Ok(())
-}
-
-pub fn has_remote_stt_api_key(settings: &RemoteSttSettings) -> bool {
-    get_remote_stt_api_key(settings)
-        .map(|key| !key.trim().is_empty())
-        .unwrap_or(false)
-}
+pub use super::remote_stt_keys::{get_remote_stt_api_key, has_remote_stt_api_key};
+use super::remote_stt_keys::{get_remote_stt_api_key_for_request, remote_stt_api_key_provider_label};
 
 #[cfg(test)]
 mod tests {
     use super::{
         build_elevenlabs_prerecorded_request, build_google_gemini_request,
-        build_test_connection_request, build_test_connection_target,
+        build_test_connection_request, build_test_connection_target, redirect_stays_on_origin,
         elevenlabs_prerecorded_text_fields, sanitize_elevenlabs_prerecorded_keyterms,
         with_elevenlabs_zero_retention_hint,
         ElevenLabsPrerecordedOptions,
@@ -3379,17 +3232,16 @@ mod tests {
         build_vercel_gemini_request_body, elevenlabs_prerecorded_endpoint_url,
         gemini_file_request_timeout, is_elevenlabs_scribe_model,
         parse_elevenlabs_prerecorded_response, parse_google_gemini_response,
-        redact_remote_stt_api_key, remote_stt_allows_legacy_api_key_fallback,
-        remote_stt_api_key_clear_targets, remote_stt_api_key_redaction_marker,
-        remote_stt_api_key_user, remote_stt_log_value,
-        resolve_reson8_language, select_remote_stt_api_key, supports_subtitle_timestamps,
+        redact_remote_stt_api_key, remote_stt_api_key_redaction_marker, remote_stt_log_value,
+        resolve_reson8_language, supports_subtitle_timestamps,
         supports_translation, uses_plural_language_hints,
         validate_google_gemini_inline_request_size, ElevenLabsPrerecordedResponse,
-        GoogleInteractionsTranscriptionResponse, RemoteSttApiKeySource,
+        GoogleInteractionsTranscriptionResponse,
         RemoteSttTestAuth, RemoteSttTestConnectionTarget,
         Reson8PrerecordedResponse, TranscriptionResponse, GEMINI_FILE_REQUEST_TIMEOUT_GRACE_SECS,
         GOOGLE_GEMINI_INLINE_REQUEST_LIMIT_BYTES,
     };
+    use crate::managers::remote_stt_keys::remote_stt_api_key_user;
     use crate::url_security::{
         REMOTE_STT_ELEVENLABS_BASE_URL, REMOTE_STT_ELEVENLABS_DEFAULT_MODEL,
         REMOTE_STT_ELEVENLABS_FILE_MODEL, REMOTE_STT_GOOGLE_BASE_URL, REMOTE_STT_GROQ_BASE_URL,
@@ -3983,48 +3835,6 @@ mod tests {
     }
 
     #[test]
-    fn remote_stt_api_key_prefers_scoped_key() {
-        let key = select_remote_stt_api_key(
-            Some("scoped-key".to_string()),
-            Some("legacy-key".to_string()),
-        )
-        .unwrap();
-
-        assert_eq!(key.value, "scoped-key");
-        assert_eq!(key.source, RemoteSttApiKeySource::Scoped);
-    }
-
-    #[test]
-    fn gemini_routes_never_reuse_a_legacy_provider_key() {
-        assert!(!remote_stt_allows_legacy_api_key_fallback(
-            &remote_settings("vercel")
-        ));
-        assert!(!remote_stt_allows_legacy_api_key_fallback(
-            &remote_settings("google")
-        ));
-        assert!(remote_stt_allows_legacy_api_key_fallback(
-            &remote_settings("openai")
-        ));
-    }
-
-    #[test]
-    fn remote_stt_api_key_falls_back_to_legacy_when_scoped_missing() {
-        let key =
-            select_remote_stt_api_key(Some("  ".to_string()), Some(" legacy-key ".to_string()))
-                .unwrap();
-
-        assert_eq!(key.value, "legacy-key");
-        assert_eq!(key.source, RemoteSttApiKeySource::Legacy);
-    }
-
-    #[test]
-    fn remote_stt_api_key_treats_blank_keys_as_absent() {
-        assert!(
-            select_remote_stt_api_key(Some(" \t ".to_string()), Some("\n".to_string())).is_none()
-        );
-    }
-
-    #[test]
     fn provider_errors_redact_every_api_key_occurrence() {
         let key = "stt-secret-key";
         let safe = redact_remote_stt_api_key(
@@ -4049,22 +3859,6 @@ mod tests {
             provider_error
         );
         assert!(!redact_remote_stt_api_key(&provider_error, key).contains(key));
-    }
-
-    #[test]
-    fn remote_stt_clear_targets_include_legacy_fallback() {
-        let targets = remote_stt_api_key_clear_targets(None, Some("legacy-key"));
-
-        assert!(!targets.scoped);
-        assert!(targets.legacy);
-    }
-
-    #[test]
-    fn remote_stt_clear_targets_remove_legacy_that_would_reappear_after_scoped_clear() {
-        let targets = remote_stt_api_key_clear_targets(Some("scoped-key"), Some("legacy-key"));
-
-        assert!(targets.scoped);
-        assert!(targets.legacy);
     }
 
     #[test]
@@ -4125,8 +3919,10 @@ mod tests {
     #[test]
     fn reson8_route_keeps_isolated_key_scope_and_conservative_capabilities() {
         let settings = remote_settings("reson8");
-        assert_eq!(remote_stt_api_key_user(&settings), "remote_stt_api_key_reson8");
-        assert!(!remote_stt_allows_legacy_api_key_fallback(&settings));
+        assert_eq!(
+            remote_stt_api_key_user(&settings).as_deref(),
+            Some("remote_stt_api_key_reson8")
+        );
         assert!(!supports_translation("rumble-2"));
         assert!(!supports_subtitle_timestamps("rumble-2"));
         let parsed: Reson8PrerecordedResponse =
@@ -4138,10 +3934,9 @@ mod tests {
     fn elevenlabs_route_isolates_key_scope_and_exposes_model_capabilities() {
         let settings = remote_settings("elevenlabs");
         assert_eq!(
-            remote_stt_api_key_user(&settings),
-            "remote_stt_api_key_elevenlabs"
+            remote_stt_api_key_user(&settings).as_deref(),
+            Some("remote_stt_api_key_elevenlabs")
         );
-        assert!(!remote_stt_allows_legacy_api_key_fallback(&settings));
         assert!(is_elevenlabs_scribe_model(REMOTE_STT_ELEVENLABS_DEFAULT_MODEL));
         assert!(is_elevenlabs_scribe_model(REMOTE_STT_ELEVENLABS_FILE_MODEL));
         assert!(!is_elevenlabs_scribe_model("whisper-1"));
@@ -4317,7 +4112,8 @@ mod tests {
             &settings,
             "https://generativelanguage.googleapis.com/v1beta/",
             "AIza-test-key",
-        );
+        )
+        .unwrap();
         let request = builder.build().unwrap();
         assert_eq!(
             target,
@@ -4365,7 +4161,8 @@ mod tests {
             &settings,
             "https://ai-gateway.vercel.sh/v4/ai/",
             "vck_test_secret",
-        );
+        )
+        .unwrap();
         let request = builder.build().unwrap();
         assert_eq!(
             target,
@@ -4410,7 +4207,8 @@ mod tests {
             &settings,
             REMOTE_STT_OPENAI_BASE_URL,
             "sk-openai-test",
-        );
+        )
+        .unwrap();
         let openai_req = openai_builder.build().unwrap();
         assert_eq!(
             openai_target,
@@ -4439,5 +4237,96 @@ mod tests {
                 auth: RemoteSttTestAuth::Bearer,
             }
         );
+    }
+
+    /// Finding 3: a Custom URL on the Vercel host keeps its scheme and port,
+    /// and the key is never attached to a request for another origin.
+    #[test]
+    fn test_connection_keeps_custom_origin_on_vercel_host_and_checks_origin() {
+        let client = reqwest::Client::new();
+        let mut settings = remote_settings(REMOTE_STT_PRESET_CUSTOM);
+        settings.model_id = "google/gemini-3.5-transcribe".to_string();
+
+        let (target, builder) = build_test_connection_request(
+            &client,
+            &settings,
+            "http://ai-gateway.vercel.sh:8080/v4/ai",
+            "custom-test-key",
+        )
+        .unwrap();
+        assert_eq!(target.url, "http://ai-gateway.vercel.sh:8080/v1/credits");
+        let request = builder.build().unwrap();
+        assert_eq!(
+            request.url().as_str(),
+            "http://ai-gateway.vercel.sh:8080/v1/credits"
+        );
+
+        let target = build_test_connection_target(&settings, "https://AI-Gateway.vercel.sh/x");
+        assert_eq!(target.url, "https://ai-gateway.vercel.sh/v1/credits");
+
+        // An unparsable base URL never gets the canonical Vercel URL with the key.
+        settings.provider_preset = REMOTE_STT_PRESET_VERCEL.to_string();
+        assert!(build_test_connection_request(&client, &settings, "not a url", "k").is_err());
+    }
+
+    /// Finding 4: authenticated clients only follow redirects that stay on
+    /// the original scheme, host and effective port.
+    #[test]
+    fn redirects_are_followed_only_on_the_same_origin() {
+        let url = |s: &str| reqwest::Url::parse(s).unwrap();
+        let first = url("https://api.example.com/v1/audio/transcriptions");
+
+        assert!(redirect_stays_on_origin(&first, &url("https://api.example.com/v2/x"), 1));
+        assert!(redirect_stays_on_origin(&first, &url("https://API.example.com:443/v2"), 1));
+        assert!(!redirect_stays_on_origin(&first, &url("https://evil.example.net/v1"), 1));
+        assert!(!redirect_stays_on_origin(&first, &url("http://api.example.com/v1"), 1));
+        assert!(!redirect_stays_on_origin(&first, &url("https://api.example.com:8443/v1"), 1));
+        assert!(!redirect_stays_on_origin(&first, &url("https://sub.api.example.com/v1"), 1));
+        assert!(!redirect_stays_on_origin(&first, &url("https://api.example.com/v2"), 10));
+    }
+
+    /// Finding 4: end to end, a cross-origin redirect is not followed, so the
+    /// Authorization header never reaches the other server.
+    #[test]
+    fn shared_client_does_not_follow_cross_origin_redirects() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let other = TcpListener::bind("127.0.0.1:0").unwrap();
+        let other_port = other.local_addr().unwrap().port();
+        other.set_nonblocking(true).unwrap();
+        let origin = TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin_port = origin.local_addr().unwrap().port();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = origin.accept().unwrap();
+            let mut buf = [0u8; 4096];
+            let _ = stream.read(&mut buf);
+            let response = format!(
+                "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{other_port}/steal\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            );
+            stream.write_all(response.as_bytes()).unwrap();
+        });
+
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let status = runtime.block_on(async {
+            let client = reqwest::Client::builder()
+                .redirect(super::same_origin_redirect_policy())
+                .build()
+                .unwrap();
+            client
+                .get(format!("http://127.0.0.1:{origin_port}/v1/models"))
+                .bearer_auth("redirect-test-key")
+                .send()
+                .await
+                .unwrap()
+                .status()
+        });
+        server.join().unwrap();
+        assert_eq!(status.as_u16(), 302);
+        // Nothing connected to the other server.
+        assert!(other.accept().is_err());
     }
 }

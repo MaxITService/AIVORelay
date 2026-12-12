@@ -30,6 +30,158 @@ export function createCredentialRequestGate() {
   };
 }
 
+/**
+ * Server origin of a Custom API base URL, matching the backend's key slots:
+ * `scheme://host:port` with the default port filled in and the path ignored.
+ * Returns "" for an empty, invalid or non-HTTP(S) URL.
+ */
+export function remoteSttCustomOrigin(baseUrl: string | null | undefined): string {
+  const trimmed = baseUrl?.trim() ?? "";
+  if (!trimmed) {
+    return "";
+  }
+  let url: URL;
+  try {
+    url = new URL(trimmed);
+  } catch {
+    return "";
+  }
+  const scheme = url.protocol.replace(/:$/, "").toLowerCase();
+  if ((scheme !== "http" && scheme !== "https") || !url.hostname) {
+    return "";
+  }
+  const port = url.port || (scheme === "https" ? "443" : "80");
+  return `${scheme}://${url.hostname.toLowerCase()}:${port}`;
+}
+
+/**
+ * The provider and server an API key draft was typed for. A draft belongs to
+ * this context only: it is never saved or tested for another one.
+ */
+export interface RemoteSttKeyDraftContext {
+  preset: string;
+  /** Server origin for Custom ("" when the URL is not valid yet); "" otherwise. */
+  origin: string;
+  /** Custom base URL exactly as it was when the key was typed; "" otherwise. */
+  baseUrl: string;
+}
+
+export function remoteSttKeyDraftContext(
+  preset: string,
+  baseUrl: string,
+): RemoteSttKeyDraftContext {
+  if (preset !== "custom") {
+    return { preset, origin: "", baseUrl: "" };
+  }
+  return { preset, origin: remoteSttCustomOrigin(baseUrl), baseUrl: baseUrl.trim() };
+}
+
+/** True when the draft was typed for the provider and server now selected. */
+export function remoteSttKeyDraftMatches(
+  draft: RemoteSttKeyDraftContext | null,
+  preset: string,
+  baseUrl: string,
+): boolean {
+  if (!draft) {
+    return false;
+  }
+  const current = remoteSttKeyDraftContext(preset, baseUrl);
+  return draft.preset === current.preset && draft.origin === current.origin;
+}
+
+/**
+ * Context arguments for `remote_stt_set_api_key`, taken from the draft (never
+ * from the form as it is now), or null when the form no longer shows the
+ * draft's provider and server. The backend refuses a mismatch again.
+ */
+export function remoteSttKeyDraftSaveArgs(
+  draft: RemoteSttKeyDraftContext | null,
+  preset: string,
+  baseUrl: string,
+): { providerPreset: string; baseUrl: string } | null {
+  if (!draft || !remoteSttKeyDraftMatches(draft, preset, baseUrl)) {
+    return null;
+  }
+  return { providerPreset: draft.preset, baseUrl: draft.baseUrl };
+}
+
+export type RemoteSttKeyReuseSourceKind =
+  | "customOrigin"
+  | "legacyCustom"
+  | "legacyShared";
+
+/**
+ * Mirrors the backend's RemoteSttKeyReuseOffer (never carries the key), plus
+ * the provider and saved base URL the offer was fetched for.
+ */
+export interface RemoteSttKeyReuseOffer {
+  sourceId: string;
+  keyName: string;
+  keyNumber: number;
+  sourceKind: RemoteSttKeyReuseSourceKind;
+  /** Server of the saved key; null for the old slots, whose server is unknown. */
+  sourceLabel: string | null;
+  /** Custom server or provider the key would be sent to. */
+  targetLabel: string;
+  /** Provider preset the offer was shown for; the key goes only there. */
+  providerPreset: string;
+  /** Saved Custom base URL the offer was shown for ("" for other presets). */
+  baseUrl: string;
+}
+
+/**
+ * Arguments for `remote_stt_reuse_saved_api_key`, or null when the confirmed
+ * offer no longer matches the provider and server currently saved: the key
+ * must only go where the dialog said. The backend checks this again.
+ */
+export function planKeyReuse(
+  offer: RemoteSttKeyReuseOffer | null,
+  currentPreset: string,
+  currentBaseUrl: string,
+): { sourceId: string; keyNumber: number; providerPreset: string; baseUrl: string } | null {
+  if (!offer || !offer.sourceId || !offer.keyNumber || offer.providerPreset !== currentPreset) {
+    return null;
+  }
+  if (offer.providerPreset === "custom") {
+    const offerOrigin = remoteSttCustomOrigin(offer.baseUrl);
+    if (!offerOrigin || offerOrigin !== remoteSttCustomOrigin(currentBaseUrl)) {
+      return null;
+    }
+  }
+  return {
+    sourceId: offer.sourceId,
+    keyNumber: offer.keyNumber,
+    providerPreset: offer.providerPreset,
+    baseUrl: offer.providerPreset === "custom" ? offer.baseUrl : "",
+  };
+}
+
+/** Translation key and values for the reuse confirmation dialog body. */
+export function keyReuseDialogMessage(offer: RemoteSttKeyReuseOffer): {
+  key:
+    | "settings.advanced.remoteStt.apiKey.reuseDialogMessage"
+    | "settings.advanced.remoteStt.apiKey.reuseDialogMessageUnknownHost"
+    | "settings.advanced.remoteStt.apiKey.reuseDialogMessageLegacyShared";
+  values: { oldHost?: string; newHost: string };
+} {
+  if (offer.sourceKind === "legacyShared") {
+    return {
+      key: "settings.advanced.remoteStt.apiKey.reuseDialogMessageLegacyShared",
+      values: { newHost: offer.targetLabel },
+    };
+  }
+  if (offer.sourceKind === "customOrigin" && offer.sourceLabel) {
+    return {
+      key: "settings.advanced.remoteStt.apiKey.reuseDialogMessage",
+      values: { oldHost: offer.sourceLabel, newHost: offer.targetLabel },
+    };
+  }
+  return {
+    key: "settings.advanced.remoteStt.apiKey.reuseDialogMessageUnknownHost",
+    values: { newHost: offer.targetLabel },
+  };
+}
+
 export interface RemoteSttProfileContext {
   isProfileScoped: boolean;
   hasProfileOverride: boolean;

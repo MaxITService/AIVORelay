@@ -2976,17 +2976,61 @@ async openElevenlabsSttSettings() : Promise<Result<null, string>> {
 async sttModelSelectionsReadiness(selections: SttModelSelection[]) : Promise<SttModelSelectionReadiness[]> {
     return await TAURI_INVOKE("stt_model_selections_readiness", { selections });
 },
-async remoteSttSetApiKey(apiKey: string) : Promise<Result<null, string>> {
+/**
+ * Saves the key for the provider and (for Custom) the server the user typed it
+ * for. `provider_preset` and `base_url` are what the settings screen showed; if
+ * the saved settings no longer match, the key is not stored anywhere.
+ */
+async remoteSttSetApiKey(apiKey: string, providerPreset: string, baseUrl: string, keyName: string | null) : Promise<Result<KeyLabel, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("remote_stt_set_api_key", { apiKey }) };
+    return { status: "ok", data: await TAURI_INVOKE("remote_stt_set_api_key", { apiKey, providerPreset, baseUrl, keyName }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
 },
-async remoteSttClearApiKey() : Promise<Result<null, string>> {
+async remoteSttKeyLabel(providerPreset: string, baseUrl: string, expected: number | null, name: string | null) : Promise<Result<KeyLabel | null, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("remote_stt_clear_api_key") };
+    return { status: "ok", data: await TAURI_INVOKE("remote_stt_key_label", { providerPreset, baseUrl, expected, name }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * When the current provider or Custom server has no key but a saved key could
+ * be used for it (another Custom server's key, or an old shared key), returns
+ * all available choices. Never returns the key itself.
+ */
+async remoteSttKeyReuseOffer() : Promise<Result<RemoteSttKeyReuseOffer[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("remote_stt_key_reuse_offer") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Puts the saved key named by `source_id` into the current provider's or
+ * Custom server's slot after the user chose to reuse it. The key stays in the
+ * backend. `provider_preset` and `base_url` are what the user saw; nothing is
+ * copied if the settings point elsewhere now.
+ */
+async remoteSttReuseSavedApiKey(sourceId: string, keyNumber: number, providerPreset: string, baseUrl: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("remote_stt_reuse_saved_api_key", { sourceId, keyNumber, providerPreset, baseUrl }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Clears the key of the provider and (for Custom) the server the user pressed
+ * Clear for. If the saved settings no longer match, nothing is deleted.
+ */
+async remoteSttClearApiKey(providerPreset: string, baseUrl: string, expected: number) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("remote_stt_clear_api_key", { providerPreset, baseUrl, expected }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -3056,9 +3100,9 @@ async remoteSttClearDebug() : Promise<Result<null, string>> {
     else return { status: "error", error: e  as any };
 }
 },
-async remoteSttTestConnection(baseUrl: string) : Promise<Result<null, string>> {
+async remoteSttTestConnection(providerPreset: string, baseUrl: string) : Promise<Result<null, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("remote_stt_test_connection", { baseUrl }) };
+    return { status: "ok", data: await TAURI_INVOKE("remote_stt_test_connection", { providerPreset, baseUrl }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -5457,6 +5501,7 @@ original_selection: string | null;
  * For AI Replace: the AI response (None if request failed/never received)
  */
 ai_response: string | null; language: string | null; language_source: string | null }
+export type KeyLabel = { number: number; name: string }
 export type LLMPrompt = { id: string; name: string; prompt: string }
 export type LanguageDetectionConfig = { spoken_languages: string[]; mode: LanguageDetectionMode; window_secs: number }
 export type LanguageDetectionMode = "when_needed" | "always"
@@ -5688,6 +5733,33 @@ export type RegenerateTtsHistoryResponse = { sourceEntryId: number; newEntry: Tt
  */
 export type RegionCaptureData = { screenshot: string | null; virtual_screen: VirtualScreenInfo }
 export type RemoteSttDebugMode = "normal" | "verbose"
+export type RemoteSttKeyReuseOffer = {
+/**
+ * Origin of the saved key, [`LEGACY_CUSTOM_REUSE_SOURCE`] or
+ * [`LEGACY_SHARED_REUSE_SOURCE`].
+ */
+sourceId: string; sourceKind: RemoteSttKeyReuseSourceKind;
+/**
+ * Server of the saved key; `None` for the old slots, whose server is unknown.
+ */
+sourceLabel: string | null; keyName: string; keyNumber: number;
+/**
+ * Custom server or provider the key would be sent to.
+ */
+targetLabel: string }
+export type RemoteSttKeyReuseSourceKind =
+/**
+ * A key saved for another Custom server.
+ */
+"customOrigin" |
+/**
+ * The old single Custom slot, whose server is unknown.
+ */
+"legacyCustom" |
+/**
+ * The old key shared by all providers, whose vendor is unknown.
+ */
+"legacyShared"
 export type RemoteSttSettings = { base_url: string; provider_preset?: string; allow_insecure_http?: boolean; model_id: string; debug_capture?: boolean; debug_mode?: RemoteSttDebugMode;
 /**
  * Allows raw provider-echoed API keys in Remote STT diagnostic logs.

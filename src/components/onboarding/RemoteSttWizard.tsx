@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useEffect, useState, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { X, Cloud, ExternalLink, ArrowRight } from "lucide-react";
@@ -8,6 +8,12 @@ import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
 import { Select, type SelectOption } from "../ui/Select";
 import { useSettings } from "../../hooks/useSettings";
+import {
+  remoteSttKeyDraftContext,
+  remoteSttKeyDraftMatches,
+  remoteSttKeyDraftSaveArgs,
+  type RemoteSttKeyDraftContext,
+} from "@/lib/remoteSttProfileContext";
 import {
   REMOTE_STT_PRESETS,
   type RemoteSttPreset,
@@ -83,6 +89,13 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
   const [customModelId, setCustomModelId] = useState("");
   const [allowInsecureHttp, setAllowInsecureHttp] = useState(false);
   const [apiKey, setApiKey] = useState("");
+  const [keyName, setKeyName] = useState("");
+  // Provider and server the typed key belongs to. The key is never saved or
+  // tested for another one: changing either clears it.
+  const [apiKeyContext, setApiKeyContext] =
+    useState<RemoteSttKeyDraftContext | null>(null);
+  const [apiKeyClearedByContextChange, setApiKeyClearedByContextChange] =
+    useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState<
     "idle" | "testing" | "success" | "error"
@@ -140,6 +153,39 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
   const hasRequiredRemoteUrl =
     isSoniox || isDeepgram || !isCustomRemotePreset || baseUrl.trim().length > 0;
 
+  useEffect(() => {
+    if (!apiKeyContext || isSoniox || isDeepgram) {
+      return;
+    }
+    if (!remoteSttKeyDraftMatches(apiKeyContext, remotePreset, baseUrl)) {
+      setApiKey("");
+      setKeyName("");
+      setApiKeyContext(null);
+      setApiKeyClearedByContextChange(true);
+    }
+  }, [apiKeyContext, remotePreset, baseUrl, isSoniox, isDeepgram]);
+
+  const clearApiKeyDraft = () => {
+    setApiKey("");
+    setKeyName("");
+    setApiKeyContext(null);
+    setApiKeyClearedByContextChange(false);
+  };
+
+  /** Context arguments for saving the typed key, or null after a change. */
+  const apiKeySaveArgsOrError = () => {
+    const args = remoteSttKeyDraftSaveArgs(apiKeyContext, remotePreset, baseUrl);
+    if (!args) {
+      throw new Error(
+        t(
+          "onboarding.remoteSttWizard.apiKeyContextChanged",
+          "The provider or server changed after the API key was entered, so the key was not saved. Enter the key for the server now selected.",
+        ),
+      );
+    }
+    return args;
+  };
+
   if (!isOpen) return null;
 
   const configureRemotePreset = (
@@ -155,7 +201,7 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
 
   const handleEngineChange = (value: EngineType) => {
     setEngine(value);
-    setApiKey("");
+    clearApiKeyDraft();
     if (value === "gemini") {
       configureRemotePreset(
         "vercel",
@@ -176,6 +222,14 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
     }
   };
 
+  const saveWizardKey = (context: { providerPreset: string; baseUrl: string }) =>
+    invoke("remote_stt_set_api_key", {
+      apiKey: apiKey.trim(),
+      keyName: keyName.trim() || null,
+      providerPreset: context.providerPreset,
+      baseUrl: context.baseUrl,
+    });
+
   const handleSaveAndTest = async () => {
     if (!apiKey.trim()) return;
     if (!isSoniox && !isDeepgram && !baseUrl.trim()) return;
@@ -185,20 +239,8 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
     setConnectionMessage(null);
 
     try {
-      if (isSoniox) {
-        // Save Soniox API key
-        const keyResult = await commands.sonioxSetApiKey(apiKey.trim());
-        if (keyResult.status === "error") {
-          throw new Error(keyResult.error);
-        }
-        // Soniox doesn't have a test connection command in the wizard.
-        setConnectionStatus("success");
-        setConnectionMessage(
-          t("onboarding.remoteSttWizard.apiKeySaved", "API key saved."),
-        );
-      } else if (isDeepgram) {
-        await invoke("deepgram_set_api_key", { apiKey: apiKey.trim() });
-        // Deepgram wizard currently does a save-only check, not a network test.
+      if (isSoniox || isDeepgram) {
+        await saveWizardKey({ providerPreset: isSoniox ? "soniox" : "deepgram", baseUrl: "" });
         setConnectionStatus("success");
         setConnectionMessage(
           t("onboarding.remoteSttWizard.apiKeySaved", "API key saved."),
@@ -213,6 +255,8 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
           });
         }
 
+        const keyContext = apiKeySaveArgsOrError();
+
         if (isCustomRemotePreset) {
           await updateRemoteSttBaseUrl(baseUrl.trim());
         }
@@ -220,11 +264,8 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
         // Save model ID
         await updateRemoteSttModelId(modelId.trim());
 
-        // Save API key
-        const keyResult = await commands.remoteSttSetApiKey(apiKey.trim());
-        if (keyResult.status === "error") {
-          throw new Error(keyResult.error);
-        }
+        // Save API key for the provider and server it was typed for.
+        await saveWizardKey(keyContext);
 
         if (isElevenLabs) {
           setConnectionStatus("success");
@@ -235,6 +276,7 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
           // Test OpenAI-compatible and Gemini connections. ElevenLabs does not
           // expose a lightweight connection test in the wizard, so its key is saved only.
           const testResult = await commands.remoteSttTestConnection(
+            keyContext.providerPreset,
             baseUrl.trim(),
           );
           if (testResult.status === "ok") {
@@ -277,11 +319,10 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
     if (connectionStatus !== "success" && apiKey.trim()) {
       setIsLoading(true);
       try {
-        if (isSoniox) {
-          await commands.sonioxSetApiKey(apiKey.trim());
-        } else if (isDeepgram) {
-          await invoke("deepgram_set_api_key", { apiKey: apiKey.trim() });
+        if (isSoniox || isDeepgram) {
+          await saveWizardKey({ providerPreset: isSoniox ? "soniox" : "deepgram", baseUrl: "" });
         } else if (baseUrl.trim() || !isCustomRemotePreset) {
+          const keyContext = apiKeySaveArgsOrError();
           await invoke("change_remote_stt_provider_preset_setting", {
             preset: remotePreset,
           });
@@ -295,8 +336,8 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
           }
           // Save model ID
           await updateRemoteSttModelId(modelId.trim());
-          // Save API key
-          await commands.remoteSttSetApiKey(apiKey.trim());
+          // Save API key for the provider and server it was typed for.
+          await saveWizardKey(keyContext);
         }
       } catch (error) {
         toast.error(String(error));
@@ -637,7 +678,7 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
                   ]}
                   onChange={(value) => {
                     if (value !== "vercel" && value !== "google") return;
-                    setApiKey("");
+                    clearApiKeyDraft();
                     configureRemotePreset(
                       value,
                       getGeminiModel(value, geminiWorkflow),
@@ -810,6 +851,20 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
             </>
           )}
 
+          <label className="block space-y-2 text-sm text-text/80">
+            {t("settings.advanced.remoteStt.apiKey.name")}
+            <Input
+              value={keyName}
+              maxLength={64}
+              disabled={isLoading}
+              autoComplete="off"
+              placeholder={t("settings.advanced.remoteStt.apiKey.automatic")}
+              onChange={(event) => {
+                setKeyName(event.target.value);
+                resetConnectionState(setConnectionStatus, setConnectionMessage);
+              }}
+            />
+          </label>
           {/* API Key input */}
           <div className="space-y-2">
             <label className="text-sm font-medium text-text/80">
@@ -820,6 +875,12 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
               value={apiKey}
               onChange={(e) => {
                 setApiKey(e.target.value);
+                setApiKeyContext(
+                  e.target.value
+                    ? remoteSttKeyDraftContext(remotePreset, baseUrl)
+                    : null,
+                );
+                setApiKeyClearedByContextChange(false);
                 resetConnectionState(
                   setConnectionStatus,
                   setConnectionMessage,
@@ -847,6 +908,14 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
             <p className="text-xs text-mid-gray">
               {t("onboarding.remoteSttWizard.apiKey.hint")}
             </p>
+            {apiKeyClearedByContextChange && !apiKey && (
+              <p className="text-xs text-amber-200">
+                {t(
+                  "onboarding.remoteSttWizard.apiKeyClearedOnContextChange",
+                  "The API key was cleared because the provider or server changed. Enter the key for the server now selected.",
+                )}
+              </p>
+            )}
             {isElevenLabs && settings?.elevenlabs_stt_zero_retention && (
               <p className="rounded-md border border-amber-400/35 bg-amber-400/10 p-2.5 text-xs text-amber-100">
                 {t("settings.advanced.remoteStt.elevenlabs.zeroRetention.warning")}

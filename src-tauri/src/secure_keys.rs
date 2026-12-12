@@ -316,6 +316,7 @@ pub mod plaintext {
     /// An existing key file in the chosen folder is reused; otherwise an empty one
     /// is created. Keys in Credential Manager are left untouched.
     pub fn enable(folder: Option<&str>) -> Result<()> {
+        let _credentials = crate::managers::remote_stt_keys::lock_credential_mutations();
         let _guard = lock();
         let data_dir = data_dir().ok_or_else(|| {
             anyhow!("Plaintext API key storage is available only in the portable Data folder mode")
@@ -376,6 +377,7 @@ pub mod plaintext {
     /// written. If the key file is missing, storage is switched off without moving
     /// anything.
     pub fn disable() -> Result<()> {
+        let _credentials = crate::managers::remote_stt_keys::lock_credential_mutations();
         let _guard = lock();
         let Some(data_dir) = data_dir() else {
             return Ok(());
@@ -398,22 +400,7 @@ pub mod plaintext {
                 .with_context(|| format!("Cannot delete {}", location_path.display()));
         }
         let map = read_map(&path)?;
-        let mut failed = Vec::new();
-        for (name, key) in map.iter().filter(|(_, key)| !key.trim().is_empty()) {
-            let result = keyring::Entry::new(super::SERVICE_NAME, name)
-                .and_then(|entry| entry.set_password(key));
-            if let Err(error) = result {
-                log::warn!("Failed to move API key {} to Credential Manager: {}", name, error);
-                failed.push(name.clone());
-            }
-        }
-        if !failed.is_empty() {
-            bail!(
-                "Could not move {} API key(s) to Windows Credential Manager ({}); the key file was kept",
-                failed.len(),
-                failed.join(", ")
-            );
-        }
+        copy_all_to_vault(&KeyringVault, &map)?;
         std::fs::remove_file(&location_path)
             .with_context(|| format!("Cannot delete {}", location_path.display()))?;
         std::fs::remove_file(&path).with_context(|| {
@@ -422,6 +409,220 @@ pub mod plaintext {
                 path.display()
             )
         })
+    }
+
+    /// Windows Credential Manager limits one credential's secret to 2560 bytes
+    /// (stored as UTF-16).
+    const CREDENTIAL_BLOB_LIMIT_BYTES: usize = 2560;
+
+    fn fits_in_credential(value: &str) -> bool {
+        value.encode_utf16().count() * 2 <= CREDENTIAL_BLOB_LIMIT_BYTES
+    }
+
+    /// The credential vault, as far as moving keys into it is concerned.
+    trait Vault {
+        fn get(&self, name: &str) -> Result<Option<String>>;
+        fn set(&self, name: &str, value: &str) -> Result<()>;
+        fn delete(&self, name: &str) -> Result<()>;
+    }
+
+    struct KeyringVault;
+
+    impl Vault for KeyringVault {
+        fn get(&self, name: &str) -> Result<Option<String>> {
+            match keyring::Entry::new(super::SERVICE_NAME, name)?.get_password() {
+                Ok(value) => Ok(Some(value)),
+                Err(keyring::Error::NoEntry) => Ok(None),
+                Err(error) => Err(anyhow!("{}", error)),
+            }
+        }
+
+        fn set(&self, name: &str, value: &str) -> Result<()> {
+            keyring::Entry::new(super::SERVICE_NAME, name)?
+                .set_password(value)
+                .map_err(|error| anyhow!("{}", error))
+        }
+
+        fn delete(&self, name: &str) -> Result<()> {
+            match keyring::Entry::new(super::SERVICE_NAME, name)?.delete_password() {
+                Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+                Err(error) => Err(anyhow!("{}", error)),
+            }
+        }
+    }
+
+    /// Writes every non-empty key into the vault, all or nothing: entries too
+    /// large for a credential are refused before anything is written, and if
+    /// one write fails, the entries already written are put back as they were.
+    fn copy_all_to_vault(vault: &dyn Vault, map: &BTreeMap<String, String>) -> Result<()> {
+        let entries: Vec<(&String, &String)> =
+            map.iter().filter(|(_, key)| !key.trim().is_empty()).collect();
+
+        let too_large: Vec<&str> = entries
+            .iter()
+            .filter(|(_, key)| !fits_in_credential(key))
+            .map(|(name, _)| name.as_str())
+            .collect();
+        if !too_large.is_empty() {
+            bail!(
+                "{} API key(s) are too large for Windows Credential Manager ({}); nothing was moved and the key file was kept",
+                too_large.len(),
+                too_large.join(", ")
+            );
+        }
+
+        let mut previous = Vec::with_capacity(entries.len());
+        for (name, _) in &entries {
+            let existing = vault.get(name).with_context(|| {
+                format!(
+                    "Cannot read {} from Windows Credential Manager; nothing was moved and the key file was kept",
+                    name
+                )
+            })?;
+            previous.push(existing);
+        }
+
+        for (index, (name, key)) in entries.iter().enumerate() {
+            if let Err(error) = vault.set(name, key) {
+                log::warn!("Failed to move API key {} to Credential Manager: {:#}", name, error);
+                let mut failed = Vec::new();
+                for ((written, _), old) in entries[..index].iter().zip(&previous) {
+                    let restored = match old {
+                        Some(old) => vault.set(written, old),
+                        None => vault.delete(written),
+                    };
+                    if let Err(error) = restored {
+                        failed.push(written.as_str());
+                        log::warn!(
+                            "Failed to restore Credential Manager entry {}: {:#}",
+                            written,
+                            error
+                        );
+                    }
+                }
+                if !failed.is_empty() {
+                    bail!(
+                        "Could not move API key {} to Windows Credential Manager. Could not restore {}. The key file was kept and remains active.",
+                        name, failed.join(", ")
+                    );
+                }
+                bail!(
+                    "Could not move API key {} to Windows Credential Manager; Credential Manager was restored and the key file was kept",
+                    name
+                );
+            }
+        }
+        Ok(())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use std::cell::RefCell;
+        use std::collections::BTreeSet;
+
+        #[derive(Default)]
+        struct FakeVault {
+            entries: RefCell<BTreeMap<String, String>>,
+            failing: BTreeSet<String>,
+            fail_delete: bool,
+            writes: RefCell<usize>,
+        }
+
+        impl Vault for FakeVault {
+            fn get(&self, name: &str) -> Result<Option<String>> {
+                Ok(self.entries.borrow().get(name).cloned())
+            }
+
+            fn set(&self, name: &str, value: &str) -> Result<()> {
+                if self.failing.contains(name) {
+                    bail!("simulated failure");
+                }
+                if !fits_in_credential(value) {
+                    bail!("simulated size limit");
+                }
+                *self.writes.borrow_mut() += 1;
+                self.entries
+                    .borrow_mut()
+                    .insert(name.to_string(), value.to_string());
+                Ok(())
+            }
+
+            fn delete(&self, name: &str) -> Result<()> {
+                if self.fail_delete { bail!("simulated rollback failure"); }
+                self.entries.borrow_mut().remove(name);
+                Ok(())
+            }
+        }
+
+        fn map(entries: &[(&str, &str)]) -> BTreeMap<String, String> {
+            entries
+                .iter()
+                .map(|(name, key)| (name.to_string(), key.to_string()))
+                .collect()
+        }
+
+        /// Finding 10: an entry over the Credential Manager size limit stops
+        /// the move before anything is written.
+        #[test]
+        fn oversized_entry_is_refused_before_any_write() {
+            let vault = FakeVault::default();
+            vault
+                .entries
+                .borrow_mut()
+                .insert("a_key".to_string(), "old-a".to_string());
+            let large = "x".repeat(1281);
+            let error = copy_all_to_vault(
+                &vault,
+                &map(&[("a_key", "new-a"), ("big_entry", &large), ("z_key", "new-z")]),
+            )
+            .unwrap_err();
+
+            assert!(error.to_string().contains("big_entry"));
+            assert_eq!(*vault.writes.borrow(), 0);
+            assert_eq!(vault.entries.borrow().get("a_key").map(String::as_str), Some("old-a"));
+            assert!(fits_in_credential(&"x".repeat(1280)));
+        }
+
+        #[test]
+        fn failed_rollback_names_unrestored_entries() {
+            let mut vault = FakeVault { fail_delete: true, ..Default::default() };
+            vault.failing.insert("b".into());
+            let error = copy_all_to_vault(&vault, &map(&[("a", "first"), ("b", "second")]))
+                .unwrap_err().to_string();
+            assert!(error.contains("Could not restore a"));
+            assert!(!error.contains("was restored"));
+            assert!(!error.contains("first"));
+        }
+
+        /// Finding 10: a failed write restores the entries already written.
+        #[test]
+        fn failed_write_restores_entries_already_written() {
+            let mut vault = FakeVault::default();
+            vault
+                .entries
+                .borrow_mut()
+                .insert("a_key".to_string(), "old-a".to_string());
+            vault.failing.insert("c_key".to_string());
+
+            assert!(copy_all_to_vault(
+                &vault,
+                &map(&[("a_key", "new-a"), ("b_key", "new-b"), ("c_key", "new-c")]),
+            )
+            .is_err());
+            assert_eq!(
+                *vault.entries.borrow(),
+                map(&[("a_key", "old-a")])
+            );
+
+            vault.failing.clear();
+            copy_all_to_vault(&vault, &map(&[("a_key", "new-a"), ("b_key", ""), ("c_key", "new-c")]))
+                .unwrap();
+            assert_eq!(
+                *vault.entries.borrow(),
+                map(&[("a_key", "new-a"), ("c_key", "new-c")])
+            );
+        }
     }
 }
 
