@@ -1852,6 +1852,8 @@
     "remoteSttWizard": {
       "title": "Configure Remote STT",
       "subtitle": "Enter your API credentials to use cloud transcription",
+      "apiKeyContextChanged": "The provider or server changed after the API key was entered, so the key was not saved. Enter the key for the server now selected.",
+      "apiKeyClearedOnContextChange": "The API key was cleared because the provider or server changed. Enter the key for the server now selected.",
       "engineLabel": "Voice Provider",
       "engineOptions": {
         "openai": "OpenAI API Compatible",
@@ -1929,7 +1931,9 @@
       "finishConfig": "Finish Setup",
       "connectionSuccess": "Connection successful!",
       "connectionFailed": "Connection failed: {{error}}",
-      "apiConfigHeader": "API Configuration"
+      "apiConfigHeader": "API Configuration",
+      "apiKeySaved": "API key saved.",
+      "savingApiKey": "Saving API key..."
     },
     "modelLanguages": {
       "title": "Languages to compare",
@@ -3666,7 +3670,26 @@
           "statusStoredHint": "Stored in Windows Credential Manager and available to AivoRelay when needed. The key isn't shown here. Click the masked field or Replace to enter a new key.",
           "clickToReplace": "Click to replace the stored API key",
           "replaceHint": "Enter a new key to replace the stored one.",
-          "statusMissing": "No API key stored yet."
+          "statusMissing": "No API key stored yet.",
+          "name": "Key name (optional)",
+          "automatic": "unnamed key N (automatic)",
+          "choose": "Choose a saved key",
+          "rename": "Rename",
+          "oldKey": "Key from a previous version: ",
+          "useHere": "Use here",
+          "delete": "Delete",
+          "oldCustom": "Previous Custom key",
+          "oldShared": "Previous shared key",
+          "removeTitle": "Remove API key?",
+          "removeMessage": "Remove “{{name}}” from {{target}}? Copies saved for other services will stay unchanged.",
+          "removeOldMessage": "Delete the key “{{name}}” saved by a previous version? Copies saved for other services will stay unchanged.",
+          "sharedName": "The same key has the same name across servers.",
+          "reuseDialogTitle": "Use saved API key?",
+          "reuseDialogMessage": "Use your saved key from {{oldHost}} for {{newHost}}? The key will be sent to {{newHost}}.",
+          "reuseDialogMessageUnknownHost": "Use your previously saved Custom API key for {{newHost}}? The key will be sent to {{newHost}}.",
+          "reuseDialogMessageLegacyShared": "Use the API key saved before AivoRelay kept a separate key for each provider? It may belong to another service. The key will be sent to {{newHost}}.",
+          "reuseUse": "Use it",
+          "reuseEnterAnother": "Enter another"
         },
         "connection": {
           "test": "Test connection",

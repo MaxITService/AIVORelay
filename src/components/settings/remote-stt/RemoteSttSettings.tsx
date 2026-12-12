@@ -6,6 +6,7 @@ import { RefreshCw } from "lucide-react";
 import { sessionToast as toast } from "@/lib/sessionToast";
 import {
   commands,
+  type KeyLabel,
   type SttModelSelection,
   type TranscriptionProfile,
   type UpdateTranscriptionProfilePayload,
@@ -15,13 +16,20 @@ import { getTranscriptionProfileAnchorId } from "@/lib/transcriptionProfileNavig
 import {
   buildOpenAiReadinessSelection,
   createCredentialRequestGate,
+  keyReuseDialogMessage,
+  remoteSttKeyDraftContext,
+  remoteSttKeyDraftSaveArgs,
+  type RemoteSttKeyDraftContext,
+  type RemoteSttKeyReuseOffer,
   getOpenAiCredentialAccessMode,
   planDeepgramModelChange,
   planGeminiRouteChange,
   planProviderChange,
   planRemoteInterfaceChange,
   planRemoteModelIdChange,
+  planKeyReuse,
   planSonioxModelChange,
+  remoteSttCustomOrigin,
   resolveActiveTranscriptionProfile,
   resolveRemoteSttProfileContext,
 } from "@/lib/remoteSttProfileContext";
@@ -40,6 +48,7 @@ import {
 } from "../../../lib/constants/sonioxLanguages";
 import { ApiKeyEditor, StoredApiKeyDisplay } from "../ApiKeyControls";
 import { Button } from "../../ui/Button";
+import { ConfirmationModal } from "../../ui/ConfirmationModal";
 import { Input } from "../../ui/Input";
 import { Select, type SelectOption } from "../../ui/Select";
 import { SettingContainer } from "../../ui/SettingContainer";
@@ -55,6 +64,8 @@ import {
   ProfileScopedSttSettingsNotice,
   type ProfileScopedSttFeature,
 } from "../models/ProfileScopedSttSettingsNotice";
+
+const REMOTE_STT_API_KEY_INPUT_ID = "remote-stt-api-key-input";
 
 interface RemoteSttSettingsProps {
   descriptionMode?: "inline" | "tooltip";
@@ -121,6 +132,76 @@ const PersistentHintInput: React.FC<PersistentHintInputProps> = ({
     </span>
   </div>
 );
+
+/**
+ * One saved key: its name as plain text with a Rename button. Rename swaps the
+ * text for an input (Enter saves, Escape cancels). `actions` are extra buttons.
+ */
+const KeyNameLine: React.FC<{
+  prefix: string;
+  label: KeyLabel;
+  busy: boolean;
+  onRename: (name: string) => Promise<boolean>;
+  actions?: React.ReactNode;
+}> = ({ prefix, label, busy, onRename, actions }) => {
+  const { t } = useTranslation();
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(label.name);
+  const shownName = label.name || `unnamed key ${label.number}`;
+  const cancel = () => {
+    setDraft(label.name);
+    setEditing(false);
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      {editing ? (
+        <form
+          className="flex min-w-0 flex-1 items-center gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void onRename(draft).then((renamed) => renamed && setEditing(false));
+          }}
+        >
+          <Input
+            autoFocus
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
+                cancel();
+              }
+            }}
+            aria-label={t("settings.advanced.remoteStt.apiKey.name")}
+            placeholder={`unnamed key ${label.number}`}
+            autoComplete="off"
+            maxLength={64}
+            disabled={busy}
+            className="min-w-0 flex-1"
+          />
+          <Button type="submit" variant="secondary" size="sm" disabled={busy}>
+            {t("settings.advanced.remoteStt.apiKey.save")}
+          </Button>
+          <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={cancel}>
+            {t("settings.advanced.remoteStt.apiKey.cancel")}
+          </Button>
+        </form>
+      ) : (
+        <>
+          <span className="min-w-0 flex-1 break-words">
+            {prefix}
+            {shownName}
+          </span>
+          {actions}
+          <Button variant="ghost" size="sm" disabled={busy} onClick={() => setEditing(true)}>
+            {t("settings.advanced.remoteStt.apiKey.rename")}
+          </Button>
+        </>
+      )}
+    </div>
+  );
+};
 
 const resolveRealtimeAgentPrompt = (prompt?: string | null) =>
   prompt?.trim() ? prompt : REALTIME_AGENT_PROMPT_TEMPLATE;
@@ -286,9 +367,15 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
     isRemoteOpenAiProvider || isSonioxProvider || isDeepgramProvider;
   const canEditCredentials =
     isSonioxProvider || isDeepgramProvider || canMutateOpenAiCredentials;
+  // Custom API keys are saved per server, so a new server origin is a new
+  // credential context: results for the previous server must not apply to it.
+  const customKeyOrigin =
+    isRemoteOpenAiProvider && remotePreset === "custom"
+      ? remoteSttCustomOrigin(effectiveRemoteBaseUrl)
+      : "";
   const credentialContextKey = `${activeProfileId}|${provider}|${
     isRemoteOpenAiProvider ? remotePreset : ""
-  }|${isRemoteOpenAiProvider ? remoteContext.globalRemotePreset : ""}`;
+  }|${isRemoteOpenAiProvider ? remoteContext.globalRemotePreset : ""}|${customKeyOrigin}`;
   const credentialRequestGateRef = useRef(createCredentialRequestGate());
   credentialRequestGateRef.current.setContext(credentialContextKey);
   const keyStatusRequestIdRef = useRef(0);
@@ -514,6 +601,28 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
 
   const [apiKeyInput, setApiKeyInput] = useState("");
   const [hasApiKey, setHasApiKey] = useState(false);
+  const keyPreset = isSonioxProvider ? "soniox" : isDeepgramProvider ? "deepgram" : remotePreset;
+  const keyUrl = keyPreset === "custom" ? effectiveRemoteBaseUrl : "";
+  const draftUrl = canEditCustomEndpoint ? baseUrlInput : keyUrl;
+  const [keyDraft, setKeyDraft] = useState<RemoteSttKeyDraftContext | null>(null);
+  const [newKeyName, setNewKeyName] = useState("");
+  const [offers, setOffers] = useState<RemoteSttKeyReuseOffer[]>([]);
+  const [reuseOpen, setReuseOpen] = useState(true);
+  const [sourceIndex, setSourceIndex] = useState(0);
+  const customKeyReuseOffer = offers[sourceIndex] ?? null;
+  type KeyRow = { preset: string; url: string; target: string; label: KeyLabel };
+  const [keyRows, setKeyRows] = useState<KeyRow[]>([]);
+  const [removing, setRemoving] = useState<KeyRow | null>(null);
+  const [keyRefresh, setKeyRefresh] = useState(0);
+  const reloadKeys = () => setKeyRefresh((revision) => revision + 1);
+  const keyTarget = isSonioxProvider ? "Soniox" : isDeepgramProvider ? "Deepgram"
+    : remotePreset === "custom" ? customKeyOrigin : REMOTE_STT_PRESETS[remotePreset].label;
+  const activeKey = keyRows.find((row) => row.preset === keyPreset && row.url === keyUrl);
+  const oldKeys = keyRows.filter((row) => row.preset.startsWith("legacy_"));
+  const displayName = (label: KeyLabel) => label.name || `unnamed key ${label.number}`;
+  // ConfirmationModal calls onConfirm and then onClose; this flag keeps the
+  // confirm path from also being treated as "Enter another".
+  const customKeyReuseConfirmedRef = useRef(false);
   const [apiKeyLoading, setApiKeyLoading] = useState(false);
   const [isEditingKey, setIsEditingKey] = useState(false);
   const [hasKeyStatusLoaded, setHasKeyStatusLoaded] = useState(false);
@@ -609,13 +718,46 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
 
   useEffect(() => {
     setApiKeyInput("");
+    setNewKeyName("");
+    setKeyDraft(null);
+    setRemoving(null);
+    setReuseOpen(true);
+    setKeyRows([]);
     setIsEditingKey(false);
     setApiKeyLoading(false);
     setHasApiKey(false);
+    setOffers([]);
     setHasKeyStatusLoaded(false);
     setConnectionStatus("idle");
     setConnectionMessage(null);
   }, [credentialContextKey]);
+
+  useEffect(() => {
+    if (!isCloudProvider || !canEditCredentials) return;
+    let cancelled = false;
+    const load = async () => {
+      const rows: KeyRow[] = [];
+      const targets = [
+        { preset: "legacy_custom", url: "", target: t("settings.advanced.remoteStt.apiKey.oldCustom") },
+        { preset: "legacy_shared", url: "", target: t("settings.advanced.remoteStt.apiKey.oldShared") },
+      ];
+      if (keyPreset !== "custom" || customKeyOrigin) {
+        targets.unshift({ preset: keyPreset, url: keyUrl, target: keyTarget });
+      }
+      for (const target of targets) {
+        const result = await commands.remoteSttKeyLabel(target.preset, target.url, null, null);
+        if (cancelled) return;
+        if (result.status === "error") {
+          toast.error(result.error);
+        } else if (result.data) {
+          rows.push({ ...target, label: result.data });
+        }
+      }
+      setKeyRows(rows);
+    };
+    void load().catch((error) => { if (!cancelled) toast.error(String(error)); });
+    return () => { cancelled = true; };
+  }, [credentialContextKey, keyRefresh, keyTarget, keyUrl, keyPreset, canEditCredentials, isCloudProvider, customKeyOrigin, t]);
 
   useEffect(() => {
     keyStatusRequestIdRef.current += 1;
@@ -675,11 +817,33 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
           if (isStale()) return;
           if (result.status === "ok") {
             setHasApiKey(result.data);
+            if (
+              !result.data &&
+              (remotePreset !== "custom" || canEditCustomEndpoint)
+            ) {
+              // A key saved for another Custom server, or one saved before
+              // keys were kept per provider, is only offered, never used,
+              // until the user explicitly agrees.
+              const offeredForPreset = remotePreset;
+              const offeredForBaseUrl =
+                remotePreset === "custom" ? effectiveRemoteBaseUrl : "";
+              const result = await commands.remoteSttKeyReuseOffer();
+              if (isStale()) return;
+              if (result.status === "error") throw new Error(result.error);
+              setSourceIndex(0);
+              setOffers(result.data.map((offer) => ({
+                ...offer,
+                // Display the very same destination the backend will check on confirmation.
+                targetLabel: keyTarget,
+                providerPreset: offeredForPreset,
+                baseUrl: offeredForBaseUrl,
+              })));
+            }
           }
         }
       } catch (error) {
         if (!isStale()) {
-          console.error("Failed to check API key status:", error);
+          toast.error(String(error));
         }
       } finally {
         if (!isStale()) {
@@ -694,6 +858,9 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
       cancelled = true;
     };
   }, [
+    canEditCustomEndpoint,
+    keyRefresh,
+    keyTarget,
     credentialContextKey,
     effectiveRemoteModelId,
     isCloudProvider,
@@ -1629,27 +1796,21 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
     const isCurrentContext = credentialRequestGateRef.current.capture();
     setApiKeyLoading(true);
     try {
-      if (isDeepgramProvider) {
-        await invoke("deepgram_set_api_key", { apiKey: trimmedKey });
-        if (!isCurrentContext()) return;
-        setApiKeyInput("");
-        setHasApiKey(true);
-        setIsEditingKey(false);
-      } else {
-        const result = isSonioxProvider
-          ? await commands.sonioxSetApiKey(trimmedKey)
-          : await commands.remoteSttSetApiKey(trimmedKey);
-        if (!isCurrentContext()) return;
-        if (result.status === "ok") {
-          setApiKeyInput("");
-          setHasApiKey(true);
-          setIsEditingKey(false);
-          setConnectionStatus("idle");
-          setConnectionMessage(null);
-        } else {
-          toast.error(result.error);
-        }
-      }
+      const context = remoteSttKeyDraftSaveArgs(keyDraft, keyPreset, draftUrl);
+      if (!context) throw new Error(t("onboarding.remoteSttWizard.apiKeyContextChanged"));
+      const result = await commands.remoteSttSetApiKey(
+        trimmedKey, context.providerPreset, context.baseUrl, newKeyName.trim() || null,
+      );
+      if (!isCurrentContext()) return;
+      if (result.status === "error") throw new Error(result.error);
+      setApiKeyInput("");
+      setNewKeyName("");
+      setHasApiKey(true);
+      setOffers([]);
+      setIsEditingKey(false);
+      reloadKeys();
+      setConnectionStatus("idle");
+      setConnectionMessage(null);
     } catch (error) {
       if (isCurrentContext()) {
         toast.error(String(error));
@@ -1661,42 +1822,100 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
     }
   };
 
-  const handleClearApiKey = async () => {
+  const focusRemoteSttApiKeyInput = () => {
+    window.requestAnimationFrame(() => {
+      document.getElementById(REMOTE_STT_API_KEY_INPUT_ID)?.focus();
+    });
+  };
+
+  const handleUseSavedCustomKey = async (offer: RemoteSttKeyReuseOffer | null) => {
+    // Close the dialog first: one confirmation sends at most one copy request.
+    setReuseOpen(false);
     if (!canEditCredentials) return;
+    if (remotePreset === "custom" && !canEditCustomEndpoint) return;
+    // Use the key only for the provider and server the dialog named; if the
+    // settings moved meanwhile, nothing is copied (the backend checks again).
+    const reuse = planKeyReuse(offer, remotePreset, draftUrl);
+    if (!reuse) {
+      focusRemoteSttApiKeyInput();
+      return;
+    }
     const isCurrentContext = credentialRequestGateRef.current.capture();
     setApiKeyLoading(true);
     try {
-      if (isDeepgramProvider) {
-        await invoke("deepgram_clear_api_key");
-        if (!isCurrentContext()) return;
-        setHasApiKey(false);
-        setApiKeyInput("");
-      } else {
-        const result = isSonioxProvider
-          ? await commands.sonioxClearApiKey()
-          : await commands.remoteSttClearApiKey();
-        if (!isCurrentContext()) return;
-        if (result.status === "ok") {
-          setHasApiKey(false);
-          setApiKeyInput("");
-        } else {
-          toast.error(result.error);
-        }
-      }
+      // The backend copies the key between slots; it never reaches the UI.
+      const result = await commands.remoteSttReuseSavedApiKey(
+        reuse.sourceId, reuse.keyNumber, reuse.providerPreset, reuse.baseUrl,
+      );
+      if (result.status === "error") throw new Error(result.error);
+      if (!isCurrentContext()) return;
+      setApiKeyInput("");
+      setHasApiKey(true);
+      setNewKeyName("");
+      reloadKeys();
+      setIsEditingKey(false);
+      setConnectionStatus("idle");
+      setConnectionMessage(null);
     } catch (error) {
       if (isCurrentContext()) {
         toast.error(String(error));
+        focusRemoteSttApiKeyInput();
       }
     } finally {
       if (isCurrentContext()) {
         setApiKeyLoading(false);
       }
+    }
+  };
+
+  const handleConfirmCustomKeyReuse = () => {
+    customKeyReuseConfirmedRef.current = true;
+    void handleUseSavedCustomKey(customKeyReuseOffer);
+  };
+
+  // "Enter another", Escape, the close button and a backdrop click all land
+  // here: nothing is copied and the key input gets focus.
+  const handleCloseCustomKeyReuseDialog = () => {
+    if (customKeyReuseConfirmedRef.current) {
+      customKeyReuseConfirmedRef.current = false;
+      return;
+    }
+    setReuseOpen(false);
+    focusRemoteSttApiKeyInput();
+  };
+
+  const customKeyReuseMessage = customKeyReuseOffer
+    ? keyReuseDialogMessage(customKeyReuseOffer)
+    : null;
+
+  const changeKey = async (row: KeyRow, name: string | null): Promise<boolean> => {
+    const current = credentialRequestGateRef.current.capture();
+    setApiKeyLoading(true);
+    try {
+      const result = name === null
+        ? await commands.remoteSttClearApiKey(row.preset, row.url, row.label.number)
+        : await commands.remoteSttKeyLabel(row.preset, row.url, row.label.number, name.trim());
+      if (!current()) return false;
+      if (result.status === "error") throw new Error(result.error);
+      setReuseOpen(false);
+      setOffers([]);
+      reloadKeys();
+      return true;
+    } catch (error) {
+      if (current()) {
+        toast.error(String(error));
+        reloadKeys();
+      }
+      return false;
+    } finally {
+      if (current()) setApiKeyLoading(false);
     }
   };
 
   const handleStartReplaceKey = () => {
     if (!canEditCredentials) return;
     setApiKeyInput("");
+    setNewKeyName("");
     setIsEditingKey(true);
   };
 
@@ -1718,6 +1937,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
     setConnectionMessage(null);
     try {
       const result = await commands.remoteSttTestConnection(
+        remotePreset,
         testConnectionBaseUrl,
       );
       if (!isCurrentContext()) return;
@@ -1893,7 +2113,16 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                 <Input
                   type="text"
                   value={baseUrlInput}
-                  onChange={(event) => setBaseUrlInput(event.target.value)}
+                  onChange={(event) => {
+                    const url = event.target.value;
+                    if (apiKeyInput && !remoteSttKeyDraftSaveArgs(keyDraft, keyPreset, url)) {
+                      setApiKeyInput("");
+                      setNewKeyName("");
+                      setKeyDraft(null);
+                      toast.error(t("onboarding.remoteSttWizard.apiKeyContextChanged"));
+                    }
+                    setBaseUrlInput(url);
+                  }}
                   onBlur={() => void handleBaseUrlBlur()}
                   placeholder={t("settings.advanced.remoteStt.baseUrl.placeholder")}
                   className="w-full"
@@ -3818,19 +4047,146 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                 </div>
               )}
 
+              <ConfirmationModal
+                isOpen={!!removing}
+                variant="danger"
+                title={t("settings.advanced.remoteStt.apiKey.removeTitle")}
+                message={removing ? t(removing.preset.startsWith("legacy_")
+                  ? "settings.advanced.remoteStt.apiKey.removeOldMessage"
+                  : "settings.advanced.remoteStt.apiKey.removeMessage", {
+                  name: displayName(removing.label), target: removing.target,
+                }) : ""}
+                confirmText={removing?.preset.startsWith("legacy_")
+                  ? t("settings.advanced.remoteStt.apiKey.delete")
+                  : t("settings.advanced.remoteStt.apiKey.clear")}
+                cancelText={t("common.cancel")}
+                onClose={() => setRemoving(null)}
+                onConfirm={() => { if (removing) void changeKey(removing, null); }}
+              />
+              {canEditCredentials && !isSonioxProvider && !isDeepgramProvider && oldKeys.length > 0 && (
+                <div className="space-y-1 rounded-md border border-mid-gray/30 p-3">
+                  {oldKeys.map((row) => {
+                    const offer = hasApiKey
+                      ? null
+                      : offers.find((candidate) => candidate.sourceId === row.preset) ?? null;
+                    return (
+                      <KeyNameLine
+                        key={row.preset + row.label.number + row.label.name}
+                        prefix={t("settings.advanced.remoteStt.apiKey.oldKey")}
+                        label={row.label}
+                        busy={apiKeyLoading}
+                        onRename={(name) => changeKey(row, name)}
+                        actions={
+                          <>
+                            {offer && (
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                disabled={apiKeyLoading}
+                                onClick={() => void handleUseSavedCustomKey(offer)}
+                              >
+                                {t("settings.advanced.remoteStt.apiKey.useHere")}
+                              </Button>
+                            )}
+                            <Button variant="ghost" size="sm" disabled={apiKeyLoading} onClick={() => setRemoving(row)}>
+                              {t("settings.advanced.remoteStt.apiKey.delete")}
+                            </Button>
+                          </>
+                        }
+                      />
+                    );
+                  })}
+                </div>
+              )}
+              {canEditCredentials && hasApiKey && !isEditingKey && activeKey && (
+                <div className="space-y-1">
+                  <KeyNameLine
+                    key={activeKey.preset + activeKey.label.number + activeKey.label.name}
+                    prefix={`${activeKey.target} · `}
+                    label={activeKey.label}
+                    busy={apiKeyLoading}
+                    onRename={(name) => changeKey(activeKey, name)}
+                  />
+                  <p className="text-xs text-text/60">{t("settings.advanced.remoteStt.apiKey.sharedName")}</p>
+                </div>
+              )}
               {hasApiKey && !isEditingKey ? (
                 <StoredApiKeyDisplay
                   disabled={!canEditCredentials}
                   loading={apiKeyLoading}
-                  onDelete={handleClearApiKey}
+                  onDelete={() => activeKey && setRemoving(activeKey)}
+                  deleteDisabled={!activeKey}
                   onReplace={handleStartReplaceKey}
                 />
               ) : (
+                <>
+                <ConfirmationModal
+                  isOpen={
+                    isRemoteOpenAiProvider &&
+                    canEditCredentials &&
+                    !hasApiKey &&
+                    reuseOpen && customKeyReuseMessage !== null
+                  }
+                  onConfirm={handleConfirmCustomKeyReuse}
+                  onClose={handleCloseCustomKeyReuseDialog}
+                  title={t(
+                    "settings.advanced.remoteStt.apiKey.reuseDialogTitle",
+                    "Use saved API key?",
+                  )}
+                  message={customKeyReuseMessage && (
+                    <>
+                      <select
+                        className="mb-3 block w-full rounded-md border border-mid-gray/40 bg-background p-2 text-text"
+                        aria-label={t("settings.advanced.remoteStt.apiKey.name")}
+                        value={sourceIndex}
+                        onChange={(event) => setSourceIndex(Number(event.target.value))}
+                      >
+                        {offers.map((offer, index) => (
+                          <option key={offer.sourceId} value={index}>
+                            {offer.keyName} · {offer.sourceLabel ?? t(offer.sourceKind === "legacyCustom"
+                              ? "settings.advanced.remoteStt.apiKey.oldCustom"
+                              : "settings.advanced.remoteStt.apiKey.oldShared")}
+                          </option>
+                        ))}
+                      </select>
+                      {t(customKeyReuseMessage.key, customKeyReuseMessage.values)}
+                    </>
+                  )}
+                  confirmText={t(
+                    "settings.advanced.remoteStt.apiKey.reuseUse",
+                    "Use it",
+                  )}
+                  cancelText={t(
+                    "settings.advanced.remoteStt.apiKey.reuseEnterAnother",
+                    "Enter another",
+                  )}
+                />
+                {offers.length > 0 && !hasApiKey && !reuseOpen && (
+                  <Button variant="secondary" size="sm" disabled={apiKeyLoading}
+                    onClick={() => setReuseOpen(true)}>
+                    {t("settings.advanced.remoteStt.apiKey.choose")}
+                  </Button>
+                )}
+                <label className="block space-y-1 text-sm">
+                  {t("settings.advanced.remoteStt.apiKey.name")}
+                  <Input
+                    value={newKeyName}
+                    onChange={(event) => setNewKeyName(event.target.value)}
+                    maxLength={64}
+                    disabled={apiKeyLoading || !canEditCredentials}
+                    autoComplete="off"
+                    placeholder={t("settings.advanced.remoteStt.apiKey.automatic")}
+                  />
+                </label>
                 <ApiKeyEditor
+                  inputId={REMOTE_STT_API_KEY_INPUT_ID}
                   disabled={!canEditCredentials}
                   loading={apiKeyLoading}
                   value={apiKeyInput}
-                  onChange={setApiKeyInput}
+                  onChange={(value) => {
+                    setApiKeyInput(value);
+                    setKeyDraft(value ? remoteSttKeyDraftContext(keyPreset, draftUrl) : null);
+                  }}
                   onSave={handleSaveApiKey}
                   onCancel={handleCancelReplaceKey}
                   placeholder={
@@ -3852,6 +4208,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                       : t("settings.advanced.remoteStt.apiKey.statusMissing")
                   }
                 />
+                </>
               )}
 
               {isRemoteOpenAiProvider &&

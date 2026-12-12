@@ -2159,7 +2159,9 @@
       },
       "elevenlabsInfo": "ElevenLabs Scribe v3 Live (scribe_v3_live) передаёт промежуточный и финальный текст по WebSocket (включая диаризацию спикеров в Live Monitor), а для готовых записей и расшифровки файлов использует HTTP-компаньон scribe_v3.",
       "elevenlabsDetails": "Использует https://api.elevenlabs.io/v1 с отдельным STT-ключом (изолированным от TTS). В live-режиме пользовательские слова передаются как keyterm_library; для готовых записей и файлов они передаются как keyterms (до 100 слов в пределах ограничений ElevenLabs) и дополнительно применяются локально после расшифровки. Свободные STT-промпты и перевод на английский не поддерживаются.",
-      "elevenlabsApiKeyPlaceholder": "Введите ваш API-ключ ElevenLabs"
+      "elevenlabsApiKeyPlaceholder": "Введите ваш API-ключ ElevenLabs",
+      "apiKeySaved": "API-ключ сохранён.",
+      "savingApiKey": "Сохранение API-ключа..."
     },
     "modelLanguages": {
       "title": "Языки для сравнения",

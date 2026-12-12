@@ -1,7 +1,5 @@
-use crate::managers::remote_stt::{
-    clear_remote_stt_api_key, has_remote_stt_api_key, set_remote_stt_api_key, supports_translation,
-    RemoteSttManager,
-};
+use crate::managers::remote_stt::{has_remote_stt_api_key, supports_translation, RemoteSttManager};
+use crate::managers::remote_stt_keys::{self, RemoteSttKeyReuseOffer};
 use crate::settings::{
     apply_stt_model_selection, get_settings, SttModelSelection, TranscriptionProvider,
 };
@@ -75,19 +73,76 @@ pub fn remote_stt_has_api_key(app: AppHandle) -> Result<bool, String> {
 
 #[tauri::command]
 #[specta::specta]
-pub fn remote_stt_set_api_key(app: AppHandle, api_key: String) -> Result<(), String> {
-    if api_key.trim().is_empty() {
-        return Err("API key cannot be empty".to_string());
-    }
+/// Saves the key for the provider and (for Custom) the server the user typed it
+/// for. `provider_preset` and `base_url` are what the settings screen showed; if
+/// the saved settings no longer match, the key is not stored anywhere.
+pub fn remote_stt_set_api_key(
+    app: AppHandle,
+    api_key: String,
+    provider_preset: String,
+    base_url: String,
+    key_name: Option<String>,
+) -> Result<remote_stt_keys::KeyLabel, String> {
     let settings = get_settings(&app);
-    set_remote_stt_api_key(&settings.remote_stt, api_key.trim()).map_err(|e| e.to_string())
+    remote_stt_keys::save_named_key(&settings.remote_stt, &provider_preset, &base_url,
+        api_key.trim(), key_name.as_deref()).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn remote_stt_clear_api_key(app: AppHandle) -> Result<(), String> {
+pub fn remote_stt_key_label(
+    app: AppHandle,
+    provider_preset: String,
+    base_url: String,
+    expected: Option<u32>,
+    name: Option<String>,
+) -> Result<Option<remote_stt_keys::KeyLabel>, String> {
     let settings = get_settings(&app);
-    clear_remote_stt_api_key(&settings.remote_stt).map_err(|e| e.to_string())
+    remote_stt_keys::manage_key(&settings.remote_stt, &provider_preset, &base_url,
+        expected, name.as_deref(), false).map_err(|e| e.to_string())
+}
+
+/// When the current provider or Custom server has no key but a saved key could
+/// be used for it (another Custom server's key, or an old shared key), returns
+/// all available choices. Never returns the key itself.
+#[tauri::command]
+#[specta::specta]
+pub fn remote_stt_key_reuse_offer(app: AppHandle) -> Result<Vec<RemoteSttKeyReuseOffer>, String> {
+    let settings = get_settings(&app);
+    remote_stt_keys::remote_stt_key_reuse_offer(&settings.remote_stt).map_err(|e| e.to_string())
+}
+
+/// Puts the saved key named by `source_id` into the current provider's or
+/// Custom server's slot after the user chose to reuse it. The key stays in the
+/// backend. `provider_preset` and `base_url` are what the user saw; nothing is
+/// copied if the settings point elsewhere now.
+#[tauri::command]
+#[specta::specta]
+pub fn remote_stt_reuse_saved_api_key(
+    app: AppHandle,
+    source_id: String,
+    key_number: u32,
+    provider_preset: String,
+    base_url: String,
+) -> Result<(), String> {
+    let settings = get_settings(&app);
+    remote_stt_keys::reuse_saved_api_key(&settings.remote_stt, &source_id, Some(key_number), &provider_preset, &base_url)
+        .map_err(|e| e.to_string())
+}
+
+/// Clears the key of the provider and (for Custom) the server the user pressed
+/// Clear for. If the saved settings no longer match, nothing is deleted.
+#[tauri::command]
+#[specta::specta]
+pub fn remote_stt_clear_api_key(
+    app: AppHandle,
+    provider_preset: String,
+    base_url: String,
+    expected: u32,
+) -> Result<(), String> {
+    let settings = get_settings(&app);
+    remote_stt_keys::manage_key(&settings.remote_stt, &provider_preset, &base_url,
+        Some(expected), None, true).map(|_| ()).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -153,10 +208,13 @@ pub fn remote_stt_clear_debug(
 #[specta::specta]
 pub async fn remote_stt_test_connection(
     app: AppHandle,
+    provider_preset: String,
     base_url: String,
     remote_manager: State<'_, Arc<RemoteSttManager>>,
 ) -> Result<(), String> {
     let settings = get_settings(&app);
+    remote_stt_keys::check_test_destination(&settings.remote_stt, &provider_preset, &base_url)
+        .map_err(|e| e.to_string())?;
     remote_manager
         .test_connection(&settings.remote_stt, &base_url)
         .await

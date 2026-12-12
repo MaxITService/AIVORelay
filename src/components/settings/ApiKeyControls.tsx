@@ -7,12 +7,15 @@ import { Input } from "../ui/Input";
 interface StoredApiKeyDisplayProps {
   disabled?: boolean;
   loading?: boolean;
+  deleteDisabled?: boolean;
   onDelete: () => void;
   onReplace: () => void;
 }
 
 interface ApiKeyEditorProps {
   disabled?: boolean;
+  /** DOM id of the key input, so callers can focus it. */
+  inputId?: string;
   loading?: boolean;
   maxLength?: number;
   placeholder?: string;
@@ -29,6 +32,7 @@ interface ApiKeyEditorProps {
 export const StoredApiKeyDisplay: React.FC<StoredApiKeyDisplayProps> = ({
   disabled = false,
   loading = false,
+  deleteDisabled = false,
   onDelete,
   onReplace,
 }) => {
@@ -70,7 +74,7 @@ export const StoredApiKeyDisplay: React.FC<StoredApiKeyDisplayProps> = ({
           variant="ghost"
           size="sm"
           onClick={onDelete}
-          disabled={isDisabled}
+          disabled={isDisabled || deleteDisabled}
         >
           {t("settings.advanced.remoteStt.apiKey.clear")}
         </Button>
@@ -82,6 +86,7 @@ export const StoredApiKeyDisplay: React.FC<StoredApiKeyDisplayProps> = ({
 export const ApiKeyEditor: React.FC<ApiKeyEditorProps> = ({
   disabled = false,
   hint,
+  inputId,
   loading = false,
   maxLength,
   onCancel,
@@ -100,6 +105,7 @@ export const ApiKeyEditor: React.FC<ApiKeyEditorProps> = ({
     <div className="flex flex-col gap-2">
       <div className="flex items-center gap-2">
         <Input
+          id={inputId}
           type="password"
           value={value}
           maxLength={maxLength}
