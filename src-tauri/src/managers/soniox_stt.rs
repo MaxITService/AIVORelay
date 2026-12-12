@@ -193,6 +193,7 @@ impl SonioxSttManager {
     pub fn new(_app_handle: &AppHandle) -> Result<Self> {
         let http_client = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(DEFAULT_CONNECT_TIMEOUT_SECS))
+            .redirect(crate::managers::remote_stt::same_origin_redirect_policy())
             .timeout(Duration::from_secs(DEFAULT_REQUEST_TIMEOUT_SECS))
             .build()
             .map_err(|e| anyhow!("Failed to build Soniox HTTP client: {}", e))?;

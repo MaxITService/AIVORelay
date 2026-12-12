@@ -503,18 +503,24 @@ fn shared_client(base_url: &str) -> Result<&'static reqwest::Client, String> {
     if let Some(client) = cell.get() {
         return Ok(client);
     }
+    let client = build_client(direct)
+        .map_err(|e| report_reqwest_error("Failed to build HTTP client", &e))?;
+    Ok(cell.get_or_init(|| client))
+}
+
+/// Requests carry API keys (Authorization, x-api-key, api-key), so a redirect
+/// may only stay on the original origin.
+fn build_client(direct: bool) -> reqwest::Result<reqwest::Client> {
     let mut builder = reqwest::Client::builder()
         .pool_idle_timeout(Duration::from_secs(30))
         .tcp_keepalive(Duration::from_secs(15))
         .connect_timeout(Duration::from_secs(15))
-        .timeout(Duration::from_secs(600));
+        .timeout(Duration::from_secs(600))
+        .redirect(crate::managers::remote_stt::same_origin_redirect_policy());
     if direct {
         builder = builder.no_proxy();
     }
-    let client = builder
-        .build()
-        .map_err(|e| report_reqwest_error("Failed to build HTTP client", &e))?;
-    Ok(cell.get_or_init(|| client))
+    builder.build()
 }
 
 /// Create an HTTP client with provider-specific headers.
@@ -1587,6 +1593,27 @@ async fn fetch_models_at_base_url(
 mod tests {
     use super::*;
     use std::fmt;
+
+    /// LLM keys (Authorization, x-api-key, api-key) never follow a redirect to
+    /// another origin, through either shared client.
+    #[test]
+    fn llm_clients_do_not_follow_cross_origin_redirects() {
+        for direct in [true, false] {
+            for header in [
+                ("x-api-key", "redirect-test-key"),
+                ("api-key", "redirect-test-key"),
+                ("authorization", "Bearer redirect-test-key"),
+            ] {
+                let (status, reached_other) =
+                    crate::managers::remote_stt::cross_origin_redirect_probe(
+                        build_client(direct).unwrap(),
+                        header,
+                    );
+                assert_eq!(status, 302, "{} direct={}", header.0, direct);
+                assert!(!reached_other, "{} direct={}", header.0, direct);
+            }
+        }
+    }
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::sync::{mpsc, oneshot};
 

@@ -637,15 +637,22 @@ pub struct TtsManager {
     local_kokoro: KokoroTtsRuntime,
 }
 
+/// The TTS providers' requests carry API keys (Authorization, api-key,
+/// xi-api-key), so a redirect may only stay on the original origin.
+fn build_tts_http_client() -> Result<reqwest::Client> {
+    reqwest::Client::builder()
+        .connect_timeout(CONNECT_TIMEOUT)
+        .timeout(REQUEST_TIMEOUT)
+        .redirect(crate::managers::remote_stt::same_origin_redirect_policy())
+        .build()
+        .context("Failed to build TTS HTTP client")
+}
+
 impl TtsManager {
     /// Creates the manager as an `Arc`, matching the intended Tauri managed
     /// state (`app.manage(TtsManager::new(&app.handle())?)`).
     pub fn new(app_handle: &AppHandle) -> Result<Arc<Self>> {
-        let client = reqwest::Client::builder()
-            .connect_timeout(CONNECT_TIMEOUT)
-            .timeout(REQUEST_TIMEOUT)
-            .build()
-            .context("Failed to build TTS HTTP client")?;
+        let client = build_tts_http_client()?;
         let cache_root = crate::portable::app_cache_dir(app_handle)
             .context("Could not resolve the application cache directory")?
             .join("tts");
@@ -6513,6 +6520,24 @@ fn opus_comment_header(vendor: &str) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// TTS keys (xi-api-key, api-key, Authorization) never follow a redirect
+    /// to another origin.
+    #[test]
+    fn tts_client_does_not_follow_cross_origin_redirects() {
+        for header in [
+            ("xi-api-key", "redirect-test-key"),
+            ("api-key", "redirect-test-key"),
+            ("authorization", "Bearer redirect-test-key"),
+        ] {
+            let (status, reached_other) = crate::managers::remote_stt::cross_origin_redirect_probe(
+                build_tts_http_client().unwrap(),
+                header,
+            );
+            assert_eq!(status, 302, "{}", header.0);
+            assert!(!reached_other, "{}", header.0);
+        }
+    }
 
     #[test]
     fn elevenlabs_tts_url_has_one_separator_before_the_voice() {
