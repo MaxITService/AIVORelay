@@ -4624,11 +4624,13 @@ fn resolve_profile_for_binding<'a>(
 }
 
 /// Resolve the effective provider/model without changing global settings.
-/// Profile overrides apply only to ordinary dictation bindings.
+/// Profile overrides apply only to ordinary dictation bindings. Fails when the
+/// profile's model override cannot be applied: the caller must then stop
+/// instead of transcribing with another provider.
 fn settings_with_model_override_for_binding(
     mut settings: AppSettings,
     binding_id: &str,
-) -> AppSettings {
+) -> Result<AppSettings, String> {
     if let Some(profile) = resolve_profile_for_binding(&settings, binding_id).cloned() {
         settings.spoken_languages = profile.spoken_languages;
         settings.language_detection = profile.language_detection;
@@ -4639,26 +4641,54 @@ fn settings_with_model_override_for_binding(
         resolve_profile_for_binding(&settings, binding_id),
     );
     if !is_transcribe_binding_id(binding_id) {
-        return settings;
+        return Ok(settings);
     }
 
-    let selection = resolve_profile_for_binding(&settings, binding_id)
-        .and_then(|profile| profile.stt_model_selection_override.clone());
-    if let Some(selection) = selection {
-        if let Err(error) = crate::settings::apply_stt_model_selection(&mut settings, &selection) {
-            warn!(
-                "Ignoring invalid STT model override for binding '{}': {}",
-                binding_id, error
-            );
+    let override_for_profile = resolve_profile_for_binding(&settings, binding_id).and_then(|profile| {
+        profile
+            .stt_model_selection_override
+            .clone()
+            .map(|selection| (profile.name.clone(), selection))
+    });
+    if let Some((profile_name, selection)) = override_for_profile {
+        // Applied all or nothing, so a failure never leaves a half-switched provider.
+        crate::settings::apply_stt_model_selection(&mut settings, &selection).map_err(|error| {
+            model_override_error_message(&profile_name, &error)
+        })?;
+    }
+    Ok(settings)
+}
+
+fn model_override_error_message(profile_name: &str, error: &str) -> String {
+    format!(
+        "The speech-to-text model chosen for profile \"{}\" cannot be used: {} Dictation was not started; choose another model for the profile in Settings.",
+        profile_name,
+        error.trim_end_matches('.').to_string() + "."
+    )
+}
+
+/// Like [`settings_with_model_override_for_binding`], but on failure returns the
+/// settings without the override plus the error, so a start can be prepared
+/// and then refused with a clear message.
+fn settings_with_checked_model_override_for_binding(
+    settings: AppSettings,
+    binding_id: &str,
+) -> (AppSettings, Option<String>) {
+    match settings_with_model_override_for_binding(settings.clone(), binding_id) {
+        Ok(settings) => (settings, None),
+        Err(error) => {
+            warn!("Invalid STT model override for binding '{}': {}", binding_id, error);
+            (settings, Some(error))
         }
     }
-    settings
 }
 
 #[derive(Clone)]
 struct PreparedTranscribeStart {
     settings: AppSettings,
     active_app_context: Option<ActiveAppContext>,
+    /// Set when the profile's model override is invalid: the start must abort.
+    model_override_error: Option<String>,
 }
 
 fn preview_transcribe_start_from_snapshot(
@@ -4670,10 +4700,12 @@ fn preview_transcribe_start_from_snapshot(
     if binding_id == "transcribe" {
         settings.active_profile_id = profile_id.as_deref().unwrap_or("default").to_string();
     }
-    let settings = settings_with_model_override_for_binding(settings, binding_id);
+    let (settings, model_override_error) =
+        settings_with_checked_model_override_for_binding(settings, binding_id);
     PreparedTranscribeStart {
         settings,
         active_app_context,
+        model_override_error,
     }
 }
 
@@ -4716,12 +4748,14 @@ pub(crate) fn prepare_manual_transcribe_settings(
     app: &AppHandle,
     binding_id: &str,
 ) -> AppSettings {
-    let settings = settings_with_model_override_for_binding(get_settings(app), binding_id);
+    let (settings, model_override_error) =
+        settings_with_checked_model_override_for_binding(get_settings(app), binding_id);
     store_pending_transcribe_start(
         binding_id,
         PreparedTranscribeStart {
             settings,
             active_app_context: None,
+            model_override_error,
         },
     )
 }
@@ -4758,8 +4792,10 @@ fn take_pending_transcribe_start(binding_id: &str) -> Option<PreparedTranscribeS
     pending.remove(binding_id)
 }
 
+/// Settings for bindings started outside `TranscribeAction::start`. An invalid
+/// model override is logged and not applied (the selection is atomic).
 fn settings_for_binding(app: &AppHandle, binding_id: &str) -> AppSettings {
-    settings_with_model_override_for_binding(get_settings(app), binding_id)
+    settings_with_checked_model_override_for_binding(get_settings(app), binding_id).0
 }
 
 fn prepared_transcribe_start_for_binding(
@@ -4786,7 +4822,8 @@ fn prepared_transcribe_start_for_binding(
         }
     }
 
-    settings = settings_with_model_override_for_binding(settings, binding_id);
+    let (settings, model_override_error) =
+        settings_with_checked_model_override_for_binding(settings, binding_id);
 
     if active_app_context.is_none()
         && prompt_templates_require_current_app(
@@ -4805,6 +4842,7 @@ fn prepared_transcribe_start_for_binding(
     PreparedTranscribeStart {
         settings,
         active_app_context,
+        model_override_error,
     }
 }
 
@@ -4895,7 +4933,7 @@ mod stt_workflow_tests {
         preview_transcribe_start_from_snapshot, resolve_active_app_window_title,
         gemini_background_output_may_continue, gemini_stream_operation_allows_delivery,
         gemini_early_finalization_delay,
-        settings_with_model_override_for_binding,
+        settings_with_checked_model_override_for_binding, settings_with_model_override_for_binding,
         should_release_vercel_gemini_after_streamed_output, LIVE_SOUND_TRANSCRIPTION_BINDING_ID,
     };
     use crate::active_app::ActiveAppContext;
@@ -4963,15 +5001,55 @@ mod stt_workflow_tests {
         }).unwrap();
 
         settings.active_profile_id = "default".to_string();
-        assert_eq!(settings_with_model_override_for_binding(settings.clone(), "transcribe").selected_model, "new-shared");
+        assert_eq!(settings_with_model_override_for_binding(settings.clone(), "transcribe").unwrap().selected_model, "new-shared");
         settings.active_profile_id = "profile_inherit".to_string();
-        assert_eq!(settings_with_model_override_for_binding(settings.clone(), "transcribe").selected_model, "new-shared");
-        assert_eq!(settings_with_model_override_for_binding(settings.clone(), "transcribe_profile_inherit").selected_model, "new-shared");
+        assert_eq!(settings_with_model_override_for_binding(settings.clone(), "transcribe").unwrap().selected_model, "new-shared");
+        assert_eq!(settings_with_model_override_for_binding(settings.clone(), "transcribe_profile_inherit").unwrap().selected_model, "new-shared");
         settings.active_profile_id = "profile_test".to_string();
-        assert_eq!(settings_with_model_override_for_binding(settings.clone(), "transcribe").selected_model, "pinned-model");
-        assert_eq!(settings_with_model_override_for_binding(settings.clone(), "transcribe_profile_test").selected_model, "pinned-model");
+        assert_eq!(settings_with_model_override_for_binding(settings.clone(), "transcribe").unwrap().selected_model, "pinned-model");
+        assert_eq!(settings_with_model_override_for_binding(settings.clone(), "transcribe_profile_test").unwrap().selected_model, "pinned-model");
         assert_eq!(settings.selected_model, "new-shared");
         assert_eq!(settings.transcription_profiles[1].stt_model_selection_override, Some(explicit));
+    }
+
+    /// Finding 9: an invalid profile override is an error for dictation, and
+    /// the settings it returns are never half switched to another provider.
+    #[test]
+    fn invalid_profile_model_override_aborts_instead_of_switching_provider() {
+        let mut settings = get_default_settings();
+        settings.active_profile_id = "profile_test".to_string();
+        settings.transcription_provider = TranscriptionProvider::RemoteSoniox;
+        settings.remote_stt.provider_preset = "groq".to_string();
+        // Custom cannot be selected while the Remote STT settings are not Custom.
+        settings.transcription_profiles.push(profile_with_selection(SttModelSelection {
+            provider: TranscriptionProvider::RemoteOpenAiCompatible,
+            model_id: "vendor-model".to_string(),
+            provider_preset: "custom".to_string(),
+        }));
+
+        let error = settings_with_model_override_for_binding(settings.clone(), "transcribe")
+            .unwrap_err();
+        assert!(error.contains("\"Test\""), "{error}");
+        assert!(error.contains("Dictation was not started"), "{error}");
+        assert!(
+            settings_with_model_override_for_binding(settings.clone(), "transcribe_profile_test")
+                .is_err()
+        );
+
+        let (fallback, error) =
+            settings_with_checked_model_override_for_binding(settings.clone(), "transcribe");
+        assert!(error.is_some());
+        assert_eq!(fallback.transcription_provider, TranscriptionProvider::RemoteSoniox);
+        assert_eq!(fallback.remote_stt.provider_preset, "groq");
+
+        let prepared = preview_transcribe_start_from_snapshot(
+            settings,
+            "transcribe",
+            Some("profile_test".to_string()),
+            None,
+        );
+        assert!(prepared.model_override_error.is_some());
+        assert_eq!(prepared.settings.transcription_provider, TranscriptionProvider::RemoteSoniox);
     }
 
     #[test]
@@ -4987,15 +5065,18 @@ mod stt_workflow_tests {
         ));
         let global_provider = settings.transcription_provider;
 
-        let active = settings_with_model_override_for_binding(settings.clone(), "transcribe");
+        let active =
+            settings_with_model_override_for_binding(settings.clone(), "transcribe").unwrap();
         let shortcut = settings_with_model_override_for_binding(
             settings.clone(),
             "transcribe_profile_test",
-        );
+        )
+        .unwrap();
         let live = settings_with_model_override_for_binding(
             settings,
             LIVE_SOUND_TRANSCRIPTION_BINDING_ID,
-        );
+        )
+        .unwrap();
 
         assert_eq!(active.transcription_provider, TranscriptionProvider::RemoteDeepgram);
         assert_eq!(shortcut.transcription_provider, TranscriptionProvider::RemoteDeepgram);
@@ -7999,7 +8080,11 @@ pub(crate) fn should_use_live_streaming(settings: &AppSettings) -> bool {
     }
 }
 
-pub(crate) fn settings_for_history_transcription(settings: AppSettings) -> AppSettings {
+/// Fails when the active profile's model override is invalid, instead of
+/// transcribing with another provider.
+pub(crate) fn settings_for_history_transcription(
+    settings: AppSettings,
+) -> Result<AppSettings, String> {
     settings_with_model_override_for_binding(settings, "transcribe")
 }
 
@@ -9029,7 +9114,8 @@ mod transcription_post_process_tests {
         let effective_live = settings_with_model_override_for_binding(
             settings.clone(),
             "transcribe_profile_el_live",
-        );
+        )
+        .unwrap();
         assert!(should_use_elevenlabs_realtime_live(&effective_live));
         assert!(should_use_live_streaming(&effective_live));
         assert_eq!(
@@ -9058,7 +9144,8 @@ mod transcription_post_process_tests {
             model_id: "scribe_v3".to_string(),
         });
         settings.transcription_profiles[0] = profile;
-        let effective_file = settings_with_model_override_for_binding(settings, "transcribe_profile_el_live");
+        let effective_file =
+            settings_with_model_override_for_binding(settings, "transcribe_profile_el_live").unwrap();
         assert!(!should_use_elevenlabs_realtime_live(&effective_file));
         assert!(!should_use_live_streaming(&effective_file));
     }
@@ -9674,14 +9761,29 @@ impl ShortcutAction for TranscribeAction {
             // CLI cannot reliably identify the user's target application.
             // Capture the manually selected profile without sharing pending
             // hotkey snapshots with a concurrent shortcut press.
+            let (settings, model_override_error) =
+                settings_with_checked_model_override_for_binding(get_settings(app), binding_id);
             PreparedTranscribeStart {
-                settings: settings_with_model_override_for_binding(get_settings(app), binding_id),
+                settings,
                 active_app_context: None,
+                model_override_error,
             }
         } else {
             take_pending_transcribe_start(binding_id)
                 .unwrap_or_else(|| prepared_transcribe_start_for_binding(app, binding_id))
         };
+        if let Some(message) = prepared.model_override_error {
+            // Never fall back to another provider or vendor with this audio.
+            error!("Dictation not started for binding '{}': {}", binding_id, message);
+            crate::plus_overlay_state::show_error_overlay_with_message(
+                app,
+                crate::plus_overlay_state::OverlayErrorCategory::Unknown,
+                message.clone(),
+            );
+            emit_remote_stt_error(app, &message, false);
+            reset_toggle_state(app, binding_id);
+            return;
+        }
         let mut settings = prepared.settings;
         let active_app_context = prepared.active_app_context;
         if binding_id != LIVE_SOUND_TRANSCRIPTION_BINDING_ID {

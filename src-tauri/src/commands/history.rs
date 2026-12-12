@@ -110,7 +110,7 @@ pub async fn retry_history_entry_transcription(
         return Err("Recording has no audio samples".to_string());
     }
 
-    let settings = settings_for_history_transcription(crate::settings::get_settings(&app));
+    let settings = settings_for_history_transcription(crate::settings::get_settings(&app))?;
     let profile_id = Some(settings.active_profile_id.clone());
     let replay_guard = if should_use_live_streaming(&settings) {
         Some(HistoryReplayGuard::start(&app, id, samples.len()).map_err(|error| error.to_string())?)
