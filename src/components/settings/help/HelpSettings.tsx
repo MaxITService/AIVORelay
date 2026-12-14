@@ -69,7 +69,7 @@ const SMART_HELP_ACTIONS = [
 const WHATS_NEW_ITEMS = [
   { key: "help.whatsNew.items.noiseCancellation", destination: "general", searchEntryId: "microphone-noise-cancellation" },
   { key: "help.whatsNew.items.microphoneRecovery", destination: "general", searchEntryId: "microphone" },
-  { key: "help.whatsNew.items.whisperChunking", destination: "audioProcessing", searchEntryId: "dictation-whisper-chunking" },
+  { key: "help.whatsNew.items.whisperChunking", destination: "models", searchEntryId: "dictation-whisper-chunking" },
   { key: "help.whatsNew.items.portableKeys", destination: "advanced", searchEntryId: "portable-storage" },
 ] as const;
 

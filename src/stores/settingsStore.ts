@@ -437,6 +437,10 @@ const settingUpdaters: {
     invoke<void>("change_dictation_whisper_chunking_setting", {
       enabled: value ?? false,
     }),
+  whisper_chunk_min_secs: (value) =>
+    commands.changeWhisperChunkMinSecsSetting(Math.round(value as number)),
+  whisper_chunk_max_secs: (value) =>
+    commands.changeWhisperChunkMaxSecsSetting(Math.round(value as number)),
   remember_window_size: (value) =>
     commands.changeRememberWindowSizeSetting(value as boolean),
   remember_window_position: (value) =>

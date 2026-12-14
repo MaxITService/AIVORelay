@@ -8,6 +8,7 @@ use crate::managers::native_streaming_latency;
 use crate::settings::{
     get_settings, AppSettings, ChineseScript, FileTranscriptionChunkingMode, ModelUnloadTimeout,
     NativeStreamingLatencyPreset, OrtAcceleratorSetting, WhisperAcceleratorSetting,
+    WHISPER_CHUNK_MAX_SECS_RANGE, WHISPER_CHUNK_MIN_SECS_RANGE,
 };
 use anyhow::Result;
 use log::{debug, error, info, warn};
@@ -586,27 +587,12 @@ const FILE_TRANSCRIPTION_VAD_PREFILL_FRAMES: usize = 15;
 const FILE_TRANSCRIPTION_VAD_HANGOVER_FRAMES: usize = 15;
 const FILE_TRANSCRIPTION_VAD_ONSET_FRAMES: usize = 2;
 const FILE_TRANSCRIPTION_COHERE_MAX_CHUNK_SECS: f32 = 15.0;
-const WHISPER_DICTATION_MAX_SECS: f32 = 25.0;
-
-enum VadChunkLimit {
-    File(f32),
-    WhisperDictation,
-}
-
-impl VadChunkLimit {
-    fn content_secs(&self, frame_size: usize) -> f32 {
-        match self {
-            Self::File(secs) => *secs,
-            Self::WhisperDictation => {
-                // VAD checks the limit after appending a whole frame. Round down
-                // so even continuous speech fits the Whisper window with padding.
-                let secs = WHISPER_DICTATION_MAX_SECS - 2.0 * FILE_TRANSCRIPTION_CHUNK_PADDING_SECS;
-                let samples = (secs * FILE_TRANSCRIPTION_SAMPLE_RATE) as usize;
-                (samples / frame_size * frame_size) as f32 / FILE_TRANSCRIPTION_SAMPLE_RATE
-            }
-        }
-    }
-}
+const WHISPER_WINDOW_SECS: f32 = 30.0;
+const WHISPER_CHUNK_PAUSE_SECS: f32 = 2.0;
+const WHISPER_CHUNK_QUIET_WINDOW_SECS: f32 = 0.3;
+const WHISPER_CHUNK_VAD_HANGOVER_FRAMES: usize = 5;
+// -48 dBFS: a chunk whose loudest sample is below this is not sent to Whisper.
+const WHISPER_CHUNK_SILENCE_PEAK: f32 = 0.003_981_07;
 
 #[derive(Debug)]
 struct ChunkingVadError(String);
@@ -619,10 +605,191 @@ impl std::fmt::Display for ChunkingVadError {
 
 impl std::error::Error for ChunkingVadError {}
 
-fn should_chunk_whisper_dictation(enabled: bool, arch: &str, sample_count: usize) -> bool {
-    enabled
-        && arch == "whisper"
-        && sample_count > (WHISPER_DICTATION_MAX_SECS * FILE_TRANSCRIPTION_SAMPLE_RATE) as usize
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct WhisperChunkLimits {
+    min_secs: f32,
+    max_secs: f32,
+}
+
+impl WhisperChunkLimits {
+    fn from_settings(settings: &AppSettings) -> Self {
+        let max = settings.whisper_chunk_max_secs.clamp(
+            *WHISPER_CHUNK_MAX_SECS_RANGE.start(),
+            *WHISPER_CHUNK_MAX_SECS_RANGE.end(),
+        );
+        let min = settings
+            .whisper_chunk_min_secs
+            .clamp(
+                *WHISPER_CHUNK_MIN_SECS_RANGE.start(),
+                *WHISPER_CHUNK_MIN_SECS_RANGE.end(),
+            )
+            .min(max - 1);
+        Self {
+            min_secs: min as f32,
+            max_secs: max as f32,
+        }
+    }
+
+    fn max_samples(&self) -> usize {
+        (self.max_secs * FILE_TRANSCRIPTION_SAMPLE_RATE) as usize
+    }
+}
+
+fn should_chunk_whisper_dictation(
+    enabled: bool,
+    arch: &str,
+    sample_count: usize,
+    limits: WhisperChunkLimits,
+) -> bool {
+    enabled && arch == "whisper" && sample_count > limits.max_samples()
+}
+
+fn should_chunk_whisper_file(
+    settings: &AppSettings,
+    sample_count: usize,
+    limits: WhisperChunkLimits,
+) -> bool {
+    !matches!(
+        settings.file_transcription_chunking_mode,
+        FileTranscriptionChunkingMode::Off
+    ) && sample_count > limits.max_samples()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct PlannedWhisperChunk {
+    start: usize,
+    end: usize,
+    reason: &'static str,
+}
+
+/// Plans contiguous Whisper chunks over `audio`. `speech` holds one VAD flag
+/// per full `frame_size` frame (missing flags count as speech). Cuts land on
+/// frame boundaries, every chunk is between `min` and `max` seconds, and no
+/// tail shorter than `min` is left unless the whole recording is shorter. A
+/// remainder that cannot be cut into two parts of at least `min` stays one
+/// chunk while it fits the Whisper window.
+fn plan_whisper_chunks(
+    audio: &[f32],
+    speech: &[bool],
+    frame_size: usize,
+    limits: WhisperChunkLimits,
+) -> Vec<PlannedWhisperChunk> {
+    let to_frames = |secs: f32| secs * FILE_TRANSCRIPTION_SAMPLE_RATE / frame_size as f32;
+    let total = audio.len();
+    let total_frames = total / frame_size;
+    let min_f = (to_frames(limits.min_secs).ceil() as usize).max(1);
+    let max_f = (to_frames(limits.max_secs).floor() as usize).max(min_f + 1);
+    let window_f = to_frames(WHISPER_WINDOW_SECS - 2.0 * FILE_TRANSCRIPTION_CHUNK_PADDING_SECS)
+        .floor() as usize;
+    let pause_f = (to_frames(WHISPER_CHUNK_PAUSE_SECS).ceil() as usize).max(1);
+    let quiet_f = (to_frames(WHISPER_CHUNK_QUIET_WINDOW_SECS).round() as usize).max(1);
+    let relaxed_slack_f = to_frames(2.0) as usize;
+
+    let mut energy_prefix = Vec::with_capacity(total_frames + 1);
+    energy_prefix.push(0.0f64);
+    for frame in audio.chunks_exact(frame_size) {
+        let sum: f64 = frame.iter().map(|&s| f64::from(s) * f64::from(s)).sum();
+        energy_prefix.push(energy_prefix.last().copied().unwrap_or(0.0) + sum);
+    }
+    let is_pause = |frame: usize| !speech.get(frame).copied().unwrap_or(true);
+    let max_samples = limits.max_samples();
+    let min_samples = min_f * frame_size;
+    // A cut is allowed when the rest can still be split into chunks that all
+    // lie between `min` and `max`.
+    let tail_fits = |cut_f: usize| {
+        let rest = total - cut_f * frame_size;
+        rest > 0 && rest >= rest.div_ceil(max_samples) * min_samples
+    };
+
+    // Cut boundary (in frames) within `lo..=hi`: the first pause of at least
+    // `pause_f` frames, otherwise the quietest 300 ms window. Only boundaries
+    // accepted by `allowed` are used.
+    let choose_cut = |chunk_start: usize,
+                      lo: usize,
+                      hi: usize,
+                      allowed: &dyn Fn(usize) -> bool|
+     -> Option<(usize, &'static str)> {
+        let mut frame = chunk_start;
+        while frame < hi.min(total_frames) {
+            if !is_pause(frame) {
+                frame += 1;
+                continue;
+            }
+            let run_start = frame;
+            while frame < total_frames && is_pause(frame) {
+                frame += 1;
+            }
+            let run_end = frame;
+            if run_end - run_start < pause_f {
+                continue;
+            }
+            let (from, to) = (run_start.max(lo), run_end.min(hi));
+            let middle = (run_start + run_end) / 2;
+            if let Some(cut) = (from..=to)
+                .filter(|&cut| allowed(cut))
+                .min_by_key(|&cut| cut.abs_diff(middle))
+            {
+                return Some((cut, "silence_boundary"));
+            }
+        }
+        let mut best: Option<(usize, f64)> = None;
+        for cut in (lo..=hi).filter(|&cut| allowed(cut)) {
+            let window_start = cut.saturating_sub(quiet_f / 2);
+            let window_end = (window_start + quiet_f).min(total_frames);
+            let energy = energy_prefix[window_end] - energy_prefix[window_start];
+            if best.map_or(true, |(_, best_energy)| energy <= best_energy) {
+                best = Some((cut, energy));
+            }
+        }
+        best.map(|(cut, _)| (cut, "quiet_point_near_limit"))
+    };
+
+    let mut chunks = Vec::new();
+    let mut start_f = 0usize;
+    loop {
+        let start = start_f * frame_size;
+        let remaining = total - start;
+        let finish = |chunks: &mut Vec<PlannedWhisperChunk>| {
+            chunks.push(PlannedWhisperChunk {
+                start,
+                end: total,
+                reason: "end_of_file",
+            });
+        };
+        if remaining <= max_samples {
+            finish(&mut chunks);
+            break;
+        }
+        let remaining_f = remaining / frame_size;
+        let (lo, hi) = (start_f + min_f, start_f + max_f.min(remaining_f));
+        let cut = if (lo..=hi).any(|cut| tail_fits(cut)) {
+            choose_cut(start_f, lo, hi, &tail_fits)
+        } else if remaining_f <= window_f {
+            // Two parts of at least `min` are impossible: keep one chunk.
+            finish(&mut chunks);
+            break;
+        } else {
+            // No cut keeps every part between `min` and `max`: split into equal
+            // parts that still fit the Whisper window.
+            let parts = remaining_f.div_ceil(window_f);
+            let target = remaining_f / parts;
+            let relaxed_lo = target
+                .saturating_sub(relaxed_slack_f)
+                .max(remaining_f - (parts - 1) * window_f)
+                .max(1);
+            // Never cut after the equal share, so later parts are not squeezed.
+            let relaxed_hi = target.min(window_f).max(relaxed_lo);
+            choose_cut(start_f, start_f + relaxed_lo, start_f + relaxed_hi, &|_| true)
+        };
+        let (cut_f, reason) = cut.unwrap_or((hi, "quiet_point_near_limit"));
+        chunks.push(PlannedWhisperChunk {
+            start,
+            end: cut_f * frame_size,
+            reason,
+        });
+        start_f = cut_f;
+    }
+    chunks
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2683,10 +2850,12 @@ impl TranscriptionManager {
         chunk_whisper_dictation: bool,
         check_cancelled: &dyn Fn() -> Result<()>,
     ) -> Result<TranscriptionResult> {
+        let limits = WhisperChunkLimits::from_settings(settings);
         let chunk = should_chunk_whisper_dictation(
             chunk_whisper_dictation,
             &session.model().arch(),
             audio.len(),
+            limits,
         );
         let mut recognize = |samples: &[f32]| {
             transcribe_cpp_transcription_with_prompt(
@@ -2703,11 +2872,11 @@ impl TranscriptionManager {
             } else {
                 merge_separator_for_language(effective_language)
             };
-            match self.transcribe_with_vad_chunking(
+            match self.transcribe_with_whisper_chunking(
                 audio,
                 settings,
                 separator,
-                VadChunkLimit::WhisperDictation,
+                limits,
                 check_cancelled,
                 |samples, _| recognize(&padded_chunk_audio(&samples)),
             ) {
@@ -2992,14 +3161,13 @@ impl TranscriptionManager {
                     let is_whisper = session.model().arch() == "whisper";
 
                     if is_whisper {
-                        let (use_chunking, max_chunk_secs) =
-                            chunking_for(FileTranscriptionChunkProfile::Default);
-                        if use_chunking {
-                            match self.transcribe_with_vad_chunking(
+                        let limits = WhisperChunkLimits::from_settings(&settings);
+                        if should_chunk_whisper_file(&settings, audio.len(), limits) {
+                            match self.transcribe_with_whisper_chunking(
                                 &audio,
                                 &settings,
                                 merge_separator,
-                                VadChunkLimit::File(max_chunk_secs),
+                                limits,
                                 &|| self.ensure_file_transcription_not_cancelled(),
                                 |samples, chunk_start_secs| {
                                     self.transcribe_cpp_chunk(
@@ -3079,7 +3247,7 @@ impl TranscriptionManager {
                             &audio,
                             &settings,
                             merge_separator,
-                            VadChunkLimit::File(max_chunk_secs),
+                            max_chunk_secs,
                             &|| self.ensure_file_transcription_not_cancelled(),
                             |samples, chunk_start_secs| {
                                 self.transcribe_parakeet_chunk(
@@ -3319,7 +3487,7 @@ impl TranscriptionManager {
                 audio,
                 settings,
                 merge_separator,
-                VadChunkLimit::File(max_chunk_secs),
+                max_chunk_secs,
                 &|| self.ensure_file_transcription_not_cancelled(),
                 |samples, chunk_start_secs| {
                     self.transcribe_speech_model_chunk(model, samples, chunk_start_secs, options)
@@ -3372,7 +3540,7 @@ impl TranscriptionManager {
         audio: &[f32],
         settings: &AppSettings,
         merge_separator: &str,
-        limit: VadChunkLimit,
+        max_chunk_secs: f32,
         check_cancelled: &dyn Fn() -> Result<()>,
         recognize: F,
     ) -> Result<ChunkedTranscription>
@@ -3393,7 +3561,7 @@ impl TranscriptionManager {
             audio,
             &mut vad,
             merge_separator,
-            limit,
+            max_chunk_secs,
             check_cancelled,
             recognize,
         )
@@ -3403,7 +3571,7 @@ impl TranscriptionManager {
         audio: &[f32],
         vad: &mut dyn Vad,
         merge_separator: &str,
-        limit: VadChunkLimit,
+        max_chunk_secs: f32,
         check_cancelled: &dyn Fn() -> Result<()>,
         mut recognize: impl FnMut(Vec<f32>, f32) -> Result<TranscriptionResult>,
     ) -> Result<ChunkedTranscription> {
@@ -3414,13 +3582,12 @@ impl TranscriptionManager {
             Ok(result)
         };
         let frame_size = vad.frame_size();
-        let max_chunk_secs = limit.content_secs(frame_size);
         let search_secs = FILE_TRANSCRIPTION_SMART_SPLIT_SEARCH_SECS.min(max_chunk_secs / 2.0);
 
         let mut chunk_buffer = Vec::new();
         let mut pending = Vec::new();
         let mut elapsed_samples = 0usize;
-        let mut earliest_prefill_sample = 0;
+        let earliest_prefill_sample = 0;
         let mut chunk_start_sample: Option<usize> = None;
         let mut chunk_results = Vec::new();
         let mut chunk_count = 0usize;
@@ -3471,12 +3638,6 @@ impl TranscriptionManager {
             } else {
                 continue;
             }
-            if matches!(limit, VadChunkLimit::WhisperDictation) {
-                // SmoothedVad can return previous hangover frames at the next onset.
-                // Dictation must not submit any of those samples to Whisper twice.
-                earliest_prefill_sample = elapsed_samples;
-            }
-
             let chunk_secs = chunk_buffer.len() as f32 / FILE_TRANSCRIPTION_SAMPLE_RATE;
             if chunk_secs >= max_chunk_secs {
                 let result = Self::flush_or_split_transcription_chunk(
@@ -3569,6 +3730,87 @@ impl TranscriptionManager {
             merge_transcription_results(chunk_results, merge_separator),
             chunk_count,
             chunking_trace,
+        ))
+    }
+
+    fn transcribe_with_whisper_chunking<F>(
+        &self,
+        audio: &[f32],
+        settings: &AppSettings,
+        merge_separator: &str,
+        limits: WhisperChunkLimits,
+        check_cancelled: &dyn Fn() -> Result<()>,
+        recognize: F,
+    ) -> Result<ChunkedTranscription>
+    where
+        F: FnMut(Vec<f32>, f32) -> Result<TranscriptionResult>,
+    {
+        check_cancelled()?;
+        let vad_model_path = self.resolve_chunking_vad_model_path()?;
+        let silero = ChunkingSileroVad::new(&vad_model_path, settings.vad_threshold)
+            .map_err(|e| ChunkingVadError(format!("Failed to create chunking VAD: {e}")))?;
+        // No prefill: the planner only needs per-frame pause detection.
+        let mut vad = ChunkingSmoothedVad::new(
+            Box::new(silero),
+            0,
+            WHISPER_CHUNK_VAD_HANGOVER_FRAMES,
+            FILE_TRANSCRIPTION_VAD_ONSET_FRAMES,
+        );
+        Self::transcribe_whisper_chunks(
+            audio,
+            &mut vad,
+            merge_separator,
+            limits,
+            check_cancelled,
+            recognize,
+        )
+    }
+
+    /// Whisper chunking shared by dictation and file transcription: chunks are
+    /// planned up front by `plan_whisper_chunks`; chunks below -48 dBFS are
+    /// not recognized.
+    fn transcribe_whisper_chunks(
+        audio: &[f32],
+        vad: &mut dyn Vad,
+        merge_separator: &str,
+        limits: WhisperChunkLimits,
+        check_cancelled: &dyn Fn() -> Result<()>,
+        mut recognize: impl FnMut(Vec<f32>, f32) -> Result<TranscriptionResult>,
+    ) -> Result<ChunkedTranscription> {
+        let frame_size = vad.frame_size();
+        let mut speech = Vec::with_capacity(audio.len() / frame_size);
+        for frame in audio.chunks_exact(frame_size) {
+            check_cancelled()?;
+            speech.push(
+                vad.is_speech(frame)
+                    .map_err(|e| ChunkingVadError(format!("Chunking VAD failed: {e}")))?,
+            );
+        }
+
+        let mut results = Vec::new();
+        let mut trace = Vec::new();
+        for chunk in plan_whisper_chunks(audio, &speech, frame_size, limits) {
+            check_cancelled()?;
+            let samples = &audio[chunk.start..chunk.end];
+            let start_secs = chunk.start as f32 / FILE_TRANSCRIPTION_SAMPLE_RATE;
+            let peak = samples.iter().fold(0.0f32, |peak, s| peak.max(s.abs()));
+            if peak < WHISPER_CHUNK_SILENCE_PEAK {
+                push_chunk_trace(&mut trace, start_secs, samples.len(), "silent_skipped");
+                continue;
+            }
+            push_chunk_trace(&mut trace, start_secs, samples.len(), chunk.reason);
+            let result = recognize(samples.to_vec(), start_secs)?;
+            check_cancelled()?;
+            if !result.text.trim().is_empty() {
+                results.push(result);
+            }
+        }
+
+        let chunk_count = results.len();
+        Ok((
+            merge_transcription_results(results, merge_separator),
+            chunk_count,
+            trace,
         ))
     }
 
@@ -4667,87 +4909,364 @@ mod tests {
         assert_eq!(merged.segments.unwrap().len(), 1);
     }
 
-    #[test]
-    fn dictation_chunking_requires_opt_in_long_audio_and_whisper_architecture() {
-        let limit = 25 * 16_000;
-        assert!(!should_chunk_whisper_dictation(false, "whisper", limit + 1));
-        assert!(!should_chunk_whisper_dictation(true, "parakeet", limit + 1));
-        assert!(!should_chunk_whisper_dictation(true, "whisper", limit));
-        assert!(should_chunk_whisper_dictation(true, "whisper", limit + 1));
+    const TEST_FRAME: usize = 480;
+
+    fn test_limits() -> WhisperChunkLimits {
+        WhisperChunkLimits {
+            min_secs: 12.0,
+            max_secs: 28.0,
+        }
+    }
+
+    /// Alternating (amplitude, seconds) segments rendered at 16 kHz.
+    fn test_audio(segments: &[(f32, f32)]) -> Vec<f32> {
+        segments
+            .iter()
+            .flat_map(|&(amplitude, secs)| {
+                vec![amplitude; (secs * FILE_TRANSCRIPTION_SAMPLE_RATE) as usize]
+            })
+            .collect()
+    }
+
+    fn test_speech_flags(audio: &[f32]) -> Vec<bool> {
+        let mut vad = transcribe_rs::vad::EnergyVad::new(TEST_FRAME, 0.1);
+        audio
+            .chunks_exact(TEST_FRAME)
+            .map(|frame| vad.is_speech(frame).unwrap())
+            .collect()
+    }
+
+    fn secs(samples: usize) -> f32 {
+        samples as f32 / FILE_TRANSCRIPTION_SAMPLE_RATE
+    }
+
+    fn assert_contiguous(plan: &[PlannedWhisperChunk], total: usize) {
+        assert_eq!(plan.first().unwrap().start, 0);
+        assert_eq!(plan.last().unwrap().end, total);
+        assert!(plan.windows(2).all(|pair| pair[0].end == pair[1].start));
     }
 
     #[test]
-    fn long_dictation_splits_on_pauses_and_bounds_continuous_speech_with_padding() {
-        let mut vad = ChunkingSmoothedVad::new(
-            Box::new(transcribe_rs::vad::EnergyVad::new(480, 0.1)),
-            FILE_TRANSCRIPTION_VAD_PREFILL_FRAMES,
-            FILE_TRANSCRIPTION_VAD_HANGOVER_FRAMES,
-            FILE_TRANSCRIPTION_VAD_ONSET_FRAMES,
-        );
-        let mut audio = vec![1.0; 500 * 480];
-        // Just beyond the 15-frame hangover: the next onset's prefill overlaps
-        // the end of the preceding chunk.
-        audio.resize(517 * 480, 0.0);
-        audio.resize(2600 * 480 + 17, 1.0);
-        let mut recognized_speech_samples = 0;
-        let mut phrases = Vec::new();
-        let (result, _, trace) = TranscriptionManager::transcribe_vad_chunks(
+    fn whisper_chunking_requires_opt_in_audio_beyond_the_max_and_whisper_architecture() {
+        let limits = test_limits();
+        let max = 28 * 16_000;
+        assert!(!should_chunk_whisper_dictation(false, "whisper", max + 1, limits));
+        assert!(!should_chunk_whisper_dictation(true, "parakeet", max + 1, limits));
+        assert!(!should_chunk_whisper_dictation(true, "whisper", max, limits));
+        assert!(should_chunk_whisper_dictation(true, "whisper", max + 1, limits));
+        // 25.8 s fits one Whisper window and is transcribed whole.
+        assert!(!should_chunk_whisper_dictation(
+            true,
+            "whisper",
+            (25.8 * 16_000.0) as usize,
+            limits
+        ));
+        for max_secs in [39.0, 40.0] {
+            let raised = WhisperChunkLimits {
+                min_secs: 12.0,
+                max_secs,
+            };
+            let raised_max = (max_secs * 16_000.0) as usize;
+            assert!(!should_chunk_whisper_dictation(
+                true,
+                "whisper",
+                raised_max,
+                raised
+            ));
+            assert!(should_chunk_whisper_dictation(
+                true,
+                "whisper",
+                raised_max + 1,
+                raised
+            ));
+        }
+    }
+
+    #[test]
+    fn whisper_file_chunking_follows_the_mode_and_the_whisper_max() {
+        let limits = test_limits();
+        let mut settings = crate::settings::get_default_settings();
+        settings.file_transcription_chunking_mode = FileTranscriptionChunkingMode::Auto;
+        assert!(!should_chunk_whisper_file(&settings, 28 * 16_000, limits));
+        assert!(should_chunk_whisper_file(&settings, 28 * 16_000 + 1, limits));
+        for max_secs in [39.0, 40.0] {
+            let raised = WhisperChunkLimits {
+                min_secs: 12.0,
+                max_secs,
+            };
+            let raised_max = (max_secs * 16_000.0) as usize;
+            assert!(!should_chunk_whisper_file(&settings, raised_max, raised));
+            assert!(should_chunk_whisper_file(&settings, raised_max + 1, raised));
+        }
+        settings.file_transcription_chunking_mode = FileTranscriptionChunkingMode::Off;
+        assert!(!should_chunk_whisper_file(&settings, 600 * 16_000, limits));
+    }
+
+    #[test]
+    fn whisper_limits_are_clamped_to_the_supported_ranges() {
+        let mut settings = crate::settings::get_default_settings();
+        let defaults = WhisperChunkLimits::from_settings(&settings);
+        assert_eq!((defaults.min_secs, defaults.max_secs), (12.0, 28.0));
+        settings.whisper_chunk_max_secs = 39;
+        let explicit_39 = WhisperChunkLimits::from_settings(&settings);
+        assert_eq!((explicit_39.min_secs, explicit_39.max_secs), (12.0, 39.0));
+        settings.whisper_chunk_min_secs = 20;
+        settings.whisper_chunk_max_secs = 40;
+        let explicit_40 = WhisperChunkLimits::from_settings(&settings);
+        assert_eq!((explicit_40.min_secs, explicit_40.max_secs), (20.0, 40.0));
+        settings.whisper_chunk_min_secs = 40;
+        settings.whisper_chunk_max_secs = 5;
+        let limits = WhisperChunkLimits::from_settings(&settings);
+        assert_eq!((limits.min_secs, limits.max_secs), (14.0, 15.0));
+        settings.whisper_chunk_min_secs = 1;
+        settings.whisper_chunk_max_secs = 99;
+        let limits = WhisperChunkLimits::from_settings(&settings);
+        assert_eq!((limits.min_secs, limits.max_secs), (5.0, 40.0));
+    }
+
+    #[test]
+    fn recording_that_fits_the_max_is_one_chunk() {
+        for total_secs in [3.0, 25.8, 28.0] {
+            let audio = test_audio(&[(1.0, total_secs)]);
+            let plan = plan_whisper_chunks(&audio, &test_speech_flags(&audio), TEST_FRAME, test_limits());
+            assert_eq!(plan.len(), 1);
+            assert_contiguous(&plan, audio.len());
+        }
+        let raised = WhisperChunkLimits {
+            min_secs: 12.0,
+            max_secs: 40.0,
+        };
+        for total_secs in [3.0, 28.0, 39.0, 40.0] {
+            let audio = test_audio(&[(1.0, total_secs)]);
+            let plan = plan_whisper_chunks(&audio, &test_speech_flags(&audio), TEST_FRAME, raised);
+            assert_eq!(plan.len(), 1);
+            assert_contiguous(&plan, audio.len());
+        }
+    }
+
+    #[test]
+    fn long_recording_is_cut_at_pauses_within_min_and_max() {
+        // 78 s of speech with a 2.5 s pause every ~11.5 s.
+        let mut segments = Vec::new();
+        for _ in 0..6 {
+            segments.push((1.0, 9.0));
+            segments.push((0.0, 2.5));
+        }
+        segments.push((1.0, 9.0));
+        let audio = test_audio(&segments);
+        assert!((secs(audio.len()) - 78.0).abs() < 0.01);
+        let plan = plan_whisper_chunks(&audio, &test_speech_flags(&audio), TEST_FRAME, test_limits());
+        assert_contiguous(&plan, audio.len());
+        assert_eq!(plan.len(), 5, "{plan:?}");
+        for chunk in &plan {
+            let len = secs(chunk.end - chunk.start);
+            assert!((12.0..=28.0).contains(&len), "{len}s in {plan:?}");
+        }
+        assert!(plan[..3]
+            .iter()
+            .all(|chunk| chunk.reason == "silence_boundary"));
+        // The first pause that starts after 12 s (20.5-23.0 s) is the first cut;
+        // the 9.0-11.5 s pause ends before the minimum length.
+        let first_cut = secs(plan[0].end);
+        assert!((20.5..=23.0).contains(&first_cut), "{first_cut}");
+    }
+
+    #[test]
+    fn continuous_speech_is_cut_at_the_quietest_300ms_window() {
+        // A 0.4 s dip is shorter than a 2 s pause, so it only wins on energy.
+        let audio = test_audio(&[(1.0, 19.8), (0.0, 0.4), (1.0, 19.8)]);
+        let plan = plan_whisper_chunks(&audio, &test_speech_flags(&audio), TEST_FRAME, test_limits());
+        assert_eq!(plan.len(), 2);
+        assert_eq!(plan[0].reason, "quiet_point_near_limit");
+        assert!((secs(plan[0].end) - 20.0).abs() < 0.3, "{plan:?}");
+    }
+
+    #[test]
+    fn long_recording_uses_raised_whisper_max_up_to_40s() {
+        let limits = WhisperChunkLimits {
+            min_secs: 12.0,
+            max_secs: 40.0,
+        };
+        let audio = test_audio(&[(1.0, 34.0), (0.0, 2.5), (1.0, 34.0)]);
+        let plan = plan_whisper_chunks(&audio, &test_speech_flags(&audio), TEST_FRAME, limits);
+        assert_contiguous(&plan, audio.len());
+        assert_eq!(plan.len(), 2, "{plan:?}");
+        assert_eq!(plan[0].reason, "silence_boundary");
+        for chunk in &plan {
+            let len = secs(chunk.end - chunk.start);
+            assert!((34.0..=36.5).contains(&len), "{len}s in {plan:?}");
+        }
+    }
+
+    #[test]
+    fn no_short_tail_is_left_for_any_length_or_limits() {
+        for (min_secs, max_secs) in [
+            (12.0, 28.0),
+            (5.0, 15.0),
+            (20.0, 28.0),
+            (14.0, 15.0),
+            (12.0, 40.0),
+            (20.0, 39.0),
+            (20.0, 40.0),
+        ] {
+            let limits = WhisperChunkLimits { min_secs, max_secs };
+            let max_allowed_secs =
+                max_secs.max(WHISPER_WINDOW_SECS - 2.0 * FILE_TRANSCRIPTION_CHUNK_PADDING_SECS);
+            let mut total_secs = min_secs;
+            while total_secs < 200.0 {
+                let audio = test_audio(&[(1.0, total_secs)]);
+                let plan = plan_whisper_chunks(&audio, &test_speech_flags(&audio), TEST_FRAME, limits);
+                assert_contiguous(&plan, audio.len());
+                for (index, chunk) in plan.iter().enumerate() {
+                    let len = secs(chunk.end - chunk.start);
+                    // Without a cut that keeps every part within min and max, parts are balanced.
+                    let feasible = (1..=20)
+                        .any(|n| n as f32 * min_secs + 0.1 <= total_secs && total_secs <= n as f32 * max_secs - 0.1);
+                    let floor = if feasible {
+                        min_secs
+                    } else {
+                        (total_secs / plan.len() as f32 - 2.1).min(min_secs)
+                    };
+                    assert!(len >= floor - 0.05, "{len}s < {floor} for {total_secs}s");
+                    assert!(
+                        len <= max_allowed_secs + 0.001,
+                        "{len}s over ceiling {max_allowed_secs} for {total_secs}s"
+                    );
+                    // When a cut within min and max exists, max holds.
+                    assert!(
+                        !feasible || len <= max_secs + 0.001,
+                        "{len}s (chunk {index}) over max {max_secs} for {total_secs}s"
+                    );
+                }
+                total_secs += 0.7;
+            }
+        }
+        // Not enough room for two chunks of 20 s: stays one window-sized chunk.
+        let audio = test_audio(&[(1.0, 29.0)]);
+        let limits = WhisperChunkLimits {
+            min_secs: 20.0,
+            max_secs: 28.0,
+        };
+        let plan = plan_whisper_chunks(&audio, &test_speech_flags(&audio), TEST_FRAME, limits);
+        assert_eq!(plan.len(), 1);
+        // Above the 30 s Whisper window, an infeasible remainder splits into balanced
+        // window-sized chunks instead of leaving a short tail or exceeding max.
+        let audio = test_audio(&[(1.0, 39.5)]);
+        let limits = WhisperChunkLimits {
+            min_secs: 20.0,
+            max_secs: 39.0,
+        };
+        let plan = plan_whisper_chunks(&audio, &test_speech_flags(&audio), TEST_FRAME, limits);
+        assert_eq!(plan.len(), 2);
+        assert_contiguous(&plan, audio.len());
+        for chunk in &plan {
+            let len = secs(chunk.end - chunk.start);
+            assert!(
+                len <= 29.5 + 0.001,
+                "{len}s over the 30 s Whisper window in {plan:?}"
+            );
+            assert!(len >= 17.5, "{len}s left a short tail in {plan:?}");
+        }
+    }
+
+    #[test]
+    fn short_tail_pulls_the_previous_cut_earlier() {
+        // A cut at the 28 s max would leave a 4 s tail, so the cut moves earlier.
+        let audio = test_audio(&[(1.0, 27.0), (0.0, 2.5), (1.0, 2.5)]);
+        let plan = plan_whisper_chunks(&audio, &test_speech_flags(&audio), TEST_FRAME, test_limits());
+        assert_eq!(plan.len(), 2);
+        assert!(secs(plan[1].end - plan[1].start) >= 12.0, "{plan:?}");
+    }
+
+    #[test]
+    fn silent_chunks_are_not_sent_and_chunks_are_recognized_with_their_start() {
+        let audio = test_audio(&[(0.0, 30.0), (1.0, 30.0)]);
+        let mut vad = transcribe_rs::vad::EnergyVad::new(TEST_FRAME, 0.1);
+        let mut calls = Vec::new();
+        let (result, chunk_count, trace) = TranscriptionManager::transcribe_whisper_chunks(
             &audio,
             &mut vad,
             " ",
-            VadChunkLimit::WhisperDictation,
+            test_limits(),
             &|| Ok(()),
-            |samples, _| {
-                let padded = padded_chunk_audio(&samples);
-                assert!(padded.len() <= 25 * 16_000);
-                recognized_speech_samples += padded.iter().filter(|&&s| s == 1.0).count();
-                let text = format!("Phrase {}.", phrases.len() + 1);
-                phrases.push(text.clone());
+            |samples, start_secs| {
+                assert!(samples.iter().fold(0.0f32, |p, s| p.max(s.abs())) >= WHISPER_CHUNK_SILENCE_PEAK);
+                calls.push((start_secs, secs(samples.len())));
                 Ok(TranscriptionResult {
-                    text,
+                    text: format!("Part {}.", calls.len()),
                     segments: None,
                 })
             },
         )
         .unwrap();
-        assert_eq!(trace[0].reason, "silence_boundary");
-        assert!(trace
-            .windows(2)
-            .all(|pair| pair[0].end_secs <= pair[1].start_secs + 0.0001));
-        assert!(trace
+        assert!(trace.iter().any(|entry| entry.reason == "silent_skipped"));
+        let sent: Vec<_> = trace
             .iter()
-            .any(|entry| entry.reason == "quiet_point_near_limit"));
-        assert_eq!(recognized_speech_samples, audio.len() - 17 * 480);
-        assert_eq!(result.text, phrases.join(" "));
+            .filter(|entry| entry.reason != "silent_skipped")
+            .collect();
+        assert_eq!(sent.len(), calls.len());
+        assert_eq!(chunk_count, calls.len());
+        for (entry, (start, len)) in sent.iter().zip(&calls) {
+            assert!((entry.start_secs - start).abs() < 0.001);
+            assert!((entry.duration_secs - len).abs() < 0.001);
+            assert!(*len >= 12.0);
+        }
+        assert!(calls[0].0 >= 12.0);
+        assert!(result.text.starts_with("Part 1."));
     }
 
     #[test]
-    fn cancellation_stops_recognition_between_vad_or_fixed_fallback_chunks() {
-        for sample in [0.0, 1.0] {
-            let mut vad = transcribe_rs::vad::EnergyVad::new(480, 0.1);
-            let cancelled = std::cell::Cell::new(false);
+    fn audio_below_minus_48_dbfs_is_skipped_but_quiet_speech_is_sent() {
+        for (amplitude, expect_calls) in [(0.002f32, false), (0.01, true)] {
+            let audio = test_audio(&[(amplitude, 40.0)]);
+            let mut vad = transcribe_rs::vad::EnergyVad::new(TEST_FRAME, 0.1);
             let mut calls = 0;
-            let result = TranscriptionManager::transcribe_vad_chunks(
-                &vec![sample; 30 * 16_000],
+            let (result, _, _) = TranscriptionManager::transcribe_whisper_chunks(
+                &audio,
                 &mut vad,
                 " ",
-                VadChunkLimit::WhisperDictation,
-                &|| {
-                    anyhow::ensure!(!cancelled.get(), "recording cancelled");
-                    Ok(())
-                },
+                test_limits(),
+                &|| Ok(()),
                 |_, _| {
                     calls += 1;
-                    cancelled.set(true);
                     Ok(TranscriptionResult {
-                        text: "partial".into(),
+                        text: "x".into(),
                         segments: None,
                     })
                 },
-            );
-            assert_eq!(calls, 1);
-            assert_eq!(result.err().unwrap().to_string(), "recording cancelled");
+            )
+            .unwrap();
+            assert_eq!(calls > 0, expect_calls);
+            assert_eq!(result.text.is_empty(), !expect_calls);
         }
+    }
+
+    #[test]
+    fn cancellation_stops_whisper_chunk_recognition_between_chunks() {
+        let audio = test_audio(&[(1.0, 70.0)]);
+        let mut vad = transcribe_rs::vad::EnergyVad::new(TEST_FRAME, 0.1);
+        let cancelled = std::cell::Cell::new(false);
+        let mut calls = 0;
+        let result = TranscriptionManager::transcribe_whisper_chunks(
+            &audio,
+            &mut vad,
+            " ",
+            test_limits(),
+            &|| {
+                anyhow::ensure!(!cancelled.get(), "recording cancelled");
+                Ok(())
+            },
+            |_, _| {
+                calls += 1;
+                cancelled.set(true);
+                Ok(TranscriptionResult {
+                    text: "partial".into(),
+                    segments: None,
+                })
+            },
+        );
+        assert_eq!(calls, 1);
+        assert_eq!(result.err().unwrap().to_string(), "recording cancelled");
     }
 
     #[test]
