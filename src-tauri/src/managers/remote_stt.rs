@@ -1518,8 +1518,15 @@ impl RemoteSttManager {
             if translate_to_english {
                 return Err(anyhow!("Astra supports transcription only. Disable translation to English."));
             }
-            let effort = crate::settings::get_settings(&self.app_handle).astra_reasoning_effort;
-            return super::astra_stt::transcribe(&self.client, settings, audio_samples, &effort)
+            let app_settings = crate::settings::get_settings(&self.app_handle);
+            let prompt = crate::settings::resolve_astra_prompt(&app_settings);
+            return super::astra_stt::transcribe(
+                &self.client,
+                settings,
+                audio_samples,
+                &app_settings.astra_reasoning_effort,
+                &prompt,
+            )
                 .await
                 .map(|text| RemoteFileTranscription { text, ..Default::default() })
                 .map_err(|error| {

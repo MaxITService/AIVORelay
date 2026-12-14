@@ -4443,6 +4443,92 @@ pub fn change_astra_reasoning_effort_setting(app: AppHandle, effort: String) -> 
     Ok(())
 }
 
+fn validate_astra_prompt_fields(name: &str, prompt: &str) -> Result<(), String> {
+    if name.trim().is_empty() {
+        return Err("Prompt name cannot be empty".to_string());
+    }
+    if prompt.trim().is_empty() {
+        return Err("Prompt text cannot be empty".to_string());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn add_astra_prompt(app: AppHandle, name: String, prompt: String) -> Result<LLMPrompt, String> {
+    validate_astra_prompt_fields(&name, &prompt)?;
+    let mut settings = settings::get_settings(&app);
+
+    let new_prompt = LLMPrompt {
+        id: format!("astra_prompt_{}", chrono::Utc::now().timestamp_millis()),
+        name,
+        prompt,
+    };
+
+    settings.astra_prompts.push(new_prompt.clone());
+    settings::write_settings(&app, settings);
+
+    Ok(new_prompt)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn update_astra_prompt(
+    app: AppHandle,
+    id: String,
+    name: String,
+    prompt: String,
+) -> Result<(), String> {
+    validate_astra_prompt_fields(&name, &prompt)?;
+    let mut settings = settings::get_settings(&app);
+
+    let existing_prompt = settings
+        .astra_prompts
+        .iter_mut()
+        .find(|p| p.id == id)
+        .ok_or_else(|| format!("Prompt with id '{}' not found", id))?;
+    existing_prompt.name = name;
+    existing_prompt.prompt = prompt;
+    settings::write_settings(&app, settings);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn delete_astra_prompt(app: AppHandle, id: String) -> Result<(), String> {
+    if id == settings::ASTRA_DEFAULT_PROMPT_ID {
+        return Err("The built-in Astra prompt cannot be deleted".to_string());
+    }
+    let mut settings = settings::get_settings(&app);
+
+    let original_len = settings.astra_prompts.len();
+    settings.astra_prompts.retain(|p| p.id != id);
+    if settings.astra_prompts.len() == original_len {
+        return Err(format!("Prompt with id '{}' not found", id));
+    }
+
+    if settings.astra_selected_prompt_id.as_ref() == Some(&id) {
+        settings.astra_selected_prompt_id = Some(settings::ASTRA_DEFAULT_PROMPT_ID.to_string());
+    }
+
+    settings::write_settings(&app, settings);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn set_astra_selected_prompt(app: AppHandle, id: String) -> Result<(), String> {
+    let mut settings = settings::get_settings(&app);
+
+    if !settings.astra_prompts.iter().any(|p| p.id == id) {
+        return Err(format!("Prompt with id '{}' not found", id));
+    }
+
+    settings.astra_selected_prompt_id = Some(id);
+    settings::write_settings(&app, settings);
+    Ok(())
+}
+
 #[tauri::command]
 #[specta::specta]
 pub fn change_openai_realtime_whisper_delay_setting(
