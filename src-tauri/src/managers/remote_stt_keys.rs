@@ -13,6 +13,11 @@
 //!   Its vendor cannot be proven, so it is never used automatically; it is only
 //!   offered for explicit reuse while Groq, OpenAI or a Custom server has no key.
 //!
+//! Keys saved by release 1.0.60 are migrated once at startup (see
+//! [`migrate_previous_release_keys`]): a copy of a key that already has its own
+//! slot is dropped, and a key whose only possible destination is unambiguous
+//! moves there. Anything else stays where it is and is only offered for reuse.
+//!
 //! The list of Custom origins with a saved key and user labels are not
 //! secret and live in a small JSON file in the app data folder (the OS
 //! credential vault cannot be enumerated and limits the size of one entry).
@@ -611,15 +616,23 @@ fn write_meta_after_key_change(store: &dyn RemoteSttKeyStore, meta: &KeyMeta) {
 // Save / clear
 // ============================================================================
 
+/// Every slot a key can be saved in on purpose: dedicated providers, one slot
+/// per built-in provider and one per known Custom origin.
+fn scoped_key_users(custom_origins: &[String]) -> Vec<String> {
+    let mut users = vec!["soniox".to_string(), "deepgram".to_string()];
+    users.extend(["groq", "openai", "vercel", "google", "reson8", "elevenlabs", "openrouter"].map(provider_user));
+    users.extend(custom_origins.iter().map(|origin| custom_origin_user(origin)));
+    users
+}
+
 // Only drop the label when no other saved copy uses it. If a vault read
 // fails, keep the label rather than losing the name of an inaccessible copy.
 fn forget_last_copy(store: &dyn RemoteSttKeyStore, meta: &mut KeyMeta, user: &str, key: &str) {
     if key.trim().is_empty() { return; }
     let id = key_id(key);
     if !meta.labels.contains_key(&id) { return; }
-    let mut users = vec![legacy_custom_user(), legacy_unscoped_user().into(), "soniox".into(), "deepgram".into()];
-    users.extend(["groq", "openai", "vercel", "google", "reson8", "elevenlabs", "openrouter"].map(provider_user));
-    users.extend(meta.custom_origins.iter().map(|origin| custom_origin_user(origin)));
+    let mut users = vec![legacy_custom_user(), legacy_unscoped_user().into()];
+    users.extend(scoped_key_users(&meta.custom_origins));
     for other in users {
         if other == user { continue; }
         match store.read(&other) {
@@ -913,8 +926,81 @@ pub(crate) fn reuse_saved_api_key_in(
 }
 
 // ============================================================================
+// One-time migration of keys saved by release 1.0.60
+// ============================================================================
+
+/// Release 1.0.60 kept one Custom key for whatever server was configured and
+/// an older unscoped key that served Groq, OpenAI and Custom. Per legacy slot:
+/// 1. a key already saved in a slot of its own is a duplicate and is deleted;
+/// 2. otherwise it moves to the slot 1.0.60 would have sent it to for the
+///    current settings, if that slot is empty;
+/// 3. otherwise it stays, and the user decides (reuse or delete).
+///
+/// Runs under the credential lock, is safe to repeat, and never stops the app:
+/// problems are logged and the key stays where it is. A key is always written
+/// and read back before the old copy is deleted.
+fn migrate_previous_release_keys_in(store: &dyn RemoteSttKeyStore, settings: &RemoteSttSettings) {
+    let _guard = lock_credential_mutations();
+    // Custom first: a moved Custom key can then make the shared key a duplicate.
+    let custom_target = matches!(key_slot(settings), KeySlot::CustomOrigin { .. });
+    for (legacy_user, may_move) in [
+        (legacy_custom_user(), custom_target),
+        (legacy_unscoped_user().to_string(), may_offer_legacy_shared(&key_slot(settings))),
+    ] {
+        if let Err(error) = migrate_previous_key(store, settings, &legacy_user, may_move) {
+            log::warn!("Could not migrate the saved API key {}: {:#}", legacy_user, error);
+        }
+    }
+}
+
+fn migrate_previous_key(
+    store: &dyn RemoteSttKeyStore, settings: &RemoteSttSettings, legacy_user: &str, may_move: bool,
+) -> Result<()> {
+    let key = store.read(legacy_user)?;
+    let key = key.trim();
+    if key.is_empty() {
+        return Ok(());
+    }
+    let slot = key_slot(settings);
+    let mut origins = store.read_meta().map(|meta| meta.custom_origins).unwrap_or_default();
+    if let KeySlot::CustomOrigin { origin, .. } = &slot {
+        origins.push(origin.clone());
+    }
+    let duplicate = scoped_key_users(&origins)
+        .iter()
+        .any(|user| store.read(user).is_ok_and(|saved| saved.trim() == key));
+    if duplicate {
+        store.delete(legacy_user)?;
+        log::info!("Removed the old API key {}: the same key is saved for its provider.", legacy_user);
+        return Ok(());
+    }
+    if !may_move {
+        return Ok(());
+    }
+    let target = slot_user(&slot)?.to_string();
+    if !store.read(&target)?.trim().is_empty() {
+        return Ok(());
+    }
+    save_to_slot(store, slot, key, None)?;
+    if store.read(&target)?.trim() != key {
+        if let Err(error) = store.delete(&target) {
+            log::warn!("Failed to remove an unconfirmed API key copy: {}", error);
+        }
+        bail!("The API key could not be confirmed after moving it");
+    }
+    store.delete(legacy_user)?;
+    log::info!("Moved the old API key {} to {}.", legacy_user, target);
+    Ok(())
+}
+
+// ============================================================================
 // Public API on the real store
 // ============================================================================
+
+/// Call once at startup, after [`init`] and the key store are ready.
+pub fn migrate_previous_release_keys(settings: &RemoteSttSettings) {
+    migrate_previous_release_keys_in(&OsKeyStore, settings)
+}
 
 pub(crate) fn get_remote_stt_api_key_for_request(
     settings: &RemoteSttSettings,
@@ -1607,9 +1693,8 @@ mod tests {
     }
 
     #[test]
-    fn all_sources_remain_selectable_and_legacy_state_never_moves_keys() {
+    fn all_sources_remain_selectable_and_offering_never_moves_keys() {
         let store = MemoryStore::with(&[(LEGACY_CUSTOM, "custom-old"), (LEGACY_SHARED, "shared")]);
-        store.set_raw_meta(r#"{"legacyCustomMigration":{"state":"copied","origin":"https://old.example:443"}}"#);
         for name in ["a", "b"] {
             set_api_key_in(&store, &custom(&format!("https://{name}.example")), name).unwrap();
         }
@@ -1621,6 +1706,184 @@ mod tests {
         assert_eq!(key_for(&store, &target).as_deref(), Some("a"));
         assert_eq!(store.get(LEGACY_CUSTOM).as_deref(), Some("custom-old"));
         assert_eq!(store.get(LEGACY_SHARED).as_deref(), Some("shared"));
+    }
+
+    fn migrate(store: &MemoryStore, settings: &RemoteSttSettings) {
+        migrate_previous_release_keys_in(store, settings);
+    }
+
+    const CUSTOM_SLOT: &str = "remote_stt_api_key_custom@https://stt.example.com:443";
+
+    #[test]
+    fn migration_drops_legacy_copies_of_keys_saved_in_their_own_slot() {
+        let store = MemoryStore::with(&[
+            (LEGACY_CUSTOM, "dup-custom"), (LEGACY_SHARED, "dup-deepgram"),
+            ("deepgram", "dup-deepgram"), ("remote_stt_api_key_vercel", "dup-custom"),
+        ]);
+        migrate(&store, &openai());
+        assert_eq!(store.get(LEGACY_CUSTOM), None);
+        assert_eq!(store.get(LEGACY_SHARED), None);
+        assert_eq!(store.get("remote_stt_api_key_vercel").as_deref(), Some("dup-custom"));
+        assert_eq!(store.get("deepgram").as_deref(), Some("dup-deepgram"));
+        assert_eq!(store.get("remote_stt_api_key_openai"), None);
+    }
+
+    #[test]
+    fn migration_drops_a_legacy_copy_of_a_custom_origin_key() {
+        let store = MemoryStore::default();
+        set_api_key_in(&store, &custom("https://other.example.com"), "same").unwrap();
+        store.keys.lock().unwrap().insert(LEGACY_SHARED.into(), " same \n".into());
+        migrate(&store, &groq());
+        assert_eq!(store.get(LEGACY_SHARED), None);
+        assert_eq!(store.get("remote_stt_api_key_groq"), None);
+    }
+
+    #[test]
+    fn migration_moves_the_old_custom_key_to_the_current_server() {
+        let store = MemoryStore::with(&[(LEGACY_CUSTOM, "old-custom")]);
+        let current = custom("https://STT.example.com/v1");
+        migrate(&store, &current);
+        assert_eq!(store.get(CUSTOM_SLOT).as_deref(), Some("old-custom"));
+        assert_eq!(store.get(LEGACY_CUSTOM), None);
+        assert_eq!(key_for(&store, &current).as_deref(), Some("old-custom"));
+        let meta = store.read_meta().unwrap();
+        assert_eq!(meta.custom_origins, vec!["https://stt.example.com:443".to_string()]);
+        assert_eq!(meta.labels.get(&key_id("old-custom")).map(|l| l.number), Some(1));
+        // The moved key is now a known origin that can be reused elsewhere.
+        let offer = key_reuse_offer_in(&store, &custom("https://third.example.com")).unwrap().unwrap();
+        assert_eq!(offer.source_kind, RemoteSttKeyReuseSourceKind::CustomOrigin);
+        assert_eq!(offer.key_number, 1);
+    }
+
+    #[test]
+    fn migration_keeps_the_label_of_an_already_labelled_key() {
+        let store = MemoryStore::with(&[(LEGACY_CUSTOM, "old-custom")]);
+        let current = custom("https://stt.example.com");
+        // The reuse offer labelled the legacy key before the move.
+        key_reuse_offers_in(&store, &current).unwrap();
+        let before = store.read_meta().unwrap().labels.get(&key_id("old-custom")).cloned().unwrap();
+        migrate(&store, &current);
+        assert_eq!(store.read_meta().unwrap().labels.get(&key_id("old-custom")), Some(&before));
+        assert_eq!(store.get(LEGACY_CUSTOM), None);
+    }
+
+    #[test]
+    fn migration_keeps_the_old_custom_key_when_there_is_no_clear_destination() {
+        let key = [(LEGACY_CUSTOM, "old-custom")];
+        // Not on Custom, Custom without a usable URL, or the server already has another key.
+        for current in [groq(), custom(""), custom("ftp://stt.example.com")] {
+            let store = MemoryStore::with(&key);
+            migrate(&store, &current);
+            assert_eq!(store.get(LEGACY_CUSTOM).as_deref(), Some("old-custom"));
+            assert_eq!(store.key_count(), 1);
+        }
+        let store = MemoryStore::with(&[(LEGACY_CUSTOM, "old-custom"), (CUSTOM_SLOT, "other")]);
+        migrate(&store, &custom("https://stt.example.com"));
+        assert_eq!(store.get(LEGACY_CUSTOM).as_deref(), Some("old-custom"));
+        assert_eq!(store.get(CUSTOM_SLOT).as_deref(), Some("other"));
+    }
+
+    #[test]
+    fn migration_moves_the_unscoped_key_to_the_current_groq_openai_or_custom_slot() {
+        for (current, slot) in [
+            (groq(), "remote_stt_api_key_groq"),
+            (openai(), "remote_stt_api_key_openai"),
+            (custom("https://stt.example.com"), CUSTOM_SLOT),
+        ] {
+            let store = MemoryStore::with(&[(LEGACY_SHARED, "shared")]);
+            migrate(&store, &current);
+            assert_eq!(store.get(slot).as_deref(), Some("shared"), "{slot}");
+            assert_eq!(store.get(LEGACY_SHARED), None);
+            assert_eq!(key_for(&store, &current).as_deref(), Some("shared"));
+        }
+    }
+
+    #[test]
+    fn migration_keeps_the_unscoped_key_for_other_providers_or_a_taken_slot() {
+        for current in [
+            settings(REMOTE_STT_PRESET_VERCEL, "https://ai-gateway.vercel.sh/v1"),
+            settings("openrouter", "https://openrouter.ai/api/v1"),
+            custom(""),
+        ] {
+            let store = MemoryStore::with(&[(LEGACY_SHARED, "shared")]);
+            migrate(&store, &current);
+            assert_eq!(store.get(LEGACY_SHARED).as_deref(), Some("shared"));
+            assert_eq!(store.key_count(), 1);
+        }
+        let store = MemoryStore::with(&[(LEGACY_SHARED, "shared"), ("remote_stt_api_key_groq", "own")]);
+        migrate(&store, &groq());
+        assert_eq!(store.get(LEGACY_SHARED).as_deref(), Some("shared"));
+        assert_eq!(store.get("remote_stt_api_key_groq").as_deref(), Some("own"));
+    }
+
+    #[test]
+    fn migration_of_both_legacy_slots_on_custom_keeps_the_different_unscoped_key() {
+        let store = MemoryStore::with(&[(LEGACY_CUSTOM, "old-custom"), (LEGACY_SHARED, "shared")]);
+        migrate(&store, &custom("https://stt.example.com"));
+        assert_eq!(store.get(CUSTOM_SLOT).as_deref(), Some("old-custom"));
+        assert_eq!(store.get(LEGACY_CUSTOM), None);
+        assert_eq!(store.get(LEGACY_SHARED).as_deref(), Some("shared"));
+
+        // Same key in both: the moved Custom key makes the unscoped copy a duplicate.
+        let store = MemoryStore::with(&[(LEGACY_CUSTOM, "same"), (LEGACY_SHARED, "same")]);
+        migrate(&store, &custom("https://stt.example.com"));
+        assert_eq!(store.get(CUSTOM_SLOT).as_deref(), Some("same"));
+        assert_eq!(store.get(LEGACY_CUSTOM), None);
+        assert_eq!(store.get(LEGACY_SHARED), None);
+    }
+
+    #[test]
+    fn migration_is_idempotent() {
+        let store = MemoryStore::with(&[(LEGACY_CUSTOM, "old-custom"), (LEGACY_SHARED, "shared")]);
+        let current = groq();
+        migrate(&store, &current);
+        let keys = store.keys.lock().unwrap().clone();
+        let meta = store.raw_meta();
+        migrate(&store, &current);
+        migrate(&store, &current);
+        assert_eq!(*store.keys.lock().unwrap(), keys);
+        assert_eq!(store.raw_meta(), meta);
+        assert_eq!(store.get(LEGACY_CUSTOM).as_deref(), Some("old-custom"));
+        assert_eq!(store.get("remote_stt_api_key_groq").as_deref(), Some("shared"));
+    }
+
+    #[test]
+    fn migration_never_deletes_the_old_key_when_the_new_copy_fails() {
+        let current = custom("https://stt.example.com");
+        let store = MemoryStore::with(&[(LEGACY_CUSTOM, "old-custom")]);
+        store.failing_writes.lock().unwrap().insert(CUSTOM_SLOT.to_string());
+        migrate(&store, &current);
+        assert_eq!(store.get(LEGACY_CUSTOM).as_deref(), Some("old-custom"));
+        assert_eq!(store.get(CUSTOM_SLOT), None);
+        assert!(store.read_meta().unwrap().custom_origins.is_empty());
+
+        // A copy that reads back differently is removed and the old key stays.
+        let store = MemoryStore::with(&[(LEGACY_CUSTOM, "old-custom")]);
+        store.corrupt_reads.lock().unwrap().insert(CUSTOM_SLOT.to_string());
+        migrate(&store, &current);
+        assert_eq!(store.get(LEGACY_CUSTOM).as_deref(), Some("old-custom"));
+        assert_eq!(store.get(CUSTOM_SLOT), None);
+
+        // Unreadable key list: nothing moves.
+        let store = MemoryStore::with(&[(LEGACY_CUSTOM, "old-custom")]);
+        store.set_raw_meta("not json");
+        migrate(&store, &current);
+        assert_eq!(store.get(LEGACY_CUSTOM).as_deref(), Some("old-custom"));
+        assert_eq!(store.get(CUSTOM_SLOT), None);
+    }
+
+    #[test]
+    fn migration_survives_a_failed_delete_and_finishes_next_time() {
+        let store = MemoryStore::with(&[(LEGACY_SHARED, "shared")]);
+        store.failing_deletes.lock().unwrap().insert(LEGACY_SHARED.to_string());
+        migrate(&store, &groq());
+        // Both copies exist; nothing was lost.
+        assert_eq!(store.get(LEGACY_SHARED).as_deref(), Some("shared"));
+        assert_eq!(store.get("remote_stt_api_key_groq").as_deref(), Some("shared"));
+        store.failing_deletes.lock().unwrap().clear();
+        migrate(&store, &groq());
+        assert_eq!(store.get(LEGACY_SHARED), None);
+        assert_eq!(store.get("remote_stt_api_key_groq").as_deref(), Some("shared"));
     }
 
     #[test]

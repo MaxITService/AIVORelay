@@ -2109,6 +2109,9 @@ pub fn run(cli_args: CliArgs) {
             output_dispatch::set_main_thread();
             secure_keys::init(app.handle());
             managers::remote_stt_keys::init(app.handle());
+            managers::remote_stt_keys::migrate_previous_release_keys(
+                &settings::get_settings(app.handle()).remote_stt,
+            );
             // A None backend must not even construct the X11 hotkey manager.
             // Store is initialized by this point, so read the persisted choice
             // before dynamically installing the Linux shortcut plugin.
