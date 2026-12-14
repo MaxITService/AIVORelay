@@ -3913,6 +3913,22 @@ async changeDictationWhisperChunkingSetting(enabled: boolean) : Promise<Result<n
     else return { status: "error", error: e  as any };
 }
 },
+async changeWhisperChunkMinSecsSetting(secs: number) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_whisper_chunk_min_secs_setting", { secs }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async changeWhisperChunkMaxSecsSetting(secs: number) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_whisper_chunk_max_secs_setting", { secs }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async changeMicrophoneInputBoostDbSetting(db: number) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_microphone_input_boost_db_setting", { db }) };
@@ -5044,7 +5060,7 @@ mute_immediately?: boolean; pause_media_while_recording?: boolean;
  * Start a recording requested while the previous one is processing once
  * that processing finishes, instead of ignoring the request.
  */
-queue_recording_during_processing?: boolean; filter_silence?: boolean; vad_backend?: VadBackend; dictation_whisper_chunking?: boolean; file_transcription_chunking_mode?: FileTranscriptionChunkingMode; file_transcription_chunking_max_minutes?: number;
+queue_recording_during_processing?: boolean; filter_silence?: boolean; vad_backend?: VadBackend; dictation_whisper_chunking?: boolean; whisper_chunk_min_secs?: number; whisper_chunk_max_secs?: number; file_transcription_chunking_mode?: FileTranscriptionChunkingMode; file_transcription_chunking_max_minutes?: number;
 /**
  * Optional microphone-only preamp in dB, saved per microphone device name.
  */

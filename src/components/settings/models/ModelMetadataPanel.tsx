@@ -12,6 +12,7 @@ import { isMoonshineStreamingModel } from "../../model-selector/nativeStreamingM
 import { getModelPromptInfo } from "../TranscriptionSystemPrompt";
 import { ProfileScopedSttSettingsNotice } from "./ProfileScopedSttSettingsNotice";
 import { ModelCapabilityBadges } from "./ModelCapabilityBadges";
+import { WhisperChunkingSettings } from "./WhisperChunkingSettings";
 
 const NATIVE_STREAMING_LATENCY_PRESETS: NativeStreamingLatencyPreset[] = [
   "fastest",
@@ -510,6 +511,10 @@ export const ModelMetadataPanel: React.FC<{
         <ProfileScopedSttSettingsNotice
           features={[...profileScopedFeatures]}
         />
+      )}
+
+      {showProfileScopedSettings && model.engine_type === "Whisper" && (
+        <WhisperChunkingSettings />
       )}
 
       {supportsNativeLiveOutput && (

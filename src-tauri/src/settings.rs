@@ -4564,6 +4564,10 @@ pub struct AppSettings {
     pub vad_backend: VadBackend,
     #[serde(default)]
     pub dictation_whisper_chunking: bool,
+    #[serde(default = "default_whisper_chunk_min_secs")]
+    pub whisper_chunk_min_secs: u32,
+    #[serde(default = "default_whisper_chunk_max_secs")]
+    pub whisper_chunk_max_secs: u32,
     #[serde(default = "default_file_transcription_chunking_mode")]
     pub file_transcription_chunking_mode: FileTranscriptionChunkingMode,
     #[serde(default = "default_file_transcription_chunking_max_minutes")]
@@ -5019,6 +5023,17 @@ fn default_vad_threshold() -> f32 {
 
 fn default_file_transcription_chunking_mode() -> FileTranscriptionChunkingMode {
     FileTranscriptionChunkingMode::Auto
+}
+
+pub const WHISPER_CHUNK_MIN_SECS_RANGE: std::ops::RangeInclusive<u32> = 5..=20;
+pub const WHISPER_CHUNK_MAX_SECS_RANGE: std::ops::RangeInclusive<u32> = 15..=40;
+
+fn default_whisper_chunk_min_secs() -> u32 {
+    12
+}
+
+fn default_whisper_chunk_max_secs() -> u32 {
+    28
 }
 
 fn default_file_transcription_chunking_max_minutes() -> f32 {
@@ -6893,6 +6908,8 @@ pub fn get_default_settings() -> AppSettings {
         filter_silence: default_filter_silence(),
         vad_backend: VadBackend::default(),
         dictation_whisper_chunking: false,
+        whisper_chunk_min_secs: default_whisper_chunk_min_secs(),
+        whisper_chunk_max_secs: default_whisper_chunk_max_secs(),
         file_transcription_chunking_mode: default_file_transcription_chunking_mode(),
         file_transcription_chunking_max_minutes: default_file_transcription_chunking_max_minutes(),
         microphone_input_boost_db_by_device: default_microphone_input_boost_db_by_device(),
@@ -10455,5 +10472,20 @@ mod tests {
                 .model,
             "post-model"
         );
+    }
+
+    #[test]
+    fn whisper_chunk_length_defaults_and_bounds_allow_up_to_40_seconds() {
+        let settings = get_default_settings();
+        assert_eq!(settings.whisper_chunk_min_secs, 12);
+        assert_eq!(settings.whisper_chunk_max_secs, 28);
+        assert_eq!(WHISPER_CHUNK_MIN_SECS_RANGE, 5..=20);
+        assert_eq!(WHISPER_CHUNK_MAX_SECS_RANGE, 15..=40);
+        assert!(!WHISPER_CHUNK_MAX_SECS_RANGE.contains(&14));
+        assert!(WHISPER_CHUNK_MAX_SECS_RANGE.contains(&15));
+        assert!(WHISPER_CHUNK_MAX_SECS_RANGE.contains(&28));
+        assert!(WHISPER_CHUNK_MAX_SECS_RANGE.contains(&39));
+        assert!(WHISPER_CHUNK_MAX_SECS_RANGE.contains(&40));
+        assert!(!WHISPER_CHUNK_MAX_SECS_RANGE.contains(&41));
     }
 }

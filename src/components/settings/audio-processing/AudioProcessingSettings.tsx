@@ -3,10 +3,13 @@ import { useTranslation } from "react-i18next";
 import { RotateCcw, AlertTriangle } from "lucide-react";
 import { useSettings } from "@/hooks/useSettings";
 import { SettingsGroup } from "@/components/ui/SettingsGroup";
-import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
 import { FilterSilence } from "@/components/settings/FilterSilence";
 import { VadBackendSelector } from "@/components/settings/VadBackendSelector";
 import { TellMeMore } from "@/components/ui/TellMeMore";
+import { useModels } from "@/hooks/useModels";
+import { navigateToSettingsAnchor } from "@/lib/anchorNavigation";
+import { useNavigationStore } from "@/stores/navigationStore";
+import { WHISPER_CHUNKING_ANCHOR_ID } from "@/components/settings/models/WhisperChunkingSettings";
 
 export const AudioProcessingSettings: React.FC = () => {
   const { t } = useTranslation();
@@ -14,6 +17,23 @@ export const AudioProcessingSettings: React.FC = () => {
 
   const handleResetVad = () => {
     updateSetting("vad_threshold", 0.3);
+  };
+
+  const { models, currentModel } = useModels();
+  const hasWhisperModel = models.some(
+    (model) =>
+      model.engine_type === "Whisper" &&
+      (model.is_downloaded || model.id === currentModel),
+  );
+
+  const openWhisperChunkingSettings = () => {
+    navigateToSettingsAnchor({
+      activateSection: () => useNavigationStore.getState().setSection("models"),
+      targetId: WHISPER_CHUNKING_ANCHOR_ID,
+      readyId: "settings-models",
+      fallbackId: "settings-models",
+      block: "center",
+    });
   };
 
   return (
@@ -134,15 +154,17 @@ export const AudioProcessingSettings: React.FC = () => {
           </TellMeMore>
         </div>
 
-        <ToggleSwitch
-          id="settings-dictation-whisper-chunking"
-          label={t("audioProcessing.whisperChunkingLabel")}
-          description={t("audioProcessing.whisperChunkingDescription")}
-          checked={settings?.dictation_whisper_chunking ?? false}
-          onChange={(enabled) => updateSetting("dictation_whisper_chunking", enabled)}
-          isUpdating={isUpdating("dictation_whisper_chunking")}
-          grouped
-        />
+        {hasWhisperModel && (
+          <p className="px-4 py-3 border-t border-white/[0.05] text-xs text-text/70">
+            <button
+              type="button"
+              onClick={openWhisperChunkingSettings}
+              className="font-medium text-primary underline underline-offset-2 transition-colors hover:text-primary/80"
+            >
+              {t("audioProcessing.whisperChunkMovedLink")}
+            </button>
+          </p>
+        )}
       </SettingsGroup>
     </div>
   );

@@ -609,6 +609,36 @@ pub fn change_dictation_whisper_chunking_setting(
 
 #[tauri::command]
 #[specta::specta]
+pub fn change_whisper_chunk_min_secs_setting(app: AppHandle, secs: u32) -> Result<(), String> {
+    let _settings_guard = lock_settings_mutation("changing Whisper minimum chunk length")?;
+    let mut settings = get_settings(&app);
+    if !crate::settings::WHISPER_CHUNK_MIN_SECS_RANGE.contains(&secs) {
+        return Err(format!("Minimum chunk length {secs} s is out of range"));
+    }
+    if secs >= settings.whisper_chunk_max_secs {
+        return Err("Minimum chunk length must be shorter than the maximum".to_string());
+    }
+    settings.whisper_chunk_min_secs = secs;
+    write_settings_checked(&app, settings)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn change_whisper_chunk_max_secs_setting(app: AppHandle, secs: u32) -> Result<(), String> {
+    let _settings_guard = lock_settings_mutation("changing Whisper maximum chunk length")?;
+    let mut settings = get_settings(&app);
+    if !crate::settings::WHISPER_CHUNK_MAX_SECS_RANGE.contains(&secs) {
+        return Err(format!("Maximum chunk length {secs} s is out of range"));
+    }
+    if secs <= settings.whisper_chunk_min_secs {
+        return Err("Maximum chunk length must be longer than the minimum".to_string());
+    }
+    settings.whisper_chunk_max_secs = secs;
+    write_settings_checked(&app, settings)
+}
+
+#[tauri::command]
+#[specta::specta]
 pub fn change_microphone_input_boost_db_setting(app: AppHandle, db: f32) -> Result<(), String> {
     let sanitized = sanitize_microphone_input_boost_db(db);
 
