@@ -19,7 +19,14 @@ export const STT_MODEL_IDS = {
   elevenlabsScribeV3Live: "scribe_v3_live",
   elevenlabsScribeV3: "scribe_v3",
   whisperLargeV3Turbo: "whisper-large-v3-turbo",
+  astra: "gpt-6.3-astra",
+  openRouterAstra: "openai/gpt-6.3-astra",
 } as const;
+
+const isAstraSelection = (selection: SttModelSelection): boolean =>
+  selection.provider === "remote_openai_compatible" &&
+  (selection.model_id === STT_MODEL_IDS.astra ||
+    selection.model_id === STT_MODEL_IDS.openRouterAstra);
 
 export const isGeminiLiveSelection = (
   selection: SttModelSelection,
@@ -150,6 +157,7 @@ const ELEVENLABS_FILE_CAPABILITIES = capabilities(["dictation", "file"], {
 const GENERIC_REMOTE_CAPABILITIES = capabilities(["dictation", "file"], {
   languageHints: ["dictation", "file"],
 });
+const ASTRA_CAPABILITIES = capabilities(["dictation", "file"]);
 
 const remoteSelection = (
   providerId: string,
@@ -202,6 +210,9 @@ export const sttModelCapabilities = (
   if (selection.provider === "remote_soniox") return SONIOX_CAPABILITIES;
   if (selection.provider === "remote_deepgram") return DEEPGRAM_CAPABILITIES;
 
+  if (isAstraSelection(selection)) {
+    return ASTRA_CAPABILITIES;
+  }
   if (isGeminiLiveSelection(selection)) {
     return GEMINI_LIVE_CAPABILITIES;
   }
@@ -436,6 +447,9 @@ export const sttCatalog = (
       ELEVENLABS_FILE_CAPABILITIES,
     ),
     remoteSelection("openai", "OpenAI", "gpt-transcribe", "GPT Transcribe"),
+    remoteSelection("codex", "Codex", STT_MODEL_IDS.astra, "GPT-6.3 Astra", ASTRA_CAPABILITIES),
+    remoteSelection("openai", "OpenAI", STT_MODEL_IDS.astra, "GPT-6.3 Astra", ASTRA_CAPABILITIES),
+    remoteSelection("openrouter", "OpenRouter", STT_MODEL_IDS.openRouterAstra, "GPT-6.3 Astra", ASTRA_CAPABILITIES),
     remoteSelection(
       "groq",
       "Groq",

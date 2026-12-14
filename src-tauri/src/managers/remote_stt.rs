@@ -340,6 +340,9 @@ pub fn is_elevenlabs_scribe_model(model_id: &str) -> bool {
 /// - ElevenLabs Scribe v3 / Scribe v3 Live do NOT translate speech
 /// - Unknown models default to false (safe fallback)
 pub fn supports_translation(model_id: &str) -> bool {
+    if matches!(model_id, crate::url_security::ASTRA_MODEL | crate::url_security::ROUTER_ASTRA_MODEL) {
+        return false;
+    }
     if is_elevenlabs_scribe_model(model_id) {
         return false;
     }
@@ -1507,6 +1510,22 @@ impl RemoteSttManager {
             let message = "Remote STT model ID is empty".to_string();
             self.record_error(settings, message.clone());
             return Err(anyhow!(message));
+        }
+
+        if matches!(settings.provider_preset.as_str(), "codex" | "openrouter")
+            || (settings.provider_preset == "openai" && settings.model_id == crate::url_security::ASTRA_MODEL)
+        {
+            if translate_to_english {
+                return Err(anyhow!("Astra supports transcription only. Disable translation to English."));
+            }
+            let effort = crate::settings::get_settings(&self.app_handle).astra_reasoning_effort;
+            return super::astra_stt::transcribe(&self.client, settings, audio_samples, &effort)
+                .await
+                .map(|text| RemoteFileTranscription { text, ..Default::default() })
+                .map_err(|error| {
+                    self.record_error(settings, error.to_string());
+                    error
+                });
         }
 
         let gemini_expected_model = match settings.provider_preset.as_str() {
@@ -2899,6 +2918,9 @@ impl RemoteSttManager {
         settings: &RemoteSttSettings,
         base_url: &str,
     ) -> Result<()> {
+        if settings.provider_preset == "codex" {
+            return super::astra_stt::check_login().await;
+        }
         let override_base_url = (!base_url.trim().is_empty()).then_some(base_url.trim());
         let base_url =
             validate_remote_stt_base_url(settings, override_base_url).map_err(|message| {
@@ -3083,6 +3105,14 @@ fn build_test_connection_target(
         return RemoteSttTestConnectionTarget {
             url: format!("{}/models", normalized_base_url),
             auth: RemoteSttTestAuth::GoogleApiKey,
+        };
+    }
+
+    // OpenRouter /models is public; /key is the authenticated key check.
+    if settings.provider_preset == "openrouter" {
+        return RemoteSttTestConnectionTarget {
+            url: format!("{}/key", normalized_base_url),
+            auth: RemoteSttTestAuth::Bearer,
         };
     }
 
@@ -4234,6 +4264,19 @@ mod tests {
             groq_target,
             RemoteSttTestConnectionTarget {
                 url: "https://api.groq.com/openai/v1/models".to_string(),
+                auth: RemoteSttTestAuth::Bearer,
+            }
+        );
+    }
+
+    #[test]
+    fn test_connection_uses_authenticated_key_endpoint_for_openrouter() {
+        let mut settings = remote_settings("openrouter");
+        settings.model_id = crate::url_security::ROUTER_ASTRA_MODEL.to_string();
+        assert_eq!(
+            build_test_connection_target(&settings, crate::url_security::LLM_OPENROUTER_BASE_URL),
+            RemoteSttTestConnectionTarget {
+                url: "https://openrouter.ai/api/v1/key".to_string(),
                 auth: RemoteSttTestAuth::Bearer,
             }
         );

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import type { TFunction } from "i18next";
 import {
+  ASTRA_ROUTES,
+  getAstraRoute,
   getConfiguredCustomRemoteSttModelId,
   getRemoteApiRows,
   resolveRemoteApiRow,
@@ -268,5 +270,69 @@ describe("resolveRemoteApiSelection", () => {
         model_id: "scribe_v3_live",
       },
     });
+  });
+});
+
+describe("Astra remote API row", () => {
+  const astraPairs = [
+    ["codex", "gpt-6.3-astra"],
+    ["openai", "gpt-6.3-astra"],
+    ["openrouter", "openai/gpt-6.3-astra"],
+  ] as const;
+
+  it("is a single merged row instead of one row per route", () => {
+    const ids = getRemoteApiRows(t).map((row) => row.id as string);
+    expect(ids.filter((id) => id.startsWith("astra"))).toEqual(["astra"]);
+  });
+
+  it("keeps ASTRA_ROUTES identical to the backend preset/model pairs", () => {
+    expect(ASTRA_ROUTES.map((route) => [route.preset, route.modelId])).toEqual(
+      astraPairs.map((pair) => [...pair]),
+    );
+    expect(getAstraRoute("openrouter")?.modelId).toBe("openai/gpt-6.3-astra");
+    expect(getAstraRoute("groq")).toBeUndefined();
+    expect(getAstraRoute(undefined)).toBeUndefined();
+  });
+
+  it("resolves to the exact pair of the current route and defaults to Codex", () => {
+    const row = getRow("astra");
+    for (const [preset, modelId] of astraPairs) {
+      expect(resolveRemoteApiRow(row, preset)).toEqual({ preset, modelId });
+    }
+    for (const other of ["groq", "vercel", "custom", "", null, undefined]) {
+      expect(resolveRemoteApiRow(row, other)).toEqual({
+        preset: "codex",
+        modelId: "gpt-6.3-astra",
+      });
+    }
+  });
+
+  it("targets global settings with the exact pair for the Default profile", () => {
+    for (const [preset, modelId] of astraPairs) {
+      expect(
+        resolveRemoteApiSelection(getRow("astra"), {
+          isCustomProfile: false,
+          currentEffectivePreset: preset,
+        }),
+      ).toEqual({ target: "global", preset, modelId });
+    }
+  });
+
+  it("targets a profile selection with the exact pair for custom profiles", () => {
+    for (const [preset, modelId] of astraPairs) {
+      expect(
+        resolveRemoteApiSelection(getRow("astra"), {
+          isCustomProfile: true,
+          currentEffectivePreset: preset,
+        }),
+      ).toEqual({
+        target: "profile",
+        selection: {
+          provider: "remote_openai_compatible",
+          provider_preset: preset,
+          model_id: modelId,
+        },
+      });
+    }
   });
 });

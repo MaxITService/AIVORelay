@@ -255,8 +255,12 @@ export const ModelsSettings: React.FC = () => {
           ? "reson8"
         : remotePreset === "elevenlabs"
           ? "elevenlabs"
+        : remotePreset === "codex" || remotePreset === "openrouter"
+          ? "astra"
         : remotePreset === "custom"
           ? "custom"
+          : remoteModelId === "gpt-6.3-astra"
+            ? "astra"
           : remoteModelId === "gpt-transcribe"
             ? "openai_transcribe"
           : remoteModelId === "gpt-live-transcribe"
@@ -567,6 +571,7 @@ export const ModelsSettings: React.FC = () => {
                 {(isActive ||
                   row.notRecommended ||
                   row.id === "reson8" ||
+                  row.id === "astra" ||
                   row.id === "elevenlabs") && (
                   <p className="text-xs text-[#a0a0a0] mt-1">
                     {row.notRecommended && (

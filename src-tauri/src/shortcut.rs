@@ -4429,6 +4429,22 @@ pub fn change_remote_stt_model_id_setting(app: AppHandle, model_id: String) -> R
 
 #[tauri::command]
 #[specta::specta]
+pub fn change_astra_reasoning_effort_setting(app: AppHandle, effort: String) -> Result<(), String> {
+    let normalized = settings::normalize_astra_reasoning_effort(&effort).ok_or_else(|| {
+        format!(
+            "Invalid Astra reasoning effort '{}'. Expected one of: {}",
+            effort,
+            settings::ASTRA_REASONING_EFFORTS.join(", ")
+        )
+    })?;
+    let mut settings = settings::get_settings(&app);
+    settings.astra_reasoning_effort = normalized.to_string();
+    settings::write_settings(&app, settings);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
 pub fn change_openai_realtime_whisper_delay_setting(
     app: AppHandle,
     delay: settings::OpenAiRealtimeWhisperDelay,

@@ -1996,6 +1996,10 @@
         "title": "Remote via ElevenLabs (Scribe v3 Live)",
         "description": "Live dictation and Live Monitor use Scribe v3 Live. Files use Scribe v3 with SRT/VTT subtitles. Speaker separation is available in Live Monitor."
       },
+      "astra": {
+        "title": "Remote via GPT-6.3 Astra",
+        "description": "Prototype. Completed recordings and files only. Choose the route inside the card: Codex sign-in (no API key), OpenAI API key or OpenRouter API key."
+      },
       "custom": {
         "title": "Remote via Custom API",
         "description": "Custom OpenAI-compatible transcription endpoint"
@@ -3697,6 +3701,13 @@
           "success": "Connection successful.",
           "failed": "Connection failed: {{error}}"
         },
+        "codex": {
+          "title": "Codex sign-in",
+          "description": "GPT-6.3 Astra uses your ChatGPT sign-in through the Codex CLI. No API key is stored.",
+          "instructions": "Install the Codex CLI, run `codex login` in a terminal and sign in with ChatGPT, then check sign-in here.",
+          "check": "Check sign-in",
+          "checkInDefault": "Select Codex in the Default profile to check sign-in."
+        },
         "debug": {
           "capture": {
             "title": "Debug Capture",
@@ -3715,6 +3726,15 @@
             "description": "Latest remote STT request and live-session diagnostics.",
             "empty": "No remote debug output yet.",
             "clear": "Clear"
+          }
+        },
+        "astra": {
+          "route": {
+            "title": "GPT-6.3 Astra route",
+            "description": "Choose how AivoRelay reaches GPT-6.3 Astra: through your ChatGPT sign-in in the Codex CLI (no API key), with your OpenAI API key, or with your OpenRouter API key. Each route keeps its own credentials.",
+            "codex": "Codex sign-in (ChatGPT account, no API key)",
+            "openai": "OpenAI API key",
+            "openrouter": "OpenRouter API key"
           }
         },
         "elevenlabs": {

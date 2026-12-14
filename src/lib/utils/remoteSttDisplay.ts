@@ -27,7 +27,18 @@ export const getRemoteApiDisplayLabel = (
     return "Groq";
   }
 
+  if (preset === "codex") {
+    return "Codex: GPT-6.3 Astra";
+  }
+
+  if (preset === "openrouter") {
+    return "OpenRouter: GPT-6.3 Astra";
+  }
+
   if (preset === "openai") {
+    if (modelId === "gpt-6.3-astra") {
+      return "OpenAI: GPT-6.3 Astra";
+    }
     if (modelId === "gpt-transcribe") {
       return "OpenAI gpt-transcribe";
     }

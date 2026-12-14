@@ -319,6 +319,8 @@ fn os_delete(user: &str) -> Result<()> {
 
 pub(crate) fn remote_stt_api_key_scope(settings: &RemoteSttSettings) -> &'static str {
     match settings.provider_preset.as_str() {
+        "openrouter" => "openrouter",
+        "codex" => "codex",
         REMOTE_STT_PRESET_GROQ => REMOTE_STT_PRESET_GROQ,
         REMOTE_STT_PRESET_OPENAI => REMOTE_STT_PRESET_OPENAI,
         REMOTE_STT_PRESET_VERCEL => REMOTE_STT_PRESET_VERCEL,
@@ -509,7 +511,8 @@ pub(crate) fn remote_stt_api_key_user(settings: &RemoteSttSettings) -> Option<St
 pub(crate) fn remote_stt_api_key_provider_label(settings: &RemoteSttSettings) -> &'static str {
     match remote_stt_api_key_scope(settings) {
         REMOTE_STT_PRESET_GROQ => "Groq",
-        REMOTE_STT_PRESET_OPENAI => "GPT Realtime",
+        "openrouter" => "OpenRouter",
+        REMOTE_STT_PRESET_OPENAI => "OpenAI",
         REMOTE_STT_PRESET_VERCEL => "Vercel AI Gateway",
         REMOTE_STT_PRESET_GOOGLE => "Google Gemini API",
         REMOTE_STT_PRESET_RESON8 => "Reson8",
@@ -615,7 +618,7 @@ fn forget_last_copy(store: &dyn RemoteSttKeyStore, meta: &mut KeyMeta, user: &st
     let id = key_id(key);
     if !meta.labels.contains_key(&id) { return; }
     let mut users = vec![legacy_custom_user(), legacy_unscoped_user().into(), "soniox".into(), "deepgram".into()];
-    users.extend(["groq", "openai", "vercel", "google", "reson8", "elevenlabs"].map(provider_user));
+    users.extend(["groq", "openai", "vercel", "google", "reson8", "elevenlabs", "openrouter"].map(provider_user));
     users.extend(meta.custom_origins.iter().map(|origin| custom_origin_user(origin)));
     for other in users {
         if other == user { continue; }
@@ -992,6 +995,9 @@ pub fn manage_key(
 }
 
 pub fn has_remote_stt_api_key(settings: &RemoteSttSettings) -> bool {
+    if settings.provider_preset == "codex" {
+        return super::astra_stt::codex_path().is_ok();
+    }
     get_remote_stt_api_key(settings)
         .map(|key| !key.trim().is_empty())
         .unwrap_or(false)

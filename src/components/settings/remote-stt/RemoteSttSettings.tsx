@@ -80,6 +80,9 @@ type RemoteSttInterfaceId =
   | "gemini_live"
   | "reson8"
   | "elevenlabs"
+  | "astra_codex"
+  | "astra_openai"
+  | "astra_openrouter"
   | "openai_transcribe"
   | "openai_live_transcribe"
   | "openai_realtime_whisper"
@@ -402,8 +405,14 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
         ? "reson8"
       : remotePreset === "elevenlabs"
         ? "elevenlabs"
+      : remotePreset === "codex"
+        ? "astra_codex"
+      : remotePreset === "openrouter"
+        ? "astra_openrouter"
       : remotePreset === "custom"
         ? "custom"
+        : effectiveRemoteModelId === "gpt-6.3-astra"
+          ? "astra_openai"
         : effectiveRemoteModelId === "gpt-transcribe"
           ? "openai_transcribe"
         : effectiveRemoteModelId === "gpt-live-transcribe"
@@ -415,6 +424,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
         : effectiveRemoteModelId === "gpt-realtime-translate"
           ? "openai_realtime_translate"
           : "openai_realtime_agent";
+  const isCodexPreset = isRemoteOpenAiProvider && remotePreset === "codex";
   const geminiModelDisplayName =
     currentRemoteInterface === "gemini_live"
       ? "Gemini 3.5 Transcribe Live"
@@ -431,6 +441,8 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
           "settings.advanced.remoteStt.elevenlabs.apiKeyTitle",
           "ElevenLabs STT API Key",
         )
+    : currentRemoteInterface === "astra_openrouter"
+      ? "OpenRouter API Key"
     : currentRemoteInterface === "groq"
       ? "Groq API Key"
       : currentRemoteInterface === "custom"
@@ -448,6 +460,8 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
           "settings.advanced.remoteStt.elevenlabs.apiKeyDescription",
           "Stored separately for ElevenLabs STT, independently of ElevenLabs TTS keys.",
         )
+    : currentRemoteInterface === "astra_openrouter"
+      ? "Stored separately for OpenRouter speech-to-text in Windows Credential Manager."
     : currentRemoteInterface === "groq"
       ? "Stored separately for Groq in Windows Credential Manager."
       : currentRemoteInterface === "custom"
@@ -1033,6 +1047,18 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
           ),
         },
         {
+          value: "astra_codex",
+          label: "Codex sign-in GPT-6.3 Astra · File / post-recording (prototype)",
+        },
+        {
+          value: "astra_openai",
+          label: "OpenAI GPT-6.3 Astra · File / post-recording (prototype)",
+        },
+        {
+          value: "astra_openrouter",
+          label: "OpenRouter GPT-6.3 Astra · File / post-recording (prototype)",
+        },
+        {
           value: "openai_transcribe",
           label: "OpenAI gpt-transcribe · File / post-recording",
         },
@@ -1077,6 +1103,12 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
         "settings.advanced.remoteStt.elevenlabs.interfaceHint",
         "ElevenLabs Scribe v3 Live (scribe_v3_live) streams interim and finalized speech over WebSocket (plus Live Monitor diarization) and uses the scribe_v3 HTTP companion for completed recordings and files; scribe_v3 uses completed-recording and file HTTP transcription only.",
       ),
+      astra_codex:
+        "Prototype. GPT-6.3 Astra through your ChatGPT sign-in in the Codex CLI. Completed recordings and files only; no API key.",
+      astra_openai:
+        "Prototype. GPT-6.3 Astra through the OpenAI API. Completed recordings and files only.",
+      astra_openrouter:
+        "Prototype. GPT-6.3 Astra through OpenRouter. Completed recordings and files only.",
       openai_transcribe:
         "Recommended for completed recordings, file transcription, and batch workloads.",
       openai_live_transcribe:
@@ -1209,6 +1241,10 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
           ? "reson8"
         : interfaceId === "elevenlabs"
           ? "elevenlabs"
+        : interfaceId === "astra_codex"
+          ? "codex"
+        : interfaceId === "astra_openrouter"
+          ? "openrouter"
         : interfaceId === "custom"
           ? "custom"
           : "openai";
@@ -1219,6 +1255,10 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
           ? REMOTE_STT_PRESETS.reson8.defaultModel
         : interfaceId === "elevenlabs"
           ? REMOTE_STT_PRESETS.elevenlabs.defaultModel
+        : interfaceId === "astra_codex" || interfaceId === "astra_openai"
+          ? REMOTE_STT_PRESETS.codex.defaultModel
+        : interfaceId === "astra_openrouter"
+          ? REMOTE_STT_PRESETS.openrouter.defaultModel
         : interfaceId === "gemini_transcribe"
           ? nextPreset === "google"
             ? REMOTE_STT_PRESETS.google.defaultModel
@@ -1265,7 +1305,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
         });
       }
 
-      if (nextModel && nextModel !== (remoteSettings?.model_id ?? "")) {
+      if (nextModel && (nextPreset !== remotePreset || nextModel !== (remoteSettings?.model_id ?? ""))) {
         await updateRemoteSttModelId(nextModel);
         setModelIdInput(nextModel);
       }
@@ -1924,13 +1964,13 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
     setIsEditingKey(false);
   };
 
-  const testConnectionBaseUrl = (
-    canEditCustomEndpoint ? baseUrlInput : effectiveRemoteBaseUrl
-  ).trim();
+  const testConnectionBaseUrl = isCodexPreset
+    ? REMOTE_STT_PRESETS.codex.baseUrl
+    : (canEditCustomEndpoint ? baseUrlInput : effectiveRemoteBaseUrl).trim();
 
   const handleTestConnection = async () => {
     if (!canEditCredentials) return;
-    if (!testConnectionBaseUrl || !hasApiKey) return;
+    if (!testConnectionBaseUrl || (!hasApiKey && !isCodexPreset)) return;
     const isCurrentContext = credentialRequestGateRef.current.capture();
 
     setConnectionStatus("checking");
@@ -2009,6 +2049,9 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
     }
     if (currentRemoteInterface === "openai_realtime_translate") {
       return ["language", "translateToEnglish"];
+    }
+    if (currentRemoteInterface.startsWith("astra_")) {
+      return [];
     }
     const modelId = effectiveRemoteModelId;
     const supportsPrompt = getModelPromptInfo(
@@ -2103,6 +2146,78 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                 </SettingContainer>
               )}
 
+              {currentRemoteInterface.startsWith("astra_") && (
+                <SettingContainer
+                  title={t("settings.advanced.remoteStt.astra.route.title", "GPT-6.3 Astra route")}
+                  description={t(
+                    "settings.advanced.remoteStt.astra.route.description",
+                    "Choose how AivoRelay reaches GPT-6.3 Astra: through your ChatGPT sign-in in the Codex CLI (no API key), with your OpenAI API key, or with your OpenRouter API key. Each route keeps its own credentials.",
+                  )}
+                  descriptionMode={descriptionMode}
+                  grouped={grouped}
+                  layout="stacked"
+                >
+                  <Select
+                    value={currentRemoteInterface.slice("astra_".length)}
+                    options={[
+                      {
+                        value: "codex",
+                        label: t("settings.advanced.remoteStt.astra.route.codex", "Codex sign-in (ChatGPT account, no API key)"),
+                      },
+                      {
+                        value: "openai",
+                        label: t("settings.advanced.remoteStt.astra.route.openai", "OpenAI API key"),
+                      },
+                      {
+                        value: "openrouter",
+                        label: t("settings.advanced.remoteStt.astra.route.openrouter", "OpenRouter API key"),
+                      },
+                    ]}
+                    onChange={(value) =>
+                      value &&
+                      void handleRemoteInterfaceSelect(
+                        `astra_${value}` as RemoteSttInterfaceId,
+                      )
+                    }
+                    isClearable={false}
+                    className="w-full"
+                  />
+                </SettingContainer>
+              )}
+
+              {currentRemoteInterface.startsWith("astra_") && (
+                <SettingContainer
+                  title="Astra thinking level"
+                  description="How long GPT-6.3 Astra may think before it returns the transcript. Shared by the Codex sign-in, OpenAI, and OpenRouter Astra routes. Higher levels usually add latency to every recording and use more of your Codex usage allowance or API credit. Low is the default and the lowest-latency choice; raise it only if transcripts need more careful handling. Applies from the next transcription."
+                  descriptionMode={descriptionMode}
+                  grouped={grouped}
+                  layout="stacked"
+                >
+                  <Select
+                    value={String(
+                      (settings as any)?.astra_reasoning_effort ?? "low",
+                    )}
+                    options={[
+                      { value: "low", label: "Low (default, fastest)" },
+                      { value: "medium", label: "Medium" },
+                      { value: "high", label: "High (slower)" },
+                      { value: "xhigh", label: "Extra high (slowest)" },
+                    ]}
+                    onChange={(value) =>
+                      value &&
+                      void invoke("change_astra_reasoning_effort_setting", {
+                        effort: value,
+                      })
+                        .then(() => refreshSettings())
+                        .catch((error) => toast.error(String(error)))
+                    }
+                    isClearable={false}
+                    className="w-full"
+                  />
+                </SettingContainer>
+              )}
+
+              {!isCodexPreset && (
               <SettingContainer
                 title={t("settings.advanced.remoteStt.baseUrl.title")}
                 description={t("settings.advanced.remoteStt.baseUrl.description")}
@@ -2129,6 +2244,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                   disabled={!canEditCustomEndpoint}
                 />
               </SettingContainer>
+              )}
 
               {isProfileScoped &&
                 remotePreset === "custom" &&
@@ -4008,6 +4124,53 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
             </>
           )}
 
+          {isCodexPreset ? (
+            <SettingContainer
+              title={t("settings.advanced.remoteStt.codex.title", "Codex sign-in")}
+              description={t(
+                "settings.advanced.remoteStt.codex.description",
+                "GPT-6.3 Astra uses your ChatGPT sign-in through the Codex CLI. No API key is stored.",
+              )}
+              descriptionMode={descriptionMode}
+              grouped={grouped}
+              layout="stacked"
+            >
+              <div className="flex flex-col gap-2 rounded-lg border border-mid-gray/30 bg-mid-gray/5 p-3 text-xs text-text/80">
+                <p>
+                  {t(
+                    "settings.advanced.remoteStt.codex.instructions",
+                    "Install the Codex CLI, run `codex login` in a terminal and sign in with ChatGPT, then check sign-in here.",
+                  )}
+                </p>
+                {canEditCredentials && remoteContext.globalRemotePreset === "codex" ? (
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={handleTestConnection}
+                      disabled={connectionStatus === "checking"}
+                    >
+                      {connectionStatus === "checking"
+                        ? t("settings.advanced.remoteStt.connection.testing")
+                        : t("settings.advanced.remoteStt.codex.check", "Check sign-in")}
+                    </Button>
+                  </div>
+                ) : (
+                  <p className="text-amber-100">
+                    {t(
+                      "settings.advanced.remoteStt.codex.checkInDefault",
+                      "Select Codex in the Default profile to check sign-in.",
+                    )}
+                  </p>
+                )}
+                {connectionMessage && (
+                  <span className={connectionStatus === "success" ? "text-green-400" : "text-red-400"}>
+                    {connectionMessage}
+                  </span>
+                )}
+              </div>
+            </SettingContainer>
+          ) : (
           <SettingContainer
             title={
               isSonioxProvider
@@ -4254,6 +4417,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
               </div>
             </div>
           </SettingContainer>
+          )}
 
           {showOpenAiFields && (
             <>

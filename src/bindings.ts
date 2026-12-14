@@ -1038,6 +1038,14 @@ async changeRemoteSttModelIdSetting(modelId: string) : Promise<Result<null, stri
     else return { status: "error", error: e  as any };
 }
 },
+async changeAstraReasoningEffortSetting(effort: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_astra_reasoning_effort_setting", { effort }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async changeOpenaiRealtimeWhisperDelaySetting(delay: OpenAiRealtimeWhisperDelay) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_openai_realtime_whisper_delay_setting", { delay }) };
@@ -4817,6 +4825,11 @@ recent_local_models?: string[];
  * Skip the explanation dialog when an unavailable local model is replaced.
  */
 auto_switch_unavailable_model?: boolean; transcription_provider?: TranscriptionProvider; remote_stt?: RemoteSttSettings;
+/**
+ * Global thinking level for the GPT-6.3 Astra speech-to-text routes
+ * (Codex sign-in, OpenAI, OpenRouter). One of `low`, `medium`, `high`, `xhigh`.
+ */
+astra_reasoning_effort?: string;
 /**
  * Independent model choice for Transcribe File. None inherits the current
  * Speech / Mic selection until the user chooses a file-specific model.
