@@ -24,6 +24,7 @@ mod native_streaming_latency;
 pub mod openai_realtime_whisper;
 pub mod preview_output_mode;
 pub(crate) mod provider_error;
+pub(crate) mod astra_stt;
 pub mod remote_stt;
 pub mod remote_stt_keys;
 pub mod reson8_realtime;

@@ -9,6 +9,7 @@ export type RemoteApiRowId =
   | "reson8"
   | "elevenlabs"
   | "openai_transcribe"
+  | "astra"
   | "openai_live_transcribe"
   | "openai_realtime_whisper"
   | "openai_realtime2"
@@ -74,6 +75,14 @@ export const getRemoteApiRows = (t: TFunction): RemoteApiRow[] => [
     iconClassName: "text-fuchsia-300",
   },
   {
+    id: "astra",
+    title: t("modelSelector.remoteApiRows.astra.title", "Remote via GPT-6.3 Astra"),
+    description: t("modelSelector.remoteApiRows.astra.description", "Prototype. Completed recordings and files only. Choose the route inside the card: Codex sign-in (no API key), OpenAI API key or OpenRouter API key."),
+    preset: "codex",
+    modelId: "gpt-6.3-astra",
+    iconClassName: "text-teal-300",
+  },
+  {
     id: "custom",
     title: t("modelSelector.remoteApiRows.custom.title"),
     description: t("modelSelector.remoteApiRows.custom.description"),
@@ -134,10 +143,30 @@ export const getRemoteApiRows = (t: TFunction): RemoteApiRow[] => [
   },
 ];
 
+export type AstraRouteId = "codex" | "openai" | "openrouter";
+
+/** The exact preset/model pairs the Astra backend accepts (`resolve_route`). */
+export const ASTRA_ROUTES: readonly {
+  id: AstraRouteId;
+  preset: RemoteSttPreset;
+  modelId: string;
+}[] = [
+  { id: "codex", preset: "codex", modelId: "gpt-6.3-astra" },
+  { id: "openai", preset: "openai", modelId: "gpt-6.3-astra" },
+  { id: "openrouter", preset: "openrouter", modelId: "openai/gpt-6.3-astra" },
+];
+
+export const getAstraRoute = (preset?: string | null) =>
+  ASTRA_ROUTES.find((route) => route.preset === preset);
+
 export const resolveRemoteApiRow = (
   row: RemoteApiRow,
   currentPreset?: string | null,
 ): { preset: RemoteApiRow["preset"]; modelId?: string } => {
+  if (row.id === "astra") {
+    const route = getAstraRoute(currentPreset) ?? ASTRA_ROUTES[0];
+    return { preset: route.preset, modelId: route.modelId };
+  }
   const isGeminiRow =
     row.id === "gemini_transcribe" || row.id === "gemini_live";
   const preset =

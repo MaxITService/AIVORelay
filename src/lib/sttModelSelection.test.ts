@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { SttModelSelection } from "./sttModelSelection";
+import { ASTRA_ROUTES } from "./remoteApiModels";
 import {
   globalSttSelection,
   isElevenLabsFileSelection,
@@ -285,5 +286,73 @@ describe("STT selection compatibility", () => {
         },
       } as Parameters<typeof legacyLiveSttSelection>[0]),
     ).toBeNull();
+  });
+});
+
+describe("Astra STT catalog and selection", () => {
+  const astraSelections = [
+    { provider: "remote_openai_compatible", provider_preset: "codex", model_id: "gpt-6.3-astra" },
+    { provider: "remote_openai_compatible", provider_preset: "openai", model_id: "gpt-6.3-astra" },
+    { provider: "remote_openai_compatible", provider_preset: "openrouter", model_id: "openai/gpt-6.3-astra" },
+  ] as const satisfies readonly SttModelSelection[];
+  const astraKeys = astraSelections.map(sttSelectionKey);
+
+  it("lists the three exact pairs for dictation and file but not live", () => {
+    for (const workflow of ["dictation", "file"] as const) {
+      const keys = sttCatalog(workflow, []).map(option => sttSelectionKey(option.selection));
+      for (const key of astraKeys) {
+        expect(keys.filter(candidate => candidate === key)).toHaveLength(1);
+      }
+    }
+    const liveKeys = sttCatalog("live", []).map(option => sttSelectionKey(option.selection));
+    for (const key of astraKeys) {
+      expect(liveKeys).not.toContain(key);
+    }
+  });
+
+  it("builds the same selection for global settings and profile choices", () => {
+    for (const selection of astraSelections) {
+      expect(
+        globalSttSelection({
+          transcription_provider: "remote_openai_compatible",
+          remote_stt: {
+            provider_preset: selection.provider_preset,
+            model_id: selection.model_id,
+          },
+        } as Parameters<typeof globalSttSelection>[0]),
+      ).toEqual(selection);
+
+      const option = sttCatalog("dictation", []).find(
+        candidate => sttSelectionKey(candidate.selection) === sttSelectionKey(selection),
+      );
+      expect(option?.selection).toEqual(selection);
+      expect(option?.modelLabel).toBe("GPT-6.3 Astra");
+    }
+  });
+
+  it("offers profiles exactly the routes of the merged Astra model card", () => {
+    expect(astraSelections.map(sttSelectionKey)).toEqual(
+      ASTRA_ROUTES.map((route) =>
+        sttSelectionKey({
+          provider: "remote_openai_compatible",
+          provider_preset: route.preset,
+          model_id: route.modelId,
+        }),
+      ),
+    );
+  });
+
+  it("supports only dictation and file with no live or optional capabilities", () => {
+    for (const selection of astraSelections) {
+      expect(sttModelCapabilities(selection)).toEqual({
+        workflows: ["dictation", "file"],
+        diarization: [],
+        languageHints: [],
+        vocabulary: [],
+        chunking: [],
+        timestamps: [],
+      });
+      expect(sttModelCapabilities(selection).workflows).not.toContain("live");
+    }
   });
 });

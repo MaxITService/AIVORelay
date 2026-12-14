@@ -3767,6 +3767,13 @@
         }
       },
       "remoteStt": {
+        "codex": {
+          "title": "Вход через Codex",
+          "description": "GPT-6.3 Astra использует ваш вход в ChatGPT через Codex CLI. API-ключ не сохраняется.",
+          "instructions": "Установите Codex CLI, выполните `codex login` в терминале и войдите через ChatGPT, затем проверьте вход здесь.",
+          "check": "Проверить вход",
+          "checkInDefault": "Выберите Codex в профиле по умолчанию, чтобы проверить вход."
+        },
         "debug": {
           "capture": {
             "title": "Сбор отладочных данных",

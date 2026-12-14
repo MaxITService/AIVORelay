@@ -8,6 +8,9 @@ pub const REMOTE_STT_PRESET_VERCEL: &str = "vercel";
 pub const REMOTE_STT_PRESET_GOOGLE: &str = "google";
 pub const REMOTE_STT_PRESET_RESON8: &str = "reson8";
 pub const REMOTE_STT_PRESET_ELEVENLABS: &str = "elevenlabs";
+pub const ASTRA_MODEL: &str = "gpt-6.3-astra";
+pub const ROUTER_ASTRA_MODEL: &str = "openai/gpt-6.3-astra";
+const CODEX_STT_URL: &str = "codex://app-server";
 pub const REMOTE_STT_PRESET_CUSTOM: &str = "custom";
 
 pub const REMOTE_STT_GROQ_BASE_URL: &str = "https://api.groq.com/openai/v1";
@@ -136,6 +139,8 @@ pub fn remote_stt_base_url_for_preset(preset: &str) -> Option<&'static str> {
         REMOTE_STT_PRESET_GOOGLE => Some(REMOTE_STT_GOOGLE_BASE_URL),
         REMOTE_STT_PRESET_RESON8 => Some(REMOTE_STT_RESON8_BASE_URL),
         REMOTE_STT_PRESET_ELEVENLABS => Some(REMOTE_STT_ELEVENLABS_BASE_URL),
+        "codex" => Some(CODEX_STT_URL),
+        "openrouter" => Some(LLM_OPENROUTER_BASE_URL),
         REMOTE_STT_PRESET_CUSTOM => None,
         _ => None,
     }
@@ -143,6 +148,8 @@ pub fn remote_stt_base_url_for_preset(preset: &str) -> Option<&'static str> {
 
 pub fn remote_stt_default_model_for_preset(preset: &str) -> Option<&'static str> {
     match preset {
+        "codex" => Some(ASTRA_MODEL),
+        "openrouter" => Some(ROUTER_ASTRA_MODEL),
         REMOTE_STT_PRESET_GROQ => Some(REMOTE_STT_GROQ_DEFAULT_MODEL),
         REMOTE_STT_PRESET_OPENAI => Some(REMOTE_STT_OPENAI_DEFAULT_MODEL),
         REMOTE_STT_PRESET_VERCEL => Some(REMOTE_STT_VERCEL_DEFAULT_MODEL),
@@ -156,6 +163,8 @@ pub fn remote_stt_default_model_for_preset(preset: &str) -> Option<&'static str>
 pub fn infer_remote_stt_preset(base_url: &str) -> &'static str {
     let trimmed = base_url.trim().trim_end_matches('/');
     match trimmed {
+        CODEX_STT_URL => "codex",
+        LLM_OPENROUTER_BASE_URL => "openrouter",
         REMOTE_STT_GROQ_BASE_URL => REMOTE_STT_PRESET_GROQ,
         REMOTE_STT_OPENAI_BASE_URL => REMOTE_STT_PRESET_OPENAI,
         REMOTE_STT_VERCEL_BASE_URL => REMOTE_STT_PRESET_VERCEL,
@@ -177,6 +186,8 @@ pub fn validate_remote_stt_base_url(
     override_base_url: Option<&str>,
 ) -> Result<String, String> {
     match settings.provider_preset.as_str() {
+        "codex" => Ok(CODEX_STT_URL.to_string()),
+        "openrouter" => Ok(LLM_OPENROUTER_BASE_URL.to_string()),
         REMOTE_STT_PRESET_GROQ => Ok(REMOTE_STT_GROQ_BASE_URL.to_string()),
         REMOTE_STT_PRESET_OPENAI => Ok(REMOTE_STT_OPENAI_BASE_URL.to_string()),
         REMOTE_STT_PRESET_VERCEL => Ok(REMOTE_STT_VERCEL_BASE_URL.to_string()),

@@ -4011,6 +4011,10 @@ pub struct AppSettings {
     pub transcription_provider: TranscriptionProvider,
     #[serde(default = "default_remote_stt_settings")]
     pub remote_stt: RemoteSttSettings,
+    /// Global thinking level for the GPT-6.3 Astra speech-to-text routes
+    /// (Codex sign-in, OpenAI, OpenRouter). One of `low`, `medium`, `high`, `xhigh`.
+    #[serde(default = "default_astra_reasoning_effort")]
+    pub astra_reasoning_effort: String,
     /// Independent model choice for Transcribe File. None inherits the current
     /// Speech / Mic selection until the user chooses a file-specific model.
     #[serde(default)]
@@ -5494,6 +5498,33 @@ fn default_tts_history_max_storage_mb() -> u32 {
     1_024
 }
 
+/// Thinking levels accepted for the Astra speech-to-text routes, lowest latency first.
+pub const ASTRA_REASONING_EFFORTS: [&str; 4] = ["low", "medium", "high", "xhigh"];
+
+fn default_astra_reasoning_effort() -> String {
+    ASTRA_REASONING_EFFORTS[0].to_string()
+}
+
+/// Returns the canonical effort string, or `None` when the value is not a known level.
+pub fn normalize_astra_reasoning_effort(value: &str) -> Option<&'static str> {
+    let trimmed = value.trim();
+    ASTRA_REASONING_EFFORTS
+        .iter()
+        .copied()
+        .find(|level| level.eq_ignore_ascii_case(trimmed))
+}
+
+fn ensure_valid_astra_reasoning_effort(settings: &mut AppSettings) -> bool {
+    let normalized = normalize_astra_reasoning_effort(&settings.astra_reasoning_effort)
+        .map(str::to_string)
+        .unwrap_or_else(default_astra_reasoning_effort);
+    if settings.astra_reasoning_effort != normalized {
+        settings.astra_reasoning_effort = normalized;
+        return true;
+    }
+    false
+}
+
 fn default_soniox_live_preview_position() -> SonioxLivePreviewPosition {
     SonioxLivePreviewPosition::Bottom
 }
@@ -6566,6 +6597,7 @@ pub fn get_default_settings() -> AppSettings {
         auto_switch_unavailable_model: false,
         transcription_provider: default_transcription_provider(),
         remote_stt: default_remote_stt_settings(),
+        astra_reasoning_effort: default_astra_reasoning_effort(),
         file_transcription_model_selection: None,
         file_transcription_model_configs: HashMap::new(),
         file_soniox_enable_speaker_diarization: None,
@@ -8007,6 +8039,7 @@ fn repair_runtime_settings(settings: &mut AppSettings) -> bool {
     changed |= ensure_post_process_defaults(settings);
     changed |= normalize_post_process_benchmark_log(settings);
     changed |= ensure_remote_stt_defaults(settings);
+    changed |= ensure_valid_astra_reasoning_effort(settings);
     changed |= ensure_active_profile_exists(settings);
     changed |= ensure_unique_transcription_profile_names(settings);
     changed |= ensure_valid_soniox_contexts(settings);

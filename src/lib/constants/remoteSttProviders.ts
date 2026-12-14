@@ -35,6 +35,18 @@ export const REMOTE_STT_PRESETS = {
     baseUrl: "https://api.elevenlabs.io/v1",
     defaultModel: "scribe_v3_live",
   },
+  codex: {
+    id: "codex",
+    label: "Codex",
+    baseUrl: "codex://app-server",
+    defaultModel: "gpt-6.3-astra",
+  },
+  openrouter: {
+    id: "openrouter",
+    label: "OpenRouter",
+    baseUrl: "https://openrouter.ai/api/v1",
+    defaultModel: "openai/gpt-6.3-astra",
+  },
   custom: {
     id: "custom",
     label: "Custom",
