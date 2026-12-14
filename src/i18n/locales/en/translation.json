@@ -3735,6 +3735,12 @@
             "codex": "Codex sign-in (ChatGPT account, no API key)",
             "openai": "OpenAI API key",
             "openrouter": "OpenRouter API key"
+          },
+          "prompt": {
+            "title": "Astra system prompt",
+            "description": "The instructions GPT-6.3 Astra receives with every recording. The selected prompt is used by the Codex sign-in, OpenAI, and OpenRouter routes. The built-in prompt can be edited but not deleted.",
+            "placeholder": "Write the instructions GPT-6.3 Astra should follow when transcribing audio.",
+            "tip": "Tip: The prompt replaces the default Astra instructions as written; the audio is sent separately. Keep the request to return only the transcript, or the model may add commentary to the text."
           }
         },
         "elevenlabs": {

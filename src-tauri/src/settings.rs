@@ -4015,6 +4015,13 @@ pub struct AppSettings {
     /// (Codex sign-in, OpenAI, OpenRouter). One of `low`, `medium`, `high`, `xhigh`.
     #[serde(default = "default_astra_reasoning_effort")]
     pub astra_reasoning_effort: String,
+    /// System prompts for the GPT-6.3 Astra speech-to-text routes. The built-in
+    /// prompt (`ASTRA_DEFAULT_PROMPT_ID`) cannot be deleted.
+    #[serde(default = "default_astra_prompts")]
+    pub astra_prompts: Vec<LLMPrompt>,
+    /// Selected Astra prompt; the built-in prompt is used when unset or unknown.
+    #[serde(default)]
+    pub astra_selected_prompt_id: Option<String>,
     /// Independent model choice for Transcribe File. None inherits the current
     /// Speech / Mic selection until the user chooses a file-specific model.
     #[serde(default)]
@@ -5501,6 +5508,37 @@ fn default_tts_history_max_storage_mb() -> u32 {
 /// Thinking levels accepted for the Astra speech-to-text routes, lowest latency first.
 pub const ASTRA_REASONING_EFFORTS: [&str; 4] = ["low", "medium", "high", "xhigh"];
 
+/// Id of the built-in Astra prompt. It is always present and cannot be deleted.
+pub const ASTRA_DEFAULT_PROMPT_ID: &str = "astra_default_prompt";
+
+fn default_astra_prompts() -> Vec<LLMPrompt> {
+    vec![LLMPrompt {
+        id: ASTRA_DEFAULT_PROMPT_ID.to_string(),
+        name: "Default".to_string(),
+        prompt: crate::managers::astra_stt::ASTRA_PROMPT.to_string(),
+    }]
+}
+
+/// System prompt sent on every Astra route: the selected prompt, else the
+/// built-in one, else the built-in text constant.
+pub fn resolve_astra_prompt(settings: &AppSettings) -> String {
+    let usable = |prompt: &&LLMPrompt| !prompt.prompt.trim().is_empty();
+    settings
+        .astra_selected_prompt_id
+        .as_deref()
+        .and_then(|id| settings.astra_prompts.iter().find(|p| p.id == id))
+        .filter(usable)
+        .or_else(|| {
+            settings
+                .astra_prompts
+                .iter()
+                .find(|p| p.id == ASTRA_DEFAULT_PROMPT_ID)
+                .filter(usable)
+        })
+        .map(|p| p.prompt.clone())
+        .unwrap_or_else(|| crate::managers::astra_stt::ASTRA_PROMPT.to_string())
+}
+
 fn default_astra_reasoning_effort() -> String {
     ASTRA_REASONING_EFFORTS[0].to_string()
 }
@@ -6598,6 +6636,8 @@ pub fn get_default_settings() -> AppSettings {
         transcription_provider: default_transcription_provider(),
         remote_stt: default_remote_stt_settings(),
         astra_reasoning_effort: default_astra_reasoning_effort(),
+        astra_prompts: default_astra_prompts(),
+        astra_selected_prompt_id: None,
         file_transcription_model_selection: None,
         file_transcription_model_configs: HashMap::new(),
         file_soniox_enable_speaker_diarization: None,
@@ -8569,6 +8609,58 @@ pub fn record_dictation_stats_for_text(app: &AppHandle, text: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn astra_prompt(id: &str, text: &str) -> LLMPrompt {
+        LLMPrompt {
+            id: id.to_string(),
+            name: id.to_string(),
+            prompt: text.to_string(),
+        }
+    }
+
+    #[test]
+    fn astra_default_prompt_is_the_built_in_constant() {
+        let settings = get_default_settings();
+        assert_eq!(settings.astra_prompts.len(), 1);
+        assert_eq!(settings.astra_prompts[0].id, ASTRA_DEFAULT_PROMPT_ID);
+        assert_eq!(
+            settings.astra_prompts[0].prompt,
+            crate::managers::astra_stt::ASTRA_PROMPT
+        );
+        assert_eq!(settings.astra_selected_prompt_id, None);
+        assert_eq!(
+            resolve_astra_prompt(&settings),
+            crate::managers::astra_stt::ASTRA_PROMPT
+        );
+    }
+
+    #[test]
+    fn astra_prompt_resolution_prefers_selected_then_built_in() {
+        let mut settings = get_default_settings();
+        settings.astra_prompts.push(astra_prompt("mine", "My prompt"));
+
+        settings.astra_selected_prompt_id = Some("mine".to_string());
+        assert_eq!(resolve_astra_prompt(&settings), "My prompt");
+
+        settings.astra_selected_prompt_id = Some("gone".to_string());
+        assert_eq!(
+            resolve_astra_prompt(&settings),
+            crate::managers::astra_stt::ASTRA_PROMPT
+        );
+
+        settings.astra_prompts[1].prompt = "  ".to_string();
+        settings.astra_selected_prompt_id = Some("mine".to_string());
+        assert_eq!(
+            resolve_astra_prompt(&settings),
+            crate::managers::astra_stt::ASTRA_PROMPT
+        );
+
+        settings.astra_prompts.clear();
+        assert_eq!(
+            resolve_astra_prompt(&settings),
+            crate::managers::astra_stt::ASTRA_PROMPT
+        );
+    }
 
     #[test]
     fn elevated_clipboard_fallback_is_independent_per_profile_and_captured() {

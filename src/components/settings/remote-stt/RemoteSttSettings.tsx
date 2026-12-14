@@ -54,6 +54,7 @@ import { Select, type SelectOption } from "../../ui/Select";
 import { SettingContainer } from "../../ui/SettingContainer";
 import { Textarea } from "../../ui/Textarea";
 import { TextFileActions } from "../../ui/TextFileActions";
+import { PromptEditor } from "../PromptEditor";
 import { TellMeMore } from "../../ui/TellMeMore";
 import { ToggleSwitch } from "../../ui/ToggleSwitch";
 import { GeminiEarlyFinalizationSettings } from "./GeminiEarlyFinalizationSettings";
@@ -65,6 +66,8 @@ import {
   type ProfileScopedSttFeature,
 } from "../models/ProfileScopedSttSettingsNotice";
 
+/** Built-in Astra prompt id; mirrors `ASTRA_DEFAULT_PROMPT_ID` in settings.rs. */
+const ASTRA_DEFAULT_PROMPT_ID = "astra_default_prompt";
 const REMOTE_STT_API_KEY_INPUT_ID = "remote-stt-api-key-input";
 
 interface RemoteSttSettingsProps {
@@ -257,6 +260,9 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
   } = useSettings();
 
   const remoteSettings = settings?.remote_stt;
+  const astraPrompts = settings?.astra_prompts ?? [];
+  const astraSelectedPromptId =
+    settings?.astra_selected_prompt_id ?? ASTRA_DEFAULT_PROMPT_ID;
   const activeProfileId = settings?.active_profile_id ?? "default";
   const activeProfile = useMemo<TranscriptionProfile | null>(
     () => resolveActiveTranscriptionProfile(settings),
@@ -2215,6 +2221,58 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                     className="w-full"
                   />
                 </SettingContainer>
+              )}
+
+              {currentRemoteInterface.startsWith("astra_") && (
+                <PromptEditor
+                  title={t("settings.advanced.remoteStt.astra.prompt.title", "Astra system prompt")}
+                  description={t(
+                    "settings.advanced.remoteStt.astra.prompt.description",
+                    "The instructions GPT-6.3 Astra receives with every recording. The selected prompt is used by the Codex sign-in, OpenAI, and OpenRouter routes. The built-in prompt can be edited but not deleted.",
+                  )}
+                  descriptionMode={descriptionMode}
+                  grouped={grouped}
+                  prompts={astraPrompts}
+                  selectedId={astraSelectedPromptId}
+                  selectDisabled={isUpdating("astra_selected_prompt_id")}
+                  sortKey="astra-prompts"
+                  fileName="astra-prompt.txt"
+                  instructionsPlaceholder={t(
+                    "settings.advanced.remoteStt.astra.prompt.placeholder",
+                    "Write the instructions GPT-6.3 Astra should follow when transcribing audio.",
+                  )}
+                  tip={t(
+                    "settings.advanced.remoteStt.astra.prompt.tip",
+                    "Tip: The prompt replaces the default Astra instructions as written; the audio is sent separately. Keep the request to return only the transcript, or the model may add commentary to the text.",
+                  )}
+                  createSeedText={
+                    astraPrompts.find((p) => p.id === ASTRA_DEFAULT_PROMPT_ID)?.prompt ?? ""
+                  }
+                  canDelete={(promptId) => promptId !== ASTRA_DEFAULT_PROMPT_ID}
+                  onSelect={(promptId) =>
+                    updateSetting("astra_selected_prompt_id", promptId)
+                  }
+                  onCreate={async (name, text) => {
+                    const result = await commands.addAstraPrompt(name, text);
+                    if (result.status === "error") {
+                      toast.error(result.error);
+                      return false;
+                    }
+                    await refreshSettings();
+                    updateSetting("astra_selected_prompt_id", result.data.id);
+                    return true;
+                  }}
+                  onUpdate={async (promptId, name, text) => {
+                    const result = await commands.updateAstraPrompt(promptId, name, text);
+                    if (result.status === "error") toast.error(result.error);
+                    await refreshSettings();
+                  }}
+                  onDelete={async (promptId) => {
+                    const result = await commands.deleteAstraPrompt(promptId);
+                    if (result.status === "error") toast.error(result.error);
+                    await refreshSettings();
+                  }}
+                />
               )}
 
               {!isCodexPreset && (

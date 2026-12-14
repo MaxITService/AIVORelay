@@ -297,6 +297,8 @@ const settingUpdaters: {
     invoke("change_post_process_enabled_setting", { enabled: value, profileId: null }),
   post_process_selected_prompt_id: (value) =>
     commands.setPostProcessSelectedPrompt(value as string),
+  astra_selected_prompt_id: (value) =>
+    commands.setAstraSelectedPrompt(value as string),
   post_process_benchmark_collapsed: (value) =>
     commands.changePostProcessBenchmarkCollapsedSetting(value as boolean),
   post_process_benchmark_system_prompt: (value) =>

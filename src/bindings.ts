@@ -1046,6 +1046,38 @@ async changeAstraReasoningEffortSetting(effort: string) : Promise<Result<null, s
     else return { status: "error", error: e  as any };
 }
 },
+async addAstraPrompt(name: string, prompt: string) : Promise<Result<LLMPrompt, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("add_astra_prompt", { name, prompt }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async updateAstraPrompt(id: string, name: string, prompt: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("update_astra_prompt", { id, name, prompt }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async deleteAstraPrompt(id: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("delete_astra_prompt", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async setAstraSelectedPrompt(id: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_astra_selected_prompt", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async changeOpenaiRealtimeWhisperDelaySetting(delay: OpenAiRealtimeWhisperDelay) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_openai_realtime_whisper_delay_setting", { delay }) };
@@ -4830,6 +4862,15 @@ auto_switch_unavailable_model?: boolean; transcription_provider?: TranscriptionP
  * (Codex sign-in, OpenAI, OpenRouter). One of `low`, `medium`, `high`, `xhigh`.
  */
 astra_reasoning_effort?: string;
+/**
+ * System prompts for the GPT-6.3 Astra speech-to-text routes. The built-in
+ * prompt (`ASTRA_DEFAULT_PROMPT_ID`) cannot be deleted.
+ */
+astra_prompts?: LLMPrompt[];
+/**
+ * Selected Astra prompt; the built-in prompt is used when unset or unknown.
+ */
+astra_selected_prompt_id?: string | null;
 /**
  * Independent model choice for Transcribe File. None inherits the current
  * Speech / Mic selection until the user chooses a file-specific model.
