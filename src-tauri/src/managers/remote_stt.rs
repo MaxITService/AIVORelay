@@ -1321,6 +1321,7 @@ impl RemoteSttManager {
                 token.cancel();
             }
         }
+        super::astra_stt::cancel_dictation_warmups();
         log::info!(
             "RemoteSttManager: cancelled all operations up to id {}",
             current + 1

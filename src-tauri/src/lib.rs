@@ -1497,6 +1497,7 @@ pub fn run(cli_args: CliArgs) {
         shortcut::change_remote_stt_allow_insecure_http_setting,
         shortcut::change_remote_stt_model_id_setting,
         shortcut::change_astra_reasoning_effort_setting,
+        shortcut::change_astra_codex_keep_alive_setting,
         shortcut::add_astra_prompt,
         shortcut::update_astra_prompt,
         shortcut::delete_astra_prompt,
@@ -2255,6 +2256,11 @@ pub fn run(cli_args: CliArgs) {
             log::info!("App distribution: {:?}; installation: {:?}", distribution::edition(), distribution::installation());
             let app_handle = app.handle().clone();
 
+            // GUI process only: headless CLI paths returned above and workers never reach setup.
+            if settings.astra_codex_keep_alive {
+                managers::astra_stt::set_codex_keep_alive(true);
+            }
+
             if webview_mode::webviews_disabled() {
                 log::info!(
                     "Starting in 'Never launch WebView' mode; WebView interfaces are disabled"
@@ -2382,6 +2388,11 @@ pub fn run(cli_args: CliArgs) {
                 if webview_recovery::is_recovering() {
                     api.prevent_exit();
                 }
+            }
+            tauri::RunEvent::Exit => {
+                // Actual exit (tray Quit, restart, last window closed without tray);
+                // close-to-tray only hides the window and never reaches here.
+                managers::astra_stt::shutdown_codex();
             }
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Reopen { .. } => {

@@ -343,6 +343,9 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
   const deepgramSmartFormat = Boolean(
     (settings as any)?.deepgram_smart_format ?? true,
   );
+  const astraCodexKeepAlive = Boolean(
+    (settings as any)?.astra_codex_keep_alive ?? false,
+  );
   const elevenLabsNoVerbatim = Boolean(
     (settings as any)?.elevenlabs_stt_no_verbatim ?? false,
   );
@@ -2221,6 +2224,30 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                     className="w-full"
                   />
                 </SettingContainer>
+              )}
+
+              {currentRemoteInterface === "astra_codex" && (
+                <ToggleSwitch
+                  label={t(
+                    "settings.advanced.remoteStt.astra.codexKeepAlive.title",
+                    "Keep Codex running",
+                  )}
+                  description={t(
+                    "settings.advanced.remoteStt.astra.codexKeepAlive.description",
+                    "Off (default): the Codex process starts when you press the dictation key. On: the process keeps running between dictations while AivoRelay is open, so dictation starts faster. Either way each dictation opens its own session, and audio is sent when you release the key. Applies to all profiles and models.",
+                  )}
+                  checked={astraCodexKeepAlive}
+                  onChange={(enabled) =>
+                    void updateSetting(
+                      "astra_codex_keep_alive" as any,
+                      enabled as any,
+                      { throwOnError: true },
+                    ).catch((error) => toast.error(String(error)))
+                  }
+                  isUpdating={isUpdating("astra_codex_keep_alive")}
+                  descriptionMode={descriptionMode}
+                  grouped={grouped}
+                />
               )}
 
               {currentRemoteInterface.startsWith("astra_") && (

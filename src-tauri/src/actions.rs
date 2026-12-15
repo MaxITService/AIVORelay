@@ -2331,6 +2331,7 @@ impl FinishGuard {
             return;
         }
         self.finished = true;
+        crate::managers::astra_stt::release_dictation_warmup(self.operation_id);
 
         debug!(
             "FinishGuard: finishing shortcut '{}' operation {}",
@@ -4213,15 +4214,18 @@ async fn get_transcription_or_cleanup_detailed(
             );
         }
 
-        match perform_transcription_for_profile_with_retry_action(
-            app,
-            samples.clone(),
-            Some(binding_id),
-            captured_profile_id,
-            &recording_settings,
-            false,
-            true,
-            Some(audio_cancel_generation),
+        match crate::managers::astra_stt::with_dictation_recording(
+            recording_operation_id,
+            perform_transcription_for_profile_with_retry_action(
+                app,
+                samples.clone(),
+                Some(binding_id),
+                captured_profile_id,
+                &recording_settings,
+                false,
+                true,
+                Some(audio_cancel_generation),
+            ),
         )
         .await
         {
@@ -9981,6 +9985,18 @@ impl ShortcutAction for TranscribeAction {
                 .cancel_generation(),
         };
 
+        // Prepare the Codex app-server and thread while the user speaks.
+        if binding_id != LIVE_SOUND_TRANSCRIPTION_BINDING_ID
+            && !use_live_streaming
+            && settings.transcription_provider == TranscriptionProvider::RemoteOpenAiCompatible
+        {
+            crate::managers::astra_stt::begin_dictation_warmup(
+                recording_operation_id,
+                &settings.remote_stt,
+                crate::settings::resolve_astra_prompt_for_profile(&settings, profile),
+            );
+        }
+
         if native_streaming_live_output {
             queue_streaming_paste_session_begin(app, recording_operation_id);
         }
@@ -12528,14 +12544,17 @@ impl ShortcutAction for TranscribeAction {
                     )
                 } else {
                     let inference_started = Instant::now();
-                    let result = transcribe_stopped_recording_for_transcribe_action(
-                        &ah,
-                        &binding_id,
-                        captured_profile_id,
-                        recording_settings.clone(),
-                        current_app.clone(),
-                        stopped,
-                        operation_stamp.audio_cancel_generation,
+                    let result = crate::managers::astra_stt::with_dictation_recording(
+                        recording_operation_id,
+                        transcribe_stopped_recording_for_transcribe_action(
+                            &ah,
+                            &binding_id,
+                            captured_profile_id,
+                            recording_settings.clone(),
+                            current_app.clone(),
+                            stopped,
+                            operation_stamp.audio_cancel_generation,
+                        ),
                     )
                     .await;
                     if recording_settings.transcription_provider == TranscriptionProvider::Local {
