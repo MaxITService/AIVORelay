@@ -778,8 +778,16 @@ async fn send_chat_completion_with_messages_at_base_url(
 
     let reasoning_options = reasoning_request_options(provider, model, &reasoning);
 
-    let request_body =
-        ChatCompletionRequest::new(model, messages.clone(), false, reasoning_options);
+    let reasoning_key = streaming_support_key(base_url, model);
+    let request_body = request_skipping_rejected_reasoning(
+        provider,
+        model,
+        &messages,
+        false,
+        &reasoning,
+        &reasoning_key,
+        reasoning_options,
+    );
 
     let response = client
         .post(&url)
@@ -835,6 +843,8 @@ async fn send_chat_completion_with_messages_at_base_url(
                 fallback_status, fallback_error
             ));
         }
+
+        remember_reasoning_controls_rejected(&reasoning, reasoning_key);
 
         let completion: ChatCompletionResponse = fallback_response
             .json()
@@ -948,6 +958,53 @@ fn remember_streaming_unsupported(key: String) {
     }
 }
 
+/// Endpoint/model pairs that rejected a request with reasoning disabled but
+/// answered the retry without reasoning controls. Later requests with
+/// reasoning off skip the doomed first attempt.
+static REASONING_CONTROLS_REJECTED: LazyLock<Mutex<HashSet<String>>> =
+    LazyLock::new(Default::default);
+
+fn reasoning_controls_known_rejected(key: &str) -> bool {
+    REASONING_CONTROLS_REJECTED
+        .lock()
+        .map(|keys| keys.contains(key))
+        .unwrap_or(false)
+}
+
+/// Call after a retry without reasoning controls succeeded. Only the
+/// reasoning-off case is remembered, so enabling Extended Thinking still sends
+/// its controls.
+fn remember_reasoning_controls_rejected(reasoning: &ReasoningConfig, key: String) {
+    if reasoning.enabled {
+        return;
+    }
+    if let Ok(mut keys) = REASONING_CONTROLS_REJECTED.lock() {
+        keys.insert(key);
+    }
+}
+
+/// Builds the request, dropping reasoning controls up front when this model is
+/// known to reject them with reasoning off (and dropping them is allowed).
+fn request_skipping_rejected_reasoning(
+    provider: &PostProcessProvider,
+    model: &str,
+    messages: &[ChatMessage],
+    stream: bool,
+    reasoning: &ReasoningConfig,
+    key: &str,
+    reasoning_options: ReasoningRequestOptions,
+) -> ChatCompletionRequest {
+    let request = ChatCompletionRequest::new(model, messages.to_vec(), stream, reasoning_options);
+    if !reasoning.enabled
+        && reasoning_controls_known_rejected(key)
+        && may_retry_without_reasoning(provider, reasoning, &request)
+    {
+        info!("Reasoning controls were rejected earlier for this model; sending without them");
+        return ChatCompletionRequest::without_reasoning_controls(model, messages.to_vec(), stream);
+    }
+    request
+}
+
 /// Statuses with which servers refuse a request they cannot stream. Auth,
 /// rate-limit and server errors would fail the same way without streaming.
 fn may_reject_streaming(status: reqwest::StatusCode) -> bool {
@@ -980,8 +1037,16 @@ async fn stream_chat_completion_with_messages_at_base_url(
 
     let client = create_client(provider, &api_key)?;
     let reasoning_options = reasoning_request_options(provider, model, &reasoning);
-    let request_body =
-        ChatCompletionRequest::new(model, messages.clone(), true, reasoning_options);
+    let reasoning_key = support_key.clone();
+    let request_body = request_skipping_rejected_reasoning(
+        provider,
+        model,
+        &messages,
+        true,
+        &reasoning,
+        &reasoning_key,
+        reasoning_options,
+    );
 
     let mut response = client
         .post(&url)
@@ -1024,6 +1089,9 @@ async fn stream_chat_completion_with_messages_at_base_url(
             response.version(),
             sanitized_url(response.url())
         );
+        if status.is_success() {
+            remember_reasoning_controls_rejected(&reasoning, reasoning_key);
+        }
     }
 
     if !status.is_success() {
@@ -3198,6 +3266,145 @@ mod tests {
             "GET /models?limit=1000&after_id=claude-a HTTP/1.1"
         );
         assert!(repeat_requests.try_recv().is_err());
+    }
+    /// Mock that answers 400 "Reasoning is mandatory..." whenever the body has
+    /// a `reasoning` key, otherwise 200 (JSON, or SSE when stream=true).
+    /// Records (has_reasoning, stream) for each request. Connection: close.
+    async fn serve_reasoning_mandatory_mock() -> (
+        String,
+        std::sync::Arc<std::sync::Mutex<Vec<(bool, bool)>>>,
+    ) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen_task = seen.clone();
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut stream, _)) = listener.accept().await else {
+                    break;
+                };
+                let seen = seen_task.clone();
+                tokio::spawn(async move {
+                    let request = read_captured_json_request(&mut stream).await;
+                    let has_reasoning = request.body.get("reasoning").is_some();
+                    let streaming = request.body["stream"] == true;
+                    seen.lock().unwrap().push((has_reasoning, streaming));
+                    let (status, content_type, body) = if has_reasoning {
+                        (
+                            "400 Bad Request",
+                            "application/json",
+                            r#"{"error":{"message":"Reasoning is mandatory for this endpoint and cannot be disabled.","code":400}}"#.to_string(),
+                        )
+                    } else if streaming {
+                        (
+                            "200 OK",
+                            "text/event-stream",
+                            "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}\n\ndata: [DONE]\n\n".to_string(),
+                        )
+                    } else {
+                        (
+                            "200 OK",
+                            "application/json",
+                            r#"{"choices":[{"message":{"content":"ok"}}]}"#.to_string(),
+                        )
+                    };
+                    let response = format!(
+                        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = stream.write_all(response.as_bytes()).await;
+                    let _ = stream.shutdown().await;
+                });
+            }
+        });
+        (format!("http://{address}"), seen)
+    }
+
+    async fn send_at(
+        provider: &PostProcessProvider,
+        model: &str,
+        reasoning: ReasoningConfig,
+        base_url: &str,
+    ) -> Option<String> {
+        send_chat_completion_with_messages_at_base_url(
+            provider,
+            "not-a-real-key".to_string(),
+            model,
+            hello_messages(),
+            reasoning,
+            base_url,
+        )
+        .await
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn rejected_reasoning_controls_are_remembered_without_streaming() {
+        let (base_url, seen) = serve_reasoning_mandatory_mock().await;
+        let provider = test_provider("openrouter");
+        let model = "remember-rejection/non-streaming";
+        for _ in 0..2 {
+            let reasoning = ReasoningConfig::from_user_toggle(false, 2048);
+            let result = send_at(&provider, model, reasoning, &base_url).await;
+            assert_eq!(result.as_deref(), Some("ok"));
+        }
+        assert_eq!(
+            seen.lock().unwrap().clone(),
+            vec![(true, false), (false, false), (false, false)]
+        );
+    }
+
+    #[tokio::test]
+    async fn rejected_reasoning_controls_are_remembered_with_streaming() {
+        let (base_url, seen) = serve_reasoning_mandatory_mock().await;
+        let provider = test_provider("openrouter");
+        let model = "remember-rejection/streaming";
+        for _ in 0..2 {
+            let reasoning = ReasoningConfig::from_user_toggle(false, 2048);
+            let (result, pieces) = stream_at(&provider, model, reasoning, &base_url).await;
+            assert_eq!(result.unwrap().content.as_deref(), Some("ok"));
+            assert_eq!(pieces, vec!["ok"]);
+        }
+        assert_eq!(
+            seen.lock().unwrap().clone(),
+            vec![(true, true), (false, true), (false, true)]
+        );
+    }
+
+    #[tokio::test]
+    async fn remembered_rejection_is_shared_between_streaming_and_regular_requests() {
+        let (base_url, seen) = serve_reasoning_mandatory_mock().await;
+        let provider = test_provider("openrouter");
+        let model = "remember-rejection/shared";
+        let (result, _) = stream_at(
+            &provider,
+            model,
+            ReasoningConfig::from_user_toggle(false, 2048),
+            &base_url,
+        )
+        .await;
+        result.unwrap();
+        let reasoning = ReasoningConfig::from_user_toggle(false, 2048);
+        send_at(&provider, model, reasoning, &base_url).await;
+        assert_eq!(
+            seen.lock().unwrap().clone(),
+            vec![(true, true), (false, true), (false, false)]
+        );
+    }
+
+    #[tokio::test]
+    async fn enabled_reasoning_still_sends_controls_after_remembered_rejection() {
+        let (base_url, seen) = serve_reasoning_mandatory_mock().await;
+        let provider = test_provider("openrouter");
+        let model = "remember-rejection/enabled-after-off";
+        let off = ReasoningConfig::from_user_toggle(false, 2048);
+        send_at(&provider, model, off, &base_url).await;
+        let on = ReasoningConfig::from_user_toggle(true, 2048);
+        send_at(&provider, model, on, &base_url).await;
+        assert_eq!(
+            seen.lock().unwrap().clone(),
+            vec![(true, false), (false, false), (true, false), (false, false)]
+        );
     }
 }
 
