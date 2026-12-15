@@ -4741,6 +4741,11 @@ pub struct AppSettings {
     #[serde(default = "default_reasoning_budget")]
     pub post_process_reasoning_budget: u32,
     /// Whether to enable extended thinking for AI Replace LLM calls
+    /// Send one cheap request to the LLM provider when a recording that will
+    /// be post-processed (or AI Replace) starts, so the connection is open when
+    /// the text arrives. Global, default off.
+    #[serde(default)]
+    pub post_process_connection_warmup: bool,
     #[serde(default)]
     pub ai_replace_reasoning_enabled: bool,
     /// Token budget for AI Replace extended thinking (min: 1024, default: 2048)
@@ -7065,6 +7070,7 @@ pub fn get_default_settings() -> AppSettings {
         // Voice Command Fuzzy Matching
         voice_command_use_levenshtein: true,
         voice_command_levenshtein_threshold: default_voice_command_levenshtein_threshold(),
+        post_process_connection_warmup: false,
         voice_command_use_phonetic: true,
         voice_command_phonetic_boost: default_voice_command_phonetic_boost(),
         voice_command_word_similarity_threshold: default_voice_command_word_similarity_threshold(),

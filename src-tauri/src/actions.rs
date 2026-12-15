@@ -2135,6 +2135,70 @@ pub async fn run_llm_post_process_benchmark(
 fn resolve_history_post_process_requested(
     settings: &AppSettings,
     profile: Option<&TranscriptionProfile>,
+/// Which LLM feature will most likely run once this recording ends, if its
+/// connection is worth warming up. `None` when the opt-in setting is off, the
+/// action never reaches an LLM, or the LLM step is not set up to run.
+fn post_process_warmup_feature(
+    settings: &AppSettings,
+    binding_id: &str,
+    profile: Option<&TranscriptionProfile>,
+    force_post_process: bool,
+) -> Option<LlmFeature> {
+    if !settings.post_process_connection_warmup {
+        return None;
+    }
+    if binding_id == "ai_replace_selection" {
+        let provider = settings.active_ai_replace_provider()?;
+        return (!settings.ai_replace_model(&provider.id).trim().is_empty())
+            .then_some(LlmFeature::AiReplace);
+    }
+    let sends_transcript_to_post_processing = is_transcribe_binding_id(binding_id)
+        || binding_id == "send_to_extension"
+        || binding_id == "send_to_extension_with_selection";
+    if !sends_transcript_to_post_processing {
+        return None;
+    }
+    let profile_id = profile.map(|p| p.id.as_str());
+    let requested = resolve_history_post_process_requested(settings, profile)
+        || (force_post_process && post_process_allowed_for_output_route(settings, profile));
+    (requested
+        && post_process_provider_and_model_are_configured(settings, profile_id)
+        && active_post_process_prompt(settings, profile_id)
+            .is_some_and(|prompt| !prompt.trim().is_empty()))
+    .then_some(LlmFeature::PostProcessing)
+}
+
+/// Opens the LLM connection in the background while the user speaks. Never
+/// delays or fails the recording; a failed warm-up only leaves a debug log.
+fn maybe_warm_post_process_connection(
+    settings: &AppSettings,
+    binding_id: &str,
+    profile: Option<&TranscriptionProfile>,
+    force_post_process: bool,
+) {
+    let Some(feature) = post_process_warmup_feature(settings, binding_id, profile, force_post_process)
+    else {
+        return;
+    };
+    let settings = settings.clone();
+    tauri::async_runtime::spawn(async move {
+        // Reading the key may hit secure storage, so keep it off the async workers.
+        let resolved = tauri::async_runtime::spawn_blocking(move || {
+            let config = settings.llm_config_for(feature)?;
+            let provider = settings.post_process_provider(&config.provider_id).cloned()?;
+            Some((provider, config.api_key))
+        })
+        .await;
+        let Ok(Some((provider, api_key))) = resolved else {
+            return;
+        };
+        match crate::llm_client::warm_post_process_connection(&provider, api_key).await {
+            Ok(outcome) => debug!("LLM connection warm-up: {:?}", outcome),
+            Err(err) => debug!("LLM connection warm-up failed: {}", err),
+        }
+    });
+}
+
 ) -> bool {
     let enabled = profile
         .map(|p| p.llm_post_process_enabled)
@@ -2993,6 +3057,12 @@ fn start_recording_with_feedback_with_settings(
             crate::early_open::spawn_press_worker(operation_id, move || {
                 operation_stamp.is_current(&app_for_worker) && !operation_stamp.was_cancelled(&app_for_worker)
             });
+        maybe_warm_post_process_connection(
+            &settings,
+            binding_id,
+            captured_profile,
+            force_post_process || force_post_process_requested(binding_id),
+        );
         }
         if let Some(ticket) = tray_ticket {
             commit_tray_sync(app, ticket);
@@ -4937,6 +5007,10 @@ mod stt_workflow_tests {
         should_release_vercel_gemini_after_streamed_output, LIVE_SOUND_TRANSCRIPTION_BINDING_ID,
     };
     use crate::active_app::ActiveAppContext;
+#[cfg(test)]
+#[path = "actions_warmup_tests.rs"]
+mod warmup_tests;
+
     use crate::settings::{
         get_default_settings, SttModelSelection, TranscriptionProfile, TranscriptionProvider,
     };

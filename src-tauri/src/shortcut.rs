@@ -5407,6 +5407,19 @@ pub fn change_post_process_reasoning_enabled_setting(
     Ok(())
 }
 
+/// Global preference: warm up the LLM connection when a recording starts.
+#[tauri::command]
+#[specta::specta]
+pub fn change_post_process_connection_warmup_setting(
+    app: AppHandle,
+    enabled: bool,
+) -> Result<(), String> {
+    let mut settings = settings::get_settings(&app);
+    settings.post_process_connection_warmup = enabled;
+    settings::write_settings(&app, settings);
+    Ok(())
+}
+
 #[tauri::command]
 #[specta::specta]
 pub fn change_post_process_reasoning_budget_setting(

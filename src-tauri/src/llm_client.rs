@@ -5,7 +5,7 @@ use log::{debug, error, info, warn};
 use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE, USER_AGENT};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::error::Error as StdError;
 use std::sync::{LazyLock, Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -472,10 +472,12 @@ struct ProviderClient {
 
 impl ProviderClient {
     fn post(&self, url: &str) -> reqwest::RequestBuilder {
+        note_origin_activity(url);
         self.client.post(url).headers(self.headers.clone())
     }
 
     fn get(&self, url: &str) -> reqwest::RequestBuilder {
+        note_origin_activity(url);
         self.client.get(url).headers(self.headers.clone())
     }
 }
@@ -512,7 +514,7 @@ fn shared_client(base_url: &str) -> Result<&'static reqwest::Client, String> {
 /// may only stay on the original origin.
 fn build_client(direct: bool) -> reqwest::Result<reqwest::Client> {
     let mut builder = reqwest::Client::builder()
-        .pool_idle_timeout(Duration::from_secs(30))
+        .pool_idle_timeout(Duration::from_secs(90))
         .tcp_keepalive(Duration::from_secs(15))
         .connect_timeout(Duration::from_secs(15))
         .timeout(Duration::from_secs(600))
@@ -529,6 +531,154 @@ fn create_client(provider: &PostProcessProvider, api_key: &str) -> Result<Provid
         client: shared_client(&provider.base_url)?,
         headers: build_headers(provider, api_key)?,
     })
+}
+
+// ==================== Connection warm-up ====================
+
+/// A recently used connection is still in the pool, so a warm-up request only
+/// helps once the origin has been idle for this long.
+const WARMUP_COOLDOWN: Duration = Duration::from_secs(30);
+const WARMUP_TIMEOUT: Duration = Duration::from_secs(5);
+/// A warm-up response is read to the end so the connection can be reused, but
+/// never further than this.
+const WARMUP_MAX_DRAINED_BYTES: usize = 4 * 1024 * 1024;
+
+/// When each origin (scheme, host, port) last had a request, whether real or a
+/// warm-up. Holds no URL paths or credentials.
+static ORIGIN_ACTIVITY: LazyLock<Mutex<HashMap<String, Instant>>> =
+    LazyLock::new(Default::default);
+
+fn origin_key(url: &str) -> Option<String> {
+    let url = reqwest::Url::parse(url).ok()?;
+    let host = url.host_str()?.to_ascii_lowercase();
+    Some(format!(
+        "{}://{}:{}",
+        url.scheme(),
+        host,
+        url.port_or_known_default()?
+    ))
+}
+
+fn note_origin_activity(url: &str) {
+    let Some(origin) = origin_key(url) else {
+        return;
+    };
+    if let Ok(mut activity) = ORIGIN_ACTIVITY.lock() {
+        record_origin_activity(&mut activity, origin, Instant::now());
+    }
+}
+
+fn record_origin_activity(activity: &mut HashMap<String, Instant>, origin: String, now: Instant) {
+    activity.retain(|_, last| now.saturating_duration_since(*last) < WARMUP_COOLDOWN);
+    activity.insert(origin, now);
+}
+
+/// Claims the warm-up slot for `origin`. False while the origin had a request
+/// within the cooldown. The check and the claim happen under one lock, so
+/// concurrent recordings send a single warm-up.
+fn reserve_warmup(activity: &mut HashMap<String, Instant>, origin: &str, now: Instant) -> bool {
+    activity.retain(|_, last| now.saturating_duration_since(*last) < WARMUP_COOLDOWN);
+    if activity.contains_key(origin) {
+        return false;
+    }
+    activity.insert(origin.to_string(), now);
+    true
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum WarmupOutcome {
+    /// The request was sent and its response read; the HTTP status is not a failure.
+    Sent { status: u16, drained_bytes: usize },
+    Skipped(&'static str),
+}
+
+/// The cheap GET that opens the connection: the key check for OpenRouter, the
+/// model list otherwise. Never a billable chat request.
+fn warmup_url(provider: &PostProcessProvider, base_url: &str) -> Result<String, &'static str> {
+    let base = base_url.trim_end_matches('/');
+    if is_openrouter_provider(provider) {
+        return Ok(format!("{base}/key"));
+    }
+    let url = resolve_models_url(base, provider.models_endpoint.as_deref());
+    // The request carries the API key, so it must stay on the provider's origin.
+    if origin_key(&url).is_none() || origin_key(&url) != origin_key(base) {
+        return Err("models endpoint is on another origin");
+    }
+    if provider.id != "anthropic" {
+        return Ok(url);
+    }
+    let mut url = reqwest::Url::parse(&url).map_err(|_| "invalid models endpoint")?;
+    url.query_pairs_mut().append_pair("limit", "1");
+    Ok(url.to_string())
+}
+
+/// Sends the warm-up GET to `base_url` and reads the response to the end.
+/// Any HTTP status counts as sent; only transport failures are errors.
+async fn warm_connection_at_base_url(
+    provider: &PostProcessProvider,
+    api_key: &str,
+    base_url: &str,
+    timeout: Duration,
+) -> Result<WarmupOutcome, String> {
+    let url = match warmup_url(provider, base_url) {
+        Ok(url) => url,
+        Err(reason) => return Ok(WarmupOutcome::Skipped(reason)),
+    };
+    debug!(
+        "Warming up LLM connection: {}",
+        sanitized_url_for_log(&url)
+    );
+    let client = create_client(provider, api_key)?;
+    let mut response = client
+        .get(&url)
+        .timeout(timeout)
+        .send()
+        .await
+        .map_err(|e| report_reqwest_error("Connection warm-up failed", &e))?;
+    let status = response.status().as_u16();
+    let mut drained_bytes = 0;
+    while drained_bytes < WARMUP_MAX_DRAINED_BYTES {
+        match response.chunk().await {
+            Ok(Some(chunk)) => drained_bytes += chunk.len(),
+            Ok(None) => break,
+            Err(e) => return Err(report_reqwest_error("Connection warm-up failed", &e)),
+        }
+    }
+    Ok(WarmupOutcome::Sent {
+        status,
+        drained_bytes,
+    })
+}
+
+/// Opens (or refreshes) the pooled connection to the provider ahead of a real
+/// request. Best effort: it never retries and its failure is only logged by the
+/// caller. Skips Apple Intelligence, local servers, providers that need a key
+/// but have none, and origins used within the cooldown.
+pub async fn warm_post_process_connection(
+    provider: &PostProcessProvider,
+    api_key: String,
+) -> Result<WarmupOutcome, String> {
+    if provider.id == crate::settings::APPLE_INTELLIGENCE_PROVIDER_ID {
+        return Ok(WarmupOutcome::Skipped("on-device provider"));
+    }
+    let base_url = canonical_llm_provider_base_url(provider)?;
+    if is_loopback(&base_url) {
+        return Ok(WarmupOutcome::Skipped("local server"));
+    }
+    if api_key.trim().is_empty() && provider.id != "custom" {
+        return Ok(WarmupOutcome::Skipped("no API key"));
+    }
+    let Some(origin) = origin_key(&base_url) else {
+        return Ok(WarmupOutcome::Skipped("invalid base URL"));
+    };
+    let reserved = ORIGIN_ACTIVITY
+        .lock()
+        .map(|mut activity| reserve_warmup(&mut activity, &origin, Instant::now()))
+        .unwrap_or(false);
+    if !reserved {
+        return Ok(WarmupOutcome::Skipped("connection used recently"));
+    }
+    warm_connection_at_base_url(provider, &api_key, &base_url, WARMUP_TIMEOUT).await
 }
 
 /// Format a bounded error source chain.
@@ -3411,3 +3561,7 @@ mod tests {
 #[cfg(test)]
 #[path = "llm_client_openrouter_tests.rs"]
 mod openrouter_paid_tests;
+
+#[cfg(test)]
+#[path = "llm_client_warmup_tests.rs"]
+mod warmup_tests;

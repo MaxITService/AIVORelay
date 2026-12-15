@@ -950,6 +950,8 @@ settingUpdaters.error_overlay_auto_hide_ms = (value) =>
 // Extended Thinking / Reasoning settings
 (settingUpdaters as any).post_process_reasoning_enabled = (value: any) =>
   invoke("change_post_process_reasoning_enabled_setting", { enabled: value });
+(settingUpdaters as any).post_process_connection_warmup = (value: any) =>
+  invoke("change_post_process_connection_warmup_setting", { enabled: value });
 (settingUpdaters as any).post_process_reasoning_budget = (value: any) =>
   invoke("change_post_process_reasoning_budget_setting", { budget: value });
 (settingUpdaters as any).ai_replace_reasoning_enabled = (value: any) =>
