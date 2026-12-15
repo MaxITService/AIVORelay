@@ -1555,6 +1555,17 @@ async changePostProcessReasoningBudgetSetting(budget: number) : Promise<Result<n
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
+/**
+ * Global preference: warm up the LLM connection when a recording starts.
+ */
+async changePostProcessConnectionWarmupSetting(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_post_process_connection_warmup_setting", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 },
 async changeAiReplaceReasoningEnabledSetting(enabled: boolean) : Promise<Result<null, string>> {
     try {
@@ -5316,6 +5327,12 @@ text_replacement_decapitalize_standard_post_recording_monitor_ms?: number;
  * - preserve: keep provider/processing output as-is
  * - remove_if_present: remove leading whitespace
  * - add_if_missing: prefix one leading space when missing
+/**
+ * Send one cheap request to the LLM provider when a recording that will
+ * be post-processed (or AI Replace) starts, so the connection is open when
+ * the text arrives. Global, default off.
+ */
+post_process_connection_warmup?: boolean;
  */
 output_whitespace_leading_mode?: OutputWhitespaceMode;
 /**

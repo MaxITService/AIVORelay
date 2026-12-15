@@ -49,6 +49,24 @@ const PostProcessingSettingsApiComponent: React.FC = () => {
   );
 };
 
+const ConnectionWarmupToggle: React.FC = () => {
+  const { t } = useTranslation();
+  const { getSetting, updateSetting, isUpdating } = useSettings();
+
+  return (
+    <ToggleSwitch
+      id="settings-postprocess-connection-warmup"
+      checked={Boolean(getSetting("post_process_connection_warmup"))}
+      onChange={(enabled) => updateSetting("post_process_connection_warmup", enabled)}
+      isUpdating={isUpdating("post_process_connection_warmup")}
+      label={t("settings.postProcessing.connectionWarmup.title")}
+      description={t("settings.postProcessing.connectionWarmup.description")}
+      descriptionMode="inline"
+      grouped={true}
+    />
+  );
+};
+
 const formatBenchmarkTimestamp = (timestampMs: number) =>
   new Date(timestampMs).toLocaleString();
 
@@ -744,6 +762,7 @@ export const PostProcessingSettings: React.FC = () => {
 
       <SettingsGroup id="settings-postprocess-api" title={t("settings.postProcessing.api.title")}>
         <PostProcessingSettingsApi />
+        <ConnectionWarmupToggle />
       </SettingsGroup>
 
       <PostProcessingBenchmarkComponent />

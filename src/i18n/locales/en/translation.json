@@ -4259,6 +4259,10 @@
       "defaultProfileToggleLabel": "Default profile LLM post-processing",
       "defaultProfileUpdateFailed": "Failed to update Default profile LLM post-processing.",
       "openConfiguration": "Open LLM Post Processing settings",
+      "connectionWarmup": {
+        "title": "Warm up the post-processing connection when recording starts",
+        "description": "Sends an extra request to your LLM provider when you start recording for post-processing or AI Replace. This request costs money or counts toward your usage limits. In our tests it gave no measurable speed-up. No audio or transcription text is sent by this request."
+      },
       "liveStreamInsert": {
         "title": "Insert the answer as it streams",
         "replacementWarning": "Warning: Text Replacement rules (if you have any) applied after the LLM may not match fully if part of the matching text has already been inserted while streaming.",

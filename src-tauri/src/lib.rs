@@ -1571,6 +1571,7 @@ pub fn run(cli_args: CliArgs) {
         shortcut::change_voice_command_auto_run_setting,
         shortcut::change_voice_command_auto_run_seconds_setting,
         shortcut::change_voice_command_default_threshold_setting,
+        shortcut::change_post_process_connection_warmup_setting,
         shortcut::change_voice_command_defaults_setting,
         shortcut::change_voice_commands_setting,
         shortcut::change_voice_command_use_levenshtein_setting,
