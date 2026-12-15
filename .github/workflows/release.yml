@@ -140,25 +140,12 @@ jobs:
       upload-artifacts: true
       ref: ${{ github.sha }}
 
-  build-macos:
-    permissions:
-      contents: read
-    needs: create-release
-    uses: ./.github/workflows/build.yml
-    with:
-      platform: "macos-26"
-      target: "aarch64-apple-darwin"
-      build-args: >-
-        --target aarch64-apple-darwin --bundles app,dmg --config '{"bundle":{"createUpdaterArtifacts":true}}'
-      sign-binaries: false
-      asset-prefix: "aivorelay"
-      upload-artifacts: true
-      ref: ${{ github.sha }}
+  # macOS is released separately by release-macos.yml: its runners can queue for hours.
 
   publish:
     permissions:
       contents: write
-    needs: [create-release, build-windows, build-store-windows, build-linux, build-macos]
+    needs: [create-release, build-windows, build-store-windows, build-linux]
     uses: ./.github/workflows/publish.yml
     with:
       release-id: ${{ needs.create-release.outputs.release-id }}
@@ -166,7 +153,6 @@ jobs:
       windows-artifact-id: ${{ needs.build-windows.outputs.windows-artifact-id }}
       store-windows-artifact-id: ${{ needs.build-store-windows.outputs.windows-artifact-id }}
       linux-artifact-id: ${{ needs.build-linux.outputs.linux-artifact-id }}
-      macos-artifact-id: ${{ needs.build-macos.outputs.macos-artifact-id }}
     secrets:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}

@@ -1,0 +1,227 @@
+name: "Release macOS"
+
+# Adds the macOS build to an existing v<version> release (draft or published)
+# after release.yml, then adds its signed entries to that release's latest.json.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Release version without the v prefix, for example 1.0.61
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-macos-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  resolve-release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # Listing draft releases needs write access.
+    outputs:
+      release-id: ${{ steps.resolve.outputs.release-id }}
+      sha: ${{ steps.resolve.outputs.sha }}
+    steps:
+      - name: Find the release and the commit it was built from
+        id: resolve
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          # Drafts are not found by tag, so list releases and require exactly one match.
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            | jq -s --arg tag "v$VERSION" '[.[][] | select(.tag_name == $tag)]' > "$RUNNER_TEMP/matches.json"
+          jq -e 'length == 1' "$RUNNER_TEMP/matches.json" || {
+            echo "Expected exactly one release tagged v$VERSION" >&2; exit 1; }
+          release_id="$(jq -er '.[0].id' "$RUNNER_TEMP/matches.json")"
+          sha="$(jq -er '.[0].target_commitish' "$RUNNER_TEMP/matches.json")"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "Release target is not a commit SHA: $sha" >&2; exit 1; }
+          echo "release-id=$release_id" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+  build-macos:
+    permissions:
+      contents: read
+    needs: resolve-release
+    uses: ./.github/workflows/build.yml
+    with:
+      platform: "macos-26"
+      target: "aarch64-apple-darwin"
+      build-args: >-
+        --target aarch64-apple-darwin --bundles app,dmg --config '{"bundle":{"createUpdaterArtifacts":true}}'
+      sign-binaries: false
+      asset-prefix: "aivorelay"
+      upload-artifacts: true
+      ref: ${{ needs.resolve-release.outputs.sha }}
+
+  publish-macos:
+    needs: [resolve-release, build-macos]
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+    env:
+      RELEASE_ID: ${{ needs.resolve-release.outputs.release-id }}
+      RELEASE_SHA: ${{ needs.resolve-release.outputs.sha }}
+      VERSION: ${{ inputs.version }}
+      RELEASE_TAG: v${{ inputs.version }}
+      MACOS_ARTIFACT_ID: ${{ needs.build-macos.outputs.macos-artifact-id }}
+    steps:
+      # No checkout or repository scripts. Artifacts are data, never executed.
+      - name: Validate the release and fetch the committed updater public key
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$MACOS_ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" > "$RUNNER_TEMP/release.json"
+          jq -e --arg tag "$RELEASE_TAG" --arg sha "$RELEASE_SHA" \
+            '.tag_name == $tag and .target_commitish == $sha' "$RUNNER_TEMP/release.json"
+          gh api "repos/$GITHUB_REPOSITORY/contents/src-tauri/tauri.conf.json?ref=$RELEASE_SHA" \
+            --jq .content | base64 --decode > "$RUNNER_TEMP/release-config.json"
+          jq -e --arg version "$VERSION" '.version == $version' "$RUNNER_TEMP/release-config.json"
+          jq -er '.plugins.updater.pubkey | select(type == "string" and length > 0)' \
+            "$RUNNER_TEMP/release-config.json" | base64 --decode > "$RUNNER_TEMP/updater.pub"
+          # release.yml must have published latest.json already.
+          asset_id="$(jq -er '[.assets[] | select(.name == "latest.json") | .id] | select(length == 1) | .[0]' \
+            "$RUNNER_TEMP/release.json")" || { echo "Release has no latest.json yet" >&2; exit 1; }
+          gh api -H 'Accept: application/octet-stream' \
+            "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id" > "$RUNNER_TEMP/latest-current.json"
+          jq -e --arg version "$VERSION" '.version == $version' "$RUNNER_TEMP/latest-current.json"
+
+      - name: Download macOS artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.build-macos.outputs.macos-artifact-id }}
+          path: ${{ runner.temp }}/release-input/macos
+
+      - name: Collect the expected release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/release-assets"
+          collect() {
+            local name="$1" destination="$2"
+            local matches=()
+            mapfile -d '' matches < <(find "$RUNNER_TEMP/release-input/macos" -type f -name "$name" -print0)
+            if [[ "${#matches[@]}" != 1 || ! -s "${matches[0]}" ]]; then
+              echo "Expected exactly one nonempty macOS payload: $name (found ${#matches[@]})" >&2
+              exit 1
+            fi
+            cp -- "${matches[0]}" "$RUNNER_TEMP/release-assets/$destination"
+          }
+          collect AivoRelay.app.tar.gz "AivoRelay_${VERSION}_aarch64_EXPERIMENTAL.app.tar.gz"
+          collect "AivoRelay_${VERSION}_aarch64.dmg" "AivoRelay_${VERSION}_aarch64_EXPERIMENTAL.dmg"
+
+      - name: Set up Node for the standalone signer
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      # Same pinned signer as publish.yml.
+      - name: Install the integrity-verified Tauri CLI 2.11.4 and minisign
+        shell: bash
+        run: |
+          set -euo pipefail
+          tool="$RUNNER_TEMP/release-signer"
+          mkdir -p "$tool/node_modules/@tauri-apps/cli" "$tool/node_modules/@tauri-apps/cli-linux-x64-gnu"
+          curl --fail --show-error --location --retry 3 \
+            'https://registry.npmjs.org/@tauri-apps/cli/-/cli-2.11.4.tgz' -o "$tool/cli.tgz"
+          curl --fail --show-error --location --retry 3 \
+            'https://registry.npmjs.org/@tauri-apps/cli-linux-x64-gnu/-/cli-linux-x64-gnu-2.11.4.tgz' -o "$tool/native.tgz"
+          verify() {
+            local actual
+            actual="$(openssl dgst -sha512 -binary "$1" | openssl base64 -A)"
+            [[ "sha512-$actual" == "$2" ]] || { echo "Integrity mismatch: $1" >&2; exit 1; }
+          }
+          verify "$tool/cli.tgz" 'sha512-R8xGtMpwyetawSqm9kYOuMmEqkhUbvcUy8n0aNXIxollKBLESUu5f4Fx+64hgASYm1H+jSWq6jCW6zqTnH6hqQ=='
+          verify "$tool/native.tgz" 'sha512-2VRNWl84FOH0m2giiDkO2h0QXlcMJeX+zJDpI5kDIQAx6s+geF3v48F4DXfJez4GS/FdoDGnPnw1C2iYGbQ7bQ=='
+          tar -xzf "$tool/cli.tgz" --strip-components=1 -C "$tool/node_modules/@tauri-apps/cli"
+          tar -xzf "$tool/native.tgz" --strip-components=1 -C "$tool/node_modules/@tauri-apps/cli-linux-x64-gnu"
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends minisign
+
+      - name: Sign and verify the updater payload
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${TAURI_SIGNING_PRIVATE_KEY:?Missing release environment signing key}"
+          password_args=()
+          if [[ -z "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" ]]; then password_args=(-p ''); fi
+          payload="$RUNNER_TEMP/release-assets/AivoRelay_${VERSION}_aarch64_EXPERIMENTAL.app.tar.gz"
+          node "$RUNNER_TEMP/release-signer/node_modules/@tauri-apps/cli/tauri.js" signer sign \
+            "${password_args[@]}" "$payload"
+          test -s "$payload.sig"
+          base64 --decode "$payload.sig" > "$RUNNER_TEMP/updater.minisig"
+          minisign -Vm "$payload" -p "$RUNNER_TEMP/updater.pub" -x "$RUNNER_TEMP/updater.minisig"
+
+      - name: Add macOS to latest.json
+        shell: bash
+        run: |
+          set -euo pipefail
+          assets="$RUNNER_TEMP/release-assets"
+          name="AivoRelay_${VERSION}_aarch64_EXPERIMENTAL.app.tar.gz"
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/$name"
+          jq --arg url "$url" --rawfile signature "$assets/$name.sig" \
+            '.platforms["darwin-aarch64-app"] = {url: $url, signature: $signature}
+             | .platforms["darwin-aarch64"] = {url: $url, signature: $signature}' \
+            "$RUNNER_TEMP/latest-current.json" > "$assets/latest.json"
+          jq -e '(.platforms | length) == 8 and all(.platforms[]; (.signature | length) > 0)' "$assets/latest.json"
+
+      - name: Upload verified assets to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          validate_release() {
+            gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" | \
+              jq -e --arg tag "$RELEASE_TAG" --arg sha "$RELEASE_SHA" \
+                '.tag_name == $tag and .target_commitish == $sha' > /dev/null
+          }
+          # A published release has its tag; it must point to the commit that was built.
+          status="$(curl --silent --show-error \
+            -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
+            --output "$RUNNER_TEMP/release-tag.json" --write-out '%{http_code}' \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG")"
+          case "$status" in
+            200)
+              object="$(jq -c '.object' "$RUNNER_TEMP/release-tag.json")"
+              while [[ "$(jq -r '.type' <<< "$object")" == tag ]]; do
+                tag_sha="$(jq -er '.sha' <<< "$object")"
+                object="$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag_sha" --jq .object)"
+              done
+              jq -e --arg sha "$RELEASE_SHA" '.type == "commit" and .sha == $sha' <<< "$object"
+              ;;
+            404) ;;
+            *) echo "Cannot validate release tag (HTTP $status)" >&2; exit 1 ;;
+          esac
+          # latest.json goes last, so updaters never see macOS before its archive exists.
+          name="AivoRelay_${VERSION}_aarch64_EXPERIMENTAL"
+          for file in "$name.dmg" "$name.app.tar.gz" "$name.app.tar.gz.sig" latest.json; do
+            validate_release
+            gh api --paginate "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets?per_page=100" \
+              > "$RUNNER_TEMP/existing-release-assets.json"
+            jq -r --arg name "$file" '.[] | select(.name == $name) | .id' \
+              "$RUNNER_TEMP/existing-release-assets.json" > "$RUNNER_TEMP/replaced-asset-ids"
+            while IFS= read -r asset_id; do
+              gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id"
+            done < "$RUNNER_TEMP/replaced-asset-ids"
+            encoded_name="$(jq -rn --arg name "$file" '$name | @uri')"
+            validate_release
+            gh api --method POST \
+              "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets?name=$encoded_name" \
+              -H 'Content-Type: application/octet-stream' --input "$RUNNER_TEMP/release-assets/$file" > /dev/null
+          done

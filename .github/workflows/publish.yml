@@ -18,9 +18,6 @@ on:
       linux-artifact-id:
         required: true
         type: string
-      macos-artifact-id:
-        required: true
-        type: string
     secrets:
       TAURI_SIGNING_PRIVATE_KEY:
         required: true
@@ -41,7 +38,6 @@ jobs:
       WINDOWS_ARTIFACT_ID: ${{ inputs.windows-artifact-id }}
       STORE_WINDOWS_ARTIFACT_ID: ${{ inputs.store-windows-artifact-id }}
       LINUX_ARTIFACT_ID: ${{ inputs.linux-artifact-id }}
-      MACOS_ARTIFACT_ID: ${{ inputs.macos-artifact-id }}
     steps:
       # No checkout or repository scripts. Artifacts are data, never executed.
       - name: Validate draft release and fetch the committed updater public key
@@ -53,7 +49,7 @@ jobs:
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           [[ "$RELEASE_ID" =~ ^[0-9]+$ ]]
           # Empty IDs would select all artifacts; require exactly one producer ID.
-          for id in "$WINDOWS_ARTIFACT_ID" "$STORE_WINDOWS_ARTIFACT_ID" "$LINUX_ARTIFACT_ID" "$MACOS_ARTIFACT_ID"; do
+          for id in "$WINDOWS_ARTIFACT_ID" "$STORE_WINDOWS_ARTIFACT_ID" "$LINUX_ARTIFACT_ID"; do
             [[ "$id" =~ ^[1-9][0-9]*$ ]]
           done
           gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" > "$RUNNER_TEMP/release.json"
@@ -85,12 +81,6 @@ jobs:
           artifact-ids: ${{ inputs.linux-artifact-id }}
           path: ${{ runner.temp }}/release-input/linux
 
-      - name: Download macOS artifacts
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          artifact-ids: ${{ inputs.macos-artifact-id }}
-          path: ${{ runner.temp }}/release-input/macos
-
       - name: Collect the expected release assets
         shell: bash
         run: |
@@ -116,14 +106,11 @@ jobs:
           collect linux "AivoRelay_${VERSION}_amd64.AppImage" "AivoRelay_${VERSION}_amd64_EXPERIMENTAL.AppImage"
           collect linux "AivoRelay_${VERSION}_amd64.deb" "AivoRelay_${VERSION}_amd64_EXPERIMENTAL.deb"
           collect linux "AivoRelay-${VERSION}-1.x86_64.rpm" "AivoRelay-${VERSION}-1.x86_64_EXPERIMENTAL.rpm"
-          collect macos AivoRelay.app.tar.gz "AivoRelay_${VERSION}_aarch64_EXPERIMENTAL.app.tar.gz"
-          collect macos "AivoRelay_${VERSION}_aarch64.dmg" "AivoRelay_${VERSION}_aarch64_EXPERIMENTAL.dmg"
           printf '%s\t%s\n' \
             "00_AivoRelay_${VERSION}_x64_en-US.msi" 'windows-x86_64-msi,windows-x86_64' \
             "AivoRelay_${VERSION}_amd64_EXPERIMENTAL.AppImage" 'linux-x86_64-appimage,linux-x86_64' \
             "AivoRelay_${VERSION}_amd64_EXPERIMENTAL.deb" 'linux-x86_64-deb' \
             "AivoRelay-${VERSION}-1.x86_64_EXPERIMENTAL.rpm" 'linux-x86_64-rpm' \
-            "AivoRelay_${VERSION}_aarch64_EXPERIMENTAL.app.tar.gz" 'darwin-aarch64-app,darwin-aarch64' \
             > "$RUNNER_TEMP/updater-payloads.tsv"
 
       - name: Set up Node for the standalone signer
@@ -192,7 +179,8 @@ jobs:
               "$assets/latest.json" > "$RUNNER_TEMP/latest.json"
             mv "$RUNNER_TEMP/latest.json" "$assets/latest.json"
           done < "$RUNNER_TEMP/updater-payloads.tsv"
-          jq -e '(.platforms | length) == 8 and all(.platforms[]; (.signature | length) > 0)' "$assets/latest.json"
+          # macOS entries are added later by release-macos.yml.
+          jq -e '(.platforms | length) == 6 and all(.platforms[]; (.signature | length) > 0)' "$assets/latest.json"
 
       - name: Upload verified assets to the draft release
         shell: bash

@@ -52,7 +52,7 @@ When asked to bump the app version:
 Microsoft Store release procedure: [[../AIVORelay-store/.AGENTS/Release-store|Release-store.md]].
 
 Before tagging or running `Release` for `main`, verify `.github/release-notes/main.md` is current for the target version.
-After pushing `main`, run `gh workflow run release.yml --ref main`; the workflow creates a draft GitHub release named from `src-tauri/tauri.conf.json`.
+After pushing `main`, run `gh workflow run release.yml --ref main`; the workflow creates a draft GitHub release named from `src-tauri/tauri.conf.json`. It builds no macOS: once the draft has its assets (draft or published), run `gh workflow run release-macos.yml --ref main -f version=X.Y.Z` to add the macOS files and its `latest.json` entries.
 
 ## Tags And Branches
 
