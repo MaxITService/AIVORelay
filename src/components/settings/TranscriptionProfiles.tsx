@@ -641,6 +641,7 @@ export const TranscriptionProfiles: React.FC = () => {
     id: `new-${draftRevision}`, name: newName, language: newLanguage,
     translate_to_english: newTranslate, automatic_app_rules: newAutomaticAppRules.split(/\r?\n/).map(rule => rule.trim()).filter(Boolean),
     system_prompt: newSystemPrompt, stt_prompt_override_enabled: newSttPromptOverrideEnabled,
+    astra_prompt_mode: "inherit", astra_prompt_id: null, astra_custom_prompt: "",
     stt_model_selection_override: draftAdditionalSettings?.sttModelSelectionOverride ?? null,
     push_to_talk: newPushToTalk, auto_shortcut_activation: draftAdditionalSettings?.autoShortcutActivation ?? false,
     preview_output_only_enabled: newPreviewOutputOnly, include_in_cycle: newIncludeInCycle,
@@ -679,6 +680,7 @@ export const TranscriptionProfiles: React.FC = () => {
     push_to_talk: settings?.push_to_talk ?? true, auto_shortcut_activation: settings?.auto_shortcut_activation ?? false,
     preview_output_only_enabled: settings?.preview_output_only_enabled ?? false,
     system_prompt: activePromptValue, stt_prompt_override_enabled: true, stt_model_selection_override: null,
+    astra_prompt_mode: "inherit", astra_prompt_id: null, astra_custom_prompt: "",
     llm_post_process_enabled: settings?.post_process_enabled ?? false, llm_prompt_override: null, llm_model_override: null,
     llm_live_stream_insert: settings?.post_process_live_stream_insert ?? false,
     soniox_context_general_json: settings?.soniox_context_general_json ?? "", soniox_context_text: settings?.soniox_context_text ?? "",
@@ -874,6 +876,9 @@ export const TranscriptionProfiles: React.FC = () => {
         if (!activeModelId) return;
         const result = await commands.changeTranscriptionPromptSetting(activeModelId, patch.system_prompt ?? "");
         if (result.status === "error") throw new Error(String(result.error));
+      }
+      if ("astra_prompt_id" in patch && patch.astra_prompt_id) {
+        await updateSetting("astra_selected_prompt_id", patch.astra_prompt_id, { throwOnError: true });
       }
       if ("llm_post_process_enabled" in patch) await invoke("change_default_profile_post_process_enabled_setting", { enabled: patch.llm_post_process_enabled });
       const globalFields = {

@@ -133,6 +133,9 @@ fn default_file_profile_snapshot(
         automatic_app_rules: Vec::new(),
         system_prompt: prompt.clone(),
         stt_prompt_override_enabled: !prompt.trim().is_empty(),
+        astra_prompt_mode: crate::settings::AstraPromptMode::Inherit,
+        astra_prompt_id: None,
+        astra_custom_prompt: String::new(),
         stt_model_selection_override: Some(selection.clone()),
         include_in_cycle: false,
         push_to_talk: false,
@@ -1005,11 +1008,7 @@ async fn transcribe_audio_file_inner(
             .map(|p| p.language.clone())
             .unwrap_or_else(|| settings.selected_language.clone());
 
-        let prompt = crate::settings::resolve_stt_prompt(
-            profile,
-            &settings.transcription_prompts,
-            &settings.remote_stt.model_id,
-        );
+        let prompt = crate::settings::resolve_remote_stt_prompt(&settings, profile);
 
         if let Some(config) = gemini_config.as_ref() {
             crate::gemini_config::validate_duration(samples.len() as f64 / 16_000.0, config)?;

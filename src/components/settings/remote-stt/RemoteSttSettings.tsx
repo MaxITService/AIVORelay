@@ -2057,7 +2057,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
       return ["language", "translateToEnglish"];
     }
     if (currentRemoteInterface.startsWith("astra_")) {
-      return [];
+      return ["systemPrompt"];
     }
     const modelId = effectiveRemoteModelId;
     const supportsPrompt = getModelPromptInfo(
@@ -2224,55 +2224,57 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
               )}
 
               {currentRemoteInterface.startsWith("astra_") && (
-                <PromptEditor
-                  title={t("settings.advanced.remoteStt.astra.prompt.title", "Astra system prompt")}
-                  description={t(
-                    "settings.advanced.remoteStt.astra.prompt.description",
-                    "The instructions GPT-6.3 Astra receives with every recording. The selected prompt is used by the Codex sign-in, OpenAI, and OpenRouter routes. The built-in prompt can be edited but not deleted.",
-                  )}
-                  descriptionMode={descriptionMode}
-                  grouped={grouped}
-                  prompts={astraPrompts}
-                  selectedId={astraSelectedPromptId}
-                  selectDisabled={isUpdating("astra_selected_prompt_id")}
-                  sortKey="astra-prompts"
-                  fileName="astra-prompt.txt"
-                  instructionsPlaceholder={t(
-                    "settings.advanced.remoteStt.astra.prompt.placeholder",
-                    "Write the instructions GPT-6.3 Astra should follow when transcribing audio.",
-                  )}
-                  tip={t(
-                    "settings.advanced.remoteStt.astra.prompt.tip",
-                    "Tip: The prompt replaces the default Astra instructions as written; the audio is sent separately. Keep the request to return only the transcript, or the model may add commentary to the text.",
-                  )}
-                  createSeedText={
-                    astraPrompts.find((p) => p.id === ASTRA_DEFAULT_PROMPT_ID)?.prompt ?? ""
-                  }
-                  canDelete={(promptId) => promptId !== ASTRA_DEFAULT_PROMPT_ID}
-                  onSelect={(promptId) =>
-                    updateSetting("astra_selected_prompt_id", promptId)
-                  }
-                  onCreate={async (name, text) => {
-                    const result = await commands.addAstraPrompt(name, text);
-                    if (result.status === "error") {
-                      toast.error(result.error);
-                      return false;
+                <div id="settings-astra-prompt" tabIndex={-1}>
+                  <PromptEditor
+                    title={t("settings.advanced.remoteStt.astra.prompt.title", "Astra system prompt")}
+                    description={t(
+                      "settings.advanced.remoteStt.astra.prompt.description",
+                      "The instructions GPT-6.3 Astra receives with every recording. The selected prompt is used by the Codex sign-in, OpenAI, and OpenRouter routes. The built-in prompt can be edited but not deleted.",
+                    )}
+                    descriptionMode={descriptionMode}
+                    grouped={grouped}
+                    prompts={astraPrompts}
+                    selectedId={astraSelectedPromptId}
+                    selectDisabled={isUpdating("astra_selected_prompt_id")}
+                    sortKey="astra-prompts"
+                    fileName="astra-prompt.txt"
+                    instructionsPlaceholder={t(
+                      "settings.advanced.remoteStt.astra.prompt.placeholder",
+                      "Write the instructions GPT-6.3 Astra should follow when transcribing audio.",
+                    )}
+                    tip={t(
+                      "settings.advanced.remoteStt.astra.prompt.tip",
+                      "Tip: The prompt replaces the default Astra instructions as written; the audio is sent separately. Keep the request to return only the transcript, or the model may add commentary to the text.",
+                    )}
+                    createSeedText={
+                      astraPrompts.find((p) => p.id === ASTRA_DEFAULT_PROMPT_ID)?.prompt ?? ""
                     }
-                    await refreshSettings();
-                    updateSetting("astra_selected_prompt_id", result.data.id);
-                    return true;
-                  }}
-                  onUpdate={async (promptId, name, text) => {
-                    const result = await commands.updateAstraPrompt(promptId, name, text);
-                    if (result.status === "error") toast.error(result.error);
-                    await refreshSettings();
-                  }}
-                  onDelete={async (promptId) => {
-                    const result = await commands.deleteAstraPrompt(promptId);
-                    if (result.status === "error") toast.error(result.error);
-                    await refreshSettings();
-                  }}
-                />
+                    canDelete={(promptId) => promptId !== ASTRA_DEFAULT_PROMPT_ID}
+                    onSelect={(promptId) =>
+                      updateSetting("astra_selected_prompt_id", promptId)
+                    }
+                    onCreate={async (name, text) => {
+                      const result = await commands.addAstraPrompt(name, text);
+                      if (result.status === "error") {
+                        toast.error(result.error);
+                        return false;
+                      }
+                      await refreshSettings();
+                      updateSetting("astra_selected_prompt_id", result.data.id);
+                      return true;
+                    }}
+                    onUpdate={async (promptId, name, text) => {
+                      const result = await commands.updateAstraPrompt(promptId, name, text);
+                      if (result.status === "error") toast.error(result.error);
+                      await refreshSettings();
+                    }}
+                    onDelete={async (promptId) => {
+                      const result = await commands.deleteAstraPrompt(promptId);
+                      if (result.status === "error") toast.error(result.error);
+                      await refreshSettings();
+                    }}
+                  />
+                </div>
               )}
 
               {!isCodexPreset && (

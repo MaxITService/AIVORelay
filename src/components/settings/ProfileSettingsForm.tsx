@@ -36,13 +36,23 @@ import { SttModelSelector } from "./SttModelSelector";
 import { KeyActionsBadge, ProfileOutputSettingsFields, getGlobalProfileOutputDefaults, profileKeyActionsEnabled, profileOutputDefaults } from "./ProfileOutputSettings";
 import type { ProfileOutputSettings as OutputSettings } from "@/lib/profileOutputSettings";
 import {
+  isAstraSelection,
   isElevenLabsSelection,
   isReson8Selection,
   type SttModelSelection,
 } from "../../lib/sttModelSelection";
+import {
+  ASTRA_DEFAULT_PROMPT_ID,
+  resolveGlobalAstraPrompt,
+  resolveProfileAstraPromptState,
+  type AstraPromptMode,
+} from "../../lib/astraPrompt";
 import { navigateToSettingsAnchor } from "../../lib/anchorNavigation";
 import { getShortcutAnchorId, getShortcutSettingsSection } from "@/lib/shortcutAnchors";
-import { openLivePreviewSettings } from "../../lib/transcriptionProfileNavigation";
+import {
+  openAstraModelSettings,
+  openLivePreviewSettings,
+} from "../../lib/transcriptionProfileNavigation";
 import { llmPromptOverrideFromInput } from "./profileSettingsPayload";
 import { LanguageDetectionSettings } from "./LanguageDetectionSettings";
 import { getProfileSpokenLanguageState } from "./profileSpokenLanguage";
@@ -125,6 +135,7 @@ export const profileSttPresentation = (
   const isSonioxProvider = provider === "remote_soniox";
   const isReson8Provider = isReson8Selection(selection);
   const isElevenLabsProvider = isElevenLabsSelection(selection);
+  const isAstraProvider = isAstraSelection(selection);
   const isGeminiProvider =
     provider === "remote_openai_compatible" &&
     modelId.toLowerCase().includes("gemini-3.5-transcribe");
@@ -135,7 +146,8 @@ export const profileSttPresentation = (
   const promptInfo =
     provider === "remote_soniox" ||
     provider === "remote_deepgram" ||
-    isElevenLabsProvider
+    isElevenLabsProvider ||
+    isAstraProvider
       ? { supportsPrompt: false, charLimit: 0 }
       : provider === "remote_openai_compatible"
         ? getModelPromptInfo(modelId, undefined, false)
@@ -143,6 +155,7 @@ export const profileSttPresentation = (
   const languageOptions = sttLanguageOptions(selection, localModels);
 
   return {
+    isAstraProvider,
     isElevenLabsProvider,
     isGeminiProvider,
     isSonioxProvider,
@@ -236,6 +249,9 @@ export type ExtendedTranscriptionProfile = Omit<TranscriptionProfile, "output_se
   preview_output_only_enabled: boolean;
   soniox_language_hints_strict?: boolean | null;
   stt_prompt_override_enabled: boolean;
+  astra_prompt_mode?: AstraPromptMode;
+  astra_prompt_id?: string | null;
+  astra_custom_prompt?: string;
   stt_model_selection_override?: SttModelSelection | null;
   soniox_context_general_json: string;
   soniox_context_text: string;
@@ -315,6 +331,7 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
     languageOptions,
     supportsSttPrompt,
     promptLimit,
+    isAstraProvider,
     isElevenLabsProvider,
     isSonioxProvider,
     isReson8Provider,
@@ -354,6 +371,58 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
     profileId: profile.id,
     persisted: systemPromptBaseline,
   });
+  const astraPrompts = useMemo(
+    () => settings?.astra_prompts ?? [],
+    [settings?.astra_prompts],
+  );
+  const globalAstraSelectedPromptId = settings?.astra_selected_prompt_id ?? null;
+  const persistedAstraCustomPrompt = profile.astra_custom_prompt || "";
+  const [astraCustomPromptDraft, setAstraCustomPromptDraft] = useWindowState(`profile-${profile.id}-astra-custom-prompt-draft`, persistedAstraCustomPrompt);
+  const [astraCustomPromptBaseline, setAstraCustomPromptBaseline] = useWindowState(`profile-${profile.id}-astra-custom-prompt-baseline`, persistedAstraCustomPrompt);
+  const astraCustomPromptDirtyRef = useRef(astraCustomPromptDraft !== astraCustomPromptBaseline);
+  const astraCustomPromptSyncRef = useRef({
+    profileId: profile.id,
+    persisted: astraCustomPromptBaseline,
+  });
+  const globalAstraState = useMemo(
+    () => resolveGlobalAstraPrompt(astraPrompts, globalAstraSelectedPromptId),
+    [astraPrompts, globalAstraSelectedPromptId],
+  );
+  const effectiveAstraPromptState = useMemo(
+    () =>
+      resolveProfileAstraPromptState(
+        {
+          astra_prompt_mode: profile.astra_prompt_mode,
+          astra_prompt_id: profile.astra_prompt_id,
+          astra_custom_prompt: astraCustomPromptDraft,
+        },
+        astraPrompts,
+        globalAstraSelectedPromptId,
+      ),
+    [
+      profile.astra_prompt_mode,
+      profile.astra_prompt_id,
+      astraCustomPromptDraft,
+      astraPrompts,
+      globalAstraSelectedPromptId,
+    ],
+  );
+  const astraPromptOptions = useMemo(
+    () =>
+      astraPrompts.map((prompt) => ({
+        value: prompt.id,
+        label:
+          prompt.name.trim() ||
+          t(
+            "settings.transcriptionProfiles.astraPrompt.untitledPrompt",
+            "Untitled prompt",
+          ),
+      })),
+    [astraPrompts, t],
+  );
+  const globalAstraPromptName =
+    globalAstraState.effectivePrompt?.name.trim() ||
+    t("settings.transcriptionProfiles.astraPrompt.defaultPromptName", "Default");
   const persistedAutomaticAppRules = (profile.automatic_app_rules ?? []).join(
     "\n",
   );
@@ -429,6 +498,24 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
       persisted: persistedSystemPrompt,
     };
   }, [profile.id, persistedSystemPrompt]);
+
+  useEffect(() => {
+    const previous = astraCustomPromptSyncRef.current;
+    const profileChanged = previous.profileId !== profile.id;
+    const persistedChanged = previous.persisted !== persistedAstraCustomPrompt;
+    if (
+      profileChanged ||
+      (!astraCustomPromptDirtyRef.current && persistedChanged)
+    ) {
+      setAstraCustomPromptDraft(persistedAstraCustomPrompt);
+      astraCustomPromptDirtyRef.current = false;
+    }
+    setAstraCustomPromptBaseline(persistedAstraCustomPrompt);
+    astraCustomPromptSyncRef.current = {
+      profileId: profile.id,
+      persisted: persistedAstraCustomPrompt,
+    };
+  }, [profile.id, persistedAstraCustomPrompt]);
 
   useEffect(() => {
     const previous = automaticAppRulesSyncRef.current;
@@ -707,6 +794,120 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
     setIsUpdating(true);
     try {
       await onCommit({ stt_prompt_override_enabled: newValue });
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
+  const handleAstraPromptModeChange = async (nextMode: AstraPromptMode) => {
+    if (isDefault || nextMode === effectiveAstraPromptState.mode) return;
+    const patch: Partial<ExtendedTranscriptionProfile> = {
+      astra_prompt_mode: nextMode,
+    };
+    if (nextMode === "preset") {
+      const currentId = profile.astra_prompt_id?.trim() ?? "";
+      const hasExistingPreset =
+        currentId.length > 0 &&
+        astraPrompts.some((prompt) => prompt.id === currentId);
+      if (!hasExistingPreset) {
+        patch.astra_prompt_id =
+          globalAstraState.effectivePrompt?.id ?? astraPrompts[0]?.id ?? null;
+      }
+    }
+    setIsUpdating(true);
+    try {
+      await onCommit(patch);
+    } catch (error) {
+      toast.error(
+        t(
+          "settings.transcriptionProfiles.astraPrompt.saveFailed",
+          "Could not save Astra system prompt.",
+        ),
+        {
+          description: error instanceof Error ? error.message : String(error),
+        },
+      );
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
+  const handleAstraPromptPresetSelect = async (promptId: string) => {
+    if (!promptId) return;
+    setIsUpdating(true);
+    try {
+      await onCommit(
+        isDefault
+          ? { astra_prompt_id: promptId }
+          : { astra_prompt_mode: "preset", astra_prompt_id: promptId },
+      );
+    } catch (error) {
+      toast.error(
+        t(
+          "settings.transcriptionProfiles.astraPrompt.saveFailed",
+          "Could not save Astra system prompt.",
+        ),
+        {
+          description: error instanceof Error ? error.message : String(error),
+        },
+      );
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
+  const handleAstraCustomPromptCommit = async (
+    value = astraCustomPromptDraft,
+  ) => {
+    if (value === persistedAstraCustomPrompt && effectiveAstraPromptState.mode === "custom") {
+      astraCustomPromptDirtyRef.current = false;
+      return;
+    }
+    setIsUpdating(true);
+    try {
+      await onCommit({
+        astra_prompt_mode: "custom",
+        astra_custom_prompt: value,
+      });
+      astraCustomPromptDirtyRef.current = false;
+    } catch (error) {
+      toast.error(
+        t(
+          "settings.transcriptionProfiles.astraPrompt.saveFailed",
+          "Could not save Astra system prompt.",
+        ),
+        {
+          description: error instanceof Error ? error.message : String(error),
+        },
+      );
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
+  const handleAstraPromptResetToGlobal = async () => {
+    if (isDefault) return;
+    setIsUpdating(true);
+    try {
+      await onCommit({
+        astra_prompt_mode: "inherit",
+        astra_prompt_id: null,
+        astra_custom_prompt: "",
+      });
+      astraCustomPromptDirtyRef.current = false;
+      setAstraCustomPromptDraft("");
+      setAstraCustomPromptBaseline("");
+    } catch (error) {
+      setAstraCustomPromptDraft(persistedAstraCustomPrompt);
+      toast.error(
+        t(
+          "settings.transcriptionProfiles.astraPrompt.saveFailed",
+          "Could not save Astra system prompt.",
+        ),
+        {
+          description: error instanceof Error ? error.message : String(error),
+        },
+      );
     } finally {
       setIsUpdating(false);
     }
@@ -1506,6 +1707,415 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                           },
                         )}
                       </p>
+                    )}
+                  </>
+                )}
+              </div>
+            </WindowDetails>
+          )}
+
+          {/* Astra System Prompt Override — collapsible */}
+          {isAstraProvider && (
+            <WindowDetails
+              id={
+                isDefault
+                  ? "settings-astra-profile-prompt"
+                  : scope === "draft"
+                    ? "new-profile-astra-prompt-details"
+                    : undefined
+              }
+              tabIndex={isDefault ? -1 : undefined}
+              stateKey={`profile-${profile.id}-astra-prompt`}
+              className="group rounded-lg border border-mid-gray/20 bg-mid-gray/5 overflow-hidden transition-colors open:border-purple-500/30 open:bg-purple-500/5"
+            >
+              <summary className="flex items-center justify-between gap-2 px-3 py-2.5 cursor-pointer select-none list-none [&::-webkit-details-marker]:hidden hover:bg-mid-gray/10 transition-colors">
+                <div className="flex items-center gap-2 min-w-0">
+                  <ChevronDown className="w-3.5 h-3.5 text-mid-gray shrink-0 transition-transform group-open:rotate-180" />
+                  <span className="text-xs font-semibold text-text/70">
+                    {t(
+                      isDefault
+                        ? "settings.transcriptionProfiles.astraPrompt.titleGlobal"
+                        : "settings.transcriptionProfiles.astraPrompt.title",
+                      isDefault
+                        ? "Astra System Prompt (Global)"
+                        : "Astra System Prompt",
+                    )}
+                  </span>
+                  <InfoTooltip
+                    content={t(
+                      isDefault
+                        ? "settings.transcriptionProfiles.astraPrompt.globalTooltip"
+                        : "settings.transcriptionProfiles.astraPrompt.tooltip",
+                      isDefault
+                        ? "Global system instructions sent to GPT-6.3 Astra across Codex, OpenAI, and OpenRouter routes. Profiles set to Inherit global use this prompt."
+                        : "Override the system instructions sent to GPT-6.3 Astra for this profile (across Codex, OpenAI, and OpenRouter routes). Independent of generic voice model prompts.",
+                    )}
+                  />
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {isDefault ? (
+                    <span
+                      className={`text-[10px] px-1.5 py-0.5 rounded-full border whitespace-nowrap ${
+                        globalAstraState.fallbackToDefault
+                          ? "bg-amber-500/15 text-amber-400 border-amber-500/25"
+                          : "bg-purple-500/20 text-purple-400 border-purple-500/30"
+                      }`}
+                    >
+                      {globalAstraPromptName}
+                    </span>
+                  ) : effectiveAstraPromptState.fallbackReason != null ? (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded-full border whitespace-nowrap bg-amber-500/15 text-amber-400 border-amber-500/25">
+                      {t(
+                        "settings.transcriptionProfiles.astraPrompt.badges.fallbackToGlobal",
+                        "Fallback to global",
+                      )}
+                    </span>
+                  ) : effectiveAstraPromptState.mode === "preset" &&
+                    effectiveAstraPromptState.selectedPreset ? (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded-full border whitespace-nowrap bg-purple-500/20 text-purple-400 border-purple-500/30">
+                      {t(
+                        "settings.transcriptionProfiles.astraPrompt.badges.savedPreset",
+                        {
+                          name:
+                            effectiveAstraPromptState.selectedPreset.name.trim() ||
+                            t(
+                              "settings.transcriptionProfiles.astraPrompt.untitledPrompt",
+                              "Untitled prompt",
+                            ),
+                          defaultValue: "Saved: {{name}}",
+                        },
+                      )}
+                    </span>
+                  ) : effectiveAstraPromptState.mode === "custom" ? (
+                    <span className="text-[10px] px-1.5 py-0.5 rounded-full border whitespace-nowrap bg-purple-500/20 text-purple-400 border-purple-500/30">
+                      {t(
+                        "settings.transcriptionProfiles.astraPrompt.badges.customPrompt",
+                        "Custom prompt",
+                      )}
+                    </span>
+                  ) : null}
+                </div>
+              </summary>
+              <div className="px-3 pb-3 pt-2 space-y-2.5 border-t border-mid-gray/10">
+                {isDefault ? (
+                  <>
+                    <p className="text-xs text-mid-gray leading-relaxed">
+                      {t(
+                        "settings.transcriptionProfiles.astraPrompt.globalDescription",
+                        "Select which saved Astra prompt is used globally across Codex, OpenAI, and OpenRouter routes. Profiles set to Inherit global follow this choice.",
+                      )}
+                    </p>
+                    <NameSortedDropdown
+                      id={`profile-astra-prompt-global-${profile.id}`}
+                      sortKey="astra-prompts"
+                      pinnedValues={[ASTRA_DEFAULT_PROMPT_ID]}
+                      options={astraPromptOptions}
+                      selectedValue={
+                        globalAstraSelectedPromptId ?? ASTRA_DEFAULT_PROMPT_ID
+                      }
+                      onSelect={(value) =>
+                        void handleAstraPromptPresetSelect(value)
+                      }
+                      placeholder={t(
+                        "settings.transcriptionProfiles.astraPrompt.selectSavedPlaceholder",
+                        "Select a saved Astra prompt...",
+                      )}
+                      disabled={isUpdating || astraPromptOptions.length === 0}
+                      ariaLabel={t(
+                        "settings.transcriptionProfiles.astraPrompt.titleGlobal",
+                        "Astra System Prompt (Global)",
+                      )}
+                      dropUp={false}
+                    />
+                    {globalAstraState.fallbackToDefault && (
+                      <div className="p-2 bg-amber-500/10 border border-amber-500/30 rounded text-xs text-amber-300 leading-relaxed">
+                        {t(
+                          "settings.transcriptionProfiles.astraPrompt.globalFallbackNotice",
+                          "The previously selected global Astra prompt is unavailable or empty. Astra is safely falling back to the built-in Default prompt.",
+                        )}
+                      </div>
+                    )}
+                    {globalAstraState.effectivePrompt && (
+                      <p className="text-xs text-mid-gray whitespace-pre-wrap line-clamp-4 rounded-md border border-mid-gray/15 bg-background/40 px-2.5 py-2">
+                        {globalAstraState.effectivePrompt.prompt}
+                      </p>
+                    )}
+                    <div>
+                      <button
+                        type="button"
+                        onClick={openAstraModelSettings}
+                        className="text-xs text-purple-300 underline underline-offset-2 hover:text-purple-200 transition-colors"
+                      >
+                        {t(
+                          "settings.transcriptionProfiles.astraPrompt.manageInModels",
+                          "Manage Astra prompts in Models settings",
+                        )}
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div
+                        className="inline-flex rounded-md bg-[#1a1a1a] p-[2px]"
+                        role="radiogroup"
+                        aria-label={t(
+                          "settings.transcriptionProfiles.astraPrompt.modeLabel",
+                          "Astra system prompt source",
+                        )}
+                      >
+                        {(
+                          [
+                            {
+                              key: "inherit" as const,
+                              label: t(
+                                "settings.transcriptionProfiles.astraPrompt.modes.inherit",
+                                "Inherit global",
+                              ),
+                            },
+                            {
+                              key: "preset" as const,
+                              label: t(
+                                "settings.transcriptionProfiles.astraPrompt.modes.preset",
+                                "Saved prompt",
+                              ),
+                            },
+                            {
+                              key: "custom" as const,
+                              label: t(
+                                "settings.transcriptionProfiles.astraPrompt.modes.custom",
+                                "Custom text",
+                              ),
+                            },
+                          ] as const
+                        ).map((option) => {
+                          const active =
+                            effectiveAstraPromptState.mode === option.key;
+                          return (
+                            <button
+                              key={option.key}
+                              type="button"
+                              role="radio"
+                              aria-checked={active}
+                              disabled={isUpdating}
+                              onClick={() =>
+                                void handleAstraPromptModeChange(option.key)
+                              }
+                              className={`px-2.5 py-1 text-xs font-medium rounded-[4px] transition-all duration-150 select-none ${
+                                active
+                                  ? "bg-[#9b5de5] text-white shadow-[0_1px_3px_rgba(155,93,229,0.3)]"
+                                  : "text-text/60 hover:text-text/90"
+                              } ${isUpdating ? "opacity-40 cursor-not-allowed" : "cursor-pointer"}`}
+                            >
+                              {option.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {effectiveAstraPromptState.mode !== "inherit" && (
+                        <button
+                          type="button"
+                          onClick={() => void handleAstraPromptResetToGlobal()}
+                          disabled={isUpdating}
+                          className="flex items-center gap-1.5 px-2 py-1 text-xs bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/30 rounded-md text-purple-300 transition-colors disabled:opacity-50"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          {t(
+                            "settings.transcriptionProfiles.astraPrompt.resetToGlobal",
+                            "Reset to Global",
+                          )}
+                        </button>
+                      )}
+                    </div>
+
+                    {effectiveAstraPromptState.mode === "inherit" && (
+                      <div className="space-y-2">
+                        <p className="text-xs text-mid-gray leading-relaxed">
+                          {t(
+                            "settings.transcriptionProfiles.astraPrompt.inheritDescription",
+                            {
+                              name: globalAstraPromptName,
+                              defaultValue:
+                                "This profile uses the global Astra system prompt (currently: {{name}}).",
+                            },
+                          )}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={openAstraModelSettings}
+                          className="text-xs text-purple-300 underline underline-offset-2 hover:text-purple-200 transition-colors"
+                        >
+                          {t(
+                            "settings.transcriptionProfiles.astraPrompt.manageInModels",
+                            "Manage Astra prompts in Models settings",
+                          )}
+                        </button>
+                      </div>
+                    )}
+
+                    {effectiveAstraPromptState.mode === "preset" && (
+                      <div className="space-y-2">
+                        <p className="text-xs text-mid-gray leading-relaxed">
+                          {t(
+                            "settings.transcriptionProfiles.astraPrompt.presetDescription",
+                            "Use a saved prompt from Astra model settings. Edits or renames made there apply to this profile automatically.",
+                          )}
+                        </p>
+                        <NameSortedDropdown
+                          id={`profile-astra-prompt-preset-${profile.id}`}
+                          sortKey="astra-prompts"
+                          pinnedValues={[ASTRA_DEFAULT_PROMPT_ID]}
+                          options={astraPromptOptions}
+                          selectedValue={
+                            effectiveAstraPromptState.selectedPreset?.id ?? null
+                          }
+                          onSelect={(value) =>
+                            void handleAstraPromptPresetSelect(value)
+                          }
+                          placeholder={t(
+                            astraPromptOptions.length > 0
+                              ? "settings.transcriptionProfiles.astraPrompt.selectSavedPlaceholder"
+                              : "settings.transcriptionProfiles.astraPrompt.noSavedPrompts",
+                            astraPromptOptions.length > 0
+                              ? "Select a saved Astra prompt..."
+                              : "No saved Astra prompts available",
+                          )}
+                          disabled={
+                            isUpdating || astraPromptOptions.length === 0
+                          }
+                          ariaLabel={t(
+                            "settings.transcriptionProfiles.astraPrompt.modes.preset",
+                            "Saved prompt",
+                          )}
+                          dropUp={false}
+                        />
+                        {effectiveAstraPromptState.fallbackReason ===
+                          "missing_preset" && (
+                          <div className="p-2 bg-amber-500/10 border border-amber-500/30 rounded text-xs text-amber-300 leading-relaxed">
+                            {t(
+                              "settings.transcriptionProfiles.astraPrompt.missingPresetFallback",
+                              {
+                                name: globalAstraPromptName,
+                                defaultValue:
+                                  "The previously selected saved Astra prompt was deleted or is no longer available. This profile is safely falling back to the global Astra prompt ({{name}}) until you select another prompt or switch mode.",
+                              },
+                            )}
+                          </div>
+                        )}
+                        {effectiveAstraPromptState.fallbackReason ===
+                          "empty_preset" && (
+                          <div className="p-2 bg-amber-500/10 border border-amber-500/30 rounded text-xs text-amber-300 leading-relaxed">
+                            {t(
+                              "settings.transcriptionProfiles.astraPrompt.emptyPresetFallback",
+                              {
+                                preset:
+                                  effectiveAstraPromptState.selectedPreset?.name.trim() ||
+                                  t(
+                                    "settings.transcriptionProfiles.astraPrompt.untitledPrompt",
+                                    "Untitled prompt",
+                                  ),
+                                name: globalAstraPromptName,
+                                defaultValue:
+                                  "The selected saved Astra prompt ({{preset}}) is empty. This profile is safely falling back to the global Astra prompt ({{name}}).",
+                              },
+                            )}
+                          </div>
+                        )}
+                        {effectiveAstraPromptState.selectedPreset &&
+                          effectiveAstraPromptState.fallbackReason == null && (
+                            <p className="text-xs text-mid-gray whitespace-pre-wrap line-clamp-4 rounded-md border border-mid-gray/15 bg-background/40 px-2.5 py-2">
+                              {effectiveAstraPromptState.selectedPreset.prompt}
+                            </p>
+                          )}
+                        <div>
+                          <button
+                            type="button"
+                            onClick={openAstraModelSettings}
+                            className="text-xs text-purple-300 underline underline-offset-2 hover:text-purple-200 transition-colors"
+                          >
+                            {t(
+                              "settings.transcriptionProfiles.astraPrompt.manageInModels",
+                              "Manage Astra prompts in Models settings",
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {effectiveAstraPromptState.mode === "custom" && (
+                      <div className="space-y-2">
+                        <p className="text-xs text-mid-gray leading-relaxed">
+                          {t(
+                            "settings.transcriptionProfiles.astraPrompt.customDescription",
+                            "Use profile-local instructions for GPT-6.3 Astra. Does not change global Astra prompts or generic voice model prompts.",
+                          )}
+                        </p>
+                        {effectiveAstraPromptState.fallbackReason ===
+                          "blank_custom" && (
+                          <div className="p-2 bg-amber-500/10 border border-amber-500/30 rounded text-xs text-amber-300 leading-relaxed">
+                            {t(
+                              "settings.transcriptionProfiles.astraPrompt.blankCustomFallback",
+                              {
+                                name: globalAstraPromptName,
+                                defaultValue:
+                                  "This custom Astra prompt is blank. While empty, this profile safely falls back to the global Astra prompt ({{name}}).",
+                              },
+                            )}
+                          </div>
+                        )}
+                        <label
+                          htmlFor={`profile-astra-custom-prompt-${profile.id}`}
+                          className="sr-only"
+                        >
+                          {t(
+                            "settings.transcriptionProfiles.astraPrompt.modes.custom",
+                            "Custom text",
+                          )}
+                        </label>
+                        <textarea
+                          id={`profile-astra-custom-prompt-${profile.id}`}
+                          value={astraCustomPromptDraft}
+                          onChange={(event) => {
+                            const nextDraft = event.target.value;
+                            astraCustomPromptDirtyRef.current =
+                              nextDraft !== persistedAstraCustomPrompt;
+                            setAstraCustomPromptDraft(nextDraft);
+                            onDraftChange?.({
+                              astra_prompt_mode: "custom",
+                              astra_custom_prompt: nextDraft,
+                            });
+                          }}
+                          onBlur={() => void handleAstraCustomPromptCommit()}
+                          placeholder={t(
+                            "settings.advanced.remoteStt.astra.prompt.placeholder",
+                            "Write the instructions GPT-6.3 Astra should follow when transcribing audio.",
+                          )}
+                          disabled={isUpdating}
+                          rows={4}
+                          className={`w-full px-3 py-2 text-sm bg-[#1e1e1e]/80 border border-[#3c3c3c] focus:border-[#4a4a4a] rounded-md resize-none transition-colors ${
+                            isUpdating ? "opacity-40 cursor-not-allowed" : ""
+                          } text-[#e8e8e8] placeholder-[#6b6b6b]`}
+                        />
+                        <div className="flex items-start justify-between gap-3">
+                          <p className="text-xs text-mid-gray leading-relaxed">
+                            {t(
+                              "settings.advanced.remoteStt.astra.prompt.tip",
+                              "Tip: The prompt replaces the default Astra instructions as written; the audio is sent separately. Keep the request to return only the transcript, or the model may add commentary to the text.",
+                            )}
+                          </p>
+                          <TextFileActions
+                            value={astraCustomPromptDraft}
+                            defaultFileName="astra-prompt.txt"
+                            disabled={isUpdating}
+                            onOpen={async (text) => {
+                              astraCustomPromptDirtyRef.current =
+                                text !== persistedAstraCustomPrompt;
+                              setAstraCustomPromptDraft(text);
+                              await handleAstraCustomPromptCommit(text);
+                            }}
+                          />
+                        </div>
+                      </div>
                     )}
                   </>
                 )}

@@ -4856,7 +4856,7 @@ async isLaptop() : Promise<Result<boolean, string>> {
 /** user-defined types **/
 
 export type ActiveTtsBatchSnapshot = { progress: TtsBatchProgress; scan: TtsBatchScanResult; files: TtsBatchFileResult[] }
-export type AddTranscriptionProfilePayload = { name: string; language: string; spokenLanguages?: string[]; languageDetection?: LanguageDetectionMode; languageDetectionWindowSecs?: number; translateToEnglish: boolean; automaticAppRules?: string[] | null; systemPrompt: string; sttPromptOverrideEnabled?: boolean; sttModelSelectionOverride?: SttModelSelection | null; pushToTalk: boolean; autoShortcutActivation?: boolean; previewOutputOnlyEnabled?: boolean; sonioxLanguageHintsStrict?: boolean | null; geminiLanguageCodeOverride?: string | null; geminiCustomVocabularyOverride?: string[] | null; includeInCycle: boolean | null; llmSettings: ProfileLlmSettings | null; sonioxContextGeneralJson: string | null; sonioxContextText: string | null; sonioxContextTerms: string[] | null; chineseScript?: ChineseScript | null; outputSettings?: ProfileOutputSettings }
+export type AddTranscriptionProfilePayload = { name: string; language: string; spokenLanguages?: string[]; languageDetection?: LanguageDetectionMode; languageDetectionWindowSecs?: number; translateToEnglish: boolean; automaticAppRules?: string[] | null; systemPrompt: string; sttPromptOverrideEnabled?: boolean; astraPromptMode?: AstraPromptMode; astraPromptId?: string | null; astraCustomPrompt?: string; sttModelSelectionOverride?: SttModelSelection | null; pushToTalk: boolean; autoShortcutActivation?: boolean; previewOutputOnlyEnabled?: boolean; sonioxLanguageHintsStrict?: boolean | null; geminiLanguageCodeOverride?: string | null; geminiCustomVocabularyOverride?: string[] | null; includeInCycle: boolean | null; llmSettings: ProfileLlmSettings | null; sonioxContextGeneralJson: string | null; sonioxContextText: string | null; sonioxContextTerms: string[] | null; chineseScript?: ChineseScript | null; outputSettings?: ProfileOutputSettings }
 export type AppSettings = { bindings: Partial<{ [key in string]: ShortcutBinding }>; push_to_talk: boolean; auto_shortcut_activation?: boolean; preview_output_only_enabled?: boolean; audio_feedback: boolean; result_ready_audio_feedback?: boolean; audio_feedback_volume?: number; sound_theme?: SoundTheme; start_hidden?: boolean; first_start_wizard_skipped?: boolean; never_launch_webview?: boolean; show_speech_only_mode_in_tray?: boolean; autostart_enabled?: boolean; autostart_as_admin_enabled?: boolean;
 /**
  * Hide "(Administrator)" from the main window title while administrator
@@ -5388,6 +5388,7 @@ saved_window_x?: number;
  * Saved main window Y position in physical pixels (i32::MIN = not set)
  */
 saved_window_y?: number }
+export type AstraPromptMode = "inherit" | "preset" | "custom"
 export type AudioDevice = { index: string; name: string; is_default: boolean }
 export type AutoSubmitKey = "enter" | "ctrl_enter" | "cmd_enter"
 export type AutoUnavailableReason =
@@ -6011,6 +6012,18 @@ system_prompt?: string;
  */
 stt_prompt_override_enabled?: boolean;
 /**
+ * How this profile chooses the GPT-6.3 Astra system prompt (independent of generic STT overrides).
+ */
+astra_prompt_mode?: AstraPromptMode;
+/**
+ * Stable ID of a saved global Astra prompt when `astra_prompt_mode` is `Preset`.
+ */
+astra_prompt_id?: string | null;
+/**
+ * Profile-local custom Astra system prompt when `astra_prompt_mode` is `Custom`.
+ */
+astra_custom_prompt?: string;
+/**
  * Optional provider/model override used only by ordinary dictation.
  * File transcription may use it as an initial default, but keeps its own selection.
  */
@@ -6183,7 +6196,7 @@ export type UpdateTranscriptionProfilePayload = { id: string; name: string; lang
 /**
  * `None` preserves rules for callers built before automatic profiles.
  */
-automaticAppRules?: string[] | null; systemPrompt: string; sttPromptOverrideEnabled: boolean; sttModelSelectionOverride?: SttModelSelection | null; includeInCycle: boolean; pushToTalk: boolean; autoShortcutActivation?: boolean; previewOutputOnlyEnabled: boolean; sonioxLanguageHintsStrict?: boolean | null; geminiLanguageCodeOverride?: string | null; geminiCustomVocabularyOverride?: string[] | null; llmSettings: ProfileLlmSettings; sonioxContextGeneralJson: string | null; sonioxContextText: string | null; sonioxContextTerms: string[] | null }
+automaticAppRules?: string[] | null; systemPrompt: string; sttPromptOverrideEnabled: boolean; astraPromptMode?: AstraPromptMode; astraPromptId?: string | null; astraCustomPrompt?: string; sttModelSelectionOverride?: SttModelSelection | null; includeInCycle: boolean; pushToTalk: boolean; autoShortcutActivation?: boolean; previewOutputOnlyEnabled: boolean; sonioxLanguageHintsStrict?: boolean | null; geminiLanguageCodeOverride?: string | null; geminiCustomVocabularyOverride?: string[] | null; llmSettings: ProfileLlmSettings; sonioxContextGeneralJson: string | null; sonioxContextText: string | null; sonioxContextTerms: string[] | null }
 /**
  * Recording-side voice activity detector. This does not affect file
  * transcription chunking, which has its own VAD configuration.

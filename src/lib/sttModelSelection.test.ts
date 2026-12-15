@@ -3,6 +3,7 @@ import type { SttModelSelection } from "./sttModelSelection";
 import { ASTRA_ROUTES } from "./remoteApiModels";
 import {
   globalSttSelection,
+  isAstraSelection,
   isElevenLabsFileSelection,
   isElevenLabsLiveSelection,
   isElevenLabsSelection,
@@ -354,5 +355,39 @@ describe("Astra STT catalog and selection", () => {
       });
       expect(sttModelCapabilities(selection).workflows).not.toContain("live");
     }
+  });
+
+  it("identifies only the three exact Astra routes via isAstraSelection", () => {
+    for (const selection of astraSelections) {
+      expect(isAstraSelection(selection)).toBe(true);
+    }
+    expect(
+      isAstraSelection({
+        provider: "remote_openai_compatible",
+        provider_preset: "openai",
+        model_id: "whisper-1",
+      }),
+    ).toBe(false);
+    expect(
+      isAstraSelection({
+        provider: "remote_openai_compatible",
+        provider_preset: "groq",
+        model_id: "gpt-6.3-astra",
+      }),
+    ).toBe(false);
+    expect(
+      isAstraSelection({
+        provider: "remote_openai_compatible",
+        provider_preset: "custom",
+        model_id: "gpt-6.3-astra",
+      }),
+    ).toBe(false);
+    expect(
+      isAstraSelection({
+        provider: "local",
+        provider_preset: "",
+        model_id: "gpt-6.3-astra",
+      }),
+    ).toBe(false);
   });
 });

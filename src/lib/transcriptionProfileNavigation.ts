@@ -38,3 +38,15 @@ export const openLivePreviewSettings = (): void => {
     updateHash: false,
   });
 };
+
+/** Navigate to Models settings and focus Astra's system prompt editor (or Astra card if inactive). */
+export const openAstraModelSettings = (): void => {
+  navigateToSettingsAnchor({
+    activateSection: () => useNavigationStore.getState().setSection("models"),
+    targetId: "settings-astra-prompt",
+    readyId: "settings-section-models",
+    fallbackId: "settings-astra-stt",
+    block: "center",
+    updateHash: false,
+  });
+};

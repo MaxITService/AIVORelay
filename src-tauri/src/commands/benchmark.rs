@@ -1325,11 +1325,20 @@ async fn run_benchmark_step(
         .transcription_profile(&profile_id)
         .map(|p| p.translate_to_english)
         .unwrap_or(effective_settings.translate_to_english);
-    let stt_prompt = resolve_stt_prompt(
-        effective_settings.transcription_profile(&profile_id),
-        &effective_settings.transcription_prompts,
-        &model_label,
-    );
+    let stt_prompt = if effective_settings.transcription_provider
+        == TranscriptionProvider::RemoteOpenAiCompatible
+    {
+        crate::settings::resolve_remote_stt_prompt(
+            &effective_settings,
+            effective_settings.transcription_profile(&profile_id),
+        )
+    } else {
+        resolve_stt_prompt(
+            effective_settings.transcription_profile(&profile_id),
+            &effective_settings.transcription_prompts,
+            &model_label,
+        )
+    };
 
     let run_label = request
         .label
