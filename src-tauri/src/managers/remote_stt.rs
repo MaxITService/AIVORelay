@@ -1526,6 +1526,7 @@ impl RemoteSttManager {
                 settings,
                 audio_samples,
                 &app_settings.astra_reasoning_effort,
+                app_settings.astra_fast_mode,
                 &prompt,
             )
                 .await

@@ -1054,6 +1054,14 @@ async changeAstraCodexKeepAliveSetting(enabled: boolean) : Promise<Result<null, 
     else return { status: "error", error: e  as any };
 }
 },
+async changeAstraFastModeSetting(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_astra_fast_mode_setting", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async addAstraPrompt(name: string, prompt: string) : Promise<Result<LLMPrompt, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("add_astra_prompt", { name, prompt }) };
@@ -4892,6 +4900,11 @@ astra_reasoning_effort?: string;
  * session; when off, the process starts on press. GUI app only.
  */
 astra_codex_keep_alive?: boolean;
+/**
+ * Ask for the faster, higher-usage service tier on all Astra routes
+ * (global, default off).
+ */
+astra_fast_mode?: boolean;
 /**
  * System prompts for the GPT-6.3 Astra speech-to-text routes. The built-in
  * prompt (`ASTRA_DEFAULT_PROMPT_ID`) cannot be deleted.

@@ -205,8 +205,9 @@ pub(super) async fn transcribe_dictation(
     wav: Vec<u8>,
     prompt: String,
     effort: &'static str,
+    fast: bool,
 ) -> Result<String> {
-    let task = tauri::async_runtime::spawn(run_dictation(recording_id, wav, prompt, effort));
+    let task = tauri::async_runtime::spawn(run_dictation(recording_id, wav, prompt, effort, fast));
     let _abort = AbortOnDrop(task.inner().abort_handle());
     task.await
         .map_err(|_| anyhow!("Codex transcription task stopped"))?
@@ -225,6 +226,7 @@ async fn run_dictation(
     wav: Vec<u8>,
     prompt: String,
     effort: &'static str,
+    fast: bool,
 ) -> Result<String> {
     let warm = match claim(recording_id, &prompt) {
         Some(mut pending) => match pending.result.take() {
@@ -249,7 +251,7 @@ async fn run_dictation(
     // Nothing below is retried: once turn/start is sent, an error is final.
     let result = async {
         let audio_path = session.attach_audio(&wav)?;
-        session.run_turn(&thread_id, &audio_path, effort).await
+        session.run_turn(&thread_id, &audio_path, effort, fast).await
     }
     .await;
     match result {

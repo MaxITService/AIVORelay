@@ -111,6 +111,7 @@ pub(crate) async fn transcribe(
     settings: &RemoteSttSettings,
     audio_samples: &[f32],
     effort: &str,
+    fast: bool,
     prompt: &str,
 ) -> Result<String> {
     let route = resolve_route(settings)?;
@@ -129,10 +130,16 @@ pub(crate) async fn transcribe(
             let request = async {
                 match pool::current_recording() {
                     Some(recording_id) => {
-                        pool::transcribe_dictation(recording_id, wav, prompt.to_string(), effort)
-                            .await
+                        pool::transcribe_dictation(
+                            recording_id,
+                            wav,
+                            prompt.to_string(),
+                            effort,
+                            fast,
+                        )
+                        .await
                     }
-                    None => codex::transcribe(&wav, prompt, effort).await,
+                    None => codex::transcribe(&wav, prompt, effort, fast).await,
                 }
             };
             tokio::time::timeout(deadline, request)
@@ -144,12 +151,12 @@ pub(crate) async fn transcribe(
             let (url, body, label) = match route {
                 Route::OpenAi => (
                     format!("{REMOTE_STT_OPENAI_BASE_URL}/responses"),
-                    openai_payload(&wav, effort, prompt),
+                    openai_payload(&wav, effort, fast, prompt),
                     "OpenAI",
                 ),
                 _ => (
                     format!("{LLM_OPENROUTER_BASE_URL}/chat/completions"),
-                    openrouter_payload(&wav, effort, prompt),
+                    openrouter_payload(&wav, effort, fast, prompt),
                     "OpenRouter",
                 ),
             };
@@ -220,9 +227,12 @@ fn wav_base64(wav: &[u8]) -> String {
     BASE64_STANDARD.encode(wav)
 }
 
+/// Service tier requested by Fast mode (OpenAI and OpenRouter name it `priority`).
+const FAST_SERVICE_TIER: &str = "priority";
+
 /// OpenAI Responses API request body.
-fn openai_payload(wav: &[u8], effort: &str, prompt: &str) -> Value {
-    json!({
+fn openai_payload(wav: &[u8], effort: &str, fast: bool, prompt: &str) -> Value {
+    let mut body = json!({
         "model": ASTRA_MODEL,
         "instructions": prompt,
         "input": [{
@@ -237,12 +247,16 @@ fn openai_payload(wav: &[u8], effort: &str, prompt: &str) -> Value {
         }],
         "reasoning": { "effort": effort },
         "store": false,
-    })
+    });
+    if fast {
+        body["service_tier"] = json!(FAST_SERVICE_TIER);
+    }
+    body
 }
 
 /// OpenRouter Chat Completions request body.
-fn openrouter_payload(wav: &[u8], effort: &str, prompt: &str) -> Value {
-    json!({
+fn openrouter_payload(wav: &[u8], effort: &str, fast: bool, prompt: &str) -> Value {
+    let mut body = json!({
         "model": ROUTER_ASTRA_MODEL,
         "messages": [
             { "role": "system", "content": prompt },
@@ -259,7 +273,11 @@ fn openrouter_payload(wav: &[u8], effort: &str, prompt: &str) -> Value {
         ],
         "reasoning": { "effort": effort },
         "stream": false,
-    })
+    });
+    if fast {
+        body["service_tier"] = json!(FAST_SERVICE_TIER);
+    }
+    body
 }
 
 /// Extracts the text of a completed Responses API answer.
@@ -419,7 +437,7 @@ mod tests {
 
     #[test]
     fn openai_payload_uses_responses_audio_url_and_no_storage() {
-        let body = openai_payload(b"RIFF", "high", "Custom Astra prompt");
+        let body = openai_payload(b"RIFF", "high", false, "Custom Astra prompt");
         assert_eq!(body["model"], ASTRA_MODEL);
         assert_eq!(body["instructions"], "Custom Astra prompt");
         assert_eq!(body["store"], false);
@@ -427,11 +445,26 @@ mod tests {
         let audio = &body["input"][0]["content"][1];
         assert_eq!(audio["type"], "input_audio");
         assert_eq!(audio["audio_url"], "data:audio/wav;base64,UklGRg==");
+        assert!(body.get("service_tier").is_none());
+    }
+
+    #[test]
+    fn fast_mode_adds_priority_service_tier_only_when_on() {
+        let on = openai_payload(b"RIFF", "low", true, ASTRA_PROMPT);
+        assert_eq!(on["service_tier"], "priority");
+        assert!(openai_payload(b"RIFF", "low", false, ASTRA_PROMPT)
+            .get("service_tier")
+            .is_none());
+        let on = openrouter_payload(b"RIFF", "low", true, ASTRA_PROMPT);
+        assert_eq!(on["service_tier"], "priority");
+        assert!(openrouter_payload(b"RIFF", "low", false, ASTRA_PROMPT)
+            .get("service_tier")
+            .is_none());
     }
 
     #[test]
     fn openrouter_payload_uses_system_prompt_and_inline_wav() {
-        let body = openrouter_payload(b"RIFF", "xhigh", ASTRA_PROMPT);
+        let body = openrouter_payload(b"RIFF", "xhigh", false, ASTRA_PROMPT);
         assert_eq!(body["model"], ROUTER_ASTRA_MODEL);
         assert_eq!(body["messages"][0]["role"], "system");
         assert_eq!(body["messages"][0]["content"], ASTRA_PROMPT);
