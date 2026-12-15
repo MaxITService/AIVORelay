@@ -23,10 +23,14 @@ export const STT_MODEL_IDS = {
   openRouterAstra: "openai/gpt-6.3-astra",
 } as const;
 
-const isAstraSelection = (selection: SttModelSelection): boolean =>
+export const isAstraSelection = (selection: SttModelSelection): boolean =>
   selection.provider === "remote_openai_compatible" &&
-  (selection.model_id === STT_MODEL_IDS.astra ||
-    selection.model_id === STT_MODEL_IDS.openRouterAstra);
+  ((selection.provider_preset === "codex" &&
+    selection.model_id?.trim() === STT_MODEL_IDS.astra) ||
+    (selection.provider_preset === "openai" &&
+      selection.model_id?.trim() === STT_MODEL_IDS.astra) ||
+    (selection.provider_preset === "openrouter" &&
+      selection.model_id?.trim() === STT_MODEL_IDS.openRouterAstra));
 
 export const isGeminiLiveSelection = (
   selection: SttModelSelection,

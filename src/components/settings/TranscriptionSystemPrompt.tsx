@@ -29,6 +29,7 @@ const NO_PROMPT_PATTERNS = [
   "sense_voice",
   "gemini-3.5-transcribe",
   "rumble-2",
+  "gpt-6.3-astra",
 ];
 
 export interface ModelPromptInfo {

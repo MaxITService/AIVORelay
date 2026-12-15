@@ -6026,6 +6026,11 @@ pub fn change_diarization_speaker_name_profiles_setting(
 
 fn profile_language_detection_window_secs() -> u32 { 5 }
 
+fn normalize_astra_prompt_id(id: Option<String>) -> Option<String> {
+    id.map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+}
+
 #[derive(Deserialize, Debug, Clone, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AddTranscriptionProfilePayload {
@@ -6043,6 +6048,12 @@ pub struct AddTranscriptionProfilePayload {
     pub system_prompt: String,
     #[serde(default)]
     pub stt_prompt_override_enabled: bool,
+    #[serde(default)]
+    pub astra_prompt_mode: settings::AstraPromptMode,
+    #[serde(default)]
+    pub astra_prompt_id: Option<String>,
+    #[serde(default)]
+    pub astra_custom_prompt: String,
     #[serde(default)]
     pub stt_model_selection_override: Option<settings::SttModelSelection>,
     pub push_to_talk: bool,
@@ -6086,6 +6097,12 @@ pub struct UpdateTranscriptionProfilePayload {
     pub system_prompt: String,
     pub stt_prompt_override_enabled: bool,
     #[serde(default)]
+    pub astra_prompt_mode: settings::AstraPromptMode,
+    #[serde(default)]
+    pub astra_prompt_id: Option<String>,
+    #[serde(default)]
+    pub astra_custom_prompt: String,
+    #[serde(default)]
     pub stt_model_selection_override: Option<settings::SttModelSelection>,
     pub include_in_cycle: bool,
     pub push_to_talk: bool,
@@ -6123,6 +6140,9 @@ pub fn add_transcription_profile(
         automatic_app_rules,
         system_prompt,
         stt_prompt_override_enabled,
+        astra_prompt_mode,
+        astra_prompt_id,
+        astra_custom_prompt,
         stt_model_selection_override,
         push_to_talk,
         auto_shortcut_activation,
@@ -6246,6 +6266,9 @@ pub fn add_transcription_profile(
         automatic_app_rules,
         system_prompt,
         stt_prompt_override_enabled,
+        astra_prompt_mode,
+        astra_prompt_id: normalize_astra_prompt_id(astra_prompt_id),
+        astra_custom_prompt,
         stt_model_selection_override,
         include_in_cycle: include_in_cycle.unwrap_or(true), // Include in cycle by default
         push_to_talk,
@@ -6300,6 +6323,9 @@ pub fn update_transcription_profile(
         automatic_app_rules,
         system_prompt,
         stt_prompt_override_enabled,
+        astra_prompt_mode,
+        astra_prompt_id,
+        astra_custom_prompt,
         stt_model_selection_override,
         include_in_cycle,
         push_to_talk,
@@ -6356,6 +6382,9 @@ pub fn update_transcription_profile(
     }
     profile.system_prompt = system_prompt;
     profile.stt_prompt_override_enabled = stt_prompt_override_enabled;
+    profile.astra_prompt_mode = astra_prompt_mode;
+    profile.astra_prompt_id = normalize_astra_prompt_id(astra_prompt_id);
+    profile.astra_custom_prompt = astra_custom_prompt;
     profile.stt_model_selection_override = stt_model_selection_override;
     profile.include_in_cycle = include_in_cycle;
     profile.push_to_talk = push_to_talk;
@@ -6573,6 +6602,55 @@ mod stt_profile_model_tests {
             vec!["global-streaming".to_string()]);
         assert_eq!(preview_settings(TranscriptionProvider::RemoteSoniox, "stt-rt-v4"),
             vec!["global-streaming".to_string(), "profile-streaming".to_string()]);
+    }
+
+    #[test]
+    fn profile_payloads_deserialize_astra_prompt_modes_and_default_to_inherit() {
+        let minimal_add: super::AddTranscriptionProfilePayload =
+            serde_json::from_value(serde_json::json!({
+                "name": "Default Astra",
+                "language": "auto",
+                "translateToEnglish": false,
+                "systemPrompt": "",
+                "pushToTalk": true,
+                "includeInCycle": true,
+                "llmSettings": null,
+                "sonioxContextGeneralJson": null,
+                "sonioxContextText": null,
+                "sonioxContextTerms": null
+            }))
+            .unwrap();
+        assert_eq!(minimal_add.astra_prompt_mode, crate::settings::AstraPromptMode::Inherit);
+        assert_eq!(minimal_add.astra_prompt_id, None);
+        assert_eq!(minimal_add.astra_custom_prompt, "");
+
+        let explicit_update: super::UpdateTranscriptionProfilePayload =
+            serde_json::from_value(serde_json::json!({
+                "id": "p1",
+                "name": "Astra Preset",
+                "language": "auto",
+                "translateToEnglish": false,
+                "systemPrompt": "keep whisper",
+                "sttPromptOverrideEnabled": true,
+                "astraPromptMode": "preset",
+                "astraPromptId": "  astra_prompt_42  ",
+                "astraCustomPrompt": "custom draft",
+                "includeInCycle": true,
+                "pushToTalk": true,
+                "previewOutputOnlyEnabled": false,
+                "llmSettings": { "enabled": false, "promptOverride": null, "modelOverride": null },
+                "sonioxContextGeneralJson": null,
+                "sonioxContextText": null,
+                "sonioxContextTerms": null
+            }))
+            .unwrap();
+        assert_eq!(explicit_update.astra_prompt_mode, crate::settings::AstraPromptMode::Preset);
+        assert_eq!(
+            super::normalize_astra_prompt_id(explicit_update.astra_prompt_id),
+            Some("astra_prompt_42".to_string())
+        );
+        assert_eq!(explicit_update.astra_custom_prompt, "custom draft");
+        assert_eq!(super::normalize_astra_prompt_id(Some("   ".to_string())), None);
     }
 
     #[test]

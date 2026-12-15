@@ -544,8 +544,16 @@ export const ModelsSettings: React.FC = () => {
       return (
         <React.Fragment key={row.id}>
           <div
-            id={row.id === "elevenlabs" ? "settings-elevenlabs-stt" : undefined}
-            tabIndex={row.id === "elevenlabs" ? -1 : undefined}
+            id={
+              row.id === "elevenlabs"
+                ? "settings-elevenlabs-stt"
+                : row.id === "astra"
+                  ? "settings-astra-stt"
+                  : undefined
+            }
+            tabIndex={
+              row.id === "elevenlabs" || row.id === "astra" ? -1 : undefined
+            }
             className={`px-6 py-4 flex flex-col gap-3 first:rounded-t-xl last:rounded-b-xl transition-colors ${
               isActive ? "bg-green-500/5" : ""
             }`}

@@ -8,6 +8,7 @@ const profile = (): ExtendedTranscriptionProfile => ({
   spoken_languages: ["ru", "en"], language_detection: "always", language_detection_window_secs: 5,
   push_to_talk: false, include_in_cycle: false, auto_shortcut_activation: false,
   preview_output_only_enabled: false, stt_prompt_override_enabled: false,
+  astra_prompt_mode: "inherit", astra_prompt_id: null, astra_custom_prompt: "",
   system_prompt: "", stt_model_selection_override: null,
   llm_post_process_enabled: false, llm_prompt_override: "", llm_model_override: "", llm_live_stream_insert: false,
   automatic_app_rules: ["editor.exe"], soniox_context_general_json: "",
@@ -24,6 +25,7 @@ describe("profile clone and command payload", () => {
       language: "auto", translateToEnglish: false, pushToTalk: false, includeInCycle: false,
       spokenLanguages: ["ru", "en"], languageDetection: "always", languageDetectionWindowSecs: 5,
       autoShortcutActivation: false, previewOutputOnlyEnabled: false, sttPromptOverrideEnabled: false,
+      astraPromptMode: "inherit", astraPromptId: null, astraCustomPrompt: "",
       automaticAppRules: ["editor.exe"], systemPrompt: "", sttModelSelectionOverride: null,
       llmSettings: { enabled: false, promptOverride: "", modelOverride: "", liveStreamInsert: false },
       sonioxContextGeneralJson: "", sonioxContextText: "", sonioxContextTerms: ["AivoRelay"],
@@ -87,5 +89,40 @@ describe("profile clone and command payload", () => {
     const { llm_live_stream_insert: _live, ...withoutLive } = profile();
     const inherited = JSON.parse(JSON.stringify(profileSettingsPayload(withoutLive as ExtendedTranscriptionProfile)));
     expect(inherited.llmSettings.liveStreamInsert).toBeNull();
+  });
+
+  test("Astra prompt modes survive payload updates, cloning, and reset to inherit", () => {
+    const presetProfile: ExtendedTranscriptionProfile = {
+      ...profile(),
+      stt_prompt_override_enabled: true,
+      system_prompt: "Whisper hint",
+      astra_prompt_mode: "preset",
+      astra_prompt_id: "astra_prompt_7",
+      astra_custom_prompt: "Saved draft",
+    };
+    const cloned = cloneProfileSettings(presetProfile);
+    expect(cloned.astra_prompt_mode).toBe("preset");
+    expect(cloned.astra_prompt_id).toBe("astra_prompt_7");
+    expect(cloned.astra_custom_prompt).toBe("Saved draft");
+
+    // Editing an unrelated field keeps both generic STT and Astra prompt overrides intact.
+    const updatePayload = profileUpdatePayload(presetProfile, { push_to_talk: true });
+    expect(updatePayload.sttPromptOverrideEnabled).toBe(true);
+    expect(updatePayload.systemPrompt).toBe("Whisper hint");
+    expect(updatePayload.astraPromptMode).toBe("preset");
+    expect(updatePayload.astraPromptId).toBe("astra_prompt_7");
+    expect(updatePayload.astraCustomPrompt).toBe("Saved draft");
+
+    // Resetting back to global clears Astra override without touching generic STT prompt.
+    const resetPayload = profileUpdatePayload(presetProfile, {
+      astra_prompt_mode: "inherit",
+      astra_prompt_id: null,
+      astra_custom_prompt: "",
+    });
+    expect(resetPayload.astraPromptMode).toBe("inherit");
+    expect(resetPayload.astraPromptId).toBeNull();
+    expect(resetPayload.astraCustomPrompt).toBe("");
+    expect(resetPayload.sttPromptOverrideEnabled).toBe(true);
+    expect(resetPayload.systemPrompt).toBe("Whisper hint");
   });
 });

@@ -238,6 +238,15 @@ fn default_chinese_script() -> ChineseScript {
         .unwrap_or_default()
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum AstraPromptMode {
+    #[default]
+    Inherit,
+    Preset,
+    Custom,
+}
+
 /// A custom transcription profile with its own language and translation settings.
 /// Each profile creates a separate shortcut binding (e.g., "transcribe_profile_abc123").
 #[derive(Serialize, Deserialize, Debug, Clone, Type)]
@@ -277,6 +286,15 @@ pub struct TranscriptionProfile {
     /// When false, falls back to global per-model prompt.
     #[serde(default)]
     pub stt_prompt_override_enabled: bool,
+    /// How this profile chooses the GPT-6.3 Astra system prompt (independent of generic STT overrides).
+    #[serde(default)]
+    pub astra_prompt_mode: AstraPromptMode,
+    /// Stable ID of a saved global Astra prompt when `astra_prompt_mode` is `Preset`.
+    #[serde(default)]
+    pub astra_prompt_id: Option<String>,
+    /// Profile-local custom Astra system prompt when `astra_prompt_mode` is `Custom`.
+    #[serde(default)]
+    pub astra_custom_prompt: String,
     /// Optional provider/model override used only by ordinary dictation.
     /// File transcription may use it as an initial default, but keeps its own selection.
     #[serde(default)]
@@ -5534,6 +5552,14 @@ fn default_astra_prompts() -> Vec<LLMPrompt> {
     }]
 }
 
+/// Returns true when `remote_stt` targets one of the three GPT-6.3 Astra routes
+/// (Codex, OpenAI Astra, or OpenRouter Astra).
+pub fn is_astra_remote_stt(remote_stt: &RemoteSttSettings) -> bool {
+    matches!(remote_stt.provider_preset.as_str(), "codex" | "openrouter")
+        || (remote_stt.provider_preset == crate::url_security::REMOTE_STT_PRESET_OPENAI
+            && remote_stt.model_id.trim() == crate::url_security::ASTRA_MODEL)
+}
+
 /// System prompt sent on every Astra route: the selected prompt, else the
 /// built-in one, else the built-in text constant.
 pub fn resolve_astra_prompt(settings: &AppSettings) -> String {
@@ -5552,6 +5578,57 @@ pub fn resolve_astra_prompt(settings: &AppSettings) -> String {
         })
         .map(|p| p.prompt.clone())
         .unwrap_or_else(|| crate::managers::astra_stt::ASTRA_PROMPT.to_string())
+}
+
+/// System prompt sent on every Astra route for an optional transcription profile.
+/// - `Inherit`: global Astra prompt (`resolve_astra_prompt`).
+/// - `Preset`: looks up `profile.astra_prompt_id` in `settings.astra_prompts`,
+///   falling back to global when missing or blank.
+/// - `Custom`: uses `profile.astra_custom_prompt`, falling back to global when blank.
+pub fn resolve_astra_prompt_for_profile(
+    settings: &AppSettings,
+    profile: Option<&TranscriptionProfile>,
+) -> String {
+    let Some(profile) = profile else {
+        return resolve_astra_prompt(settings);
+    };
+    match profile.astra_prompt_mode {
+        AstraPromptMode::Inherit => resolve_astra_prompt(settings),
+        AstraPromptMode::Preset => profile
+            .astra_prompt_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|id| !id.is_empty())
+            .and_then(|id| settings.astra_prompts.iter().find(|p| p.id == id))
+            .filter(|p| !p.prompt.trim().is_empty())
+            .map(|p| p.prompt.clone())
+            .unwrap_or_else(|| resolve_astra_prompt(settings)),
+        AstraPromptMode::Custom => {
+            if profile.astra_custom_prompt.trim().is_empty() {
+                resolve_astra_prompt(settings)
+            } else {
+                profile.astra_custom_prompt.clone()
+            }
+        }
+    }
+}
+
+/// Resolves the prompt passed to `RemoteSttManager` for the effective remote STT route:
+/// Astra routes use `resolve_astra_prompt_for_profile`; all other remote routes use
+/// the generic per-model / profile STT prompt (`resolve_stt_prompt`).
+pub fn resolve_remote_stt_prompt(
+    settings: &AppSettings,
+    profile: Option<&TranscriptionProfile>,
+) -> Option<String> {
+    if is_astra_remote_stt(&settings.remote_stt) {
+        Some(resolve_astra_prompt_for_profile(settings, profile))
+    } else {
+        resolve_stt_prompt(
+            profile,
+            &settings.transcription_prompts,
+            &settings.remote_stt.model_id,
+        )
+    }
 }
 
 fn default_astra_reasoning_effort() -> String {
@@ -8676,6 +8753,132 @@ mod tests {
         assert_eq!(
             resolve_astra_prompt(&settings),
             crate::managers::astra_stt::ASTRA_PROMPT
+        );
+    }
+
+    #[test]
+    fn astra_profile_prompt_modes_fallback_and_stt_independence() {
+        let mut settings = get_default_settings();
+        settings
+            .astra_prompts
+            .push(astra_prompt("global_p", "Global Astra prompt"));
+        settings
+            .astra_prompts
+            .push(astra_prompt("saved_p", "Saved Astra preset v1"));
+        settings.astra_selected_prompt_id = Some("global_p".to_string());
+        settings
+            .transcription_prompts
+            .insert("whisper-1".to_string(), "Global Whisper hint".to_string());
+
+        let mut profile: TranscriptionProfile = serde_json::from_value(serde_json::json!({
+            "id": "p1",
+            "name": "Astra Profile",
+            "language": "auto",
+            "translate_to_english": false,
+            "system_prompt": "Profile Whisper hint",
+            "stt_prompt_override_enabled": true
+        }))
+        .unwrap();
+
+        // Missing fields default to Inherit without migration.
+        assert_eq!(profile.astra_prompt_mode, AstraPromptMode::Inherit);
+        assert_eq!(profile.astra_prompt_id, None);
+        assert_eq!(profile.astra_custom_prompt, "");
+        assert_eq!(
+            resolve_astra_prompt_for_profile(&settings, Some(&profile)),
+            "Global Astra prompt"
+        );
+
+        // Named preset resolves by stable ID and reflects later edits/renames.
+        profile.astra_prompt_mode = AstraPromptMode::Preset;
+        profile.astra_prompt_id = Some("saved_p".to_string());
+        assert_eq!(
+            resolve_astra_prompt_for_profile(&settings, Some(&profile)),
+            "Saved Astra preset v1"
+        );
+        settings.astra_prompts[2].name = "Renamed preset".to_string();
+        settings.astra_prompts[2].prompt = "Saved Astra preset v2".to_string();
+        assert_eq!(
+            resolve_astra_prompt_for_profile(&settings, Some(&profile)),
+            "Saved Astra preset v2"
+        );
+
+        // Empty preset body safely falls back to global without mutating global settings.
+        settings.astra_prompts[2].prompt = "   \n\t ".to_string();
+        assert_eq!(
+            resolve_astra_prompt_for_profile(&settings, Some(&profile)),
+            "Global Astra prompt"
+        );
+        assert_eq!(settings.astra_selected_prompt_id.as_deref(), Some("global_p"));
+
+        // Deleted/missing preset ID safely falls back to global.
+        profile.astra_prompt_id = Some("deleted_id".to_string());
+        assert_eq!(
+            resolve_astra_prompt_for_profile(&settings, Some(&profile)),
+            "Global Astra prompt"
+        );
+        profile.astra_prompt_id = None;
+        assert_eq!(
+            resolve_astra_prompt_for_profile(&settings, Some(&profile)),
+            "Global Astra prompt"
+        );
+
+        // Custom text overrides independently of generic STT system_prompt.
+        profile.astra_prompt_mode = AstraPromptMode::Custom;
+        profile.astra_custom_prompt = "Custom Astra instructions".to_string();
+        assert_eq!(
+            resolve_astra_prompt_for_profile(&settings, Some(&profile)),
+            "Custom Astra instructions"
+        );
+
+        // Blank custom override safely falls back to global.
+        profile.astra_custom_prompt = "  \n ".to_string();
+        assert_eq!(
+            resolve_astra_prompt_for_profile(&settings, Some(&profile)),
+            "Global Astra prompt"
+        );
+
+        // Restore custom prompt and verify all three Astra routes vs non-Astra route.
+        profile.astra_custom_prompt = "Custom Astra instructions".to_string();
+        for (preset, model) in [
+            ("codex", crate::url_security::ASTRA_MODEL),
+            ("openai", crate::url_security::ASTRA_MODEL),
+            ("openrouter", crate::url_security::ROUTER_ASTRA_MODEL),
+        ] {
+            settings.remote_stt.provider_preset = preset.to_string();
+            settings.remote_stt.model_id = model.to_string();
+            assert!(is_astra_remote_stt(&settings.remote_stt), "{preset}/{model}");
+            assert_eq!(
+                resolve_remote_stt_prompt(&settings, Some(&profile)).as_deref(),
+                Some("Custom Astra instructions")
+            );
+            assert_eq!(
+                resolve_remote_stt_prompt(&settings, None).as_deref(),
+                Some("Global Astra prompt")
+            );
+        }
+
+        // Non-Astra OpenAI model still uses generic STT prompt, unaffected by Astra fields.
+        settings.remote_stt.provider_preset = "openai".to_string();
+        settings.remote_stt.model_id = "whisper-1".to_string();
+        assert!(!is_astra_remote_stt(&settings.remote_stt));
+        assert_eq!(
+            resolve_remote_stt_prompt(&settings, Some(&profile)).as_deref(),
+            Some("Profile Whisper hint")
+        );
+
+        // JSON persistence round-trip and reset back to Inherit.
+        settings.transcription_profiles.push(profile.clone());
+        let reloaded: AppSettings =
+            serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
+        let persisted = reloaded.transcription_profile("p1").unwrap();
+        assert_eq!(persisted.astra_prompt_mode, AstraPromptMode::Custom);
+        assert_eq!(persisted.astra_custom_prompt, "Custom Astra instructions");
+
+        profile.astra_prompt_mode = AstraPromptMode::Inherit;
+        assert_eq!(
+            resolve_astra_prompt_for_profile(&settings, Some(&profile)),
+            "Global Astra prompt"
         );
     }
 

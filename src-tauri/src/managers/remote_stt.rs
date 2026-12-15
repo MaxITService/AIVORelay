@@ -1512,14 +1512,14 @@ impl RemoteSttManager {
             return Err(anyhow!(message));
         }
 
-        if matches!(settings.provider_preset.as_str(), "codex" | "openrouter")
-            || (settings.provider_preset == "openai" && settings.model_id == crate::url_security::ASTRA_MODEL)
-        {
+        if crate::settings::is_astra_remote_stt(settings) {
             if translate_to_english {
                 return Err(anyhow!("Astra supports transcription only. Disable translation to English."));
             }
             let app_settings = crate::settings::get_settings(&self.app_handle);
-            let prompt = crate::settings::resolve_astra_prompt(&app_settings);
+            let prompt = prompt
+                .filter(|value| !value.trim().is_empty())
+                .unwrap_or_else(|| crate::settings::resolve_astra_prompt(&app_settings));
             return super::astra_stt::transcribe(
                 &self.client,
                 settings,

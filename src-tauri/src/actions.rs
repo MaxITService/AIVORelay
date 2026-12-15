@@ -3199,11 +3199,7 @@ async fn perform_transcription_for_profile_with_retry_action(
         let remote_manager = app.state::<Arc<RemoteSttManager>>();
         let operation_id = remote_manager.start_operation();
 
-        let prompt = crate::settings::resolve_stt_prompt(
-            profile,
-            &settings.transcription_prompts,
-            &settings.remote_stt.model_id,
-        );
+        let prompt = crate::settings::resolve_remote_stt_prompt(settings, profile);
         let gemini_config = if GeminiRealtimeManager::is_realtime_model(&settings.remote_stt.model_id) {
             None
         } else if matches!(
@@ -5081,6 +5077,147 @@ mod stt_workflow_tests {
         assert_eq!(active.transcription_provider, TranscriptionProvider::RemoteDeepgram);
         assert_eq!(shortcut.transcription_provider, TranscriptionProvider::RemoteDeepgram);
         assert_eq!(live.transcription_provider, global_provider);
+    }
+
+    #[test]
+    fn astra_profile_prompt_resolves_for_automatic_explicit_and_inherited_routes() {
+        let mut settings = get_default_settings();
+        settings.transcription_provider = TranscriptionProvider::RemoteOpenAiCompatible;
+        settings.remote_stt.provider_preset = "codex".to_string();
+        settings.remote_stt.model_id = crate::url_security::ASTRA_MODEL.to_string();
+        settings.astra_prompts.push(crate::settings::LLMPrompt {
+            id: "global_astra".to_string(),
+            name: "Global".to_string(),
+            prompt: "Global Astra text".to_string(),
+        });
+        settings.astra_prompts.push(crate::settings::LLMPrompt {
+            id: "meeting_astra".to_string(),
+            name: "Meeting".to_string(),
+            prompt: "Meeting Astra text".to_string(),
+        });
+        settings.astra_selected_prompt_id = Some("global_astra".to_string());
+        settings.automatic_app_profiles_enabled = true;
+
+        // Profile inheriting global Astra (Codex) with a saved preset override.
+        let mut inherited_preset_profile: TranscriptionProfile = serde_json::from_value(serde_json::json!({
+            "id": "profile_auto",
+            "name": "Auto Profile",
+            "language": "auto",
+            "translate_to_english": false,
+            "automatic_app_rules": ["exe:code.exe"],
+            "astra_prompt_mode": "preset",
+            "astra_prompt_id": "meeting_astra",
+            "system_prompt": "Whisper only",
+            "stt_prompt_override_enabled": true
+        }))
+        .unwrap();
+        // Profile overriding model to OpenRouter Astra with custom text.
+        let openrouter_custom_profile: TranscriptionProfile = serde_json::from_value(serde_json::json!({
+            "id": "profile_router",
+            "name": "Router Profile",
+            "language": "auto",
+            "translate_to_english": false,
+            "stt_model_selection_override": {
+                "provider": "remote_openai_compatible",
+                "provider_preset": "openrouter",
+                "model_id": crate::url_security::ROUTER_ASTRA_MODEL
+            },
+            "astra_prompt_mode": "custom",
+            "astra_custom_prompt": "OpenRouter custom Astra prompt"
+        }))
+        .unwrap();
+        // Profile overriding model to OpenAI Astra with Inherit mode.
+        let openai_inherit_profile: TranscriptionProfile = serde_json::from_value(serde_json::json!({
+            "id": "profile_openai",
+            "name": "OpenAI Astra",
+            "language": "auto",
+            "translate_to_english": false,
+            "stt_model_selection_override": {
+                "provider": "remote_openai_compatible",
+                "provider_preset": "openai",
+                "model_id": crate::url_security::ASTRA_MODEL
+            },
+            "astra_prompt_mode": "inherit"
+        }))
+        .unwrap();
+        settings.transcription_profiles.push(inherited_preset_profile.clone());
+        settings.transcription_profiles.push(openrouter_custom_profile);
+        settings.transcription_profiles.push(openai_inherit_profile);
+
+        // Automatic profile selection via foreground app context resolves preset without mutating global settings.
+        let app_context = crate::active_app::ActiveAppContext {
+            window_title: "AivoRelay".to_string(),
+            process_name: "Code.exe".to_string(),
+            executable_path: String::new(),
+        };
+        let matched_id = crate::active_app::automatic_profile_id_for_context(
+            &settings.transcription_profiles,
+            &app_context,
+        )
+        .map(str::to_string);
+        assert_eq!(matched_id.as_deref(), Some("profile_auto"));
+        let auto_prepared = super::preview_transcribe_start_from_snapshot(
+            settings.clone(),
+            "transcribe",
+            matched_id,
+            Some(app_context),
+        );
+        assert!(auto_prepared.model_override_error.is_none());
+        let auto_profile = auto_prepared
+            .settings
+            .transcription_profile(&auto_prepared.settings.active_profile_id);
+        assert_eq!(
+            crate::settings::resolve_remote_stt_prompt(&auto_prepared.settings, auto_profile).as_deref(),
+            Some("Meeting Astra text")
+        );
+        // Global settings remain untouched.
+        assert_eq!(settings.active_profile_id, "default");
+        assert_eq!(settings.astra_selected_prompt_id.as_deref(), Some("global_astra"));
+
+        // Explicit profile shortcut on OpenRouter Astra uses its custom text.
+        let router_prepared = super::preview_transcribe_start_from_snapshot(
+            settings.clone(),
+            "transcribe_profile_router",
+            None,
+            None,
+        );
+        assert!(router_prepared.model_override_error.is_none());
+        assert_eq!(router_prepared.settings.remote_stt.provider_preset, "openrouter");
+        assert_eq!(
+            crate::settings::resolve_remote_stt_prompt(
+                &router_prepared.settings,
+                router_prepared.settings.transcription_profile("profile_router"),
+            )
+            .as_deref(),
+            Some("OpenRouter custom Astra prompt")
+        );
+
+        // Explicit profile shortcut on OpenAI Astra in Inherit mode uses global Astra prompt.
+        let openai_prepared = super::preview_transcribe_start_from_snapshot(
+            settings.clone(),
+            "transcribe_profile_openai",
+            None,
+            None,
+        );
+        assert!(openai_prepared.model_override_error.is_none());
+        assert_eq!(openai_prepared.settings.remote_stt.provider_preset, "openai");
+        assert_eq!(
+            crate::settings::resolve_remote_stt_prompt(
+                &openai_prepared.settings,
+                openai_prepared.settings.transcription_profile("profile_openai"),
+            )
+            .as_deref(),
+            Some("Global Astra text")
+        );
+
+        // Deleting the referenced preset makes the automatic profile fall back safely to global.
+        settings.astra_prompts.retain(|p| p.id != "meeting_astra");
+        inherited_preset_profile.astra_prompt_id = Some("meeting_astra".to_string());
+        assert_eq!(
+            crate::settings::resolve_remote_stt_prompt(&settings, Some(&inherited_preset_profile))
+                .as_deref(),
+            Some("Global Astra text")
+        );
     }
 
     #[test]
