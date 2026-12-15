@@ -15,54 +15,6 @@ AI Voice Relay
 
 > 🛒 **[Microsoft Store Version](https://apps.microsoft.com/detail/9ppfkfh2zn1l)** — This is the official Microsoft Store listing. Store releases may be published less frequently than the desktop application available here on GitHub, but they do not require administrator rights to install, are signed by Microsoft, and are verified by Microsoft before release.
 
-## 🎙️ Recording Control CLI
-
-With AivoRelay already running, invoke the same executable to control dictation
-without opening or focusing its settings window:
-
-```powershell
-AivoRelay.exe recording start
-AivoRelay.exe recording start --post-process
-AivoRelay.exe recording stop
-AivoRelay.exe recording toggle
-AivoRelay.exe recording toggle --post-process
-AivoRelay.exe recording cancel
-AivoRelay.exe transcript clipboard
-AivoRelay.exe transcript paste
-AivoRelay.exe transcript paste --method ctrl_shift_v
-```
-
-Repeated `start` and `stop` are safe: starting while recording and stopping while
-idle do nothing. Start uses the manually selected transcription profile; stop
-preserves the active recording's profile, settings, and output mode, including
-recordings started by a profile shortcut. Start/stop/toggle do nothing while
-processing or while microphone startup/cleanup is in progress. Cancel uses the
-app's existing operation cancellation behavior.
-
-Transcript commands use the latest completed dictation retained in History,
-prefer its post-processed text, and skip empty results. Paste uses the saved
-clipboard and auto-submit settings. `--method` overrides only that invocation;
-supported methods are `ctrl_v`, `ctrl_shift_v`, `shift_insert`, `direct`, and
-`none` (hyphenated spellings are also accepted).
-
-The existing `--toggle-transcription`, `--toggle-post-process`, and `--cancel`
-flags remain available. Commands are sent through the existing single-instance
-transport; the caller exits after delivery, without a transcription result or
-execution acknowledgement. Structured recording/transcript commands do not
-support `--json`. Launch AivoRelay normally before using them; a command sent
-when no instance is running only launches the app.
-
-## ⌨️ File Conversion CLI
-
-AivoRelay exposes the same two app-managed file workflows in the current
-terminal:
-
-- [Audio file → text or Markdown](CLI-SPEECH-TO-TEXT.md)
-- [Text or Markdown → MP3 or WAV](CLI-TEXT-TO-SPEECH.md)
-
-Provider credentials and detailed conversion behavior remain configured in
-the matching app settings pages.
-
 ## ✨ Key Features
 
 ### Place cursor anywhere, press hotkey, speak, and watch your text appear in place!
@@ -89,12 +41,23 @@ Profiles let you create different transcription configurations and switch betwee
 
 - **Multilingual users** — Switch between English, Russian, Finnish, etc.
 - **Different use cases** — One profile for dictation, another for code comments
+- **Application-aware workflows** — Automatically use a profile when the main Transcribe shortcut is pressed in a matching executable, window title, or install path
 - **Translation workflows** — Speak in one language, output in another + auto switch language with Windows language!
 - **Everything you can imagine!** — Seriously, you can invent so many uses!
 
 #### Profile Settings
 
 ![Profile Settings](Promo/profiles.png)
+
+Enable **Different applications to use different profiles** under your profiles list
+to attach automatic application rules (such as `code.exe`, `title:Microsoft Teams`,
+or `path:*\Microsoft Office\*`) to each custom profile. When disabled, this feature
+runs with zero background overhead (lazy loading). When enabled, you can also display
+a sleek chip with the detected application directly in the recording overlay. Rules
+are evaluated only when the main Transcribe shortcut starts; an explicit per-profile
+shortcut always keeps its assigned profile, and an unmatched application keeps your
+manually active profile.
+
 #### LLM Post-Processing Override
 
 Each profile can override the global LLM post-processing settings:
@@ -125,7 +88,7 @@ Assign key combinations to the following actions:
 
 | Shortcut                        | Action                                           |
 | ------------------------------- | ------------------------------------------------ |
-| **Main Transcribe**   | Transcribe using the active profile              |
+| **Main Transcribe**   | Use an automatic application match, or fall back to the active profile |
 | **Cycle Profile**               | Switch to the next active profile in cycle              |
 | **Per-Profile Shortcuts**       | Each profile can have its own dedicated shortcut if you don't want to cycle profiles but use all at once |
 
@@ -139,9 +102,11 @@ The "Default Profile" uses your global settings (Speech / Mic). It cannot be del
 
 ### 🔊 Text to Speech (App can also do that!)
 
-**Read text aloud or turn complete documents into narrated MP3 or WAV files.** AivoRelay can speak clipboard or selected text in most Windows applications and convert `.txt` and `.md` documents to mp3 with cloud, Windows, or optional local voices. Cloud services receive the supplied text and set their own pricing; Windows voices and local models keep synthesis on the device.
+**Read text aloud or turn complete documents into narrated MP3, Opus, or WAV files.** AivoRelay can speak clipboard or selected text in most Windows applications and convert `.txt` and `.md` documents to audio with cloud, Windows, or optional local voices. Cloud services receive the supplied text and set their own pricing; Windows voices and local models keep synthesis on the device.
 
 You do not need to understand every setting to begin. AivoRelay includes ready-made presets for every TTS provider and automatically opens the recommended preset the first time you select a provider on each TTS page.
+
+The collapsed voice gallery on both TTS pages includes locally playable Opus samples with their provider, model, voice, and synthesis settings. Applying a card restores those exact voice settings without changing the selected output format or spending API credits on the preview.
 
 #### Speak selected text
 
@@ -151,11 +116,11 @@ You do not need to understand every setting to begin. AivoRelay includes ready-m
 4. Assign a keyboard shortcut under **Actions**. Other settings can stay at their defaults.
 5. Select text in a supported application and press the shortcut to hear it.
 
-#### Text file to MP3 or WAV
+#### Text file to MP3, Opus, or WAV
 
-Open **Text file to mp3** in the sidebar to convert one or more `.txt` or `.md` documents, scan folders with optional subfolders, or automate a watched folder. Long documents are split at natural boundaries, and interrupted jobs can resume from saved progress. Optional AI cleanup may send text to the configured LLM and incur provider costs. Existing outputs are never overwritten. The workflow is also available from the [TTS file-conversion CLI](CLI-TEXT-TO-SPEECH.md).
+Open **Text file to mp3** in the sidebar to convert one or more `.txt` or `.md` documents, scan folders with optional subfolders, or automate a watched folder. Long documents are split at natural boundaries, and interrupted jobs can resume from saved progress. Optional AI cleanup may send text to the configured LLM and incur provider costs. Existing outputs are never overwritten.
 
-Available choices include Soniox, Deepgram, OpenAI, OpenAI-compatible custom servers, Murf AI (Falcon 2 and Gen2), ElevenLabs (Eleven v3 and Multilingual v2), Cartesia Sonic 3.5, Windows installed voices, the unofficial Microsoft Read Aloud integration, and optional local Qwen or Kokoro models. File conversion and interactive speech keep separate active settings while sharing saved presets.
+Available choices include Soniox, Deepgram, OpenAI, OpenAI-compatible custom servers, Murf AI (Falcon 2.1 and Gen2), ElevenLabs (Eleven v3 and Multilingual v2), Cartesia Sonic 3.6, Windows installed voices, the unofficial Microsoft Read Aloud integration, and optional local Qwen or Kokoro models. File conversion and interactive speech keep separate active settings while sharing saved presets.
 
 
 ### 📺 Live Preview (only if you want it)
@@ -177,7 +142,7 @@ Real-time speech-to-text streaming — see your words appear as you speak!
 ![Soniox Live Transcription](Promo/soniox-api.gif)
 
 - **Live streaming** — Words appear instantly during speech
-- **Language hints** — Guide recognition with expected languages
+- **Language hints** — Guide recognition with expected languages  
 
 **Setup:** Models
 
@@ -191,6 +156,18 @@ Use Deepgram for fast cloud transcription, including live speech-to-text.
 
 **Setup:** Models
 
+### 🎧 ElevenLabs Scribe v3 Live (speech-to-text)
+
+Use ElevenLabs for realtime dictation and Live Monitor.
+
+- **Live streaming** — Interim and finalized speech over WebSocket (`scribe_v3_live`)
+- **Live Monitor speaker diarization** — Separates speakers in real time
+- **Files and recordings** — Completed recordings and file transcription use `scribe_v3` with word-level timestamps for Text, SRT, and VTT
+- **Custom Words** — Sent as keyterms for live use, recordings, and files (up to 100 terms); also applied locally after recording or file transcription
+- **Transcript options** — Optional toggles for removing filler words, writing numbers as digits, tagging sounds like (laughter), and asking ElevenLabs not to keep your data (zero retention, Enterprise plans only)
+- **Separate STT key** — Stored independently of your ElevenLabs text-to-speech key
+
+**Setup:** Models
 
 ### 🤖 AI Replace Selection
 
@@ -219,17 +196,18 @@ Set a case-insensitive microphone name mask such as `Remote Audio` (wildcards `*
 
 **Setup:** Audio Processing → Automatic Microphone Selection
 
-### 📤 Send to ChatGPT/Claude
+### 📤 Send to ChatGPT / Claude (Browser Connector)
 
-Voice-to-AI bridge via [AivoRelay Connector](https://github.com/MaxITService/AivoRelay-relay) browser extension.
+Voice-to-AI bridge via the [AivoRelay Connector](https://github.com/MaxITService/AivoRelay-relay) browser extension — post your voice transcriptions, selected text, and screenshots directly into web AI chats (ChatGPT, Claude, Perplexity, Gemini, Grok, etc.) without manual copy-pasting.
 
 - **Easy app-driven setup** — AivoRelay can unpack/export the extension right from the app.
-- **Generated password** — The app can create the connector password for you automatically.
-- **CORS-ready local bridge** — The local connector flow is configured for secure browser use without extra manual setup.
+- **Generated password** — The app creates and manages the connector password for you automatically.
+- **CORS-ready local bridge** — Built-in local web server connects securely on `http://127.0.0.1:38243` (configurable port).
+- **Built-in screenshots** — Native screen region capture overlay (no external tools required) or optional tools like ShareX.
 
 ![How it works](Promo/How_it_works.png)
 
-| Mode                   | Input                  | What ChatGPT receives     |
+| Mode                   | Input                  | What AI chat receives     |
 | ---------------------- | ---------------------- | ------------------------- |
 | **Voice only**         | Speak your question    | Your transcribed question |
 | **Voice + Selection**  | Speak + selected text  | Question with context     |
@@ -237,15 +215,23 @@ Voice-to-AI bridge via [AivoRelay Connector](https://github.com/MaxITService/Aiv
 
 **Examples:**
 
-- Say "what is recursion" → ChatGPT gets your question
-- Select error log, say "why is this failing" → ChatGPT gets question + the log
-- Capture chart, say "explain this" → ChatGPT gets question + screenshot
+- Say "what is recursion" → AI chat gets your question
+- Select error log, say "why is this failing" → AI chat gets question + the log
+- Capture chart, say "explain this" → AI chat gets question + screenshot
 
-> ⚠️ **Requires:** [AivoRelay Connector](https://github.com/MaxITService/AivoRelay-relay) Chrome extension
+#### Extension Setup
+
+1. Open **Browser Connector** in settings — enable the connector and export the bundled extension (a secure password is generated automatically).
+2. Install / load the [AivoRelay Connector](https://github.com/MaxITService/AivoRelay-relay) extension in Chrome, Edge, Brave, or other Chromium browsers (via `chrome://extensions` → *Developer mode* → *Load unpacked*).
+3. Open ChatGPT, Claude, Perplexity, or another supported AI chat in a browser tab.
+4. Click the extension icon in your browser toolbar → **"Bind to this tab"** (connects to `http://127.0.0.1:38243`).
+5. Configure your desired shortcut keys under **Actions** to send voice, selections, or screenshots directly into the active tab!
+
+**Setup:** Browser Connector
 
 ### 📺 Live Monitor
 
-Capture live audio from your computer speakers (loopback), microphone, or both to stream a real-time transcript right inside AivoRelay without typing into other apps. Supports speaker diarization with compatible cloud providers (Gemini Live, Soniox, Deepgram).
+Capture live audio from your computer speakers (loopback), microphone, or both to stream a real-time transcript right inside AivoRelay without typing into other apps. Supports speaker diarization with compatible cloud providers (Gemini Live, Soniox, Deepgram, ElevenLabs Scribe v3 Live).
 
 ![Live Monitor](Promo/live-sound-transcription.png)
 
@@ -256,8 +242,8 @@ Capture live audio from your computer speakers (loopback), microphone, or both t
 Drag and drop audio files to get a transcript.
 
 - Supports WAV, MP3, OGG, M4A, FLAC, WebM
-- Outputs Text, SRT (Subtitles), or VTT
-- Uses your local or cloud models (including Gemini, Soniox, Deepgram)
+- Outputs Text, SRT (Subtitles), or VTT (Reson8 supports Text only)
+- Uses your local or cloud models (including Gemini, Soniox, Deepgram, ElevenLabs, Reson8)
 - Deepgram can label different speakers in multi-speaker recordings
 
 **Setup:** Transcribe File
@@ -309,9 +295,9 @@ AivoRelay passively monitors your "edit" key (default: **Backspace**). If you pr
 
 ### ☁️ Cloud STT Option
 
-Use GPT-6.3 Astra, Gemini 3.5 Transcribe, Gemini Live (via Google Direct or Vercel), Soniox, Deepgram, Groq, or other OpenAI-compatible APIs — or keep using local Whisper. Your choice!
+Use GPT-6.3 Astra, Gemini 3.5 Transcribe, Gemini Live (via Google Direct or Vercel), Soniox, Deepgram, ElevenLabs Scribe v3 Live, Reson8 (Rumble-2), Groq, or other OpenAI-compatible APIs — or keep using local Whisper. Your choice!
 
-- Fast cloud streaming with Gemini Live, Soniox, and Deepgram
+- Fast cloud streaming with Gemini Live, Soniox, Deepgram, ElevenLabs, and Reson8
 - No GPU? Use fast cloud APIs
 - Have a powerful GPU? Run locally for privacy
 - Switch between providers anytime
@@ -338,16 +324,14 @@ Execute PowerShell scripts with your voice. Pre-write scripts... or make LLM wri
 
 ---
 
-### AivoRelay Connector Setup - The thing that posts to ChatGPT or others via browser extension
-
-1. Install [AivoRelay Connector](https://github.com/MaxITService/AivoRelay-relay) Chrome extension
-2. Open ChatGPT or Perplexity in a browser tab
-3. Click extension icon → "Bind to this tab"
-4. Extension connects to `http://127.0.0.1:38243` (configurable)
-
----
-
 ## 📋 Platform Notes
+
+For Linux input and shortcut troubleshooting, see the [Ubuntu GNOME Wayland guide](https://github.com/MaxITService/AIVORelay/blob/main/docs/troubleshooting/ubuntu-26-04-gnome-wayland/README.md). The guide describes input permissions, ydotool, and the fork's shortcut settings.
+
+To opt into native Wayland with the AppImage, launch it with
+`AIVORELAY_GDK_BACKEND=wayland ./AivoRelay.AppImage` (replace the filename with
+your downloaded AppImage). Its launcher forces X11 by default, so setting
+`GDK_BACKEND` alone does not override it.
 
 ## This extension has only been built and tested for Windows. If you need other platforms, Handy can do it but without additional features.
 
@@ -373,9 +357,63 @@ Bundled and optional runtime components are listed in
 
 ---
 
-## My other projects:
+## 🎙️ Recording Control CLI
 
-- [OneClickPrompts: Your Quick Prompt Companion for Multiple AI Chats!](https://github.com/MaxITService/OneClickPrompts)
-- [Console2Ai: Send PowerShell buffer to AI](https://github.com/MaxITService/Console2Ai)
-- [AI for Complete Beginners: Guide to LLMs](https://medium.com/@maxim.fomins/ai-for-complete-beginners-guide-llms-f19c4b8a8a79)
-- [Ping-Plotter the PowerShell only Ping Plotting script](https://github.com/MaxITService/Ping-Plotter-PS51)
+With AivoRelay already running, invoke the same executable to control dictation
+without opening or focusing its settings window:
+
+```powershell
+AivoRelay.exe recording start
+AivoRelay.exe recording start --post-process
+AivoRelay.exe recording stop
+AivoRelay.exe recording toggle
+AivoRelay.exe recording toggle --post-process
+AivoRelay.exe recording cancel
+AivoRelay.exe transcript clipboard
+AivoRelay.exe transcript paste
+AivoRelay.exe transcript paste --method ctrl_shift_v
+```
+
+Repeated `start` and `stop` are safe: starting while recording and stopping while
+idle do nothing. Start uses the manually selected transcription profile; stop
+preserves the active recording's profile, settings, and output mode, including
+recordings started by a profile shortcut. Start/stop/toggle do nothing while
+microphone startup/cleanup is in progress, or while processing unless the Advanced
+setting Queue Next Recording is on: then start queues the next recording, stop
+withdraws it, and toggle flips it. Cancel uses the app's existing cancellation.
+
+Transcript commands use the latest completed dictation retained in History,
+prefer its post-processed text, and skip empty results. Paste uses the saved
+clipboard and auto-submit settings. `--method` overrides only that invocation;
+supported methods are `ctrl_v`, `ctrl_shift_v`, `shift_insert`, `direct`, and
+`none` (hyphenated spellings are also accepted).
+
+The existing `--toggle-transcription`, `--toggle-post-process`, and `--cancel`
+flags remain available. When AivoRelay is running, commands are forwarded to it
+and the caller exits after delivery without an execution acknowledgement.
+`recording start`, `recording toggle`, and the legacy toggle flags also start
+recording after launching AivoRelay. Other commands only launch the app if no
+instance is running. Structured recording and transcript commands do not support
+`--json`.
+
+## ⌨️ File Conversion CLI
+
+AivoRelay exposes the same two app-managed file workflows in the current
+terminal:
+
+- [Audio file → text or Markdown](CLI-SPEECH-TO-TEXT.md)
+- [Text or Markdown → MP3, Opus, or WAV (TTS file-conversion CLI)](CLI-TEXT-TO-SPEECH.md)
+
+Provider credentials and detailed conversion behavior remain configured in
+the matching app settings pages.
+
+---
+
+## My projects
+
+- [OneClickPrompts](https://github.com/MaxITService/OneClickPrompts) — reusable prompt buttons for AI chats.
+- [Mouse & Key Studio](https://github.com/MaxITService/MouseKeyStudio) — Logitech device settings, button remapping and macros for Windows.
+- [Console2Ai](https://github.com/MaxITService/Console2Ai) — send a PowerShell buffer to AI.
+- [AI for Complete Beginners](https://medium.com/@maxim.fomins/ai-for-complete-beginners-guide-llms-f19c4b8a8a79) — an introductory guide to LLMs.
+- [Ping-Plotter](https://github.com/MaxITService/Ping-Plotter-PS51) — a PowerShell ping plotting script.
+- [Maxidian](https://github.com/MaxITService/Maxidian) — a single-file offline Obsidian-compatible Markdown editor for the browser (coming soon).
