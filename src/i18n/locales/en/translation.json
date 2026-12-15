@@ -751,14 +751,14 @@
       }
     },
     "whatsNew": {
-      "since": "Since version 1.0.59",
+      "since": "Since version 1.0.60",
       "title": "What's New",
       "description": "Highlights added since the previous release:",
       "items": {
-        "noiseCancellation": "New, stronger noise cancellation option: choose DPDFNet-4 under Noise Cancellation to remove more background noise from your microphone. It downloads once and then works offline.",
-        "microphoneRecovery": "Dictation now recovers by itself when the microphone suddenly stops sending sound, waits longer for slow microphones, keeps Remote Desktop microphones from dropping out, and explains microphone errors more clearly.",
-        "whisperChunking": "New \"Split long dictation\" option for local Whisper models: long recordings are split at pauses and transcribed after you stop.",
-        "portableKeys": "Portable version (experimental): you can now choose to keep API keys in a file with the app data, so they travel with the portable folder."
+        "gptAstra": "New speech recognition model GPT Astra: use it with your ChatGPT sign-in through the Codex app, an OpenAI key or OpenRouter. Pick its prompt per transcription profile and turn on Fast mode for quicker results.",
+        "apiKeyNames": "API keys can now be named and are tied to the server they belong to; the app asks before reusing a key on another server. Keys saved by the previous version are moved over automatically.",
+        "whisperChunking": "Long recordings with local Whisper models: set the shortest and longest piece (up to 40 seconds) right in the Whisper model card. Silent pieces are skipped, and file transcription uses the same settings.",
+        "reasoning": "LLM post-processing now uses the lowest reasoning level each model allows, remembers models that refuse to turn reasoning off, and shows when a model always reasons."
       }
     },
     "aboutLinkPrefix": "Version, updates, licenses, and project information:"
