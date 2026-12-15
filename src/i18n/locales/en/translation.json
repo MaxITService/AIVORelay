@@ -5325,7 +5325,11 @@
         "title": "Reasoning Budget",
         "description": "Limit the tokens available for internal reasoning on supported models. The minimum is 1,024. Larger budgets can increase response time and cost; provider limits still apply.",
         "tokens": "tokens"
-      }
+      },
+      "mandatory": "This model always reasons. The lowest available level is used.",
+      "learned": "The provider rejected disabling reasoning. This choice was remembered.",
+      "providerDefault": "The provider controls reasoning automatically.",
+      "reset": "Reset"
     }
   },
   "footer": {

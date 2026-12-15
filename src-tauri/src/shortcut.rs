@@ -6963,6 +6963,59 @@ pub async fn fetch_llm_models(
     crate::llm_client::fetch_models(provider, config.api_key).await
 }
 
+/// What Extended Thinking does for a provider and model: whether reasoning is
+/// mandatory, the level used while the toggle is off, and any remembered mode.
+/// Starts a background download of OpenRouter's reasoning metadata when it is
+/// missing; the `reasoning-policy-changed` event follows when it arrives.
+#[tauri::command]
+#[specta::specta]
+pub async fn get_model_reasoning_status(
+    app: AppHandle,
+    provider_id: String,
+    model: String,
+) -> Result<crate::llm_reasoning::ModelReasoningStatus, String> {
+    let settings = settings::get_settings(&app);
+    let provider = settings
+        .post_process_providers
+        .iter()
+        .find(|p| p.id == provider_id)
+        .ok_or_else(|| format!("Provider '{}' not found", provider_id))?;
+    let status = crate::llm_client::model_reasoning_status(provider, &model)?;
+
+    #[cfg(target_os = "windows")]
+    let api_key = crate::secure_keys::get_post_process_api_key(&provider_id);
+    #[cfg(not(target_os = "windows"))]
+    let api_key = settings
+        .post_process_api_keys
+        .get(&provider_id)
+        .cloned()
+        .unwrap_or_default();
+    if !api_key.trim().is_empty() && !model.trim().is_empty() {
+        let provider = provider.clone();
+        tauri::async_runtime::spawn(async move {
+            crate::llm_client::ensure_openrouter_metadata(&provider, api_key).await;
+        });
+    }
+    Ok(status)
+}
+
+/// Forgets the reasoning mode remembered for a provider and model.
+#[tauri::command]
+#[specta::specta]
+pub fn reset_learned_reasoning_mode(
+    app: AppHandle,
+    provider_id: String,
+    model: String,
+) -> Result<(), String> {
+    let settings = settings::get_settings(&app);
+    let provider = settings
+        .post_process_providers
+        .iter()
+        .find(|p| p.id == provider_id)
+        .ok_or_else(|| format!("Provider '{}' not found", provider_id))?;
+    crate::llm_client::reset_learned_reasoning_mode(provider, &model)
+}
+
 #[tauri::command]
 #[specta::specta]
 pub fn set_post_process_selected_prompt(app: AppHandle, id: String) -> Result<(), String> {

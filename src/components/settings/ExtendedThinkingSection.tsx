@@ -4,13 +4,19 @@ import { Brain } from "lucide-react";
 import { SettingContainer } from "../ui/SettingContainer";
 import { ToggleSwitch } from "../ui/ToggleSwitch";
 import { Input } from "../ui/Input";
+import { Button } from "../ui/Button";
 import { useSettings } from "../../hooks/useSettings";
+import { useModelReasoningStatus } from "../../hooks/useModelReasoningStatus";
+import { describeExtendedThinking } from "./extendedThinkingState";
 
 interface ExtendedThinkingSectionProps {
   /** Key prefix for settings: "post_process", "ai_replace", or "voice_command" */
   settingPrefix: "post_process" | "ai_replace" | "voice_command";
   /** Whether to show in grouped mode */
   grouped?: boolean;
+  /** Provider and model the setting applies to; used to explain model limits. */
+  providerId?: string | null;
+  model?: string | null;
 }
 
 /**
@@ -21,6 +27,8 @@ interface ExtendedThinkingSectionProps {
 export const ExtendedThinkingSection: React.FC<ExtendedThinkingSectionProps> = ({
   settingPrefix,
   grouped = true,
+  providerId,
+  model,
 }) => {
   const { t } = useTranslation();
   const { getSetting, updateSetting, isUpdating } = useSettings();
@@ -31,6 +39,8 @@ export const ExtendedThinkingSection: React.FC<ExtendedThinkingSectionProps> = (
 
   const isEnabled = (getSetting(enabledKey) as boolean) || false;
   const budget = (getSetting(budgetKey) as number) || 2048;
+  const { status, reset } = useModelReasoningStatus(providerId, model);
+  const view = describeExtendedThinking(isEnabled, status);
 
   const handleEnabledChange = (enabled: boolean) => {
     updateSetting(enabledKey, enabled);
@@ -58,16 +68,38 @@ export const ExtendedThinkingSection: React.FC<ExtendedThinkingSectionProps> = (
         <div className="flex items-center gap-2">
           <Brain className="w-4 h-4 text-purple-400" />
           <ToggleSwitch
-            checked={isEnabled}
+            checked={view.checked}
             onChange={handleEnabledChange}
-            disabled={isUpdating(enabledKey)}
+            disabled={view.locked || isUpdating(enabledKey)}
             isUpdating={isUpdating(enabledKey)}
           />
         </div>
       </SettingContainer>
 
+      {(view.note || view.showLearnedNotice) && (
+        <div className="space-y-1 px-4 text-xs text-text/60">
+          {view.note === "mandatory" && (
+            <p>
+              {t("settings.extendedThinking.mandatory")}
+              {view.effort ? ` (${view.effort})` : ""}
+            </p>
+          )}
+          {view.note === "providerDefault" && (
+            <p>{t("settings.extendedThinking.providerDefault")}</p>
+          )}
+          {view.showLearnedNotice && (
+            <p className="flex items-center gap-2">
+              <span>{t("settings.extendedThinking.learned")}</span>
+              <Button variant="ghost" size="sm" onClick={() => void reset()}>
+                {t("settings.extendedThinking.reset")}
+              </Button>
+            </p>
+          )}
+        </div>
+      )}
+
       {/* Token Budget input - only shown when enabled */}
-      {isEnabled && (
+      {view.showBudget && (
         <SettingContainer
           id={`${settingPrefix}-thinking-budget`}
           title={t("settings.extendedThinking.budget.title")}

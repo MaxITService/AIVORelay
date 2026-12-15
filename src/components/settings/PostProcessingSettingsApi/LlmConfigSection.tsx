@@ -255,7 +255,11 @@ export const LlmConfigSection: React.FC<LlmConfigSectionProps> = ({
 
           {/* Extended Thinking Section - shown for non-Apple providers */}
           {reasoningSettingPrefix && !state.isAppleProvider && (
-            <ExtendedThinkingSection settingPrefix={reasoningSettingPrefix} />
+            <ExtendedThinkingSection
+              settingPrefix={reasoningSettingPrefix}
+              providerId={state.selectedProvider?.id}
+              model={state.model}
+            />
           )}
         </>
       )}
