@@ -1046,6 +1046,10 @@ async changeAstraReasoningEffortSetting(effort: string) : Promise<Result<null, s
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Global preference: keep the Codex sign-in app-server process running between
+ * dictations. Applied immediately; never interrupts an active dictation.
+ */
 async changeAstraCodexKeepAliveSetting(enabled: boolean) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_astra_codex_keep_alive_setting", { enabled }) };
@@ -1054,6 +1058,9 @@ async changeAstraCodexKeepAliveSetting(enabled: boolean) : Promise<Result<null, 
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Global preference: request the faster service tier on every Astra route.
+ */
 async changeAstraFastModeSetting(enabled: boolean) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_astra_fast_mode_setting", { enabled }) };
@@ -1548,13 +1555,6 @@ async changePostProcessReasoningEnabledSetting(enabled: boolean) : Promise<Resul
     else return { status: "error", error: e  as any };
 }
 },
-async changePostProcessReasoningBudgetSetting(budget: number) : Promise<Result<null, string>> {
-    try {
-    return { status: "ok", data: await TAURI_INVOKE("change_post_process_reasoning_budget_setting", { budget }) };
-} catch (e) {
-    if(e instanceof Error) throw e;
-    else return { status: "error", error: e  as any };
-}
 /**
  * Global preference: warm up the LLM connection when a recording starts.
  */
@@ -1566,6 +1566,13 @@ async changePostProcessConnectionWarmupSetting(enabled: boolean) : Promise<Resul
     else return { status: "error", error: e  as any };
 }
 },
+async changePostProcessReasoningBudgetSetting(budget: number) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_post_process_reasoning_budget_setting", { budget }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
 },
 async changeAiReplaceReasoningEnabledSetting(enabled: boolean) : Promise<Result<null, string>> {
     try {
@@ -2620,6 +2627,20 @@ async changeFirstStartWizardSkippedSetting(skipped: boolean) : Promise<Result<nu
 async changeBetaVoiceCommandsEnabledSetting(enabled: boolean) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_beta_voice_commands_enabled_setting", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * False when this build never offers experimental Notes (Microsoft Store or packaged install).
+ */
+async isNotesAvailable() : Promise<boolean> {
+    return await TAURI_INVOKE("is_notes_available");
+},
+async changeBetaNotesEnabledSetting(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_beta_notes_enabled_setting", { enabled }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -4725,6 +4746,108 @@ async keyListenerUnregisterShortcut(id: string) : Promise<Result<null, string>> 
     else return { status: "error", error: e  as any };
 }
 },
+async getNotesState() : Promise<NotesStatePayload> {
+    return await TAURI_INVOKE("get_notes_state");
+},
+async setNoteDraft(text: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_note_draft", { text }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async setNotesDefaultFolder(folderPath: string | null) : Promise<Result<string | null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_notes_default_folder", { folderPath }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async setNotesDefaultFormat(format: NoteFormat) : Promise<Result<NoteFormat, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_notes_default_format", { format }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async saveNote(text: string) : Promise<Result<SaveNoteResult, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("save_note", { text }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async listSavedNoteCopies() : Promise<Result<SavedNoteCopy[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("list_saved_note_copies") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async readSavedNoteCopy(copyId: number) : Promise<Result<string, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("read_saved_note_copy", { copyId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async importSavedNoteCopyToApp(copyId: number) : Promise<Result<number, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("import_saved_note_copy_to_app", { copyId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async exportSavedNoteCopy(copyId: number, destinationFolder: string, format: NoteFormat) : Promise<Result<ExportNoteResult, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("export_saved_note_copy", { copyId, destinationFolder, format }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async deleteSavedNoteCopy(copyId: number, forgetOnly: boolean) : Promise<Result<DeleteNoteCopyResult, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("delete_saved_note_copy", { copyId, forgetOnly }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async startNoteRecordingCommand() : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("start_note_recording_command") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async stopNoteRecordingCommand() : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("stop_note_recording_command") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async cancelNoteRecordingCommand() : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("cancel_note_recording_command") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async getNoteSttStatus() : Promise<NoteSttStatus> {
+    return await TAURI_INVOKE("get_note_stt_status");
+},
 async previewCloseAction() : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("preview_close_action") };
@@ -4931,6 +5054,15 @@ auto_switch_unavailable_model?: boolean; transcription_provider?: TranscriptionP
  */
 astra_reasoning_effort?: string;
 /**
+ * System prompts for the GPT-6.3 Astra speech-to-text routes. The built-in
+ * prompt (`ASTRA_DEFAULT_PROMPT_ID`) cannot be deleted.
+ */
+astra_prompts?: LLMPrompt[];
+/**
+ * Selected Astra prompt; the built-in prompt is used when unset or unknown.
+ */
+astra_selected_prompt_id?: string | null;
+/**
  * Keep the Codex sign-in route's app-server process running between
  * dictations (global, default off). Each dictation still opens its own
  * session; when off, the process starts on press. GUI app only.
@@ -4941,15 +5073,6 @@ astra_codex_keep_alive?: boolean;
  * (global, default off).
  */
 astra_fast_mode?: boolean;
-/**
- * System prompts for the GPT-6.3 Astra speech-to-text routes. The built-in
- * prompt (`ASTRA_DEFAULT_PROMPT_ID`) cannot be deleted.
- */
-astra_prompts?: LLMPrompt[];
-/**
- * Selected Astra prompt; the built-in prompt is used when unset or unknown.
- */
-astra_selected_prompt_id?: string | null;
 /**
  * Independent model choice for Transcribe File. None inherits the current
  * Speech / Mic selection until the user chooses a file-specific model.
@@ -5244,6 +5367,12 @@ post_process_reasoning_enabled?: boolean;
  */
 post_process_reasoning_budget?: number;
 /**
+ * Send one cheap request to the LLM provider when a recording that will
+ * be post-processed (or AI Replace) starts, so the connection is open when
+ * the text arrives. Global, default off.
+ */
+post_process_connection_warmup?: boolean;
+/**
  * Whether to enable extended thinking for AI Replace LLM calls
  */
 ai_replace_reasoning_enabled?: boolean;
@@ -5301,6 +5430,10 @@ voice_command_word_similarity_threshold?: number;
  */
 beta_voice_commands_enabled?: boolean;
 /**
+ * Whether experimental Notes are enabled (Debug menu toggle). Never on in Store builds.
+ */
+beta_notes_enabled?: boolean;
+/**
  * Whether to show the bottom always-on-top toggle row in the floating voice button window
  */
 voice_button_show_aot_toggle?: boolean;
@@ -5357,12 +5490,6 @@ text_replacement_decapitalize_standard_post_recording_monitor_ms?: number;
  * - preserve: keep provider/processing output as-is
  * - remove_if_present: remove leading whitespace
  * - add_if_missing: prefix one leading space when missing
-/**
- * Send one cheap request to the LLM provider when a recording that will
- * be post-processed (or AI Replace) starts, so the connection is open when
- * the text arrives. Global, default off.
- */
-post_process_connection_warmup?: boolean;
  */
 output_whitespace_leading_mode?: OutputWhitespaceMode;
 /**
@@ -5542,6 +5669,7 @@ export type ConvertTtsTextFileResponse = { operation_id: string; output_path: st
 export type CustomSounds = { start: boolean; stop: boolean }
 export type DecapitalizeOverlayStateResponse = { decapitalizeEligible: boolean; decapitalizeArmed: boolean }
 export type DeepgramFileTranscriptionOptions = { diarize: boolean | null; multichannel: boolean | null }
+export type DeleteNoteCopyResult = { deleted_internal: boolean; removed_link_only: boolean; file_name: string | null }
 export type DiarizationSpeakerNameProfile = { id: string; name: string; speaker_names?: string[] }
 export type DiarizedTranscriptProvider = "deepgram" | "soniox" | "gemini"
 export type DictationStatsRuntimeState = { is_editing: boolean; is_recording: boolean; is_processing: boolean; can_start_edit: boolean; can_apply_edit: boolean; max_count: number; warning_threshold: number }
@@ -5574,6 +5702,7 @@ export type ExecutionPolicy =
  * Remote scripts require signature
  */
 "remote_signed"
+export type ExportNoteResult = { file_name: string; file_path: string; copy_id: number }
 /**
  * Extension connection status
  */
@@ -5677,7 +5806,7 @@ export type LanguageStatus =
 /**
  * A mode remembered after the provider rejected disabling reasoning.
  */
-export type LearnedReasoningMode = { mode: OffMode; 
+export type LearnedReasoningMode = { mode: OffMode;
 /**
  * The provider rejected the whole reasoning parameter, not one level.
  */
@@ -5751,16 +5880,16 @@ export type ModelInfo = { id: string; name: string; description: string; filenam
 /**
  * What Extended Thinking does for a provider and model.
  */
-export type ModelReasoningStatus = { 
+export type ModelReasoningStatus = {
 /**
  * Reasoning cannot be switched off for this model.
  */
-mandatory: boolean; 
+mandatory: boolean;
 /**
  * Effort sent when Extended Thinking is off: `none`, a level, or absent
  * when the provider decides.
  */
-effectiveEffort: string | null; 
+effectiveEffort: string | null;
 /**
  * `metadata`, `learned` or `default`.
  */
@@ -5777,16 +5906,20 @@ export type NativeRegionCaptureMode =
 "screenshot_background"
 export type NativeStreamingLatencyKind = "parakeet_buffered" | "nemotron_3_5_cache_aware" | "nemotron_speech_cache_aware"
 export type NativeStreamingLatencyPreset = "fastest" | "fast" | "balanced" | "accurate"
+export type NoteFormat = "md" | "txt"
+export type NoteRecordingPhase = "ready" | "listening" | "stopping" | "transcribing"
+export type NoteSttStatus = { ready: boolean; provider_label: string; model_label: string; issue: string | null }
+export type NotesStatePayload = { draft: string; draft_load_error: string | null; default_folder: string | null; default_format: NoteFormat; storage_encrypted: boolean; recording_phase: NoteRecordingPhase; recording_started_at_ms: number | null; error_message: string | null; last_status_message: string | null }
 export type Notice = { id: number; source: string; level: string; title: string; title_key: string | null; detail: string | null; target: string | null; generation: number }
 export type NoticeSnapshot = { revision: number; notices: Notice[]; raised: Notice | null; open_requested: boolean }
 /**
  * What to send to switch a model's reasoning off.
  */
-export type OffMode = 
+export type OffMode =
 /**
  * Explicit `none` effort.
  */
-"none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | 
+"none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" |
 /**
  * Send no reasoning field at all (provider default).
  */
@@ -5948,6 +6081,8 @@ export type RemoteSttSettings = { base_url: string; provider_preset?: string; al
  * This is intentionally opt-in and disabled by default.
  */
 unsafe_log_secrets?: boolean }
+export type SaveNoteResult = { saved_in_app: boolean; file_name: string | null; file_path: string | null; copy_id: number }
+export type SavedNoteCopy = { id: number; note_id: string; created_at_ms: number; title: string; format: NoteFormat; is_internal: boolean; folder_path: string | null; file_name: string | null; file_path: string | null; unavailable: boolean; unreadable_error: string | null }
 export type ScreenshotCaptureMethod = "external_program" | "native"
 export type SecretMap = Partial<{ [key in string]: string }>
 export type SecretOptionString = string | null

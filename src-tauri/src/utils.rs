@@ -296,6 +296,10 @@ pub(crate) fn cancel_current_operation_guarded(
     let audio_manager = app.state::<Arc<AudioRecordingManager>>();
     audio_manager.cancel_recording();
 
+    if let Some(notes_manager) = app.try_state::<Arc<crate::managers::notes::NotesManager>>() {
+        notes_manager.cancel_active();
+    }
+
     // Cancel any in-flight Remote STT requests
     let remote_stt_manager = app.state::<Arc<RemoteSttManager>>();
     remote_stt_manager.cancel();

@@ -124,6 +124,7 @@ fn is_binding_enabled_for_guide(
         }
         "send_screenshot_to_extension_enabled" => settings.send_screenshot_to_extension_enabled,
         "voice_command_enabled" => settings.voice_command_enabled,
+        "beta_notes_enabled" => crate::settings::notes_enabled(settings),
         "tts.enabled" => settings.tts.enabled,
         "tts.directSelectionEnabled" => cfg!(target_os = "windows") && settings.tts.enabled,
         "tts.historyFallbackEnabled" => {

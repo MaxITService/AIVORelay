@@ -479,6 +479,8 @@
     "enterSpeechOnlyMode": "Restart in dictation-only mode (less RAM)",
     "checkUpdates": "Check for Updates...",
     "copyLastTranscript": "Copy Last Transcript",
+    "recordNote": "Record note",
+    "stopNoteRecording": "Stop & transcribe note",
     "model": "Model",
     "unloadModel": "Unload Model",
     "restartTroubleshoot": "Restart (troubleshoot)",
@@ -487,6 +489,7 @@
   },
   "sidebar": {
     "general": "Speech / Mic",
+    "notes": "Notes",
     "liveSoundTranscription": "Live Monitor",
     "models": "Models",
     "advanced": "Advanced",
@@ -544,6 +547,9 @@
       "ttsApiKey": "The selected TTS provider does not use an API key."
     },
     "items": {
+      "notes": "Notes",
+      "notes-saved": "Saved notes",
+      "notes-storage": "Notes save location",
       "selected-text-variables": "Send Selected Text variables",
       "selected-text-history-options": "Send Selected Text history and error overlay",
       "selected-text-presets": "Send Selected Text presets",
@@ -1620,6 +1626,7 @@
     },
     "bindings": {
       "preview_delete_last_word": "Delete last word in Preview",
+      "record_note": "Record Note",
       "read_clipboard": "Read clipboard",
       "read_selection_tts": "Copy selected text, then read clipboard",
       "read_selection_direct_tts": "Read selected text without copying",
@@ -2662,6 +2669,10 @@
           "transcribe": {
             "name": "Transcribe",
             "description": "Start and stop dictation using the active transcription profile. The profile controls speech recognition and how the resulting text is inserted."
+          },
+          "record_note": {
+            "name": "Record Note",
+            "description": "Start or stop recording a voice note. Transcribed text is added on a new line in Notes and is never pasted into other windows or copied to the clipboard."
           },
           "read_clipboard": {
             "name": "Read clipboard",
@@ -4624,6 +4635,14 @@
         "title": "Experimental Features",
         "warning": "These features are experimental and may change or be removed in future versions."
       },
+      "notes": {
+        "title": "Notes (experimental)",
+        "description": "Adds the Notes section for recording and keeping voice notes.",
+        "warning": "Experimental: expect data loss. If a bug occurs, it may delete any data on your PC. Keep copies of notes you care about elsewhere.",
+        "confirmationTitle": "Enable experimental Notes?",
+        "confirm": "Enable",
+        "cancel": "Cancel"
+      },
       "voiceCommands": {
         "title": "Voice Commands",
         "description": "Enable voice-triggered actions that run the commands or scripts you configure.",
@@ -6052,6 +6071,126 @@
       "deletedClipTooltip": "The source audio clip was deleted",
       "deletedClipBadge": "{{name}} (deleted)",
       "llmBadgeTooltip": "Processed with the profile's LLM post-processing pipeline"
+    }
+  },
+  "notes": {
+    "title": "Notes",
+    "description": "Dictate or type private notes without pasting into other windows or touching your clipboard.",
+    "editorTitle": "Note draft",
+    "draftLabel": "Note",
+    "draftPlaceholder": "Type here or record a note…",
+    "actions": {
+      "recordNote": "Record note",
+      "recordMore": "Record more",
+      "stopAndTranscribe": "Stop & transcribe",
+      "stopAndAdd": "Stop & add to note",
+      "cancelRecording": "Cancel recording",
+      "cancel": "Cancel",
+      "clearText": "Clear text",
+      "undo": "Undo",
+      "saveNote": "Save note",
+      "saving": "Saving…",
+      "savedNotes": "Saved notes",
+      "savedNotesCount": "Saved notes ({{count}})",
+      "backToEditor": "Back to editor",
+      "refresh": "Refresh",
+      "open": "Open",
+      "export": "Export",
+      "saveInApp": "Save in app",
+      "deleteInApp": "Delete in app",
+      "deleteFile": "Delete file",
+      "removeLink": "Remove link",
+      "close": "Close",
+      "copyText": "Copy text",
+      "copied": "Copied",
+      "chooseFolder": "Choose folder",
+      "changeFolder": "Change folder",
+      "useAppStorage": "Use app storage"
+    },
+    "status": {
+      "listening": "Listening {{duration}}",
+      "stopping": "Stopping microphone…",
+      "transcribing": "Transcribing…",
+      "transcribingAppend": "Transcribing… The words will be added on a new line at the end.",
+      "textCleared": "Text cleared. Saved notes are not affected.",
+      "savedInApp": "Saved in app.",
+      "savedFile": "Saved {{filename}}.",
+      "exportedFile": "Exported {{filename}}.",
+      "importedToApp": "Saved a copy in the app.",
+      "deletedInApp": "Deleted the in-app copy.",
+      "deletedFile": "Deleted {{filename}}.",
+      "removedLink": "Removed the link. No file was deleted.",
+      "usingStt": "Speech service: {{provider}}{{model}}",
+      "usingMic": "Microphone: {{mic}}",
+      "defaultMic": "System default",
+      "openModels": "Models",
+      "openSpeech": "Speech / Mic"
+    },
+    "hints": {
+      "readyEmpty": "Speak, then click Stop & transcribe. You can also type. Audio is never sent until you stop.",
+      "readyAppend": "New words are added on a new line at the end. Your text is not replaced.",
+      "listeningEmpty": "The words appear in the note below. Cancel drops this recording without sending it.",
+      "listeningAppend": "Your text stays as it is. The new words go on a new line at the end. Cancel drops only this recording without sending it.",
+      "noExternalPaste": "Note text stays inside Notes and is never pasted into external windows or copied to the clipboard."
+    },
+    "clearModal": {
+      "title": "Clear the text?",
+      "message": "This empties the editor. Saved notes are not affected.",
+      "confirm": "Clear",
+      "cancel": "Cancel"
+    },
+    "storage": {
+      "title": "Save new notes to",
+      "inApp": "In app",
+      "inAppEncryptedWindows": "In-app notes and the draft are protected on this device with Windows current-user encryption (DPAPI). Only your Windows user account on this computer can decrypt them. Uninstalling or deleting app data removes in-app notes; export a copy from Saved notes to keep it elsewhere.",
+      "inAppUnencryptedWarning": "Unencrypted storage: on this operating system, in-app notes and the editor draft are stored without encryption. Anyone with access to your user profile files can read them.",
+      "externalUnencryptedWarning": "External files are saved as unencrypted UTF-8 text (.md or .txt). Anyone with access to the chosen folder can read them. Each save creates a new file without overwriting existing files.",
+      "formatLabel": "File format",
+      "formatMd": "Markdown (.md)",
+      "formatTxt": "Text (.txt)"
+    },
+    "shortcut": {
+      "title": "Global shortcut & tray",
+      "description": "Use a dedicated shortcut or the system tray menu to start and stop recording a note at any time. Recording never starts automatically when you open the app or this tab.",
+      "trayHint": "You can also start or stop note recording from the system tray icon menu."
+    },
+    "library": {
+      "title": "Saved notes",
+      "subtitle": "Copies are independent. Exports keep the original and do not change your default save location.",
+      "empty": "No saved notes yet. Save a draft in the app or in a folder to see it here.",
+      "locationInApp": "In app",
+      "locationOnDisk": "On disk",
+      "fileUnavailable": "File unavailable. Check the folder or restore access and refresh.",
+      "unreadableInternal": "This in-app copy could not be decrypted: {{error}}",
+      "previewTitle": "Saved note",
+      "exportModal": {
+        "title": "Export a copy",
+        "description": "Choose a format, then choose a folder. Your default save location stays the same. Exported files are saved as unencrypted UTF-8 text and never overwrite existing files.",
+        "confirm": "Choose folder",
+        "cancel": "Cancel"
+      },
+      "deleteModal": {
+        "titleRemoveLink": "Remove link?",
+        "messageRemoveLink": "Only the link in Saved notes will be removed. No file will be deleted.",
+        "confirmRemoveLink": "Remove link",
+        "titleInternal": "Delete from the app?",
+        "messageInternal": "This removes the text stored inside the app. Any exported files stay on disk.",
+        "titleFile": "Delete file from disk?",
+        "messageFile": "This permanently deletes this specific file from its folder, including any external edits. Other copies will stay.",
+        "confirmDelete": "Delete",
+        "cancel": "Cancel"
+      }
+    },
+    "errors": {
+      "draftLoadFailed": "Could not load the saved draft: {{error}}",
+      "saveFailedInApp": "Could not save in the app. Your draft is still here. {{error}}",
+      "saveFailedFile": "Could not save the file. Your draft is still here. {{error}}",
+      "readFailed": "Could not read this copy: {{error}}",
+      "exportFailed": "Could not export: {{error}}",
+      "importFailed": "Could not save a copy in the app: {{error}}",
+      "deleteFailed": "Could not remove this copy: {{error}}",
+      "folderFailed": "Could not change the save folder: {{error}}",
+      "sttNotReady": "Speech recognition is not ready: {{issue}}"
     }
   }
 }

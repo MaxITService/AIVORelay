@@ -2,6 +2,7 @@
   "version": 1,
   "featureGates": {
     "voice_command": "voice_command_enabled",
+    "record_note": "beta_notes_enabled",
     "send_to_extension": "send_to_extension_enabled",
     "send_to_extension_with_selection": "send_to_extension_with_selection_enabled",
     "send_screenshot_to_extension": "send_screenshot_to_extension_enabled",
@@ -18,6 +19,7 @@
       "bindingIds": [
         "transcribe",
         "transcribe_default",
+        "record_note",
         "cancel",
         "repaste_last",
         "cycle_profile"

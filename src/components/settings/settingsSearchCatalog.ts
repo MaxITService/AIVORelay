@@ -10,6 +10,7 @@ import { helpSearchEntries } from "./help/searchEntries";
 import { historySearchEntries } from "./history/searchEntries";
 import { liveSoundSearchEntries } from "./live-sound-transcription/searchEntries";
 import { modelsSearchEntries } from "./models/searchEntries";
+import { notesSearchEntries } from "./notes/searchEntries";
 import { postProcessingSearchEntries } from "./post-processing/searchEntries";
 import { sendSelectedTextSearchEntries } from "./send-selected-text/searchEntries";
 import { textReplacementSearchEntries } from "./text-replacement/searchEntries";
@@ -21,6 +22,7 @@ import type { SettingsSearchEntry } from "./settingsSearchTypes";
 
 export const SETTINGS_SEARCH_ENTRIES = [
   ...generalSearchEntries,
+  ...notesSearchEntries,
   ...modelsSearchEntries,
   ...advancedSearchEntries,
   ...postProcessingSearchEntries,

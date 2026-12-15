@@ -635,6 +635,8 @@ settingUpdaters.error_overlay_auto_hide_ms = (value) =>
   invoke("change_native_region_capture_mode_setting", { mode: value });
 (settingUpdaters as any).beta_voice_commands_enabled = (value: any) =>
   invoke("change_beta_voice_commands_enabled_setting", { enabled: value });
+(settingUpdaters as any).beta_notes_enabled = (value: any) =>
+  invoke("change_beta_notes_enabled_setting", { enabled: Boolean(value) });
 (settingUpdaters as any).voice_button_show_aot_toggle = (value: any) =>
   invoke("change_voice_button_show_aot_toggle_setting", { enabled: value });
 (settingUpdaters as any).voice_button_single_click_close = (value: any) =>

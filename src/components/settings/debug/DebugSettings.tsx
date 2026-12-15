@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { type } from "@tauri-apps/plugin-os";
 import { AlertTriangle } from "lucide-react";
@@ -24,6 +24,10 @@ import { ConfirmationModal } from "../../ui/ConfirmationModal";
 import { useSettings } from "../../../hooks/useSettings";
 import { OPEN_FIRST_START_WIZARD_EVENT } from "../../../constants/appEvents";
 import { SessionToastHistory } from "./SessionToastHistory";
+import {
+  isNotesAvailable,
+  notesAvailability,
+} from "../../../lib/notesAvailability";
 
 export const DebugSettings: React.FC = () => {
   const { t } = useTranslation();
@@ -44,11 +48,18 @@ export const DebugSettings: React.FC = () => {
     useState(false);
   const [showSecretLoggingWarning, setShowSecretLoggingWarning] =
     useState(false);
+  const [showNotesWarning, setShowNotesWarning] = useState(false);
+  // Store builds and packaged installs never offer Notes; hide the toggle there.
+  const [notesAvailable, setNotesAvailable] = useState(isNotesAvailable);
+  useEffect(() => {
+    void notesAvailability.then(setNotesAvailable);
+  }, []);
   const [showTranscriptionLoggingWarning, setShowTranscriptionLoggingWarning] =
     useState(false);
 
   const betaVoiceCommandsEnabled =
     (settings as any)?.beta_voice_commands_enabled ?? false;
+  const betaNotesEnabled = settings?.beta_notes_enabled ?? false;
   const unsafeLogSecrets = settings?.remote_stt?.unsafe_log_secrets ?? false;
   const logTranscriptionText = settings?.log_transcription_text ?? false;
 
@@ -162,6 +173,38 @@ export const DebugSettings: React.FC = () => {
           </div>
         </div>
 
+        {notesAvailable && (
+          <>
+            <SettingContainer
+              id="settings-beta-notes"
+              title={t("settings.debug.notes.title")}
+              description={t("settings.debug.notes.description")}
+              descriptionMode="inline"
+              grouped={true}
+            >
+              <ToggleSwitch
+                checked={betaNotesEnabled}
+                onChange={(enabled) =>
+                  enabled
+                    ? setShowNotesWarning(true)
+                    : void updateSetting("beta_notes_enabled", false)
+                }
+                disabled={isUpdating("beta_notes_enabled")}
+              />
+            </SettingContainer>
+            {betaNotesEnabled && (
+              <div className="mx-4 mb-3 p-3 bg-red-500/10 border border-red-500/30 rounded-lg">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-red-400 mt-0.5 flex-shrink-0" />
+                  <p className="text-xs text-red-200/80">
+                    {t("settings.debug.notes.warning")}
+                  </p>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+
         {type() === "macos" && <AirPodsMode />}
         {isLinux && <LinuxShortcutBackend />}
 
@@ -253,6 +296,20 @@ export const DebugSettings: React.FC = () => {
         )}
         confirmText={t("settings.debug.transcriptionTextLogging.confirm")}
         cancelText={t("settings.debug.transcriptionTextLogging.cancel")}
+        variant="danger"
+      />
+
+      <ConfirmationModal
+        isOpen={showNotesWarning}
+        onClose={() => setShowNotesWarning(false)}
+        onConfirm={() => {
+          setShowNotesWarning(false);
+          void updateSetting("beta_notes_enabled", true);
+        }}
+        title={t("settings.debug.notes.confirmationTitle")}
+        message={t("settings.debug.notes.warning")}
+        confirmText={t("settings.debug.notes.confirm")}
+        cancelText={t("settings.debug.notes.cancel")}
         variant="danger"
       />
 

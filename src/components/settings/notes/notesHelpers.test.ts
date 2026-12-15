@@ -1,0 +1,134 @@
+import { describe, expect, it } from "bun:test";
+import type { SavedNoteCopy } from "@/bindings";
+import {
+  canUndoClear,
+  formatRecordingDuration,
+  getDeleteCopyMeta,
+  getRecordButtonLabelKey,
+  getRecordingHintKey,
+  getStopButtonLabelKey,
+  getTranscribingStatusKey,
+  groupSavedNoteCopies,
+} from "./notesHelpers";
+
+const makeCopy = (overrides: Partial<SavedNoteCopy>): SavedNoteCopy => ({
+  id: 1,
+  note_id: "note-1",
+  created_at_ms: 1700000000000,
+  title: "Sample note",
+  format: "md",
+  is_internal: true,
+  folder_path: null,
+  file_name: null,
+  file_path: null,
+  unavailable: false,
+  unreadable_error: null,
+  ...overrides,
+});
+
+describe("notesHelpers", () => {
+  it("switches recording, stop, transcribing, and hint keys based on draft presence", () => {
+    expect(getRecordButtonLabelKey(false)).toBe("notes.actions.recordNote");
+    expect(getRecordButtonLabelKey(true)).toBe("notes.actions.recordMore");
+    expect(getStopButtonLabelKey(false)).toBe("notes.actions.stopAndTranscribe");
+    expect(getStopButtonLabelKey(true)).toBe("notes.actions.stopAndAdd");
+    expect(getTranscribingStatusKey(false)).toBe("notes.status.transcribing");
+    expect(getTranscribingStatusKey(true)).toBe("notes.status.transcribingAppend");
+    expect(getRecordingHintKey(false, "ready")).toBe("notes.hints.readyEmpty");
+    expect(getRecordingHintKey(true, "ready")).toBe("notes.hints.readyAppend");
+    expect(getRecordingHintKey(false, "listening")).toBe("notes.hints.listeningEmpty");
+    expect(getRecordingHintKey(true, "listening")).toBe("notes.hints.listeningAppend");
+  });
+
+  it("formats elapsed recording durations cleanly", () => {
+    expect(formatRecordingDuration(-5)).toBe("0:00");
+    expect(formatRecordingDuration(0)).toBe("0:00");
+    expect(formatRecordingDuration(7)).toBe("0:07");
+    expect(formatRecordingDuration(65)).toBe("1:05");
+  });
+
+  it("allows undo after clear only while the draft remains empty", () => {
+    expect(canUndoClear(null, "")).toBe(false);
+    expect(canUndoClear("old draft", "")).toBe(true);
+    expect(canUndoClear("old draft", "new typed text")).toBe(false);
+  });
+
+  it("groups saved copies by note_id with internal copies first", () => {
+    const copies: SavedNoteCopy[] = [
+      makeCopy({
+        id: 3,
+        note_id: "n1",
+        is_internal: false,
+        title: "note-2026-01-01-120000.txt",
+        format: "txt",
+        folder_path: "C:\\Notes",
+        file_name: "note-2026-01-01-120000.txt",
+        file_path: "C:\\Notes\\note-2026-01-01-120000.txt",
+        created_at_ms: 1700000020000,
+      }),
+      makeCopy({
+        id: 2,
+        note_id: "n2",
+        is_internal: false,
+        title: "note-2026-01-01-110000.md",
+        folder_path: "C:\\Notes",
+        file_name: "note-2026-01-01-110000.md",
+        file_path: "C:\\Notes\\note-2026-01-01-110000.md",
+        created_at_ms: 1700000010000,
+      }),
+      makeCopy({
+        id: 1,
+        note_id: "n1",
+        is_internal: true,
+        title: "My first note",
+        created_at_ms: 1700000000000,
+      }),
+    ];
+
+    const groups = groupSavedNoteCopies(copies);
+    expect(groups).toHaveLength(2);
+    expect(groups[0].noteId).toBe("n1");
+    expect(groups[0].title).toBe("My first note");
+    expect(groups[0].hasInternalCopy).toBe(true);
+    expect(groups[0].copies.map((c) => c.id)).toEqual([1, 3]);
+
+    expect(groups[1].noteId).toBe("n2");
+    expect(groups[1].hasInternalCopy).toBe(false);
+    expect(groups[1].copies.map((c) => c.id)).toEqual([2]);
+  });
+
+  it("classifies delete targets separately for in-app copy, disk file, and missing link", () => {
+    expect(getDeleteCopyMeta(makeCopy({ is_internal: true, title: "Secret" }))).toEqual({
+      mode: "deleteInternal",
+      targetLabel: "Secret",
+    });
+
+    expect(
+      getDeleteCopyMeta(
+        makeCopy({
+          is_internal: false,
+          unavailable: false,
+          file_name: "note.md",
+          file_path: "C:\\Notes\\note.md",
+        }),
+      ),
+    ).toEqual({
+      mode: "deleteFile",
+      targetLabel: "C:\\Notes\\note.md",
+    });
+
+    expect(
+      getDeleteCopyMeta(
+        makeCopy({
+          is_internal: false,
+          unavailable: true,
+          file_name: "missing.md",
+          file_path: "C:\\Notes\\missing.md",
+        }),
+      ),
+    ).toEqual({
+      mode: "removeLink",
+      targetLabel: "C:\\Notes\\missing.md",
+    });
+  });
+});

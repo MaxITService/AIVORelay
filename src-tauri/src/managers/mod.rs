@@ -21,6 +21,7 @@ pub mod model_capabilities;
 pub(crate) mod model_storage;
 pub(crate) mod moonshine_streaming_shim;
 mod native_streaming_latency;
+pub mod notes;
 pub mod openai_realtime_whisper;
 pub mod preview_output_mode;
 pub(crate) mod provider_error;

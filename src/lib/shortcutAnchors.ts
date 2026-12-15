@@ -5,6 +5,7 @@ const SHORTCUT_SECTION_BY_ID: Record<string, SidebarSection> = {
   cancel: "debug",
   cycle_profile: "general",
   preview_delete_last_word: "userInterface",
+  record_note: "notes",
   repaste_last: "history",
   read_clipboard: "textToSpeech",
   read_selection_tts: "textToSpeech",
