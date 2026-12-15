@@ -33,7 +33,12 @@ pub(crate) async fn check_login() -> Result<()> {
 
 /// One-shot transcription: fresh app-server, one ephemeral thread, then shutdown.
 /// Used outside dictation (file transcription, benchmark, retries).
-pub(super) async fn transcribe(wav: &[u8], prompt: &str, effort: &str) -> Result<String> {
+pub(super) async fn transcribe(
+    wav: &[u8],
+    prompt: &str,
+    effort: &str,
+    fast: bool,
+) -> Result<String> {
     if wav.is_empty() {
         bail!("Audio input is empty");
     }
@@ -45,7 +50,7 @@ pub(super) async fn transcribe(wav: &[u8], prompt: &str, effort: &str) -> Result
     let result = async {
         let thread_id = session.start_thread(prompt).await?;
         let audio_path = session.attach_audio(wav)?;
-        session.run_turn(&thread_id, &audio_path, effort).await
+        session.run_turn(&thread_id, &audio_path, effort, fast).await
     }
     .await;
     // Ends the process before its working directory and audio are removed.
@@ -205,17 +210,11 @@ impl Session {
         thread_id: &str,
         audio_path: &str,
         effort: &str,
+        fast: bool,
     ) -> Result<String> {
         self.call(
             "turn/start",
-            json!({
-                "threadId": thread_id,
-                "input": [
-                    { "type": "text", "text": "Transcribe the audio verbatim." },
-                    { "type": "localAudio", "path": audio_path },
-                ],
-                "effort": effort,
-            }),
+            turn_start_params(thread_id, audio_path, effort, fast),
         )
         .await?;
 
@@ -323,6 +322,23 @@ impl Drop for Session {
             drop(dirs);
         });
     }
+}
+
+/// `serviceTierForTurn` applies to this turn only, so a warm thread prepared
+/// before the user changed Fast mode still follows the current setting.
+fn turn_start_params(thread_id: &str, audio_path: &str, effort: &str, fast: bool) -> Value {
+    let mut params = json!({
+        "threadId": thread_id,
+        "input": [
+            { "type": "text", "text": "Transcribe the audio verbatim." },
+            { "type": "localAudio", "path": audio_path },
+        ],
+        "effort": effort,
+    });
+    if fast {
+        params["serviceTierForTurn"] = json!("priority");
+    }
+    params
 }
 
 fn thread_start_params(prompt: &str) -> Value {
@@ -697,6 +713,16 @@ mod tests {
         assert_eq!(params["environments"], json!([]));
         assert_eq!(params["config"]["web_search"], "disabled");
         assert_eq!(params["useSearchMcp"], false);
+    }
+
+    #[test]
+    fn fast_mode_sets_the_service_tier_for_the_turn_only_when_on() {
+        let on = turn_start_params("t1", "a.wav", "low", true);
+        assert_eq!(on["serviceTierForTurn"], "priority");
+        assert_eq!(on["effort"], "low");
+        let off = turn_start_params("t1", "a.wav", "low", false);
+        assert!(off.get("serviceTierForTurn").is_none());
+        assert!(off.get("serviceTier").is_none());
     }
 
     #[test]

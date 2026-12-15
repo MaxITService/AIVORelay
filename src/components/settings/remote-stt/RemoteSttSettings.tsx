@@ -346,6 +346,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
   const astraCodexKeepAlive = Boolean(
     (settings as any)?.astra_codex_keep_alive ?? false,
   );
+  const astraFastMode = Boolean((settings as any)?.astra_fast_mode ?? false);
   const elevenLabsNoVerbatim = Boolean(
     (settings as any)?.elevenlabs_stt_no_verbatim ?? false,
   );
@@ -2224,6 +2225,30 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                     className="w-full"
                   />
                 </SettingContainer>
+              )}
+
+              {currentRemoteInterface.startsWith("astra_") && (
+                <ToggleSwitch
+                  label={t(
+                    "settings.advanced.remoteStt.astra.fastMode.title",
+                    "Fast mode",
+                  )}
+                  description={t(
+                    "settings.advanced.remoteStt.astra.fastMode.description",
+                    "About 2x faster responses. Uses more of your ChatGPT limits (Codex) or costs more per request (API).",
+                  )}
+                  checked={astraFastMode}
+                  onChange={(enabled) =>
+                    void updateSetting(
+                      "astra_fast_mode" as any,
+                      enabled as any,
+                      { throwOnError: true },
+                    ).catch((error) => toast.error(String(error)))
+                  }
+                  isUpdating={isUpdating("astra_fast_mode")}
+                  descriptionMode={descriptionMode}
+                  grouped={grouped}
+                />
               )}
 
               {currentRemoteInterface === "astra_codex" && (

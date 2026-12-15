@@ -4455,6 +4455,16 @@ pub fn change_astra_codex_keep_alive_setting(app: AppHandle, enabled: bool) -> R
     Ok(())
 }
 
+/// Global preference: request the faster service tier on every Astra route.
+#[tauri::command]
+#[specta::specta]
+pub fn change_astra_fast_mode_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let mut settings = settings::get_settings(&app);
+    settings.astra_fast_mode = enabled;
+    settings::write_settings(&app, settings);
+    Ok(())
+}
+
 fn validate_astra_prompt_fields(name: &str, prompt: &str) -> Result<(), String> {
     if name.trim().is_empty() {
         return Err("Prompt name cannot be empty".to_string());

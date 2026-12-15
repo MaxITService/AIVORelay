@@ -4045,6 +4045,10 @@ pub struct AppSettings {
     /// session; when off, the process starts on press. GUI app only.
     #[serde(default)]
     pub astra_codex_keep_alive: bool,
+    /// Ask for the faster, higher-usage service tier on all Astra routes
+    /// (global, default off).
+    #[serde(default)]
+    pub astra_fast_mode: bool,
     /// Independent model choice for Transcribe File. None inherits the current
     /// Speech / Mic selection until the user chooses a file-specific model.
     #[serde(default)]
@@ -6736,6 +6740,7 @@ pub fn get_default_settings() -> AppSettings {
         astra_prompts: default_astra_prompts(),
         astra_selected_prompt_id: None,
         astra_codex_keep_alive: false,
+        astra_fast_mode: false,
         file_transcription_model_selection: None,
         file_transcription_model_configs: HashMap::new(),
         file_soniox_enable_speaker_diarization: None,
