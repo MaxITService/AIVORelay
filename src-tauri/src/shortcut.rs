@@ -4443,6 +4443,18 @@ pub fn change_astra_reasoning_effort_setting(app: AppHandle, effort: String) -> 
     Ok(())
 }
 
+/// Global preference: keep the Codex sign-in app-server process running between
+/// dictations. Applied immediately; never interrupts an active dictation.
+#[tauri::command]
+#[specta::specta]
+pub fn change_astra_codex_keep_alive_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let mut settings = settings::get_settings(&app);
+    settings.astra_codex_keep_alive = enabled;
+    settings::write_settings(&app, settings);
+    crate::managers::astra_stt::set_codex_keep_alive(enabled);
+    Ok(())
+}
+
 fn validate_astra_prompt_fields(name: &str, prompt: &str) -> Result<(), String> {
     if name.trim().is_empty() {
         return Err("Prompt name cannot be empty".to_string());

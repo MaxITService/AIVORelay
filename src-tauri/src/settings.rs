@@ -4040,6 +4040,11 @@ pub struct AppSettings {
     /// Selected Astra prompt; the built-in prompt is used when unset or unknown.
     #[serde(default)]
     pub astra_selected_prompt_id: Option<String>,
+    /// Keep the Codex sign-in route's app-server process running between
+    /// dictations (global, default off). Each dictation still opens its own
+    /// session; when off, the process starts on press. GUI app only.
+    #[serde(default)]
+    pub astra_codex_keep_alive: bool,
     /// Independent model choice for Transcribe File. None inherits the current
     /// Speech / Mic selection until the user chooses a file-specific model.
     #[serde(default)]
@@ -6730,6 +6735,7 @@ pub fn get_default_settings() -> AppSettings {
         astra_reasoning_effort: default_astra_reasoning_effort(),
         astra_prompts: default_astra_prompts(),
         astra_selected_prompt_id: None,
+        astra_codex_keep_alive: false,
         file_transcription_model_selection: None,
         file_transcription_model_configs: HashMap::new(),
         file_soniox_enable_speaker_diarization: None,

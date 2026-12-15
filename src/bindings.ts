@@ -1046,6 +1046,14 @@ async changeAstraReasoningEffortSetting(effort: string) : Promise<Result<null, s
     else return { status: "error", error: e  as any };
 }
 },
+async changeAstraCodexKeepAliveSetting(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_astra_codex_keep_alive_setting", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async addAstraPrompt(name: string, prompt: string) : Promise<Result<LLMPrompt, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("add_astra_prompt", { name, prompt }) };
@@ -4878,6 +4886,12 @@ auto_switch_unavailable_model?: boolean; transcription_provider?: TranscriptionP
  * (Codex sign-in, OpenAI, OpenRouter). One of `low`, `medium`, `high`, `xhigh`.
  */
 astra_reasoning_effort?: string;
+/**
+ * Keep the Codex sign-in route's app-server process running between
+ * dictations (global, default off). Each dictation still opens its own
+ * session; when off, the process starts on press. GUI app only.
+ */
+astra_codex_keep_alive?: boolean;
 /**
  * System prompts for the GPT-6.3 Astra speech-to-text routes. The built-in
  * prompt (`ASTRA_DEFAULT_PROMPT_ID`) cannot be deleted.

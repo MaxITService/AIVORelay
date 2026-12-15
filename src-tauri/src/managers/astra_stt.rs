@@ -1,7 +1,8 @@
 //! Basic speech-to-text through GPT Astra.
 //!
 //! Three routes are supported, each with exactly one accepted model:
-//! - `codex`: the local ChatGPT Codex app-server child process (see `codex.rs`).
+//! - `codex`: the local ChatGPT Codex app-server child process (see `codex.rs`);
+//!   dictation uses warm per-recording sessions (see `pool.rs`).
 //! - `openai`: direct OpenAI Responses API with the user's OpenAI key.
 //! - `openrouter`: OpenRouter Chat Completions with the user's OpenRouter key.
 //!
@@ -9,8 +10,13 @@
 //! answer; incomplete or truncated answers are errors, never partial text.
 
 mod codex;
+mod pool;
 
 pub(crate) use codex::{check_login, codex_path};
+pub(crate) use pool::{
+    begin_dictation_warmup, cancel_dictation_warmups, release_dictation_warmup,
+    set_codex_keep_alive, shutdown_codex, with_dictation_recording,
+};
 
 use crate::audio_toolkit::encode_wav_bytes;
 use crate::managers::provider_error::parse_provider_error;
@@ -70,6 +76,11 @@ fn resolve_route(settings: &RemoteSttSettings) -> Result<Route> {
     Ok(route)
 }
 
+/// True when `settings` select the valid Codex Astra route.
+pub(crate) fn is_codex_route(settings: &RemoteSttSettings) -> bool {
+    matches!(resolve_route(settings), Ok(Route::Codex))
+}
+
 fn validate_effort(effort: &str) -> Result<&'static str> {
     REASONING_EFFORTS
         .iter()
@@ -115,7 +126,16 @@ pub(crate) async fn transcribe(
 
     match route {
         Route::Codex => {
-            tokio::time::timeout(deadline, codex::transcribe(&wav, prompt, effort))
+            let request = async {
+                match pool::current_recording() {
+                    Some(recording_id) => {
+                        pool::transcribe_dictation(recording_id, wav, prompt.to_string(), effort)
+                            .await
+                    }
+                    None => codex::transcribe(&wav, prompt, effort).await,
+                }
+            };
+            tokio::time::timeout(deadline, request)
                 .await
                 .map_err(|_| anyhow!("Astra through ChatGPT Codex timed out."))?
         }
@@ -368,6 +388,14 @@ mod tests {
         assert!(resolve_route(&settings("openrouter", ASTRA_MODEL)).is_err());
         assert!(resolve_route(&settings("openai", "gpt-realtime-2.1")).is_err());
         assert!(resolve_route(&settings("groq", ASTRA_MODEL)).is_err());
+    }
+
+    #[test]
+    fn only_the_valid_codex_route_gets_warm_sessions() {
+        assert!(is_codex_route(&settings("codex", ASTRA_MODEL)));
+        assert!(!is_codex_route(&settings("codex", ROUTER_ASTRA_MODEL)));
+        assert!(!is_codex_route(&settings("openai", ASTRA_MODEL)));
+        assert!(!is_codex_route(&settings("openrouter", ROUTER_ASTRA_MODEL)));
     }
 
     #[test]

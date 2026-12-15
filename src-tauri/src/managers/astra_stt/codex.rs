@@ -3,6 +3,7 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
+use tempfile::TempDir;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 
@@ -10,6 +11,8 @@ use crate::managers::provider_error::{parse_provider_error_value, redact_secrets
 use crate::url_security::ASTRA_MODEL;
 
 const LOGIN_STATUS_TIMEOUT: Duration = Duration::from_secs(15);
+const THREAD_RELEASE_TIMEOUT: Duration = Duration::from_secs(5);
+const CHILD_EXIT_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_ERROR_CHARS: usize = 250;
 
 pub(crate) fn codex_path() -> Result<PathBuf> {
@@ -28,6 +31,8 @@ pub(crate) async fn check_login() -> Result<()> {
     check_login_with(&exe).await
 }
 
+/// One-shot transcription: fresh app-server, one ephemeral thread, then shutdown.
+/// Used outside dictation (file transcription, benchmark, retries).
 pub(super) async fn transcribe(wav: &[u8], prompt: &str, effort: &str) -> Result<String> {
     if wav.is_empty() {
         bail!("Audio input is empty");
@@ -36,44 +41,19 @@ pub(super) async fn transcribe(wav: &[u8], prompt: &str, effort: &str) -> Result
     let exe = codex_path()?;
     check_login_with(&exe).await?;
 
-    let tempdir = tempfile::Builder::new()
-        .prefix("aivorelay-codex-")
-        .tempdir()
-        .map_err(|err| anyhow!("Failed to create temporary directory ({:?})", err.kind()))?;
-
-    let audio_path = tempdir.path().join("audio.wav");
-    std::fs::write(&audio_path, wav)
-        .map_err(|err| anyhow!("Failed to write temporary audio file ({:?})", err.kind()))?;
-    let audio_path_str = audio_path
-        .to_str()
-        .ok_or_else(|| anyhow!("Temporary audio path is not valid UTF-8"))?
-        .to_string();
-
-    let mut command = Command::new(&exe);
-    command
-        .arg("app-server")
-        .current_dir(tempdir.path())
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true);
-    hide_window(&mut command);
-
-    let mut child = command
-        .spawn()
-        .map_err(|err| anyhow!("Failed to start Codex app-server ({:?})", err.kind()))?;
-
-    let result = run_session(&mut child, &audio_path_str, prompt, effort).await;
-
-    // Release the working-directory handle before tempdir cleanup on Windows.
-    let _ = child.kill().await;
-    drop(child);
-    drop(tempdir);
-
+    let mut session = Session::start(&exe).await?;
+    let result = async {
+        let thread_id = session.start_thread(prompt).await?;
+        let audio_path = session.attach_audio(wav)?;
+        session.run_turn(&thread_id, &audio_path, effort).await
+    }
+    .await;
+    // Ends the process before its working directory and audio are removed.
+    session.shutdown().await;
     result
 }
 
-async fn check_login_with(exe: &Path) -> Result<()> {
+pub(super) async fn check_login_with(exe: &Path) -> Result<()> {
     let mut command = Command::new(exe);
     command
         .args(["login", "status"])
@@ -113,126 +93,259 @@ async fn check_login_with(exe: &Path) -> Result<()> {
     );
 }
 
-async fn run_session(
-    child: &mut Child,
-    audio_path: &str,
-    prompt: &str,
-    effort: &str,
-) -> Result<String> {
-    let mut stdin = child
-        .stdin
-        .take()
-        .ok_or_else(|| anyhow!("Codex app-server stdin unavailable"))?;
-    let stdout = child
-        .stdout
-        .take()
-        .ok_or_else(|| anyhow!("Codex app-server stdout unavailable"))?;
-    let mut reader = BufReader::new(stdout);
+/// One `codex app-server` child owned by AIVORelay.
+///
+/// The process runs in its own empty temporary working directory; each turn's
+/// audio lives in a separate temporary directory. Both are removed only after
+/// the process has exited, also when the session is dropped mid-request.
+pub(super) struct Session {
+    child: Option<Child>,
+    stdin: ChildStdin,
+    reader: BufReader<ChildStdout>,
+    next_id: u64,
+    workdir: Option<TempDir>,
+    audio_dirs: Vec<TempDir>,
+}
 
-    rpc_call(
-        &mut stdin,
-        &mut reader,
-        1,
-        "initialize",
-        json!({
-            "clientInfo": {
-                "name": "aivorelay",
-                "version": env!("CARGO_PKG_VERSION"),
-            },
-            "capabilities": {
-                "experimentalApi": true,
-            },
-        }),
-    )
-    .await?;
+impl Session {
+    /// Spawns the app-server and completes `initialize`.
+    pub(super) async fn start(exe: &Path) -> Result<Self> {
+        let workdir = tempfile::Builder::new()
+            .prefix("aivorelay-codex-")
+            .tempdir()
+            .map_err(|err| anyhow!("Failed to create temporary directory ({:?})", err.kind()))?;
 
-    send_rpc_message(&mut stdin, None, "initialized", json!({})).await?;
+        let mut command = Command::new(exe);
+        command
+            .arg("app-server")
+            .current_dir(workdir.path())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .kill_on_drop(true);
+        hide_window(&mut command);
 
-    let thread = rpc_call(
-        &mut stdin,
-        &mut reader,
-        2,
-        "thread/start",
-        json!({
-            "model": ASTRA_MODEL,
-            "ephemeral": true,
-            "baseInstructions": prompt,
-            "approvalPolicy": "never",
-            "sandbox": "read-only",
-            "environments": [],
-            "config": {
-                "web_search": "disabled",
-                "project_doc_max_bytes": 0,
-            },
-            "useSearchMcp": false,
-        }),
-    )
-    .await?;
+        let mut child = command
+            .spawn()
+            .map_err(|err| anyhow!("Failed to start Codex app-server ({:?})", err.kind()))?;
+        let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
+            let _ = child.kill().await;
+            bail!("Codex app-server pipes unavailable");
+        };
 
-    let thread_id = thread
-        .pointer("/thread/id")
-        .and_then(Value::as_str)
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| anyhow!("Codex app-server returned no thread id"))?;
+        let mut session = Self {
+            child: Some(child),
+            stdin,
+            reader: BufReader::new(stdout),
+            next_id: 1,
+            workdir: Some(workdir),
+            audio_dirs: Vec::new(),
+        };
+        session
+            .call(
+                "initialize",
+                json!({
+                    "clientInfo": {
+                        "name": "aivorelay",
+                        "version": env!("CARGO_PKG_VERSION"),
+                    },
+                    "capabilities": {
+                        "experimentalApi": true,
+                    },
+                }),
+            )
+            .await?;
+        send_rpc_message(&mut session.stdin, None, "initialized", json!({})).await?;
+        Ok(session)
+    }
 
-    rpc_call(
-        &mut stdin,
-        &mut reader,
-        3,
-        "turn/start",
-        json!({
-            "threadId": thread_id,
-            "input": [
-                { "type": "text", "text": "Transcribe the audio verbatim." },
-                { "type": "localAudio", "path": audio_path },
-            ],
-            "effort": effort,
-        }),
-    )
-    .await?;
+    /// True while the child process has not exited.
+    pub(super) fn is_alive(&mut self) -> bool {
+        self.child
+            .as_mut()
+            .is_some_and(|child| matches!(child.try_wait(), Ok(None)))
+    }
 
-    let mut out = Vec::new();
-    loop {
-        let msg = read_json_line(&mut reader).await?;
-        reject_server_request(&msg)?;
+    /// Starts a new ephemeral thread with `prompt` as its base instructions.
+    pub(super) async fn start_thread(&mut self, prompt: &str) -> Result<String> {
+        let thread = self.call("thread/start", thread_start_params(prompt)).await?;
+        thread
+            .pointer("/thread/id")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .ok_or_else(|| anyhow!("Codex app-server returned no thread id"))
+    }
 
-        match msg.get("method").and_then(Value::as_str) {
-            Some("item/completed") => {
-                let Some(item) = msg.pointer("/params/item") else {
-                    continue;
-                };
-                let item_type = item.get("type").and_then(Value::as_str).unwrap_or("");
-                if item_type == "agentMessage" {
-                    if let Some(text) = item.get("text").and_then(Value::as_str) {
-                        if !text.is_empty() {
-                            out.push(text.to_string());
+    /// Writes the recording to a fresh temporary directory and returns its path.
+    pub(super) fn attach_audio(&mut self, wav: &[u8]) -> Result<String> {
+        let dir = tempfile::Builder::new()
+            .prefix("aivorelay-codex-audio-")
+            .tempdir()
+            .map_err(|err| anyhow!("Failed to create temporary directory ({:?})", err.kind()))?;
+        let audio_path = dir.path().join("audio.wav");
+        std::fs::write(&audio_path, wav)
+            .map_err(|err| anyhow!("Failed to write temporary audio file ({:?})", err.kind()))?;
+        let audio_path = audio_path
+            .to_str()
+            .ok_or_else(|| anyhow!("Temporary audio path is not valid UTF-8"))?
+            .to_string();
+        self.audio_dirs.push(dir);
+        Ok(audio_path)
+    }
+
+    /// Deletes attached audio. Only call after the turn using it has completed.
+    pub(super) fn release_audio(&mut self) {
+        self.audio_dirs.clear();
+    }
+
+    /// Submits one turn (text + local audio) and waits for its completion.
+    pub(super) async fn run_turn(
+        &mut self,
+        thread_id: &str,
+        audio_path: &str,
+        effort: &str,
+    ) -> Result<String> {
+        self.call(
+            "turn/start",
+            json!({
+                "threadId": thread_id,
+                "input": [
+                    { "type": "text", "text": "Transcribe the audio verbatim." },
+                    { "type": "localAudio", "path": audio_path },
+                ],
+                "effort": effort,
+            }),
+        )
+        .await?;
+
+        let mut out = Vec::new();
+        loop {
+            let msg = read_json_line(&mut self.reader).await?;
+            reject_server_request(&msg)?;
+            if !is_for_thread(&msg, thread_id) {
+                continue;
+            }
+
+            match msg.get("method").and_then(Value::as_str) {
+                Some("item/completed") => {
+                    let Some(item) = msg.pointer("/params/item") else {
+                        continue;
+                    };
+                    let item_type = item.get("type").and_then(Value::as_str).unwrap_or("");
+                    if item_type == "agentMessage" {
+                        if let Some(text) = item.get("text").and_then(Value::as_str) {
+                            if !text.is_empty() {
+                                out.push(text.to_string());
+                            }
                         }
+                    } else if is_disallowed_tool_item(item_type) {
+                        bail!(
+                            "Codex attempted disallowed tool activity ({})",
+                            sanitize_text(item_type)
+                        );
                     }
-                } else if is_disallowed_tool_item(item_type) {
-                    bail!(
-                        "Codex attempted disallowed tool activity ({})",
-                        sanitize_text(item_type)
-                    );
                 }
-            }
-            Some("turn/completed") => {
-                let turn = msg.pointer("/params/turn");
-                let status = turn
-                    .and_then(|t| t.get("status"))
-                    .and_then(Value::as_str)
-                    .unwrap_or("");
-                if status != "completed" {
-                    let safe_status = sanitize_text(status);
-                    let detail = sanitize_error_value(turn.and_then(|t| t.get("error")));
-                    if detail.is_empty() {
-                        bail!("Codex transcription failed (status: {safe_status})");
+                Some("turn/completed") => {
+                    let turn = msg.pointer("/params/turn");
+                    let status = turn
+                        .and_then(|t| t.get("status"))
+                        .and_then(Value::as_str)
+                        .unwrap_or("");
+                    if status != "completed" {
+                        let safe_status = sanitize_text(status);
+                        let detail = sanitize_error_value(turn.and_then(|t| t.get("error")));
+                        if detail.is_empty() {
+                            bail!("Codex transcription failed (status: {safe_status})");
+                        }
+                        bail!("Codex transcription failed (status: {safe_status}): {detail}");
                     }
-                    bail!("Codex transcription failed (status: {safe_status}): {detail}");
+                    return Ok(out.join(" ").trim().to_string());
                 }
-                return Ok(out.join(" ").trim().to_string());
+                _ => {}
             }
-            _ => {}
         }
+    }
+
+    /// Releases a finished thread so the process keeps no transcription context.
+    pub(super) async fn unsubscribe(&mut self, thread_id: &str) -> Result<()> {
+        tokio::time::timeout(
+            THREAD_RELEASE_TIMEOUT,
+            self.call("thread/unsubscribe", json!({ "threadId": thread_id })),
+        )
+        .await
+        .map_err(|_| anyhow!("Timed out releasing the Codex thread"))?
+        .map(|_| ())
+    }
+
+    /// Stops the process, waits for it, then removes its directories.
+    pub(super) async fn shutdown(mut self) {
+        if let Some(mut child) = self.child.take() {
+            let _ = child.kill().await;
+        }
+        self.audio_dirs.clear();
+        self.workdir.take();
+    }
+
+    /// Synchronous shutdown for app exit: kill, wait briefly, remove directories.
+    pub(super) fn kill_now(mut self) {
+        if let Some(mut child) = self.child.take() {
+            let _ = child.start_kill();
+            for _ in 0..25 {
+                if !matches!(child.try_wait(), Ok(None)) {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
+        self.audio_dirs.clear();
+        self.workdir.take();
+    }
+
+    async fn call(&mut self, method: &str, params: Value) -> Result<Value> {
+        let id = self.next_id;
+        self.next_id += 1;
+        rpc_call(&mut self.stdin, &mut self.reader, id, method, params).await
+    }
+}
+
+impl Drop for Session {
+    /// Dropped mid-request (timeout, cancel, error): kill now and remove the
+    /// directories once the process has exited, so Windows can delete them.
+    fn drop(&mut self) {
+        let Some(mut child) = self.child.take() else {
+            return;
+        };
+        let _ = child.start_kill();
+        let dirs = (self.workdir.take(), std::mem::take(&mut self.audio_dirs));
+        tauri::async_runtime::spawn(async move {
+            let _ = tokio::time::timeout(CHILD_EXIT_TIMEOUT, child.wait()).await;
+            drop(dirs);
+        });
+    }
+}
+
+fn thread_start_params(prompt: &str) -> Value {
+    json!({
+        "model": ASTRA_MODEL,
+        "ephemeral": true,
+        "baseInstructions": prompt,
+        "approvalPolicy": "never",
+        "sandbox": "read-only",
+        "environments": [],
+        "config": {
+            "web_search": "disabled",
+            "project_doc_max_bytes": 0,
+        },
+        "useSearchMcp": false,
+    })
+}
+
+/// Notifications naming another thread (e.g. a released earlier one) are ignored.
+fn is_for_thread(msg: &Value, thread_id: &str) -> bool {
+    match msg.pointer("/params/threadId").and_then(Value::as_str) {
+        Some(other) => other == thread_id,
+        None => true,
     }
 }
 
@@ -566,5 +679,33 @@ fn truncate_chars(input: &str, max_chars: usize) -> String {
         format!("{truncated}…")
     } else {
         truncated
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn thread_is_ephemeral_with_the_exact_prompt_and_no_tools() {
+        let params = thread_start_params("Only this prompt.");
+        assert_eq!(params["baseInstructions"], "Only this prompt.");
+        assert_eq!(params["model"], ASTRA_MODEL);
+        assert_eq!(params["ephemeral"], true);
+        assert_eq!(params["approvalPolicy"], "never");
+        assert_eq!(params["sandbox"], "read-only");
+        assert_eq!(params["environments"], json!([]));
+        assert_eq!(params["config"]["web_search"], "disabled");
+        assert_eq!(params["useSearchMcp"], false);
+    }
+
+    #[test]
+    fn events_of_other_threads_are_ignored() {
+        let own = json!({ "method": "turn/completed", "params": { "threadId": "t2" } });
+        let other = json!({ "method": "turn/completed", "params": { "threadId": "t1" } });
+        let untagged = json!({ "method": "item/completed", "params": {} });
+        assert!(is_for_thread(&own, "t2"));
+        assert!(!is_for_thread(&other, "t2"));
+        assert!(is_for_thread(&untagged, "t2"));
     }
 }

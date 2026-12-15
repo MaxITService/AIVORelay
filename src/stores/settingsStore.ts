@@ -541,6 +541,8 @@ settingUpdaters.error_overlay_auto_hide_ms = (value) =>
   invoke("change_deepgram_endpointing_enabled_setting", { enabled: value });
 (settingUpdaters as any).deepgram_endpointing_ms = (value: any) =>
   invoke("change_deepgram_endpointing_ms_setting", { valueMs: value });
+(settingUpdaters as any).astra_codex_keep_alive = (value: any) =>
+  invoke("change_astra_codex_keep_alive_setting", { enabled: value });
 (settingUpdaters as any).elevenlabs_stt_no_verbatim = (value: any) =>
   invoke("change_elevenlabs_stt_no_verbatim_setting", { enabled: value });
 (settingUpdaters as any).elevenlabs_stt_numbers_as_digits = (value: any) =>
