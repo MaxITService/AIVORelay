@@ -134,6 +134,7 @@ pub struct ShortcutBinding {
 
 pub const PREVIEW_DELETE_LAST_WORD_BINDING_ID: &str = "preview_delete_last_word";
 pub const TTS_PLAY_HISTORY_FALLBACK_BINDING_ID: &str = "tts_play_history_fallback";
+pub const NOTE_RECORD_BINDING_ID: &str = "record_note";
 pub const SEND_SELECTED_TEXT_BINDING_PREFIX: &str = "send_selected_text_";
 
 pub fn send_selected_text_binding_id(preset_id: &str) -> String {
@@ -4740,12 +4741,12 @@ pub struct AppSettings {
     /// Token budget for post-processing extended thinking (min: 1024, default: 2048)
     #[serde(default = "default_reasoning_budget")]
     pub post_process_reasoning_budget: u32,
-    /// Whether to enable extended thinking for AI Replace LLM calls
     /// Send one cheap request to the LLM provider when a recording that will
     /// be post-processed (or AI Replace) starts, so the connection is open when
     /// the text arrives. Global, default off.
     #[serde(default)]
     pub post_process_connection_warmup: bool,
+    /// Whether to enable extended thinking for AI Replace LLM calls
     #[serde(default)]
     pub ai_replace_reasoning_enabled: bool,
     /// Token budget for AI Replace extended thinking (min: 1024, default: 2048)
@@ -4791,6 +4792,9 @@ pub struct AppSettings {
     /// Whether Voice Commands beta feature is enabled in the UI (Debug menu toggle)
     #[serde(default = "default_true")]
     pub beta_voice_commands_enabled: bool,
+    /// Whether experimental Notes are enabled (Debug menu toggle). Never on in Store builds.
+    #[serde(default)]
+    pub beta_notes_enabled: bool,
     /// Whether to show the bottom always-on-top toggle row in the floating voice button window
     #[serde(default)]
     pub voice_button_show_aot_toggle: bool,
@@ -6715,6 +6719,16 @@ pub fn get_default_settings() -> AppSettings {
             current_binding: default_tts_play_pause_hotkey(),
         },
     );
+    bindings.insert(
+        NOTE_RECORD_BINDING_ID.to_string(),
+        ShortcutBinding {
+            id: NOTE_RECORD_BINDING_ID.to_string(),
+            name: "Record Note".to_string(),
+            description: "Start or stop recording a voice note.".to_string(),
+            default_binding: String::new(),
+            current_binding: String::new(),
+        },
+    );
 
     AppSettings {
         bindings,
@@ -7063,6 +7077,7 @@ pub fn get_default_settings() -> AppSettings {
         // Extended Thinking / Reasoning
         post_process_reasoning_enabled: false,
         post_process_reasoning_budget: default_reasoning_budget(),
+        post_process_connection_warmup: false,
         ai_replace_reasoning_enabled: false,
         ai_replace_reasoning_budget: default_reasoning_budget(),
         learned_reasoning_modes: HashMap::new(),
@@ -7075,12 +7090,12 @@ pub fn get_default_settings() -> AppSettings {
         // Voice Command Fuzzy Matching
         voice_command_use_levenshtein: true,
         voice_command_levenshtein_threshold: default_voice_command_levenshtein_threshold(),
-        post_process_connection_warmup: false,
         voice_command_use_phonetic: true,
         voice_command_phonetic_boost: default_voice_command_phonetic_boost(),
         voice_command_word_similarity_threshold: default_voice_command_word_similarity_threshold(),
         // Beta Feature Flags
         beta_voice_commands_enabled: false,
+        beta_notes_enabled: false,
         voice_button_show_aot_toggle: false,
         voice_button_single_click_close: false,
         // Text Replacement
@@ -8169,8 +8184,18 @@ fn ensure_soniox_v5_model_defaults(settings: &mut AppSettings) -> bool {
     }
 }
 
+/// True when experimental Notes are switched on and this build may offer them.
+pub fn notes_enabled(settings: &AppSettings) -> bool {
+    settings.beta_notes_enabled && crate::distribution::allows_experimental_notes()
+}
+
 fn repair_runtime_settings(settings: &mut AppSettings) -> bool {
     let mut changed = false;
+
+    if settings.beta_notes_enabled && !crate::distribution::allows_experimental_notes() {
+        settings.beta_notes_enabled = false;
+        changed = true;
+    }
 
     let tray_icon_blink_frequency_hz =
         normalize_tray_icon_blink_frequency_hz(settings.tray_icon_blink_frequency_hz);

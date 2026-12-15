@@ -107,6 +107,11 @@ pub fn allows_update_checks() -> bool {
     allows_unmanaged_features(edition(), host_identity())
 }
 
+/// Experimental Notes may lose data, so Store builds and packaged installs never offer them.
+pub fn allows_experimental_notes() -> bool {
+    allows_unmanaged_features(edition(), host_identity())
+}
+
 /// Packaged (MSIX/Store) apps cannot run elevated, and their versioned
 /// WindowsApps exe path changes with every update, so a scheduled task
 /// pointing at it would break. Unknown hosts are treated as packaged.

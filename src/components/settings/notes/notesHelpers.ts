@@ -1,0 +1,107 @@
+import type { NoteRecordingPhase, SavedNoteCopy } from "@/bindings";
+
+export interface SavedNoteGroup {
+  noteId: string;
+  title: string;
+  createdAtMs: number;
+  hasInternalCopy: boolean;
+  copies: SavedNoteCopy[];
+}
+
+export function groupSavedNoteCopies(copies: SavedNoteCopy[]): SavedNoteGroup[] {
+  const byNote = new Map<string, SavedNoteCopy[]>();
+  for (const copy of copies) {
+    const existing = byNote.get(copy.note_id);
+    if (existing) {
+      existing.push(copy);
+    } else {
+      byNote.set(copy.note_id, [copy]);
+    }
+  }
+
+  const groups: SavedNoteGroup[] = [];
+  for (const [noteId, items] of byNote.entries()) {
+    const sorted = [...items].sort((left, right) => {
+      if (left.is_internal !== right.is_internal) {
+        return left.is_internal ? -1 : 1;
+      }
+      return right.id - left.id;
+    });
+    const internalCopy = sorted.find((item) => item.is_internal);
+    const oldest = items[items.length - 1];
+    const title = (internalCopy ?? oldest)?.title || "Untitled note";
+    groups.push({
+      noteId,
+      title,
+      createdAtMs: oldest?.created_at_ms ?? sorted[0]?.created_at_ms ?? 0,
+      hasInternalCopy: Boolean(internalCopy),
+      copies: sorted,
+    });
+  }
+
+  return groups;
+}
+
+export function getRecordButtonLabelKey(hasText: boolean): string {
+  return hasText ? "notes.actions.recordMore" : "notes.actions.recordNote";
+}
+
+export function getStopButtonLabelKey(hasText: boolean): string {
+  return hasText ? "notes.actions.stopAndAdd" : "notes.actions.stopAndTranscribe";
+}
+
+export function getRecordingHintKey(
+  hasText: boolean,
+  phase: NoteRecordingPhase,
+): string {
+  if (phase === "listening") {
+    return hasText
+      ? "notes.hints.listeningAppend"
+      : "notes.hints.listeningEmpty";
+  }
+  return hasText ? "notes.hints.readyAppend" : "notes.hints.readyEmpty";
+}
+
+export function getTranscribingStatusKey(hasText: boolean): string {
+  return hasText
+    ? "notes.status.transcribingAppend"
+    : "notes.status.transcribing";
+}
+
+export function formatRecordingDuration(totalSeconds: number): string {
+  const clamped = Math.max(0, Math.floor(totalSeconds));
+  const minutes = Math.floor(clamped / 60);
+  const seconds = clamped % 60;
+  return `${minutes}:${seconds.toString().padStart(2, "0")}`;
+}
+
+export function canUndoClear(
+  clearedDraft: string | null,
+  currentDraft: string,
+): boolean {
+  return clearedDraft !== null && currentDraft.length === 0;
+}
+
+export type DeleteCopyMode = "removeLink" | "deleteInternal" | "deleteFile";
+
+export function getDeleteCopyMeta(copy: SavedNoteCopy): {
+  mode: DeleteCopyMode;
+  targetLabel: string;
+} {
+  if (copy.unavailable && !copy.is_internal) {
+    return {
+      mode: "removeLink",
+      targetLabel: copy.file_path || copy.file_name || copy.title,
+    };
+  }
+  if (copy.is_internal) {
+    return {
+      mode: "deleteInternal",
+      targetLabel: copy.title,
+    };
+  }
+  return {
+    mode: "deleteFile",
+    targetLabel: copy.file_path || copy.file_name || copy.title,
+  };
+}

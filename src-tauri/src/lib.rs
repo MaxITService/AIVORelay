@@ -659,6 +659,10 @@ fn initialize_core_logic(app_handle: &AppHandle) {
         timed_startup("history manager", || HistoryManager::new(app_handle))
             .expect("Failed to initialize history manager"),
     );
+    let notes_manager = Arc::new(
+        timed_startup("notes manager", || managers::notes::NotesManager::new(app_handle))
+            .expect("Failed to initialize notes manager"),
+    );
     let llm_operation_tracker = Arc::new(LlmOperationTracker::new());
 
     // Initialize key listener
@@ -680,6 +684,7 @@ fn initialize_core_logic(app_handle: &AppHandle) {
     app_handle.manage(deepgram_stt_manager.clone());
     app_handle.manage(llm_operation_tracker.clone());
     app_handle.manage(history_manager.clone());
+    app_handle.manage(notes_manager);
     app_handle.manage(key_listener_state);
     app_handle.manage(settings::DictationStatsEditState::default());
     history_manager.start_retention_cleanup();
@@ -986,6 +991,14 @@ fn initialize_core_logic(app_handle: &AppHandle) {
                 }
                 "copy_last_transcript" => {
                     tray::copy_last_transcript(app);
+                }
+                "toggle_note_recording" => {
+                    let app_clone = app.clone();
+                    std::thread::spawn(move || {
+                        if let Err(err) = actions::toggle_note_recording(&app_clone) {
+                            log::warn!("Tray note recording toggle failed: {}", err);
+                        }
+                    });
                 }
                 "unload_model" => {
                     let transcription_manager = app.state::<Arc<TranscriptionManager>>();
@@ -1560,6 +1573,7 @@ pub fn run(cli_args: CliArgs) {
         shortcut::change_default_profile_post_process_enabled_setting,
         shortcut::change_post_process_live_stream_insert_setting,
         shortcut::change_post_process_reasoning_enabled_setting,
+        shortcut::change_post_process_connection_warmup_setting,
         shortcut::change_post_process_reasoning_budget_setting,
         shortcut::change_ai_replace_reasoning_enabled_setting,
         shortcut::change_ai_replace_reasoning_budget_setting,
@@ -1573,7 +1587,6 @@ pub fn run(cli_args: CliArgs) {
         shortcut::change_voice_command_auto_run_setting,
         shortcut::change_voice_command_auto_run_seconds_setting,
         shortcut::change_voice_command_default_threshold_setting,
-        shortcut::change_post_process_connection_warmup_setting,
         shortcut::change_voice_command_defaults_setting,
         shortcut::change_voice_commands_setting,
         shortcut::change_voice_command_use_levenshtein_setting,
@@ -1689,6 +1702,8 @@ pub fn run(cli_args: CliArgs) {
         shortcut::change_update_checks_setting,
         shortcut::change_first_start_wizard_skipped_setting,
         shortcut::change_beta_voice_commands_enabled_setting,
+        shortcut::is_notes_available,
+        shortcut::change_beta_notes_enabled_setting,
         shortcut::change_voice_button_show_aot_toggle_setting,
         shortcut::change_voice_button_single_click_close_setting,
         shortcut::change_text_replacements_enabled_setting,
@@ -1958,6 +1973,20 @@ pub fn run(cli_args: CliArgs) {
         commands::key_listener::key_listener_stop,
         commands::key_listener::key_listener_register_shortcut,
         commands::key_listener::key_listener_unregister_shortcut,
+        commands::notes::get_notes_state,
+        commands::notes::set_note_draft,
+        commands::notes::set_notes_default_folder,
+        commands::notes::set_notes_default_format,
+        commands::notes::save_note,
+        commands::notes::list_saved_note_copies,
+        commands::notes::read_saved_note_copy,
+        commands::notes::import_saved_note_copy_to_app,
+        commands::notes::export_saved_note_copy,
+        commands::notes::delete_saved_note_copy,
+        commands::notes::start_note_recording_command,
+        commands::notes::stop_note_recording_command,
+        commands::notes::cancel_note_recording_command,
+        commands::notes::get_note_stt_status,
         actions::preview_close_action,
         live_output_buffer::show_pending_live_output_preview,
         live_output_buffer::discard_pending_live_output,

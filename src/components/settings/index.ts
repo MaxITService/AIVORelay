@@ -15,6 +15,7 @@ export { default as AudioProcessingSettings } from "./audio-processing/AudioProc
 export { UserInterfaceSettings } from "./user-interface/UserInterfaceSettings";
 export { ModelsSettings } from "./models/ModelsSettings";
 export { LiveSoundTranscriptionSettings } from "./live-sound-transcription/LiveSoundTranscriptionSettings";
+export { NotesSettings } from "./notes/NotesSettings";
 export { TextToSpeechSettings } from "./text-to-speech/TextToSpeechSettings";
 export { TtsFileOperationsSettings } from "./text-to-speech/TtsFileOperationsSettings";
 export { HelpSettings } from "./help/HelpSettings";

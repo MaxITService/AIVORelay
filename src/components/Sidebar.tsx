@@ -7,7 +7,7 @@ import React, {
   useEffect,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { Cog, FlaskConical, Gauge, Globe, History, Info, Sparkles, Wand2, Terminal, FileAudio, FileVolume2, Replace, Mic, Palette, Cpu, Radio, TextSelect, CircleHelp, Send } from "lucide-react";
+import { Cog, FlaskConical, Gauge, Globe, History, Info, Sparkles, Wand2, Terminal, FileAudio, FileVolume2, Replace, Mic, Palette, Cpu, Radio, StickyNote, TextSelect, CircleHelp, Send } from "lucide-react";
 import { type } from "@tauri-apps/plugin-os";
 import HandyTextLogo from "./icons/HandyTextLogo";
 import SpeechProcessingIcon from "./icons/SpeechProcessingIcon";
@@ -16,6 +16,10 @@ import { useDragReorder } from "../hooks/useDragReorder";
 import { navigateToSettingsSearchTarget } from "../lib/anchorNavigation";
 import { SettingsSearch } from "./settings/SettingsSearch";
 import { SETTINGS_SEARCH_ENTRIES } from "./settings/settingsSearchCatalog";
+import {
+  isNotesAvailable,
+  notesAvailability,
+} from "../lib/notesAvailability";
 import {
   GeneralSettings,
   AdvancedSettings,
@@ -33,6 +37,7 @@ import {
   AudioProcessingSettings,
   UserInterfaceSettings,
   LiveSoundTranscriptionSettings,
+  NotesSettings,
   TextToSpeechSettings,
   TtsFileOperationsSettings,
   HelpSettings,
@@ -66,6 +71,12 @@ export const SECTIONS_CONFIG = {
     icon: Mic,
     component: GeneralSettings,
     enabled: () => true,
+  },
+  notes: {
+    labelKey: "sidebar.notes",
+    icon: StickyNote,
+    component: NotesSettings,
+    enabled: (settings) => settings?.beta_notes_enabled === true,
   },
   models: {
     labelKey: "sidebar.models",
@@ -235,6 +246,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const { t } = useTranslation();
   const { settings } = useSettings();
+  const [notesAvailable, setNotesAvailable] = useState(isNotesAvailable);
+  useEffect(() => {
+    void notesAvailability.then(setNotesAvailable);
+  }, []);
+  // Builds without Notes do not list them in search at all.
+  const searchEntries = useMemo(
+    () =>
+      notesAvailable
+        ? SETTINGS_SEARCH_ENTRIES
+        : SETTINGS_SEARCH_ENTRIES.filter(
+            (entry) => entry.section !== "notes" && entry.id !== "beta-notes",
+          ),
+    [notesAvailable],
+  );
 
   const availableSections = useMemo(
     () =>
@@ -414,7 +439,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <div className="section-divider w-full mb-4 shrink-0" />
 
       <SettingsSearch
-        entries={SETTINGS_SEARCH_ENTRIES}
+        entries={searchEntries}
         settings={settings}
         availableSections={availableSections}
         sectionLabelKey={(section) =>

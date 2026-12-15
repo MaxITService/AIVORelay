@@ -84,6 +84,21 @@ pub(crate) fn cancel(id: i64) {
 }
 
 impl HistoryReplay {
+    /// Standalone replay session for Notes post-recording transcription of live-only cloud models.
+    /// Does not register in the History replay table or emit History progress events.
+    pub fn for_note(cancel: CancellationToken, sample_count: usize) -> Arc<Self> {
+        Arc::new(Self {
+            cancel,
+            progress: Mutex::new(ReplayProgress {
+                id: 0,
+                sent_seconds: 0.0,
+                duration_seconds: sample_count as f64 / SAMPLE_RATE as f64,
+                phase: "connecting",
+            }),
+            on_progress: Box::new(|_| {}),
+        })
+    }
+
     pub async fn cancelled(&self) {
         self.cancel.cancelled().await;
     }

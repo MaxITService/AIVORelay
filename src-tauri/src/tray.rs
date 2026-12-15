@@ -315,6 +315,8 @@ struct TrayShortcutItem {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct MenuInputs {
     busy: bool,
+    notes_enabled: bool,
+    note_recording: bool,
     /// A finished dictation's remainder waits for its window; "Cancel" discards it.
     live_output_waiting: bool,
     webviews_disabled: bool,
@@ -805,6 +807,8 @@ fn compute_desired(
         icon_path: desired_icon_path(get_current_theme(app), icon_state, icon_error),
         menu: MenuInputs {
             busy: icon_state.is_busy(),
+            notes_enabled: crate::settings::notes_enabled(&settings),
+            note_recording: crate::actions::is_note_recording(app),
             live_output_waiting: crate::live_output_buffer::has_waiting_remainder(),
             webviews_disabled: crate::webview_mode::webviews_disabled(),
             show_speech_only_mode_in_tray: settings.show_speech_only_mode_in_tray,
@@ -1076,7 +1080,24 @@ fn build_tray_menu(
         let notice = MenuItem::with_id(app, "active_notices", format!("⚠ {}", title.replace(['\n', '\r'], " ").chars().take(90).collect::<String>()), true, None::<&str>)?;
         menu.append(&notice)?;
     }
-    if inputs.busy || inputs.live_output_waiting {
+    if inputs.note_recording {
+        let stop_note_label = if strings.stop_note_recording.is_empty() {
+            "Stop & transcribe note"
+        } else {
+            &strings.stop_note_recording
+        };
+        let stop_note_i = MenuItem::with_id(
+            app,
+            "toggle_note_recording",
+            stop_note_label,
+            true,
+            None::<&str>,
+        )?;
+        let cancel_i = MenuItem::with_id(app, "cancel", &strings.cancel, true, None::<&str>)?;
+        menu.append(&separator()?)?;
+        menu.append(&stop_note_i)?;
+        menu.append(&cancel_i)?;
+    } else if inputs.busy || inputs.live_output_waiting {
         let cancel_i = MenuItem::with_id(app, "cancel", &strings.cancel, true, None::<&str>)?;
         menu.append(&separator()?)?;
         menu.append(&cancel_i)?;
@@ -1085,6 +1106,21 @@ fn build_tray_menu(
     menu.append(&separator()?)?;
     append_microphone_items(&menu, app, inputs)?;
     menu.append(&separator()?)?;
+    if inputs.notes_enabled && !inputs.busy && !inputs.webviews_disabled {
+        let record_note_label = if strings.record_note.is_empty() {
+            "Record note"
+        } else {
+            &strings.record_note
+        };
+        let record_note_i = MenuItem::with_id(
+            app,
+            "toggle_note_recording",
+            record_note_label,
+            true,
+            None::<&str>,
+        )?;
+        menu.append(&record_note_i)?;
+    }
     menu.append(&copy_last_transcript_i)?;
 
     if !inputs.busy {
@@ -1743,6 +1779,8 @@ mod tests {
             icon_path: get_icon_path(AppTheme::Dark, icon_state),
             menu: MenuInputs {
                 busy: icon_state.is_busy(),
+                notes_enabled: false,
+                note_recording: false,
                 live_output_waiting: false,
                 webviews_disabled: false,
                 show_speech_only_mode_in_tray: false,

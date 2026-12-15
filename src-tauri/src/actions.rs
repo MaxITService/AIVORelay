@@ -92,6 +92,9 @@ pub trait ShortcutAction: Send + Sync {
 // Transcribe Action
 struct TranscribeAction;
 pub const LIVE_SOUND_TRANSCRIPTION_BINDING_ID: &str = "live_sound_transcription";
+pub const NOTE_RECORD_BINDING_ID: &str = crate::settings::NOTE_RECORD_BINDING_ID;
+
+struct RecordNoteAction;
 
 struct AiReplaceSelectionAction;
 
@@ -2132,9 +2135,6 @@ pub async fn run_llm_post_process_benchmark(
     })
 }
 
-fn resolve_history_post_process_requested(
-    settings: &AppSettings,
-    profile: Option<&TranscriptionProfile>,
 /// Which LLM feature will most likely run once this recording ends, if its
 /// connection is worth warming up. `None` when the opt-in setting is off, the
 /// action never reaches an LLM, or the LLM step is not set up to run.
@@ -2199,6 +2199,9 @@ fn maybe_warm_post_process_connection(
     });
 }
 
+fn resolve_history_post_process_requested(
+    settings: &AppSettings,
+    profile: Option<&TranscriptionProfile>,
 ) -> bool {
     let enabled = profile
         .map(|p| p.llm_post_process_enabled)
@@ -2698,11 +2701,13 @@ fn start_recording_with_feedback_with_settings(
     // Capture the effective profile ID at recording start time.
     // This ensures transcription uses the profile that was active when recording started,
     // even if the user switches profiles mid-recording.
-    let captured_profile_id =
-        if binding_id == "transcribe" && settings.active_profile_id != "default" {
-            // Main transcribe shortcut with an active profile - capture that profile ID
-            Some(settings.active_profile_id.clone())
-        } else if binding_id.starts_with("transcribe_profile_") {
+    let captured_profile_id = if (binding_id == "transcribe"
+        || binding_id == NOTE_RECORD_BINDING_ID)
+        && settings.active_profile_id != "default"
+    {
+        // Main transcribe or note shortcut with an active profile - capture that profile ID
+        Some(settings.active_profile_id.clone())
+    } else if binding_id.starts_with("transcribe_profile_") {
             // Profile-specific shortcut - extract and capture the profile ID
             binding_id
                 .strip_prefix("transcribe_")
@@ -2824,7 +2829,10 @@ fn start_recording_with_feedback_with_settings(
         operation_id,
         audio_cancel_generation: rm.cancel_generation(),
     };
-    let use_live_streaming = should_use_live_streaming(&settings);
+    // Notes capture audio strictly locally and only transcribe on explicit Stop,
+    // so cancelling a note recording never sends audio to any remote provider.
+    let use_live_streaming =
+        should_use_live_streaming(&settings) && binding_id != NOTE_RECORD_BINDING_ID;
     let mut gemini_stream_callback: Option<crate::audio_toolkit::StreamFrameCallback> = None;
     if use_live_streaming {
         match settings.transcription_provider {
@@ -3049,6 +3057,12 @@ fn start_recording_with_feedback_with_settings(
 
         // Register cancel shortcut now that recording is confirmed
         session.register_cancel_shortcut();
+        maybe_warm_post_process_connection(
+            &settings,
+            binding_id,
+            captured_profile,
+            force_post_process || force_post_process_requested(binding_id),
+        );
         crate::recording_auto_stop::start_auto_stop_timer(app, binding_id, operation_id);
         if early_open_armed {
             // Presses the opening key once the hotkey modifiers are released; stops
@@ -3057,12 +3071,6 @@ fn start_recording_with_feedback_with_settings(
             crate::early_open::spawn_press_worker(operation_id, move || {
                 operation_stamp.is_current(&app_for_worker) && !operation_stamp.was_cancelled(&app_for_worker)
             });
-        maybe_warm_post_process_connection(
-            &settings,
-            binding_id,
-            captured_profile,
-            force_post_process || force_post_process_requested(binding_id),
-        );
         }
         if let Some(ticket) = tray_ticket {
             commit_tray_sync(app, ticket);
@@ -4678,7 +4686,9 @@ fn resolve_profile_for_binding<'a>(
     settings: &'a AppSettings,
     binding_id: &str,
 ) -> Option<&'a TranscriptionProfile> {
-    if (binding_id == "transcribe" || binding_id == LIVE_SOUND_TRANSCRIPTION_BINDING_ID)
+    if (binding_id == "transcribe"
+        || binding_id == LIVE_SOUND_TRANSCRIPTION_BINDING_ID
+        || binding_id == NOTE_RECORD_BINDING_ID)
         && settings.active_profile_id != "default"
     {
         return settings.transcription_profile(&settings.active_profile_id);
@@ -4998,6 +5008,10 @@ fn can_background_vercel_gemini_finalization(
 }
 
 #[cfg(test)]
+#[path = "actions_warmup_tests.rs"]
+mod warmup_tests;
+
+#[cfg(test)]
 mod stt_workflow_tests {
     use super::{
         preview_transcribe_start_from_snapshot, resolve_active_app_window_title,
@@ -5007,10 +5021,6 @@ mod stt_workflow_tests {
         should_release_vercel_gemini_after_streamed_output, LIVE_SOUND_TRANSCRIPTION_BINDING_ID,
     };
     use crate::active_app::ActiveAppContext;
-#[cfg(test)]
-#[path = "actions_warmup_tests.rs"]
-mod warmup_tests;
-
     use crate::settings::{
         get_default_settings, SttModelSelection, TranscriptionProfile, TranscriptionProvider,
     };
@@ -5647,6 +5657,7 @@ pub(crate) fn should_use_native_local_streaming(
     binding_id: &str,
 ) -> bool {
     binding_id != LIVE_SOUND_TRANSCRIPTION_BINDING_ID
+        && binding_id != NOTE_RECORD_BINDING_ID
         && local_model_supports_native_streaming(app, settings)
         && (should_route_output_to_preview(settings, profile)
             || native_streaming_live_output_enabled(settings))
@@ -5678,6 +5689,7 @@ fn should_use_local_preview_auto_flush(
     binding_id: &str,
 ) -> bool {
     binding_id != LIVE_SOUND_TRANSCRIPTION_BINDING_ID
+        && binding_id != NOTE_RECORD_BINDING_ID
         && settings.transcription_provider == TranscriptionProvider::Local
         && settings.local_preview_auto_flush_enabled
         && should_route_output_to_preview(settings, profile)
@@ -15495,12 +15507,390 @@ pub async fn preview_delete_last_char_action(app: AppHandle) -> Result<(), Strin
     preview_delete_action(app, PreviewDeleteMode::LastChar).await
 }
 
+#[derive(Clone, Debug, serde::Serialize, specta::Type)]
+pub struct NoteSttStatus {
+    pub ready: bool,
+    pub provider_label: String,
+    pub model_label: String,
+    pub issue: Option<String>,
+}
+
+pub(crate) fn is_note_recording(app: &AppHandle) -> bool {
+    session_manager::recording_operation_id(app, NOTE_RECORD_BINDING_ID).is_some()
+}
+
+pub(crate) fn is_note_transcribing(app: &AppHandle) -> bool {
+    let state = app.state::<ManagedSessionState>();
+    let guard = session_manager::lock_session_state(&state, "is_note_transcribing");
+    matches!(
+        &*guard,
+        session_manager::SessionState::Processing { binding_id, .. }
+            if binding_id == NOTE_RECORD_BINDING_ID
+    )
+}
+
+pub(crate) fn get_note_stt_status(app: &AppHandle) -> NoteSttStatus {
+    let raw_settings = get_settings(app);
+    let settings = match settings_for_history_transcription(raw_settings) {
+        Ok(resolved) => resolved,
+        Err(error) => {
+            return NoteSttStatus {
+                ready: false,
+                provider_label: "STT".to_string(),
+                model_label: String::new(),
+                issue: Some(error),
+            };
+        }
+    };
+    describe_note_stt_status(app, &settings)
+}
+
+fn describe_note_stt_status(app: &AppHandle, settings: &AppSettings) -> NoteSttStatus {
+    match settings.transcription_provider {
+        TranscriptionProvider::Local => {
+            let model_manager = app.state::<Arc<ModelManager>>();
+            let tm = app.state::<Arc<TranscriptionManager>>();
+            let model_id = settings.selected_model.trim();
+            if model_id.is_empty() {
+                return NoteSttStatus {
+                    ready: false,
+                    provider_label: "Local".to_string(),
+                    model_label: String::new(),
+                    issue: Some(
+                        "No speech-to-text model is selected. Open Models to choose one."
+                            .to_string(),
+                    ),
+                };
+            }
+            let model_info = model_manager.get_model_info(model_id);
+            let loaded = tm.get_current_model().as_deref() == Some(model_id) && tm.is_model_loaded();
+            let model_label = model_info
+                .as_ref()
+                .map(|m| m.name.clone())
+                .unwrap_or_else(|| model_id.to_string());
+            let issue = match model_info {
+                None => Some(format!(
+                    "Selected model '{model_id}' is not available. Open Models to choose another."
+                )),
+                Some(ref info) if info.is_downloaded || loaded => None,
+                Some(ref info) if info.is_downloading => Some(format!(
+                    "Model '{}' is still downloading. Wait for the download to finish.",
+                    info.name
+                )),
+                Some(ref info) => Some(format!(
+                    "Model '{}' is not downloaded yet. Open Models to download it.",
+                    info.name
+                )),
+            };
+            NoteSttStatus {
+                ready: issue.is_none(),
+                provider_label: "Local".to_string(),
+                model_label,
+                issue,
+            }
+        }
+        TranscriptionProvider::RemoteSoniox => {
+            let ready = crate::secure_keys::has_soniox_api_key();
+            NoteSttStatus {
+                ready,
+                provider_label: "Soniox".to_string(),
+                model_label: settings.soniox_model.clone(),
+                issue: (!ready).then(|| {
+                    "Soniox API key is not configured. Open Models to configure it.".to_string()
+                }),
+            }
+        }
+        TranscriptionProvider::RemoteDeepgram => {
+            let ready = crate::secure_keys::has_deepgram_api_key();
+            NoteSttStatus {
+                ready,
+                provider_label: "Deepgram".to_string(),
+                model_label: settings.deepgram_model.clone(),
+                issue: (!ready).then(|| {
+                    "Deepgram API key is not configured. Open Models to configure it.".to_string()
+                }),
+            }
+        }
+        TranscriptionProvider::RemoteOpenAiCompatible => {
+            let provider_label = match settings.remote_stt.provider_preset.as_str() {
+                "groq" => "Groq",
+                "openai" => "OpenAI",
+                "vercel" => "Vercel",
+                "google" => "Google",
+                crate::url_security::REMOTE_STT_PRESET_RESON8 => "Reson8",
+                "elevenlabs" => "ElevenLabs",
+                "codex" => "Codex",
+                "custom" => "Custom STT",
+                _ => "Remote STT",
+            }
+            .to_string();
+            let model_label = settings.remote_stt.model_id.clone();
+            let is_custom = settings.remote_stt.provider_preset == "custom";
+            let issue = if is_custom
+                && (settings.remote_stt.base_url.trim().is_empty()
+                    || settings.remote_stt.model_id.trim().is_empty())
+            {
+                Some("Custom STT endpoint or model is not configured. Open Models to configure it.".to_string())
+            } else if !is_custom
+                && !crate::managers::remote_stt_keys::has_remote_stt_api_key(&settings.remote_stt)
+            {
+                Some(format!(
+                    "{provider_label} API key is not configured. Open Models to configure it."
+                ))
+            } else {
+                None
+            };
+            NoteSttStatus {
+                ready: issue.is_none(),
+                provider_label,
+                model_label,
+                issue,
+            }
+        }
+    }
+}
+
+pub(crate) fn start_note_recording(app: &AppHandle) -> Result<(), String> {
+    if !crate::settings::notes_enabled(&get_settings(app)) {
+        return Err("Notes are turned off. Enable them in Debug → Experimental features.".to_string());
+    }
+    let notes_manager = app.state::<Arc<crate::managers::notes::NotesManager>>();
+
+    if crate::managers::live_sound_transcription::is_recording() {
+        let msg = "Finish the current Live Monitor session first.".to_string();
+        notes_manager.finish_with_error(None, msg.clone());
+        return Err(msg);
+    }
+
+    if !session_manager::is_idle(app) || session_manager::recording_start_is_blocked() {
+        let msg = if is_note_recording(app) {
+            "Note recording is already active.".to_string()
+        } else if is_note_transcribing(app) {
+            "Wait for the current note transcription to finish.".to_string()
+        } else {
+            "Finish the current dictation first.".to_string()
+        };
+        notes_manager.finish_with_error(None, msg.clone());
+        return Err(msg);
+    }
+
+    let settings = match settings_for_history_transcription(get_settings(app)) {
+        Ok(resolved) => resolved,
+        Err(error) => {
+            notes_manager.finish_with_error(None, error.clone());
+            return Err(error);
+        }
+    };
+
+    let status = describe_note_stt_status(app, &settings);
+    if let Some(issue) = status.issue {
+        notes_manager.finish_with_error(None, issue.clone());
+        return Err(issue);
+    }
+
+    if !start_recording_with_feedback_with_settings(
+        app,
+        NOTE_RECORD_BINDING_ID,
+        settings,
+        None,
+        false,
+        false,
+    ) {
+        let msg = "Could not start recording. Check your microphone and try again.".to_string();
+        notes_manager.finish_with_error(None, msg.clone());
+        return Err(msg);
+    }
+
+    let Some(operation_id) = session_manager::recording_operation_id(app, NOTE_RECORD_BINDING_ID)
+    else {
+        let msg = "Note recording session ended before capture started.".to_string();
+        notes_manager.finish_with_error(None, msg.clone());
+        return Err(msg);
+    };
+
+    notes_manager.begin_listening(operation_id);
+    crate::tray::refresh_tray_menu(app, None);
+    Ok(())
+}
+
+pub(crate) fn stop_and_transcribe_note_recording(app: &AppHandle) -> Result<(), String> {
+    let stop_context = prepare_stop_recording(app, NOTE_RECORD_BINDING_ID)
+        .ok_or_else(|| "No active note recording to stop.".to_string())?;
+
+    let StopRecordingContext {
+        operation_id,
+        captured_profile_id,
+        recording_settings,
+        ..
+    } = stop_context;
+
+    let notes_manager = Arc::clone(&app.state::<Arc<crate::managers::notes::NotesManager>>());
+    notes_manager.mark_stopping(operation_id);
+    crate::tray::refresh_tray_menu(app, None);
+
+    let ah = app.clone();
+    let rm = Arc::clone(&app.state::<Arc<AudioRecordingManager>>());
+
+    tauri::async_runtime::spawn(async move {
+        let mut finish_guard = FinishGuard::new(
+            ah.clone(),
+            NOTE_RECORD_BINDING_ID.to_string(),
+            operation_id,
+            recording_settings.transcription_provider == TranscriptionProvider::Local,
+        );
+
+        let rm_for_stop = Arc::clone(&rm);
+        let samples = match tauri::async_runtime::spawn_blocking(move || {
+            rm_for_stop.stop_recording_if_matches(NOTE_RECORD_BINDING_ID, operation_id)
+        })
+        .await
+        {
+            Ok(samples) => samples,
+            Err(error) => {
+                error!(
+                    "Audio stop task failed for note recording operation {}: {}",
+                    operation_id, error
+                );
+                None
+            }
+        };
+
+        if !finish_guard.is_current() {
+            finish_guard.finish();
+            return;
+        }
+
+        let Some(samples) = samples else {
+            notes_manager.finish_with_error(
+                Some(operation_id),
+                "No audio captured. Check your microphone and try again.".to_string(),
+            );
+            utils::hide_recording_overlay(&ah);
+            change_tray_icon(&ah, TrayIconState::Idle);
+            finish_guard.finish();
+            return;
+        };
+
+        let peak = samples.iter().fold(0.0_f32, |acc, &s| acc.max(s.abs()));
+        if samples.len() < 160 || peak <= 0.0 {
+            notes_manager.finish_with_error(
+                Some(operation_id),
+                "No sound recorded. Check your microphone and try again.".to_string(),
+            );
+            utils::hide_recording_overlay(&ah);
+            change_tray_icon(&ah, TrayIconState::Idle);
+            finish_guard.finish();
+            return;
+        }
+
+        let cancel_token = tokio_util::sync::CancellationToken::new();
+        notes_manager.mark_transcribing(operation_id, Some(cancel_token.clone()));
+
+        let transcription_result: Result<String, Option<String>> =
+            if should_use_live_streaming(&recording_settings) {
+                let replay = crate::managers::history_replay::HistoryReplay::for_note(
+                    cancel_token.clone(),
+                    samples.len(),
+                );
+                tokio::select! {
+                    biased;
+                    _ = replay.cancelled() => Err(None),
+                    result = perform_history_live_transcription(
+                        &ah,
+                        &samples,
+                        &recording_settings,
+                        &replay,
+                    ) => match result {
+                        Ok(text) => Ok(text),
+                        Err(err) if replay.is_cancelled()
+                            || err == crate::managers::history_replay::HISTORY_REPLAY_CANCELLED => Err(None),
+                        Err(err) => Err(Some(err)),
+                    }
+                }
+            } else {
+                match perform_transcription_for_profile_without_overlay(
+                    &ah,
+                    samples,
+                    captured_profile_id,
+                    &recording_settings,
+                )
+                .await
+                {
+                    TranscriptionOutcome::Success(text, _) => Ok(text),
+                    TranscriptionOutcome::Cancelled => Err(None),
+                    TranscriptionOutcome::Error { message, .. } => Err(Some(message)),
+                }
+            };
+
+        if !finish_guard.is_current() {
+            finish_guard.finish();
+            return;
+        }
+
+        match transcription_result {
+            Ok(text) => {
+                notes_manager.finish_with_transcription(operation_id, &text);
+            }
+            Err(Some(message)) => {
+                notes_manager.finish_with_error(Some(operation_id), message);
+            }
+            Err(None) => {
+                notes_manager.cancel_active();
+            }
+        }
+
+        utils::hide_recording_overlay(&ah);
+        change_tray_icon(&ah, TrayIconState::Idle);
+        finish_guard.finish();
+    });
+
+    Ok(())
+}
+
+pub(crate) fn toggle_note_recording(app: &AppHandle) -> Result<(), String> {
+    if is_note_recording(app) {
+        stop_and_transcribe_note_recording(app)
+    } else {
+        start_note_recording(app)
+    }
+}
+
+pub(crate) fn cancel_note_recording(app: &AppHandle) -> Result<(), String> {
+    let owns_session = is_note_recording(app) || is_note_transcribing(app);
+    if owns_session {
+        crate::utils::cancel_current_operation(app);
+    } else if let Some(notes_manager) = app.try_state::<Arc<crate::managers::notes::NotesManager>>()
+    {
+        notes_manager.cancel_active();
+    }
+    crate::tray::refresh_tray_menu(app, None);
+    Ok(())
+}
+
+impl ShortcutAction for RecordNoteAction {
+    fn is_instant(&self) -> bool {
+        true
+    }
+
+    fn start(&self, app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {
+        if let Err(err) = toggle_note_recording(app) {
+            warn!("RecordNoteAction shortcut toggle failed: {}", err);
+        }
+    }
+
+    fn stop(&self, _app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {}
+}
+
 // Static Action Map
 pub static ACTION_MAP: Lazy<HashMap<String, Arc<dyn ShortcutAction>>> = Lazy::new(|| {
     let mut map = HashMap::new();
     map.insert(
         "transcribe".to_string(),
         Arc::new(TranscribeAction) as Arc<dyn ShortcutAction>,
+    );
+    map.insert(
+        NOTE_RECORD_BINDING_ID.to_string(),
+        Arc::new(RecordNoteAction) as Arc<dyn ShortcutAction>,
     );
     map.insert(
         "send_to_extension".to_string(),

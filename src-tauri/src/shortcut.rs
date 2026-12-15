@@ -519,6 +519,7 @@ pub(crate) fn is_binding_enabled_for_settings(settings: &settings::AppSettings, 
         "send_to_extension_with_selection" => settings.send_to_extension_with_selection_enabled,
         "send_screenshot_to_extension" => settings.send_screenshot_to_extension_enabled,
         "voice_command" => settings.voice_command_enabled,
+        settings::NOTE_RECORD_BINDING_ID => settings::notes_enabled(settings),
         "read_clipboard" | "read_selection_tts" => settings.tts.enabled,
         "read_selection_direct_tts" => cfg!(target_os = "windows") && settings.tts.enabled,
         settings::TTS_PLAY_HISTORY_FALLBACK_BINDING_ID => {
@@ -3991,6 +3992,42 @@ pub fn change_update_checks_setting(app: AppHandle, enabled: bool) -> Result<(),
         }),
     );
 
+    Ok(())
+}
+
+/// False when this build never offers experimental Notes (Microsoft Store or packaged install).
+#[tauri::command]
+#[specta::specta]
+pub fn is_notes_available() -> bool {
+    crate::distribution::allows_experimental_notes()
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn change_beta_notes_enabled_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
+    if enabled && !crate::distribution::allows_experimental_notes() {
+        return Err("Notes are not available in this edition.".to_string());
+    }
+    if !enabled && crate::actions::is_note_recording(&app) {
+        crate::actions::cancel_note_recording(&app)?;
+    }
+    let mut settings = settings::get_settings(&app);
+    settings.beta_notes_enabled = enabled;
+    sync_feature_shortcut_registration(
+        &app,
+        &settings,
+        settings::NOTE_RECORD_BINDING_ID,
+        settings::notes_enabled(&settings),
+    )?;
+    settings::write_settings(&app, settings);
+    let _ = app.emit(
+        "settings-changed",
+        serde_json::json!({
+            "setting": "beta_notes_enabled",
+            "value": enabled
+        }),
+    );
+    crate::tray::refresh_tray_menu(&app, None);
     Ok(())
 }
 
