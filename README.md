@@ -73,6 +73,11 @@ Then after speech-to-text model produced text, it can be processed by LLM model 
 And also there are some other processings that can be made, like replacing any text by regular expression or some minor form of post processing.
 Then there are some additional features that you might want to use or not: like relaying your text to the ChatGPT, running commands, making text out of audio files, recording computer audio as text and so on. The app is complex but capable and you can make it simpler by not using some features.
 
+### 🎙️ GPT-6.3 Astra Speech-to-Text
+
+Dictate with OpenAI's GPT-6.3 Astra, which takes audio natively: it catches even the slightest whisper and handles accents well. Use it with your ChatGPT sign-in through the Codex app, an OpenAI key or OpenRouter; optional Fast mode and per-profile prompts.
+
+**Setup:** Models
 
 ### 🎚️ Transcription Profiles
 
@@ -304,7 +309,7 @@ AivoRelay passively monitors your "edit" key (default: **Backspace**). If you pr
 
 ### ☁️ Cloud STT Option
 
-Use Gemini 3.5 Transcribe, Gemini Live (via Google Direct or Vercel), Soniox, Deepgram, Groq, or other OpenAI-compatible APIs — or keep using local Whisper. Your choice!
+Use GPT-6.3 Astra, Gemini 3.5 Transcribe, Gemini Live (via Google Direct or Vercel), Soniox, Deepgram, Groq, or other OpenAI-compatible APIs — or keep using local Whisper. Your choice!
 
 - Fast cloud streaming with Gemini Live, Soniox, and Deepgram
 - No GPU? Use fast cloud APIs
