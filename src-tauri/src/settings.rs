@@ -4751,6 +4751,10 @@ pub struct AppSettings {
     /// Token budget for AI Replace extended thinking (min: 1024, default: 2048)
     #[serde(default = "default_reasoning_budget")]
     pub ai_replace_reasoning_budget: u32,
+    /// OFF modes learned from providers that rejected disabling reasoning, keyed by
+    /// provider id, endpoint and model. Managed by `llm_reasoning`; never holds secrets.
+    #[serde(default)]
+    pub learned_reasoning_modes: HashMap<String, crate::llm_reasoning::LearnedReasoningMode>,
     // ==================== Voice Command LLM Settings ====================
     /// Voice Command LLM provider ID (separate from post-processing)
     #[serde(default)]
@@ -7061,6 +7065,7 @@ pub fn get_default_settings() -> AppSettings {
         post_process_reasoning_budget: default_reasoning_budget(),
         ai_replace_reasoning_enabled: false,
         ai_replace_reasoning_budget: default_reasoning_budget(),
+        learned_reasoning_modes: HashMap::new(),
         // Voice Command LLM Settings
         voice_command_provider_id: None,
         voice_command_api_keys: SecretMap::default(),

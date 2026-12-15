@@ -267,7 +267,7 @@ See [[.AGENTS/non-windows-platforms|non-windows-platforms.md]].
 | File | Purpose |
 | --- | --- |
 | `TESTING.md` | Windows backend testing commands, harness notes, and documented test areas. |
-| `src-tauri/src/llm_client.rs` | LLM API client; SSE streaming with first-token time and a non-streaming retry when a provider or model rejects `stream`. |
+| `src-tauri/src/llm_client.rs` | LLM API client; SSE streaming with first-token time and a non-streaming retry when a provider or model rejects `stream`; Extended Thinking off walks the reasoning levels per model (`llm_reasoning.rs`: OpenRouter metadata, learned modes in settings). |
 | `src-tauri/src/managers/model.rs` | Local model definitions (`EngineType`), including transcribe.cpp catalog/capability metadata, latency-tuning family classification, custom GGUF discovery, Canary metadata, and GigaAM v3 directory-format migration. |
 | `src-tauri/src/managers/gguf_meta.rs` | GGUF metadata parser used to infer local transcribe.cpp model compatibility and capabilities. |
 | `src-tauri/src/managers/model_capabilities.rs` | Capability probe layer for catalog/custom transcribe.cpp models. |

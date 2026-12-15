@@ -1,3 +1,4 @@
+use crate::llm_reasoning::{self, LearnedReasoningMode, OffMode, RejectionKind};
 use crate::settings::PostProcessProvider;
 use crate::url_security::{canonical_llm_provider_base_url, is_loopback_host};
 use futures_util::StreamExt;
@@ -103,10 +104,6 @@ impl ChatCompletionRequest {
             reasoning: reasoning_options.reasoning,
             thinking: reasoning_options.thinking,
         }
-    }
-
-    fn without_reasoning_controls(model: &str, messages: Vec<ChatMessage>, stream: bool) -> Self {
-        Self::new(model, messages, stream, ReasoningRequestOptions::default())
     }
 
     fn has_reasoning_controls(&self) -> bool {
@@ -365,6 +362,152 @@ fn reasoning_request_options(
             }
         }
         _ => ReasoningRequestOptions::default(),
+    }
+}
+
+/// Providers whose OFF request can carry an explicit reasoning level.
+fn off_wire_escalates(provider: &PostProcessProvider) -> bool {
+    is_openrouter_provider(provider) || matches!(provider.id.as_str(), "custom" | "cerebras")
+}
+
+/// Request options for one OFF candidate. `OffMode::None` is the default OFF
+/// request, `OffMode::Omit` sends no reasoning controls, anything else is an
+/// explicit reasoning level on providers that take one.
+fn reasoning_request_options_for_mode(
+    provider: &PostProcessProvider,
+    model: &str,
+    reasoning: &ReasoningConfig,
+    mode: OffMode,
+) -> ReasoningRequestOptions {
+    match mode {
+        OffMode::Omit => ReasoningRequestOptions::default(),
+        OffMode::None => reasoning_request_options(provider, model, reasoning),
+        level if is_off_request(reasoning) && off_wire_escalates(provider) => {
+            let effort = level.effort().map(str::to_string);
+            if is_openrouter_provider(provider) {
+                ReasoningRequestOptions {
+                    reasoning: Some(ReasoningParams {
+                        effort,
+                        exclude: Some(true),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }
+            } else {
+                ReasoningRequestOptions {
+                    reasoning_effort: effort,
+                    ..Default::default()
+                }
+            }
+        }
+        _ => reasoning_request_options(provider, model, reasoning),
+    }
+}
+
+/// Extended Thinking is off and the app should actively disable reasoning.
+fn is_off_request(reasoning: &ReasoningConfig) -> bool {
+    !reasoning.enabled && reasoning.disable_by_default_on_compatible_providers
+}
+
+/// Ordered reasoning requests to try for one call, plus what is needed to learn.
+struct ReasoningPlan {
+    candidates: Vec<OffMode>,
+    /// Only OFF requests learn; Extended Thinking ON keeps its fail-soft retry.
+    learns: bool,
+    key: String,
+    epoch: u64,
+}
+
+fn reasoning_plan(
+    provider: &PostProcessProvider,
+    model: &str,
+    reasoning: &ReasoningConfig,
+    base_url: &str,
+) -> ReasoningPlan {
+    let key = llm_reasoning::learned_key(&provider.id, base_url, model);
+    let epoch = llm_reasoning::reset_epoch(&key);
+    let default_request = ChatCompletionRequest::new(
+        model,
+        Vec::new(),
+        false,
+        reasoning_request_options(provider, model, reasoning),
+    );
+    let may_drop = may_retry_without_reasoning(provider, reasoning, &default_request);
+
+    let candidates = if is_off_request(reasoning) {
+        let openrouter = is_openrouter_provider(provider);
+        let metadata = openrouter
+            .then(|| llm_reasoning::model_metadata(base_url, model))
+            .flatten();
+        let learned = llm_reasoning::learned_mode(&key);
+        llm_reasoning::off_candidates(&llm_reasoning::LadderInput {
+            escalates: off_wire_escalates(provider),
+            metadata: metadata.as_ref(),
+            learned: learned.as_ref(),
+            default_has_controls: may_drop,
+            keep_default: default_request.has_reasoning_controls() && !may_drop,
+        })
+    } else if may_drop {
+        vec![OffMode::None, OffMode::Omit]
+    } else {
+        vec![OffMode::None]
+    };
+
+    ReasoningPlan {
+        candidates,
+        learns: is_off_request(reasoning),
+        key,
+        epoch,
+    }
+}
+
+/// What Extended Thinking will do for this provider and model, for the settings UI.
+pub fn model_reasoning_status(
+    provider: &PostProcessProvider,
+    model: &str,
+) -> Result<llm_reasoning::ModelReasoningStatus, String> {
+    let base_url = canonical_llm_provider_base_url(provider)?;
+    let off = ReasoningConfig::from_user_toggle(false, 0);
+    let plan = reasoning_plan(provider, model, &off, &base_url);
+    let metadata = is_openrouter_provider(provider)
+        .then(|| llm_reasoning::model_metadata(&base_url, model))
+        .flatten();
+    let learned = llm_reasoning::learned_mode(&plan.key);
+    Ok(llm_reasoning::status_from_candidates(
+        &plan.candidates,
+        metadata.as_ref(),
+        learned.as_ref(),
+    ))
+}
+
+/// Forgets the remembered OFF mode of one provider and model.
+pub fn reset_learned_reasoning_mode(
+    provider: &PostProcessProvider,
+    model: &str,
+) -> Result<(), String> {
+    let base_url = canonical_llm_provider_base_url(provider)?;
+    llm_reasoning::reset_learned(&llm_reasoning::learned_key(&provider.id, &base_url, model));
+    Ok(())
+}
+
+/// Downloads the OpenRouter model catalog (reasoning metadata included) unless a
+/// fresh copy exists or a download is already running. A failed download keeps
+/// the previous snapshot.
+pub async fn ensure_openrouter_metadata(provider: &PostProcessProvider, api_key: String) {
+    if !is_openrouter_provider(provider) {
+        return;
+    }
+    let Ok(base_url) = canonical_llm_provider_base_url(provider) else {
+        return;
+    };
+    if llm_reasoning::catalog_is_fresh(&base_url) {
+        return;
+    }
+    let Some(_guard) = llm_reasoning::begin_refresh(&base_url) else {
+        return;
+    };
+    if let Err(error) = fetch_models_at_base_url(provider, api_key, &base_url).await {
+        warn!("Could not refresh OpenRouter reasoning metadata: {error}");
     }
 }
 
@@ -917,6 +1060,21 @@ async fn send_chat_completion_with_messages_at_base_url(
     reasoning: ReasoningConfig,
     base_url: &str,
 ) -> Result<Option<String>, String> {
+    send_chat_completion_resuming(provider, api_key, model, messages, reasoning, base_url, None)
+        .await
+}
+
+/// `resume_mode` carries an OFF mode a streaming attempt already found after
+/// genuine reasoning rejections, so this request does not repeat them.
+async fn send_chat_completion_resuming(
+    provider: &PostProcessProvider,
+    api_key: String,
+    model: &str,
+    messages: Vec<ChatMessage>,
+    reasoning: ReasoningConfig,
+    base_url: &str,
+    resume_mode: Option<OffMode>,
+) -> Result<Option<String>, String> {
     let url = format!("{}/chat/completions", base_url);
 
     debug!(
@@ -925,95 +1083,25 @@ async fn send_chat_completion_with_messages_at_base_url(
     );
 
     let client = create_client(provider, &api_key)?;
-
-    let reasoning_options = reasoning_request_options(provider, model, &reasoning);
-
-    let reasoning_key = streaming_support_key(base_url, model);
-    let request_body = request_skipping_rejected_reasoning(
+    let attempt = send_with_reasoning_fallback(
+        &client,
+        &url,
         provider,
         model,
         &messages,
         false,
         &reasoning,
-        &reasoning_key,
-        reasoning_options,
-    );
+        base_url,
+        resume_mode,
+    )
+    .await?;
 
-    let response = client
-        .post(&url)
-        .json(&request_body)
-        .send()
-        .await
-        .map_err(|e| report_reqwest_error("HTTP request failed", &e))?;
-    let status = response.status();
-    debug!(
-        "Chat completion response received with status {} over {:?} from {}",
-        status,
-        response.version(),
-        sanitized_url(response.url())
-    );
-
-    // Fail-soft retry: on 400/422, retry without optional reasoning controls.
-    if may_reject_reasoning(status)
-        && may_retry_without_reasoning(provider, &reasoning, &request_body)
-    {
-        let error_text = response.text().await.unwrap_or_else(|e| {
-            report_reqwest_error("Failed to read reasoning rejection response", &e)
-        });
-        warn!(
-            "Reasoning-configured request failed with status {}: {}. Retrying without reasoning controls",
-            status, error_text
-        );
-
-        // Retry without reasoning
-        let fallback_request =
-            ChatCompletionRequest::without_reasoning_controls(model, messages, false);
-
-        let fallback_response = client
-            .post(&url)
-            .json(&fallback_request)
-            .send()
-            .await
-            .map_err(|e| report_reqwest_error("HTTP retry failed", &e))?;
-
-        let fallback_status = fallback_response.status();
-        debug!(
-            "Chat completion retry response received with status {} over {:?} from {}",
-            fallback_status,
-            fallback_response.version(),
-            sanitized_url(fallback_response.url())
-        );
-        if !fallback_status.is_success() {
-            let fallback_error = fallback_response
-                .text()
-                .await
-                .unwrap_or_else(|e| report_reqwest_error("Failed to read retry error", &e));
-            return Err(format!(
-                "API request failed with status {}: {}",
-                fallback_status, fallback_error
-            ));
+    let response = match attempt.outcome {
+        AttemptOutcome::Success(response) => response,
+        AttemptOutcome::Failed { status, body } => {
+            return Err(format!("API request failed with status {}: {}", status, body));
         }
-
-        remember_reasoning_controls_rejected(&reasoning, reasoning_key);
-
-        let completion: ChatCompletionResponse = fallback_response
-            .json()
-            .await
-            .map_err(|e| report_reqwest_error("Failed to parse retry response", &e))?;
-
-        return Ok(extract_completion_content(&completion));
-    }
-
-    if !status.is_success() {
-        let error_text = response
-            .text()
-            .await
-            .unwrap_or_else(|e| report_reqwest_error("Failed to read API error response", &e));
-        return Err(format!(
-            "API request failed with status {}: {}",
-            status, error_text
-        ));
-    }
+    };
 
     let completion: ChatCompletionResponse = response
         .json()
@@ -1021,6 +1109,131 @@ async fn send_chat_completion_with_messages_at_base_url(
         .map_err(|e| report_reqwest_error("Failed to parse API response", &e))?;
 
     Ok(extract_completion_content(&completion))
+}
+
+enum AttemptOutcome {
+    Success(reqwest::Response),
+    Failed {
+        status: reqwest::StatusCode,
+        body: String,
+    },
+}
+
+struct ReasoningAttempt {
+    outcome: AttemptOutcome,
+    /// Set when earlier candidates were genuinely rejected: the mode in effect
+    /// when this attempt ended.
+    resolved_mode: Option<OffMode>,
+}
+
+/// Sends one chat request, walking through the reasoning candidates for this
+/// provider and model. Moves on only when the provider rejects the reasoning
+/// part of the request with a 400/422. After a genuine OFF rejection, the first
+/// candidate that works is remembered. Rebuilds the request from the original
+/// messages for each candidate, keeping `stream`.
+#[allow(clippy::too_many_arguments)]
+async fn send_with_reasoning_fallback(
+    client: &ProviderClient,
+    url: &str,
+    provider: &PostProcessProvider,
+    model: &str,
+    messages: &[ChatMessage],
+    stream: bool,
+    reasoning: &ReasoningConfig,
+    base_url: &str,
+    resume_mode: Option<OffMode>,
+) -> Result<ReasoningAttempt, String> {
+    let plan = reasoning_plan(provider, model, reasoning, base_url);
+    let mut candidates = plan.candidates.clone();
+    let mut rejected_any = false;
+    if let Some(mode) = resume_mode {
+        candidates.retain(|candidate| *candidate != mode);
+        candidates.insert(0, mode);
+        rejected_any = true;
+    }
+    let mut whole_parameter_rejected = false;
+    let mut index = 0;
+
+    loop {
+        let mode = candidates[index];
+        let options = reasoning_request_options_for_mode(provider, model, reasoning, mode);
+        let request = ChatCompletionRequest::new(model, messages.to_vec(), stream, options);
+
+        let response = client
+            .post(url)
+            .json(&request)
+            .send()
+            .await
+            .map_err(|e| {
+                report_reqwest_error(
+                    if stream {
+                        "HTTP streaming request failed"
+                    } else {
+                        "HTTP request failed"
+                    },
+                    &e,
+                )
+            })?;
+        let status = response.status();
+        debug!(
+            "Chat completion response received with status {} over {:?} from {}",
+            status,
+            response.version(),
+            sanitized_url(response.url())
+        );
+
+        if status.is_success() {
+            if plan.learns && rejected_any {
+                info!(
+                    "Reasoning mode {:?} worked after the provider rejected a simpler one; remembering it",
+                    mode
+                );
+                llm_reasoning::learn(
+                    &plan.key,
+                    LearnedReasoningMode {
+                        mode,
+                        disable_rejected: whole_parameter_rejected && mode == OffMode::Omit,
+                    },
+                    plan.epoch,
+                );
+            }
+            return Ok(ReasoningAttempt {
+                outcome: AttemptOutcome::Success(response),
+                resolved_mode: rejected_any.then_some(mode),
+            });
+        }
+
+        let body = response
+            .text()
+            .await
+            .unwrap_or_else(|e| report_reqwest_error("Failed to read API error response", &e));
+        if index + 1 < candidates.len() && may_reject_reasoning(status) {
+            let kind = if plan.learns {
+                llm_reasoning::classify_rejection(status.as_u16(), &body)
+            } else {
+                RejectionKind::Level
+            };
+            if kind != RejectionKind::Unrelated {
+                warn!(
+                    "Request with reasoning mode {:?} failed with status {}: {}. Trying the next reasoning mode",
+                    mode, status, body
+                );
+                rejected_any = true;
+                if kind == RejectionKind::WholeParameter {
+                    whole_parameter_rejected = true;
+                    index = llm_reasoning::skip_to_omit(&candidates, index);
+                } else {
+                    index += 1;
+                }
+                continue;
+            }
+        }
+
+        return Ok(ReasoningAttempt {
+            outcome: AttemptOutcome::Failed { status, body },
+            resolved_mode: rejected_any.then_some(mode),
+        });
+    }
 }
 
 /// Answer text from a streamed chat completion.
@@ -1108,53 +1321,6 @@ fn remember_streaming_unsupported(key: String) {
     }
 }
 
-/// Endpoint/model pairs that rejected a request with reasoning disabled but
-/// answered the retry without reasoning controls. Later requests with
-/// reasoning off skip the doomed first attempt.
-static REASONING_CONTROLS_REJECTED: LazyLock<Mutex<HashSet<String>>> =
-    LazyLock::new(Default::default);
-
-fn reasoning_controls_known_rejected(key: &str) -> bool {
-    REASONING_CONTROLS_REJECTED
-        .lock()
-        .map(|keys| keys.contains(key))
-        .unwrap_or(false)
-}
-
-/// Call after a retry without reasoning controls succeeded. Only the
-/// reasoning-off case is remembered, so enabling Extended Thinking still sends
-/// its controls.
-fn remember_reasoning_controls_rejected(reasoning: &ReasoningConfig, key: String) {
-    if reasoning.enabled {
-        return;
-    }
-    if let Ok(mut keys) = REASONING_CONTROLS_REJECTED.lock() {
-        keys.insert(key);
-    }
-}
-
-/// Builds the request, dropping reasoning controls up front when this model is
-/// known to reject them with reasoning off (and dropping them is allowed).
-fn request_skipping_rejected_reasoning(
-    provider: &PostProcessProvider,
-    model: &str,
-    messages: &[ChatMessage],
-    stream: bool,
-    reasoning: &ReasoningConfig,
-    key: &str,
-    reasoning_options: ReasoningRequestOptions,
-) -> ChatCompletionRequest {
-    let request = ChatCompletionRequest::new(model, messages.to_vec(), stream, reasoning_options);
-    if !reasoning.enabled
-        && reasoning_controls_known_rejected(key)
-        && may_retry_without_reasoning(provider, reasoning, &request)
-    {
-        info!("Reasoning controls were rejected earlier for this model; sending without them");
-        return ChatCompletionRequest::without_reasoning_controls(model, messages.to_vec(), stream);
-    }
-    request
-}
-
 /// Statuses with which servers refuse a request they cannot stream. Auth,
 /// rate-limit and server errors would fail the same way without streaming.
 fn may_reject_streaming(status: reqwest::StatusCode) -> bool {
@@ -1186,90 +1352,43 @@ async fn stream_chat_completion_with_messages_at_base_url(
     );
 
     let client = create_client(provider, &api_key)?;
-    let reasoning_options = reasoning_request_options(provider, model, &reasoning);
-    let reasoning_key = support_key.clone();
-    let request_body = request_skipping_rejected_reasoning(
-        provider,
-        model,
-        &messages,
-        true,
-        &reasoning,
-        &reasoning_key,
-        reasoning_options,
-    );
+    let attempt = send_with_reasoning_fallback(
+        &client, &url, provider, model, &messages, true, &reasoning, base_url, None,
+    )
+    .await?;
 
-    let mut response = client
-        .post(&url)
-        .json(&request_body)
-        .send()
-        .await
-        .map_err(|e| report_reqwest_error("HTTP streaming request failed", &e))?;
-    let mut status = response.status();
-    debug!(
-        "Streaming chat completion response received with status {} over {:?} from {}",
-        status,
-        response.version(),
-        sanitized_url(response.url())
-    );
+    let response = match attempt.outcome {
+        AttemptOutcome::Success(response) => response,
+        AttemptOutcome::Failed { status, body } => {
+            if !may_reject_streaming(status) {
+                return Err(format!(
+                    "API request failed with status {}: {}",
+                    status, body
+                ));
+            }
 
-    // Fail-soft retry, as for regular requests: on 400/422, retry without reasoning controls.
-    if may_reject_reasoning(status)
-        && may_retry_without_reasoning(provider, &reasoning, &request_body)
-    {
-        let error_text = response.text().await.unwrap_or_else(|e| {
-            report_reqwest_error("Failed to read reasoning rejection response", &e)
-        });
-        warn!(
-            "Reasoning-configured streaming request failed with status {}: {}. Retrying without reasoning controls",
-            status, error_text
-        );
-
-        let fallback_request =
-            ChatCompletionRequest::without_reasoning_controls(model, messages.clone(), true);
-        response = client
-            .post(&url)
-            .json(&fallback_request)
-            .send()
+            warn!(
+                "Streaming request failed with status {}: {}. Retrying without streaming",
+                status, body
+            );
+            let result = send_chat_completion_resuming(
+                provider,
+                api_key,
+                model,
+                messages,
+                reasoning,
+                base_url,
+                attempt.resolved_mode,
+            )
             .await
-            .map_err(|e| report_reqwest_error("HTTP streaming retry failed", &e))?;
-        status = response.status();
-        debug!(
-            "Streaming chat completion retry response received with status {} over {:?} from {}",
-            status,
-            response.version(),
-            sanitized_url(response.url())
-        );
-        if status.is_success() {
-            remember_reasoning_controls_rejected(&reasoning, reasoning_key);
+            .map(|content| completion_from_regular_answer(content, on_content));
+            if result.is_ok() {
+                info!("Streaming is not supported for this model; later requests will not stream");
+                remember_streaming_unsupported(support_key);
+            }
+            return result;
         }
-    }
-
-    if !status.is_success() {
-        let error_text = response
-            .text()
-            .await
-            .unwrap_or_else(|e| report_reqwest_error("Failed to read API error response", &e));
-        if !may_reject_streaming(status) {
-            return Err(format!(
-                "API request failed with status {}: {}",
-                status, error_text
-            ));
-        }
-
-        warn!(
-            "Streaming request failed with status {}: {}. Retrying without streaming",
-            status, error_text
-        );
-        let result = complete_without_streaming(
-            provider, api_key, model, messages, reasoning, base_url, on_content,
-        )
-        .await;
-        if result.is_ok() {
-            info!("Streaming is not supported for this model; later requests will not stream");
-            remember_streaming_unsupported(support_key);
-        }
-        return result;
-    }
+    };
 
     let (completion, answered_without_streaming) =
         read_completion_stream(response, on_content).await?;
@@ -1293,16 +1412,24 @@ async fn complete_without_streaming(
         provider, api_key, model, messages, reasoning, base_url,
     )
     .await?;
+    Ok(completion_from_regular_answer(content, on_content))
+}
+
+/// Delivers a regular (non-streamed) answer to the streaming callback as one piece.
+fn completion_from_regular_answer(
+    content: Option<String>,
+    on_content: &mut (dyn FnMut(&str) -> bool + Send),
+) -> StreamedCompletion {
     let stopped = match content.as_deref() {
         Some(text) if !text.is_empty() => !on_content(text),
         _ => false,
     };
-    Ok(StreamedCompletion {
+    StreamedCompletion {
         content,
         first_token_at: None,
         streamed: false,
         stopped,
-    })
+    }
 }
 
 /// Reads a response to a streaming request. Returns whether the provider
@@ -1680,16 +1807,22 @@ fn anthropic_models_page_url(
 struct ModelsPage {
     models: Vec<String>,
     next_after_id: Option<String>,
+    /// OpenRouter's `reasoning` object per model id; empty for other providers.
+    reasoning: HashMap<String, llm_reasoning::ModelReasoningMetadata>,
 }
 
 fn parse_models_page(parsed: &Value) -> ModelsPage {
     let mut models = Vec::new();
+    let mut reasoning = HashMap::new();
 
     // Handle OpenAI / Anthropic format: { data: [ { id: "..." }, ... ] }
     if let Some(data) = parsed.get("data").and_then(|d| d.as_array()) {
         for entry in data {
             if let Some(id) = entry.get("id").and_then(|i| i.as_str()) {
                 models.push(id.to_string());
+                if let Some(metadata) = llm_reasoning::parse_reasoning_metadata(entry) {
+                    reasoning.insert(id.trim().to_string(), metadata);
+                }
             } else if let Some(name) = entry.get("name").and_then(|n| n.as_str()) {
                 models.push(name.to_string());
             }
@@ -1722,6 +1855,7 @@ fn parse_models_page(parsed: &Value) -> ModelsPage {
     ModelsPage {
         models,
         next_after_id,
+        reasoning,
     }
 }
 
@@ -1769,7 +1903,11 @@ async fn fetch_models_at_base_url(
 
     if provider.id != "anthropic" {
         let parsed = fetch_models_page_json(&client, &base_models_url).await?;
-        return Ok(parse_models_page(&parsed).models);
+        let page = parse_models_page(&parsed);
+        if is_openrouter_provider(provider) {
+            llm_reasoning::store_catalog(base_url, page.reasoning);
+        }
+        return Ok(page.models);
     }
 
     let mut models = Vec::new();
@@ -1810,6 +1948,7 @@ async fn fetch_models_at_base_url(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::llm_reasoning::ModelReasoningMetadata;
     use std::fmt;
 
     /// LLM keys (Authorization, x-api-key, api-key) never follow a redirect to
@@ -2420,9 +2559,9 @@ mod tests {
 
         assert_eq!(result.unwrap().content.as_deref(), Some("ok"));
         assert_eq!(pieces, vec!["ok"]);
-        assert!(first.body.get("reasoning").is_some());
+        assert_eq!(first.body["reasoning"]["effort"], "none");
         assert_eq!(retry.body["stream"], true);
-        assert!(retry.body.get("reasoning").is_none());
+        assert_eq!(retry.body["reasoning"]["effort"], "minimal");
     }
 
     #[tokio::test]
@@ -3417,12 +3556,15 @@ mod tests {
         );
         assert!(repeat_requests.try_recv().is_err());
     }
-    /// Mock that answers 400 "Reasoning is mandatory..." whenever the body has
-    /// a `reasoning` key, otherwise 200 (JSON, or SSE when stream=true).
-    /// Records (has_reasoning, stream) for each request. Connection: close.
-    async fn serve_reasoning_mandatory_mock() -> (
+    /// Mock provider with a fixed set of accepted reasoning requests. The
+    /// label is the `reasoning.effort` value, "-" when the key is absent, and
+    /// "on" for any other reasoning object. Everything else answers 400
+    /// "Reasoning is mandatory...". Records (reasoning object, stream).
+    async fn serve_effort_mock(
+        accepted: &'static [&'static str],
+    ) -> (
         String,
-        std::sync::Arc<std::sync::Mutex<Vec<(bool, bool)>>>,
+        std::sync::Arc<std::sync::Mutex<Vec<(serde_json::Value, bool)>>>,
     ) {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
@@ -3436,10 +3578,19 @@ mod tests {
                 let seen = seen_task.clone();
                 tokio::spawn(async move {
                     let request = read_captured_json_request(&mut stream).await;
-                    let has_reasoning = request.body.get("reasoning").is_some();
+                    let reasoning = request
+                        .body
+                        .get("reasoning")
+                        .cloned()
+                        .unwrap_or(serde_json::Value::Null);
+                    let label = match reasoning.get("effort").and_then(|v| v.as_str()) {
+                        Some(effort) => effort,
+                        None if reasoning.is_null() => "-",
+                        None => "on",
+                    };
                     let streaming = request.body["stream"] == true;
-                    seen.lock().unwrap().push((has_reasoning, streaming));
-                    let (status, content_type, body) = if has_reasoning {
+                    seen.lock().unwrap().push((reasoning.clone(), streaming));
+                    let (status, content_type, body) = if !accepted.contains(&label) {
                         (
                             "400 Bad Request",
                             "application/json",
@@ -3470,6 +3621,40 @@ mod tests {
         (format!("http://{address}"), seen)
     }
 
+    type EffortLog = std::sync::Arc<std::sync::Mutex<Vec<(serde_json::Value, bool)>>>;
+
+    /// Request log reduced to (label, stream) pairs.
+    fn labels(seen: &EffortLog) -> Vec<(String, bool)> {
+        seen.lock()
+            .unwrap()
+            .iter()
+            .map(|(reasoning, streaming)| {
+                let label = match reasoning.get("effort").and_then(|v| v.as_str()) {
+                    Some(effort) => effort.to_string(),
+                    None if reasoning.is_null() => "-".to_string(),
+                    None => "on".to_string(),
+                };
+                (label, *streaming)
+            })
+            .collect()
+    }
+
+    fn expected(items: &[(&str, bool)]) -> Vec<(String, bool)> {
+        items.iter().map(|(l, s)| (l.to_string(), *s)).collect()
+    }
+
+    fn off_reasoning() -> ReasoningConfig {
+        ReasoningConfig::from_user_toggle(false, 2048)
+    }
+
+    fn catalog_entry(mandatory: bool, efforts: &[&str]) -> ModelReasoningMetadata {
+        ModelReasoningMetadata {
+            mandatory,
+            supported_efforts: efforts.iter().map(|e| e.to_string()).collect(),
+            default_effort: None,
+        }
+    }
+
     async fn send_at(
         provider: &PostProcessProvider,
         model: &str,
@@ -3488,73 +3673,300 @@ mod tests {
         .unwrap()
     }
 
+    #[test]
+    fn models_page_collects_reasoning_metadata_and_skips_malformed_entries() {
+        let page = parse_models_page(&serde_json::json!({"data": [
+            {"id": "google/gemini-3.5-flash",
+             "reasoning": {"mandatory": true, "supported_efforts": ["high", "minimal"]}},
+            {"id": "qwen/qwen3", "reasoning": {"mandatory": false}},
+            {"id": "plain/model"},
+            {"id": "broken/model", "reasoning": "yes"}
+        ]}));
+        assert_eq!(page.models.len(), 4);
+        assert!(page.reasoning["google/gemini-3.5-flash"].mandatory);
+        assert!(!page.reasoning["qwen/qwen3"].mandatory);
+        assert!(!page.reasoning.contains_key("plain/model"));
+        assert!(!page.reasoning.contains_key("broken/model"));
+    }
+
     #[tokio::test]
-    async fn rejected_reasoning_controls_are_remembered_without_streaming() {
-        let (base_url, seen) = serve_reasoning_mandatory_mock().await;
+    async fn fetching_openrouter_models_fills_the_reasoning_catalog() {
+        let body = r#"{"data":[{"id":"google/gemini-3.5-flash","reasoning":{"mandatory":true,"supported_efforts":["low","minimal"]}}]}"#;
+        let (base_url, _requests) = serve_get_responses(vec![("200 OK", body.to_string())]).await;
+        let models = fetch_models_at_base_url(
+            &test_provider("openrouter"),
+            "not-a-real-key".to_string(),
+            &base_url,
+        )
+        .await
+        .unwrap();
+        assert_eq!(models, vec!["google/gemini-3.5-flash"]);
+        let metadata = llm_reasoning::model_metadata(&base_url, "google/gemini-3.5-flash").unwrap();
+        assert!(metadata.mandatory);
+        assert!(llm_reasoning::catalog_is_fresh(&base_url));
+    }
+
+    #[tokio::test]
+    async fn off_walks_none_minimal_low_and_remembers_the_first_level_that_works() {
         let provider = test_provider("openrouter");
-        let model = "remember-rejection/non-streaming";
-        for _ in 0..2 {
-            let reasoning = ReasoningConfig::from_user_toggle(false, 2048);
-            let result = send_at(&provider, model, reasoning, &base_url).await;
-            assert_eq!(result.as_deref(), Some("ok"));
+        for (accepted, model, first, later) in [
+            (
+                &["minimal"][..],
+                "ladder/minimal",
+                vec!["none", "minimal"],
+                vec!["minimal"],
+            ),
+            (
+                &["low"][..],
+                "ladder/low",
+                vec!["none", "minimal", "low"],
+                vec!["low"],
+            ),
+            (
+                &["-"][..],
+                "ladder/omit",
+                vec!["none", "minimal", "low", "-"],
+                vec!["-"],
+            ),
+        ] {
+            let (base_url, seen) = serve_effort_mock(accepted).await;
+            assert_eq!(
+                send_at(&provider, model, off_reasoning(), &base_url).await.as_deref(),
+                Some("ok")
+            );
+            assert_eq!(
+                labels(&seen),
+                first.iter().map(|l| (l.to_string(), false)).collect::<Vec<_>>()
+            );
+            seen.lock().unwrap().clear();
+            send_at(&provider, model, off_reasoning(), &base_url).await;
+            assert_eq!(
+                labels(&seen),
+                later.iter().map(|l| (l.to_string(), false)).collect::<Vec<_>>()
+            );
         }
+    }
+
+    #[tokio::test]
+    async fn a_model_that_accepts_none_is_asked_once() {
+        let (base_url, seen) = serve_effort_mock(&["none"]).await;
+        let provider = test_provider("openrouter");
+        send_at(&provider, "ladder/optional", off_reasoning(), &base_url).await;
+        assert_eq!(labels(&seen), expected(&[("none", false)]));
+        let key = llm_reasoning::learned_key("openrouter", &base_url, "ladder/optional");
+        assert!(llm_reasoning::learned_mode(&key).is_none());
+    }
+
+    #[tokio::test]
+    async fn streaming_walks_the_same_ladder_and_shares_the_result_with_regular_requests() {
+        let (base_url, seen) = serve_effort_mock(&["low"]).await;
+        let provider = test_provider("openrouter");
+        let model = "ladder/shared";
+        let (result, pieces) = stream_at(&provider, model, off_reasoning(), &base_url).await;
+        assert_eq!(result.unwrap().content.as_deref(), Some("ok"));
+        assert_eq!(pieces, vec!["ok"]);
+        send_at(&provider, model, off_reasoning(), &base_url).await;
+        let (result, _) = stream_at(&provider, model, off_reasoning(), &base_url).await;
+        result.unwrap();
         assert_eq!(
-            seen.lock().unwrap().clone(),
-            vec![(true, false), (false, false), (false, false)]
+            labels(&seen),
+            expected(&[
+                ("none", true),
+                ("minimal", true),
+                ("low", true),
+                ("low", false),
+                ("low", true),
+            ])
         );
     }
 
     #[tokio::test]
-    async fn rejected_reasoning_controls_are_remembered_with_streaming() {
-        let (base_url, seen) = serve_reasoning_mandatory_mock().await;
+    async fn catalog_metadata_picks_the_lowest_allowed_level_without_probing() {
         let provider = test_provider("openrouter");
-        let model = "remember-rejection/streaming";
-        for _ in 0..2 {
-            let reasoning = ReasoningConfig::from_user_toggle(false, 2048);
-            let (result, pieces) = stream_at(&provider, model, reasoning, &base_url).await;
-            assert_eq!(result.unwrap().content.as_deref(), Some("ok"));
-            assert_eq!(pieces, vec!["ok"]);
+        for (efforts, accepted, model, level) in [
+            (
+                &["low", "medium", "high", "minimal"][..],
+                &["minimal"][..],
+                "google/gemini-3.5-flash",
+                "minimal",
+            ),
+            (
+                &["high", "low", "medium"][..],
+                &["low"][..],
+                "google/gemini-3.7-flash",
+                "low",
+            ),
+        ] {
+            let (base_url, seen) = serve_effort_mock(accepted).await;
+            let mut models = HashMap::new();
+            models.insert(model.to_string(), catalog_entry(true, efforts));
+            llm_reasoning::store_catalog(&base_url, models);
+            send_at(&provider, model, off_reasoning(), &base_url).await;
+            let log = seen.lock().unwrap().clone();
+            assert_eq!(
+                log,
+                vec![(serde_json::json!({"effort": level, "exclude": true}), false)]
+            );
+            let key = llm_reasoning::learned_key("openrouter", &base_url, model);
+            assert!(llm_reasoning::learned_mode(&key).is_none());
         }
+    }
+
+    #[tokio::test]
+    async fn optional_catalog_entry_sends_none_with_exclude() {
+        let (base_url, seen) = serve_effort_mock(&["none"]).await;
+        let provider = test_provider("openrouter");
+        let mut models = HashMap::new();
+        models.insert("qwen/qwen3-next".to_string(), catalog_entry(false, &["low", "high"]));
+        llm_reasoning::store_catalog(&base_url, models);
+        send_at(&provider, "qwen/qwen3-next", off_reasoning(), &base_url).await;
         assert_eq!(
             seen.lock().unwrap().clone(),
-            vec![(true, true), (false, true), (false, true)]
+            vec![(serde_json::json!({"effort": "none", "exclude": true}), false)]
         );
     }
 
     #[tokio::test]
-    async fn remembered_rejection_is_shared_between_streaming_and_regular_requests() {
-        let (base_url, seen) = serve_reasoning_mandatory_mock().await;
+    async fn contradicting_catalog_falls_through_to_omit_and_is_learned() {
+        let (base_url, seen) = serve_effort_mock(&["-"]).await;
         let provider = test_provider("openrouter");
-        let model = "remember-rejection/shared";
-        let (result, _) = stream_at(
+        let model = "ladder/contradiction";
+        let mut models = HashMap::new();
+        models.insert(model.to_string(), catalog_entry(true, &["low"]));
+        llm_reasoning::store_catalog(&base_url, models);
+        send_at(&provider, model, off_reasoning(), &base_url).await;
+        assert_eq!(labels(&seen), expected(&[("low", false), ("-", false)]));
+        let key = llm_reasoning::learned_key("openrouter", &base_url, model);
+        assert_eq!(llm_reasoning::learned_mode(&key).unwrap().mode, OffMode::Omit);
+    }
+
+    #[tokio::test]
+    async fn unrelated_failures_stop_at_once_and_learn_nothing() {
+        let provider = test_provider("openrouter");
+        for (status, body) in [
+            ("400 Bad Request", r#"{"error":{"message":"API key not valid. Please pass a valid API key."}}"#),
+            ("400 Bad Request", r#"{"error":"messages must not be empty"}"#),
+            ("429 Too Many Requests", r#"{"error":"slow down"}"#),
+            ("500 Internal Server Error", r#"{"error":"boom"}"#),
+        ] {
+            let (base_url, mut requests) =
+                serve_captured_responses(vec![mock_response(status, "application/json", body)]).await;
+            let result = send_chat_completion_with_messages_at_base_url(
+                &provider,
+                "not-a-real-key".to_string(),
+                "ladder/unrelated",
+                hello_messages(),
+                off_reasoning(),
+                &base_url,
+            )
+            .await;
+            assert!(result.is_err(), "{status} {body}");
+            assert!(requests.recv().await.is_some());
+            assert!(requests.try_recv().is_err());
+            let key = llm_reasoning::learned_key("openrouter", &base_url, "ladder/unrelated");
+            assert!(llm_reasoning::learned_mode(&key).is_none());
+        }
+    }
+
+    #[tokio::test]
+    async fn when_nothing_works_the_error_is_returned_and_nothing_is_learned() {
+        let (base_url, seen) = serve_effort_mock(&[]).await;
+        let provider = test_provider("openrouter");
+        let result = send_chat_completion_with_messages_at_base_url(
             &provider,
-            model,
-            ReasoningConfig::from_user_toggle(false, 2048),
+            "not-a-real-key".to_string(),
+            "ladder/all-fail",
+            hello_messages(),
+            off_reasoning(),
             &base_url,
         )
         .await;
-        result.unwrap();
-        let reasoning = ReasoningConfig::from_user_toggle(false, 2048);
-        send_at(&provider, model, reasoning, &base_url).await;
+        assert!(result.is_err());
         assert_eq!(
-            seen.lock().unwrap().clone(),
-            vec![(true, true), (false, true), (false, false)]
+            labels(&seen),
+            expected(&[("none", false), ("minimal", false), ("low", false), ("-", false)])
+        );
+        let key = llm_reasoning::learned_key("openrouter", &base_url, "ladder/all-fail");
+        assert!(llm_reasoning::learned_mode(&key).is_none());
+    }
+
+    #[tokio::test]
+    async fn learned_modes_are_separate_per_endpoint_and_model() {
+        let (first_url, first_seen) = serve_effort_mock(&["low"]).await;
+        let (second_url, second_seen) = serve_effort_mock(&["none"]).await;
+        let provider = test_provider("openrouter");
+        send_at(&provider, "ladder/separate", off_reasoning(), &first_url).await;
+        send_at(&provider, "ladder/separate", off_reasoning(), &second_url).await;
+        send_at(&provider, "ladder/other-model", off_reasoning(), &first_url).await;
+        assert_eq!(labels(&second_seen), expected(&[("none", false)]));
+        assert_eq!(
+            labels(&first_seen),
+            expected(&[
+                ("none", false),
+                ("minimal", false),
+                ("low", false),
+                ("none", false),
+                ("minimal", false),
+                ("low", false),
+            ])
         );
     }
 
     #[tokio::test]
-    async fn enabled_reasoning_still_sends_controls_after_remembered_rejection() {
-        let (base_url, seen) = serve_reasoning_mandatory_mock().await;
+    async fn enabled_reasoning_still_sends_controls_after_a_learned_level() {
+        let (base_url, seen) = serve_effort_mock(&["-", "on"]).await;
         let provider = test_provider("openrouter");
-        let model = "remember-rejection/enabled-after-off";
-        let off = ReasoningConfig::from_user_toggle(false, 2048);
-        send_at(&provider, model, off, &base_url).await;
+        let model = "ladder/enabled-after-off";
+        send_at(&provider, model, off_reasoning(), &base_url).await;
         let on = ReasoningConfig::from_user_toggle(true, 2048);
         send_at(&provider, model, on, &base_url).await;
         assert_eq!(
-            seen.lock().unwrap().clone(),
-            vec![(true, false), (false, false), (true, false), (false, false)]
+            labels(&seen),
+            expected(&[
+                ("none", false),
+                ("minimal", false),
+                ("low", false),
+                ("-", false),
+                ("on", false),
+            ])
         );
+    }
+
+    #[tokio::test]
+    async fn a_rejected_stream_falls_back_to_the_reasoning_level_already_found() {
+        let answer = r#"{"choices":[{"message":{"content":"whole"}}]}"#;
+        let (base_url, mut requests) = serve_captured_responses(vec![
+            mock_response(
+                "400 Bad Request",
+                "application/json",
+                r#"{"error":"Reasoning is mandatory"}"#,
+            ),
+            mock_response(
+                "400 Bad Request",
+                "application/json",
+                r#"{"error":"stream not supported"}"#,
+            ),
+            mock_response("200 OK", "application/json", answer),
+        ])
+        .await;
+        let (result, pieces) = stream_at(
+            &test_provider("openrouter"),
+            "ladder/stream-resume",
+            off_reasoning(),
+            &base_url,
+        )
+        .await;
+        assert_eq!(result.unwrap().content.as_deref(), Some("whole"));
+        assert_eq!(pieces, vec!["whole"]);
+        let first = requests.recv().await.unwrap();
+        let second = requests.recv().await.unwrap();
+        let third = requests.recv().await.unwrap();
+        assert_eq!(first.body["reasoning"]["effort"], "none");
+        assert_eq!(second.body["reasoning"]["effort"], "minimal");
+        assert_eq!(second.body["stream"], true);
+        assert_eq!(third.body["reasoning"]["effort"], "minimal");
+        assert_eq!(third.body["stream"], false);
+        assert!(requests.try_recv().is_err());
     }
 }
 

@@ -30,6 +30,7 @@ mod language_resolver;
 mod language_detection;
 mod live_output_buffer;
 mod llm_client;
+mod llm_reasoning;
 mod llm_live_output;
 mod managers;
 mod memory;
@@ -556,6 +557,7 @@ fn timed_startup<T>(label: &str, operation: impl FnOnce() -> T) -> T {
 
 fn initialize_core_logic(app_handle: &AppHandle) {
     platform_shortcuts::install(app_handle);
+    llm_reasoning::init(app_handle);
     recording_model_loading::install(app_handle);
     let speech_only = webview_mode::webviews_disabled();
 
@@ -1586,6 +1588,8 @@ pub fn run(cli_args: CliArgs) {
         shortcut::set_post_process_provider,
         shortcut::fetch_post_process_models,
         shortcut::fetch_llm_models,
+        shortcut::get_model_reasoning_status,
+        shortcut::reset_learned_reasoning_mode,
         shortcut::add_post_process_prompt,
         shortcut::update_post_process_prompt,
         shortcut::delete_post_process_prompt,

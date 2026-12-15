@@ -785,6 +785,8 @@ export default function VoiceCommandSettings() {
                     <ExtendedThinkingSection
                       settingPrefix="voice_command"
                       grouped={false}
+                      providerId={voiceCommandProviderState.selectedProvider?.id}
+                      model={voiceCommandProviderState.model}
                     />
                   </div>
                 </div>

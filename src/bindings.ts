@@ -1779,6 +1779,31 @@ async fetchLlmModels(feature: LlmFeature) : Promise<Result<string[], string>> {
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * What Extended Thinking does for a provider and model: whether reasoning is
+ * mandatory, the level used while the toggle is off, and any remembered mode.
+ * Starts a background download of OpenRouter's reasoning metadata when it is
+ * missing; the `reasoning-policy-changed` event follows when it arrives.
+ */
+async getModelReasoningStatus(providerId: string, model: string) : Promise<Result<ModelReasoningStatus, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_model_reasoning_status", { providerId, model }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Forgets the reasoning mode remembered for a provider and model.
+ */
+async resetLearnedReasoningMode(providerId: string, model: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("reset_learned_reasoning_mode", { providerId, model }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async addPostProcessPrompt(name: string, prompt: string) : Promise<Result<LLMPrompt, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("add_post_process_prompt", { name, prompt }) };
@@ -5227,6 +5252,11 @@ ai_replace_reasoning_enabled?: boolean;
  */
 ai_replace_reasoning_budget?: number;
 /**
+ * OFF modes learned from providers that rejected disabling reasoning, keyed by
+ * provider id, endpoint and model. Managed by `llm_reasoning`; never holds secrets.
+ */
+learned_reasoning_modes?: Partial<{ [key in string]: LearnedReasoningMode }>;
+/**
  * Voice Command LLM provider ID (separate from post-processing)
  */
 voice_command_provider_id?: string | null;
@@ -5644,6 +5674,14 @@ export type LanguageStatus =
  * Auto can't work here; `language` is used instead.
  */
 { kind: "auto_unavailable"; language: string; reason: AutoUnavailableReason }
+/**
+ * A mode remembered after the provider rejected disabling reasoning.
+ */
+export type LearnedReasoningMode = { mode: OffMode; 
+/**
+ * The provider rejected the whole reasoning parameter, not one level.
+ */
+disable_rejected?: boolean }
 export type LiveSoundCaptureSource = "microphone" | "system_output" | "both"
 export type LiveSoundTranscriptSegmentPayload = { speaker_id: number | null; speaker_label: string | null; text: string; is_interim: boolean; timestamp_ms: number }
 export type LiveSoundTranscriptionProvider = "system" | "remote_soniox" | "remote_deepgram" | "remote_openai_compatible"
@@ -5710,6 +5748,23 @@ export type ModelDeletionChange = { model_id: string; job_id: string; status: st
 export type ModelDeletionJob = { model_id: string; job_id: string; status: string; deadline_unix_ms: number; remaining_ms: number }
 export type ModelDeletionSnapshot = { revision: number; jobs: ModelDeletionJob[]; change: ModelDeletionChange | null }
 export type ModelInfo = { id: string; name: string; description: string; filename: string; url: string | null; sha256: string | null; size_mb: number; is_downloaded: boolean; is_downloading: boolean; partial_size: number; is_directory: boolean; engine_type: EngineType; accuracy_score: number; speed_score: number; supports_translation: boolean; supports_streaming: boolean; native_streaming_latency_kind: NativeStreamingLatencyKind | null; supports_language_detection: boolean; is_recommended: boolean; supported_languages: string[]; is_custom: boolean }
+/**
+ * What Extended Thinking does for a provider and model.
+ */
+export type ModelReasoningStatus = { 
+/**
+ * Reasoning cannot be switched off for this model.
+ */
+mandatory: boolean; 
+/**
+ * Effort sent when Extended Thinking is off: `none`, a level, or absent
+ * when the provider decides.
+ */
+effectiveEffort: string | null; 
+/**
+ * `metadata`, `learned` or `default`.
+ */
+source: string; learned: boolean; disableRejected: boolean }
 export type ModelUnloadTimeout = "never" | "immediately" | "min_2" | "min_5" | "min_10" | "min_15" | "hour_1" | "sec_5"
 export type NativeRegionCaptureMode =
 /**
@@ -5724,6 +5779,18 @@ export type NativeStreamingLatencyKind = "parakeet_buffered" | "nemotron_3_5_cac
 export type NativeStreamingLatencyPreset = "fastest" | "fast" | "balanced" | "accurate"
 export type Notice = { id: number; source: string; level: string; title: string; title_key: string | null; detail: string | null; target: string | null; generation: number }
 export type NoticeSnapshot = { revision: number; notices: Notice[]; raised: Notice | null; open_requested: boolean }
+/**
+ * What to send to switch a model's reasoning off.
+ */
+export type OffMode = 
+/**
+ * Explicit `none` effort.
+ */
+"none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | 
+/**
+ * Send no reasoning field at all (provider default).
+ */
+"omit"
 export type OpenAiRealtimeWhisperDelay = "minimal" | "low" | "medium" | "high" | "xhigh"
 export type OrtAcceleratorSetting = "auto" | "cpu" | "cuda" | "directml" | "rocm"
 /**
