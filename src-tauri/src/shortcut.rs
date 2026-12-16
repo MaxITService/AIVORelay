@@ -4480,15 +4480,36 @@ pub fn change_astra_reasoning_effort_setting(app: AppHandle, effort: String) -> 
     Ok(())
 }
 
-/// Global preference: keep the Codex sign-in app-server process running between
+/// Global preference: when the Codex sign-in app-server process runs between
 /// dictations. Applied immediately; never interrupts an active dictation.
 #[tauri::command]
 #[specta::specta]
-pub fn change_astra_codex_keep_alive_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
+pub fn change_astra_codex_process_mode_setting(
+    app: AppHandle,
+    mode: settings::AstraCodexProcessMode,
+) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
-    settings.astra_codex_keep_alive = enabled;
+    settings.astra_codex_process_mode = Some(mode);
+    settings.astra_codex_keep_alive = mode == settings::AstraCodexProcessMode::Always;
+    crate::managers::astra_stt::set_codex_process_mode(
+        crate::managers::astra_stt::codex_process_mode(&settings),
+    );
     settings::write_settings(&app, settings);
-    crate::managers::astra_stt::set_codex_keep_alive(enabled);
+    Ok(())
+}
+
+/// Global preference: idle minutes before the Codex process is stopped in the
+/// idle-timeout process mode.
+#[tauri::command]
+#[specta::specta]
+pub fn change_astra_codex_idle_timeout_setting(app: AppHandle, minutes: u32) -> Result<(), String> {
+    let mut settings = settings::get_settings(&app);
+    settings.astra_codex_idle_timeout_minutes =
+        settings::clamp_astra_codex_idle_timeout_minutes(minutes);
+    crate::managers::astra_stt::set_codex_process_mode(
+        crate::managers::astra_stt::codex_process_mode(&settings),
+    );
+    settings::write_settings(&app, settings);
     Ok(())
 }
 

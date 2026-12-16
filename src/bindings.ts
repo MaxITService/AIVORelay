@@ -1047,12 +1047,24 @@ async changeAstraReasoningEffortSetting(effort: string) : Promise<Result<null, s
 }
 },
 /**
- * Global preference: keep the Codex sign-in app-server process running between
+ * Global preference: when the Codex sign-in app-server process runs between
  * dictations. Applied immediately; never interrupts an active dictation.
  */
-async changeAstraCodexKeepAliveSetting(enabled: boolean) : Promise<Result<null, string>> {
+async changeAstraCodexProcessModeSetting(mode: AstraCodexProcessMode) : Promise<Result<null, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("change_astra_codex_keep_alive_setting", { enabled }) };
+    return { status: "ok", data: await TAURI_INVOKE("change_astra_codex_process_mode_setting", { mode }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Global preference: idle minutes before the Codex process is stopped in the
+ * idle-timeout process mode.
+ */
+async changeAstraCodexIdleTimeoutSetting(minutes: number) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_astra_codex_idle_timeout_setting", { minutes }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -5074,11 +5086,20 @@ astra_prompts?: LLMPrompt[];
  */
 astra_selected_prompt_id?: string | null;
 /**
- * Keep the Codex sign-in route's app-server process running between
- * dictations (global, default off). Each dictation still opens its own
- * session; when off, the process starts on press. GUI app only.
+ * Legacy 1.0.61 keep-alive switch, migrated into `astra_codex_process_mode`
+ * and kept equal to its `Always` choice.
  */
 astra_codex_keep_alive?: boolean;
+/**
+ * When the Codex sign-in route's app-server process runs between
+ * dictations (global). Each dictation still opens its own session.
+ * None only before settings repair. GUI app only.
+ */
+astra_codex_process_mode?: AstraCodexProcessMode | null;
+/**
+ * Idle time before the `IdleTimeout` process mode stops the process.
+ */
+astra_codex_idle_timeout_minutes?: number;
 /**
  * Ask for the faster, higher-usage service tier on all Astra routes
  * (global, default off).
@@ -5605,6 +5626,23 @@ saved_window_x?: number;
  * Saved main window Y position in physical pixels (i32::MIN = not set)
  */
 saved_window_y?: number }
+/**
+ * When the Codex sign-in route keeps its app-server process running.
+ */
+export type AstraCodexProcessMode =
+/**
+ * Start on press, stop after each dictation.
+ */
+"on_press" |
+/**
+ * Start on the first press, stop after `astra_codex_idle_timeout_minutes`
+ * without dictation.
+ */
+"idle_timeout" |
+/**
+ * Start with the app and keep running.
+ */
+"always"
 export type AstraPromptMode = "inherit" | "preset" | "custom"
 export type AudioDevice = { index: string; name: string; is_default: boolean }
 export type AutoSubmitKey = "enter" | "ctrl_enter" | "cmd_enter"

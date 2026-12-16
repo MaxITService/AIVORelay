@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 use tempfile::TempDir;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 
 use crate::managers::provider_error::{parse_provider_error_value, redact_secrets};
@@ -14,6 +14,9 @@ const LOGIN_STATUS_TIMEOUT: Duration = Duration::from_secs(15);
 const THREAD_RELEASE_TIMEOUT: Duration = Duration::from_secs(5);
 const CHILD_EXIT_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_ERROR_CHARS: usize = 250;
+/// With an API fallback ready, Codex is abandoned at this many "error, will
+/// retry" notices: one quick recovery is allowed, repeated failures are not.
+const RETRY_NOTICES_BEFORE_FALLBACK: u32 = 2;
 
 pub(crate) fn codex_path() -> Result<PathBuf> {
     #[cfg(windows)]
@@ -38,6 +41,7 @@ pub(super) async fn transcribe(
     prompt: &str,
     effort: &str,
     fast: bool,
+    fallback_ready: bool,
 ) -> Result<String> {
     if wav.is_empty() {
         bail!("Audio input is empty");
@@ -50,7 +54,9 @@ pub(super) async fn transcribe(
     let result = async {
         let thread_id = session.start_thread(prompt).await?;
         let audio_path = session.attach_audio(wav)?;
-        session.run_turn(&thread_id, &audio_path, effort, fast).await
+        session
+            .run_turn(&thread_id, &audio_path, effort, fast, fallback_ready)
+            .await
     }
     .await;
     // Ends the process before its working directory and audio are removed.
@@ -205,12 +211,15 @@ impl Session {
     }
 
     /// Submits one turn (text + local audio) and waits for its completion.
+    /// With `fallback_ready`, repeated internal retries end the turn early so
+    /// the caller can switch to its API fallback.
     pub(super) async fn run_turn(
         &mut self,
         thread_id: &str,
         audio_path: &str,
         effort: &str,
         fast: bool,
+        fallback_ready: bool,
     ) -> Result<String> {
         self.call(
             "turn/start",
@@ -218,52 +227,7 @@ impl Session {
         )
         .await?;
 
-        let mut out = Vec::new();
-        loop {
-            let msg = read_json_line(&mut self.reader).await?;
-            reject_server_request(&msg)?;
-            if !is_for_thread(&msg, thread_id) {
-                continue;
-            }
-
-            match msg.get("method").and_then(Value::as_str) {
-                Some("item/completed") => {
-                    let Some(item) = msg.pointer("/params/item") else {
-                        continue;
-                    };
-                    let item_type = item.get("type").and_then(Value::as_str).unwrap_or("");
-                    if item_type == "agentMessage" {
-                        if let Some(text) = item.get("text").and_then(Value::as_str) {
-                            if !text.is_empty() {
-                                out.push(text.to_string());
-                            }
-                        }
-                    } else if is_disallowed_tool_item(item_type) {
-                        bail!(
-                            "Codex attempted disallowed tool activity ({})",
-                            sanitize_text(item_type)
-                        );
-                    }
-                }
-                Some("turn/completed") => {
-                    let turn = msg.pointer("/params/turn");
-                    let status = turn
-                        .and_then(|t| t.get("status"))
-                        .and_then(Value::as_str)
-                        .unwrap_or("");
-                    if status != "completed" {
-                        let safe_status = sanitize_text(status);
-                        let detail = sanitize_error_value(turn.and_then(|t| t.get("error")));
-                        if detail.is_empty() {
-                            bail!("Codex transcription failed (status: {safe_status})");
-                        }
-                        bail!("Codex transcription failed (status: {safe_status}): {detail}");
-                    }
-                    return Ok(out.join(" ").trim().to_string());
-                }
-                _ => {}
-            }
-        }
+        read_turn_result(&mut self.reader, thread_id, fallback_ready).await
     }
 
     /// Releases a finished thread so the process keeps no transcription context.
@@ -358,6 +322,11 @@ fn thread_start_params(prompt: &str) -> Value {
 }
 
 /// Notifications naming another thread (e.g. a released earlier one) are ignored.
+/// An `error` notification after which Codex retries the turn on its own.
+fn is_retry_notice(msg: &Value) -> bool {
+    msg.pointer("/params/willRetry").and_then(Value::as_bool) == Some(true)
+}
+
 fn is_for_thread(msg: &Value, thread_id: &str) -> bool {
     match msg.pointer("/params/threadId").and_then(Value::as_str) {
         Some(other) => other == thread_id,
@@ -433,7 +402,70 @@ fn reject_server_request(msg: &Value) -> Result<()> {
     Ok(())
 }
 
-async fn read_json_line(reader: &mut BufReader<ChildStdout>) -> Result<Value> {
+/// Reads app-server messages until the turn of `thread_id` completes. Only a
+/// completed turn returns text; every other ending is an error.
+async fn read_turn_result<R: AsyncBufRead + Unpin>(
+    reader: &mut R,
+    thread_id: &str,
+    fallback_ready: bool,
+) -> Result<String> {
+    let mut out = Vec::new();
+    let mut retry_notices = 0;
+    loop {
+        let msg = read_json_line(reader).await?;
+        reject_server_request(&msg)?;
+        if !is_for_thread(&msg, thread_id) {
+            continue;
+        }
+
+        match msg.get("method").and_then(Value::as_str) {
+            Some("error") if fallback_ready && is_retry_notice(&msg) => {
+                retry_notices += 1;
+                if retry_notices >= RETRY_NOTICES_BEFORE_FALLBACK {
+                    let detail = sanitize_error_value(msg.pointer("/params/error"));
+                    bail!("Codex kept retrying after an error: {detail}");
+                }
+            }
+            Some("item/completed") => {
+                let Some(item) = msg.pointer("/params/item") else {
+                    continue;
+                };
+                let item_type = item.get("type").and_then(Value::as_str).unwrap_or("");
+                if item_type == "agentMessage" {
+                    if let Some(text) = item.get("text").and_then(Value::as_str) {
+                        if !text.is_empty() {
+                            out.push(text.to_string());
+                        }
+                    }
+                } else if is_disallowed_tool_item(item_type) {
+                    bail!(
+                        "Codex attempted disallowed tool activity ({})",
+                        sanitize_text(item_type)
+                    );
+                }
+            }
+            Some("turn/completed") => {
+                let turn = msg.pointer("/params/turn");
+                let status = turn
+                    .and_then(|t| t.get("status"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                if status != "completed" {
+                    let safe_status = sanitize_text(status);
+                    let detail = sanitize_error_value(turn.and_then(|t| t.get("error")));
+                    if detail.is_empty() {
+                        bail!("Codex transcription failed (status: {safe_status})");
+                    }
+                    bail!("Codex transcription failed (status: {safe_status}): {detail}");
+                }
+                return Ok(out.join(" ").trim().to_string());
+            }
+            _ => {}
+        }
+    }
+}
+
+async fn read_json_line<R: AsyncBufRead + Unpin>(reader: &mut R) -> Result<Value> {
     let mut line = String::new();
     loop {
         line.clear();
@@ -733,5 +765,151 @@ mod tests {
         assert!(is_for_thread(&own, "t2"));
         assert!(!is_for_thread(&other, "t2"));
         assert!(is_for_thread(&untagged, "t2"));
+    }
+
+    #[test]
+    fn only_errors_codex_will_retry_count_as_retry_notices() {
+        let retry = json!({ "method": "error", "params": { "willRetry": true, "error": {} } });
+        let fatal = json!({ "method": "error", "params": { "willRetry": false, "error": {} } });
+        let bare = json!({ "method": "error", "params": {} });
+        assert!(is_retry_notice(&retry));
+        assert!(!is_retry_notice(&fatal));
+        assert!(!is_retry_notice(&bare));
+    }
+
+    fn ndjson(messages: &[Value]) -> String {
+        messages.iter().map(|m| format!("{m}\n")).collect()
+    }
+
+    fn retry_notice(thread: &str) -> Value {
+        json!({ "method": "error", "params": { "threadId": thread, "willRetry": true, "error": "temporary" } })
+    }
+
+    fn agent_message(thread: &str, text: &str) -> Value {
+        json!({ "method": "item/completed", "params": { "threadId": thread, "item": { "type": "agentMessage", "text": text } } })
+    }
+
+    fn item_completed(thread: &str, item_type: &str) -> Value {
+        json!({ "method": "item/completed", "params": { "threadId": thread, "item": { "type": item_type } } })
+    }
+
+    fn turn_completed(thread: &str, turn: Value) -> Value {
+        json!({ "method": "turn/completed", "params": { "threadId": thread, "turn": turn } })
+    }
+
+    fn completed(thread: &str) -> Value {
+        turn_completed(thread, json!({ "status": "completed" }))
+    }
+
+    async fn turn_result(script: &str, fallback_ready: bool) -> Result<String> {
+        read_turn_result(&mut BufReader::new(script.as_bytes()), "t1", fallback_ready).await
+    }
+
+    #[tokio::test]
+    async fn retry_threshold_requires_a_ready_fallback() {
+        for (notices, fallback_ready, aborts) in
+            [(1, true, false), (2, true, true), (2, false, false), (3, false, false)]
+        {
+            let mut messages = vec![retry_notice("t1"); notices];
+            messages.push(agent_message("t1", "Recovered"));
+            messages.push(completed("t1"));
+            let result = turn_result(&ndjson(&messages), fallback_ready).await;
+            if aborts {
+                let error = result.unwrap_err().to_string();
+                assert!(error.contains("Codex kept retrying"), "{error}");
+                assert!(error.contains("temporary"), "{error}");
+            } else {
+                assert_eq!(result.unwrap(), "Recovered", "{notices} notices, ready={fallback_ready}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn early_fallback_exit_leaves_the_rest_of_the_stream_unread() {
+        let script = ndjson(&[
+            retry_notice("t1"),
+            retry_notice("t1"),
+            agent_message("t1", "Recovered"),
+        ]);
+        let mut reader = BufReader::new(script.as_bytes());
+        assert!(read_turn_result(&mut reader, "t1", true).await.is_err());
+        let mut rest = String::new();
+        reader.read_line(&mut rest).await.unwrap();
+        assert!(rest.contains("Recovered"), "{rest}");
+    }
+
+    #[tokio::test]
+    async fn unrelated_events_cannot_trigger_fallback_or_pollute_transcript() {
+        let script = ndjson(&[
+            retry_notice("t2"),
+            retry_notice("t2"),
+            agent_message("t2", "FOREIGN"),
+            completed("t2"),
+            retry_notice("t1"),
+            json!({ "method": "error", "params": { "threadId": "t1", "willRetry": false, "error": "fatal" } }),
+            agent_message("t1", "Hello"),
+            agent_message("t1", ""),
+            agent_message("t1", "world"),
+            completed("t1"),
+        ]);
+        assert_eq!(turn_result(&script, true).await.unwrap(), "Hello world");
+    }
+
+    #[tokio::test]
+    async fn incomplete_turn_never_returns_partial_text() {
+        let partial = agent_message("t1", "partial");
+        let cases = [
+            ("\n\n\n".to_string(), vec!["Codex app-server exited unexpectedly"]),
+            ("not json\n".to_string(), vec!["malformed JSON"]),
+            (
+                format!("{}\n", turn_completed("t1", json!({ "status": "failed", "error": "quota" }))),
+                vec!["Codex transcription failed", "failed", "quota"],
+            ),
+            (
+                format!("{}\n", turn_completed("t1", json!({}))),
+                vec!["Codex transcription failed"],
+            ),
+        ];
+        for (ending, expected) in cases {
+            let script = format!("{partial}\n{ending}");
+            let error = turn_result(&script, true).await.unwrap_err().to_string();
+            assert!(!error.contains("partial"), "{error}");
+            for text in expected {
+                assert!(error.contains(text), "{text:?} not in {error:?}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn turn_rejects_server_requests_and_tool_activity() {
+        let request = json!({
+            "id": 7,
+            "method": "item/commandExecution/requestApproval",
+            "params": { "threadId": "t2" },
+        });
+        let error = turn_result(&ndjson(&[request, completed("t1")]), true)
+            .await
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("disallowed action"), "{error}");
+        assert!(error.contains("item/commandExecution/requestApproval"), "{error}");
+
+        for item_type in ["commandExecution", "fileChange", "webSearch", "mcpToolCall"] {
+            let script = ndjson(&[
+                agent_message("t1", "partial"),
+                item_completed("t1", item_type),
+                completed("t1"),
+            ]);
+            let error = turn_result(&script, true).await.unwrap_err().to_string();
+            assert!(error.contains("disallowed tool activity"), "{error}");
+            assert!(error.contains(item_type), "{error}");
+        }
+
+        let control = ndjson(&[
+            item_completed("t1", "reasoning"),
+            agent_message("t1", "Fine"),
+            completed("t1"),
+        ]);
+        assert_eq!(turn_result(&control, true).await.unwrap(), "Fine");
     }
 }
