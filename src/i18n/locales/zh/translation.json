@@ -751,14 +751,13 @@
       }
     },
     "whatsNew": {
-      "since": "自 1.0.60 版本以来",
+      "since": "自 1.0.61 版本以来",
       "title": "更新亮点",
       "description": "自上一版本以来新增的主要功能：",
       "items": {
-        "gptAstra": "新增语音识别模型 GPT Astra：可通过 Codex 应用的 ChatGPT 登录、OpenAI 密钥或 OpenRouter 使用。支持按转录配置方案选择提示词，并可开启快速模式以更快获取结果。",
-        "apiKeyNames": "API 密钥现已支持命名，并与所属服务器绑定；在其他服务器上复用密钥前，应用会先向您确认。上一版本保存的密钥会自动迁移。",
-        "whisperChunking": "使用本地 Whisper 模型处理长录音：可直接在 Whisper 模型卡片中设置最短和最长分段时长（最长 40 秒）。静音片段会被自动跳过，文件转录也会复用相同设置。",
-        "reasoning": "LLM 后处理现会使用每个模型允许的最低推理级别，记住拒绝关闭推理的模型，并在模型始终开启推理时给出提示。"
+        "historyPostProcessing": "历史记录现在会显示 LLM 后处理对每条转录做了什么：点击条目旁的图标即可查看提示词和模型。失败和中断的回复会被明确标出，并显示回复在何处中断。",
+        "astraLonger": "GPT Astra 现在支持最长 19.5 分钟的录音。如果您通过 ChatGPT 登录使用，可以开启备用 API 密钥：Codex 失败时，会使用您的 OpenAI 或 OpenRouter 密钥再次发送录音。",
+        "chinese": "应用现已支持简体中文。"
       }
     },
     "aboutLinkPrefix": "版本、更新、许可证及项目信息："
