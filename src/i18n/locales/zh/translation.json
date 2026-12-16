@@ -65,7 +65,7 @@
     "bufferLiveUntilStop": "实时处理语音，但仅在停止录音后插入文本",
     "bufferLiveUntilStopWarning": "实验性",
     "bufferLiveUntilStopSummary": "说话时即在云端实时服务器上识别语音，先将文本暂存在缓冲区中，停止录音后再一次性插入最终结果。",
-    "bufferLiveUntilStopHelp": "默认关闭。仅在未启用“预览”时适用于云端实时模型。\n\n工作原理\n1. 录音期间，AivoRelay 会持续将音频实时流式传输到云端实时模型，因此在你说话的同时服务器就开始语音识别，而不必等到停止录音后从头处理。\n2. 识别出的文本片段在你说话期间不会插入当前活动应用，而是在内存缓冲区中累积，不会干扰你的光标或剪贴板。\n3. 录音期间，你可以自由切换窗口、查看笔记或停顿思考，不必担心文本误输入到错误的应用中。\n4. 停止录音后，AivoRelay 只需等待服务提供商完成末尾语音的最终识别（通常比批量模式上传整段音频快得多），随后对完整转录文本执行标准（非实时）文本处理（简繁中文转换、自定义词库、语气词/口吃清理、文本替换、标准取消首字母大写、可选的 LLM 后处理及空白字符规则），保存到历史记录，并将最终文本插入当前活动窗口（若启用了流式 LLM 插入且无按键/脚本缓冲，则将 LLM 回复流式插入停止录音时的活动窗口）。\n\n适用范围与交互\n• 仅适用于云端实时模型（Soniox Live、Deepgram Live、OpenAI Realtime、Gemini Live、Reson8、ElevenLabs Scribe Live 及后续新增的云端实时服务提供商）。\n• 不适用于本地模型或非实时批量模型。\n• 如果启用了预览（在此配置方案中或通过全局实时预览启用），预览将优先生效，此选项不会激活。\n• 由于停止前不会向目标窗口输入任何文本，所有标准（非实时）文本处理——包括自动 LLM 后处理——均可与云端实时模型配合使用。",
+    "bufferLiveUntilStopHelp": "默认关闭。仅在未启用“预览”时适用于云端实时模型。\n\n工作原理\n1. 录音期间，AivoRelay 会持续将音频实时流式传输到云端实时模型，因此在你说话的同时服务器就开始语音识别，而不必等到停止录音后从头处理。\n2. 识别出的文本片段在你说话期间不会插入当前活动应用，而是在内存缓冲区中累积，不会干扰你的光标或剪贴板。\n3. 录音期间，你可以自由切换窗口、查看笔记或停顿思考，不必担心文本误输入到错误的应用中。\n4. 停止录音后，AivoRelay 只需等待服务提供商完成末尾语音的最终识别（通常比批量模式上传整段音频快得多），随后对完整转录文本执行标准（非实时）文本处理（简繁中文转换、自定义词汇、语气词/口吃清理、文本替换、标准取消首字母大写、可选的 LLM 后处理及空白字符规则），保存到历史记录，并将最终文本插入当前活动窗口（若启用了流式 LLM 插入且无按键/脚本缓冲，则将 LLM 回复流式插入停止录音时的活动窗口）。\n\n适用范围与交互\n• 仅适用于云端实时模型（Soniox Live、Deepgram Live、OpenAI Realtime、Gemini Live、Reson8、ElevenLabs Scribe Live 及后续新增的云端实时服务提供商）。\n• 不适用于本地模型或非实时批量模型。\n• 如果启用了预览（在此配置方案中或通过全局实时预览启用），预览将优先生效，此选项不会激活。\n• 由于停止前不会向目标窗口输入任何文本，所有标准（非实时）文本处理——包括自动 LLM 后处理——均可与云端实时模型配合使用。",
     "beforeHelp": "仅在录音结束且文本就绪后、紧接插入前按下。该按键独立于录音开始按键：你可以分别选择不同的按键、同时启用两者，或关闭其中任意一个。启用此按键后，实时文本会先累积，在最后一次性插入。按下此键后，会先等待设定的停顿时间，再插入文本。",
     "after": "插入后按此键",
     "noKey": "不按键",
@@ -844,7 +844,7 @@
       "languageDescription": "请使用服务提供商要求的语言名称或代码。对于较短或存在歧义的文本，明确指定语言会更稳妥。",
       "speed": "语速",
       "speedDescription": "该服务提供商的文档支持范围为 {{minimum}}x 至 {{maximum}}x。1x 表示保持服务提供商的正常语速。",
-      "playbackSummary": "音调和音效属于本地无损播放处理，不会修改已生成的音频文件或导出的历史记录音频。",
+      "playbackSummary": "音调和音效属于本地非破坏性播放处理，不会修改已生成的音频文件或导出的历史记录音频。",
       "pitch": "音调",
       "pitchDescription": "在播放时调整听感音调，无需向服务提供商重新请求语音合成。",
       "effects": "音效",
@@ -1143,7 +1143,7 @@
     },
     "playback": {
       "title": "播放处理",
-      "description": "两个页面的交互式浮窗与 TTS 历史记录共用的无损播放设置。"
+      "description": "两个页面的交互式浮窗与 TTS 历史记录共用的非破坏性播放设置。"
     },
     "overlay": {
       "title": "TTS 浮窗",
@@ -1773,7 +1773,7 @@
       "allGranted": "麦克风权限已就绪。",
       "openSettings": "打开 Windows 设置",
       "continueWithout": "暂不授予麦克风权限并继续",
-      "continueWithoutHint": "您稍后可以再授予权限。在 Windows 批准前，AivoRelay 会在设置中持续显示提醒。",
+      "continueWithoutHint": "您稍后可以再授予权限。在 Windows 授予权限前，AivoRelay 会在设置中持续显示提醒。",
       "microphone": {
         "title": "Windows 麦克风隐私设置",
         "description": "打开 Windows 隐私设置页面，允许访问麦克风，然后返回此处。AivoRelay 会自动检测到权限变更。"
@@ -1858,7 +1858,7 @@
     },
     "errors": {
       "loadModels": "无法加载可用模型",
-      "downloadModel": "模型下载失败: {{error}}",
+      "downloadModel": "模型下载失败：{{error}}",
       "selectModel": "选择模型失败：{{error}}",
       "selectLocal": "选择本地模式失败",
       "selectRemote": "选择远程模式失败",
@@ -2135,7 +2135,7 @@
         "translateToEnglish": "翻译为英语",
         "systemPrompt": "系统提示词",
         "geminiLanguage": "Gemini 语言",
-        "customVocabulary": "自定义词库",
+        "customVocabulary": "自定义词汇",
         "strictLanguageHint": "严格语言提示",
         "contextJson": "上下文 JSON",
         "contextText": "上下文文本",
@@ -2773,7 +2773,7 @@
       },
       "language": {
         "title": "语言",
-        "description": "选择语音识别的语言。自动将自动确定语言，选择特定语言可以提高该语言的准确度。",
+        "description": "选择语音识别的语言。“自动”会自动判断语言，选择特定语言可以提高该语言的准确度。",
         "descriptionUnsupported": "Parakeet 模型会自动检测语言，无需手动选择。",
         "searchPlaceholder": "搜索语言…",
         "noResults": "未找到语言",
@@ -4409,7 +4409,7 @@
           "inputOutputValue": "{{input}} / {{output}} 个字符",
           "systemPrompt": "系统提示词",
           "userMessage": "用户消息",
-          "response": "响应",
+          "response": "回复",
           "errorDetails": "错误详情",
           "empty": "（空）",
           "unknownProvider": "未知",
@@ -4468,7 +4468,7 @@
         "error": "无法导出历史记录。",
         "proTipLabel": "实用技巧：",
         "proTip": "导出历史记录并交给您的 AI，让它为您的语音模型生成专属词表：包括人名、专业术语以及经常识别错误的词语，然后将它们添加到",
-        "proTipLink": "自定义词语"
+        "proTipLink": "自定义词汇"
       },
       "loading": "正在加载历史记录...",
       "emptyTitle": "您的转录历史记录为空",
@@ -5856,7 +5856,7 @@
     "outputWhitespaceTrailingAddLabel": "若服务提供商未返回结尾空格，则添加",
     "outputWhitespaceTrailingAddDescription": "如果输出结尾没有空白字符，在末尾添加一个空格。",
     "cleanupTitle": "语音清理",
-    "cleanupDescription": "自动从最终文本中移除常见的语音杂项。",
+    "cleanupDescription": "自动从最终文本中移除常见的口语冗余内容（如语气词、口吃重复）。",
     "beforeLlm": "在 LLM 后处理之前应用",
     "beforeLlmDescription": "开启：在 AI 润色前应用替换规则，模型会看到修正后的文本并可能对其进行改写。关闭：改为对模型的输出结果应用替换规则。",
     "decapitalizeAfterEditTitle": "手动编辑后取消首字母大写",
