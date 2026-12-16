@@ -14,6 +14,9 @@ const LOGIN_STATUS_TIMEOUT: Duration = Duration::from_secs(15);
 const THREAD_RELEASE_TIMEOUT: Duration = Duration::from_secs(5);
 const CHILD_EXIT_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_ERROR_CHARS: usize = 250;
+/// With an API fallback ready, Codex is abandoned at this many "error, will
+/// retry" notices: one quick recovery is allowed, repeated failures are not.
+const RETRY_NOTICES_BEFORE_FALLBACK: u32 = 2;
 
 pub(crate) fn codex_path() -> Result<PathBuf> {
     #[cfg(windows)]
@@ -38,6 +41,7 @@ pub(super) async fn transcribe(
     prompt: &str,
     effort: &str,
     fast: bool,
+    fallback_ready: bool,
 ) -> Result<String> {
     if wav.is_empty() {
         bail!("Audio input is empty");
@@ -50,7 +54,9 @@ pub(super) async fn transcribe(
     let result = async {
         let thread_id = session.start_thread(prompt).await?;
         let audio_path = session.attach_audio(wav)?;
-        session.run_turn(&thread_id, &audio_path, effort, fast).await
+        session
+            .run_turn(&thread_id, &audio_path, effort, fast, fallback_ready)
+            .await
     }
     .await;
     // Ends the process before its working directory and audio are removed.
@@ -205,12 +211,15 @@ impl Session {
     }
 
     /// Submits one turn (text + local audio) and waits for its completion.
+    /// With `fallback_ready`, repeated internal retries end the turn early so
+    /// the caller can switch to its API fallback.
     pub(super) async fn run_turn(
         &mut self,
         thread_id: &str,
         audio_path: &str,
         effort: &str,
         fast: bool,
+        fallback_ready: bool,
     ) -> Result<String> {
         self.call(
             "turn/start",
@@ -219,6 +228,7 @@ impl Session {
         .await?;
 
         let mut out = Vec::new();
+        let mut retry_notices = 0;
         loop {
             let msg = read_json_line(&mut self.reader).await?;
             reject_server_request(&msg)?;
@@ -227,6 +237,13 @@ impl Session {
             }
 
             match msg.get("method").and_then(Value::as_str) {
+                Some("error") if fallback_ready && is_retry_notice(&msg) => {
+                    retry_notices += 1;
+                    if retry_notices >= RETRY_NOTICES_BEFORE_FALLBACK {
+                        let detail = sanitize_error_value(msg.pointer("/params/error"));
+                        bail!("Codex kept retrying after an error: {detail}");
+                    }
+                }
                 Some("item/completed") => {
                     let Some(item) = msg.pointer("/params/item") else {
                         continue;
@@ -358,6 +375,11 @@ fn thread_start_params(prompt: &str) -> Value {
 }
 
 /// Notifications naming another thread (e.g. a released earlier one) are ignored.
+/// An `error` notification after which Codex retries the turn on its own.
+fn is_retry_notice(msg: &Value) -> bool {
+    msg.pointer("/params/willRetry").and_then(Value::as_bool) == Some(true)
+}
+
 fn is_for_thread(msg: &Value, thread_id: &str) -> bool {
     match msg.pointer("/params/threadId").and_then(Value::as_str) {
         Some(other) => other == thread_id,
@@ -733,5 +755,15 @@ mod tests {
         assert!(is_for_thread(&own, "t2"));
         assert!(!is_for_thread(&other, "t2"));
         assert!(is_for_thread(&untagged, "t2"));
+    }
+
+    #[test]
+    fn only_errors_codex_will_retry_count_as_retry_notices() {
+        let retry = json!({ "method": "error", "params": { "willRetry": true, "error": {} } });
+        let fatal = json!({ "method": "error", "params": { "willRetry": false, "error": {} } });
+        let bare = json!({ "method": "error", "params": {} });
+        assert!(is_retry_notice(&retry));
+        assert!(!is_retry_notice(&fatal));
+        assert!(!is_retry_notice(&bare));
     }
 }

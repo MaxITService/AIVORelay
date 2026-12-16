@@ -153,6 +153,12 @@ pub(crate) async fn transcribe(
 
     match route {
         Route::Codex => {
+            let fallback = if codex_api_fallback {
+                api_fallback(settings)
+            } else {
+                None
+            };
+            let fallback_ready = fallback.is_some();
             let request = async {
                 match pool::current_recording() {
                     Some(recording_id) => {
@@ -162,10 +168,11 @@ pub(crate) async fn transcribe(
                             prompt.to_string(),
                             effort,
                             fast,
+                            fallback_ready,
                         )
                         .await
                     }
-                    None => codex::transcribe(&wav, prompt, effort, fast).await,
+                    None => codex::transcribe(&wav, prompt, effort, fast, fallback_ready).await,
                 }
             };
             let codex_result = tokio::time::timeout(deadline, request)
@@ -176,10 +183,7 @@ pub(crate) async fn transcribe(
                 Ok(text) => return Ok(text),
                 Err(error) => error,
             };
-            if !codex_api_fallback {
-                return Err(codex_error);
-            }
-            let Some((fallback_route, fallback_settings)) = api_fallback(settings) else {
+            let Some((fallback_route, fallback_settings)) = fallback else {
                 return Err(codex_error);
             };
             log::warn!("Astra through Codex failed ({codex_error}); retrying with the saved API key.");
