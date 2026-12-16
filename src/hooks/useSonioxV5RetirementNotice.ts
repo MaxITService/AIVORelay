@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { commands } from "@/bindings";
 import { sessionToast as toast } from "@/lib/sessionToast";
 
-// Soniox removes the v5 models on December 15, 2026.
+// Soniox removed the v5 models on December 15, 2026.
 const SONIOX_V5_REPLACEMENTS: Record<string, string> = {
   "stt-rt-v5": "stt-rt-v6",
   "stt-async-v5": "stt-async-v6",
@@ -64,13 +64,13 @@ export const useSonioxV5RetirementNotice = (
 
         toast.warning(
           t("settings.advanced.soniox.v5Retirement.title", {
-            defaultValue: "Soniox {{model}} will stop working on December 15, 2026",
+            defaultValue: "Soniox {{model}} was retired on December 15, 2026",
             model: currentModel,
           }),
           {
             duration: 30000,
             description: t("settings.advanced.soniox.v5Retirement.description", {
-              defaultValue: "Soniox is retiring v5. Switch to {{target}} to keep transcription working.",
+              defaultValue: "Soniox has retired v5. Switch to {{target}} to keep transcription working.",
               target: targetModel,
             }),
             action: {

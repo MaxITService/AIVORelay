@@ -3573,8 +3573,8 @@
           "tip": "Рекомендуемый старт: stt-rt-v6, Live = ON, Endpoint Detection = ON, Endpoint Sensitivity = 0.0, Keepalive = 10s, Finalization Timeout = 500ms (увеличивать только при необходимости)."
         },
         "v5Retirement": {
-          "title": "Soniox {{model}} перестанет работать 15 декабря 2026",
-          "description": "Soniox отключает v5. Переключитесь на {{target}}, чтобы распознавание продолжило работать.",
+          "title": "Soniox {{model}} отключён с 15 декабря 2026",
+          "description": "Soniox отключил v5. Переключитесь на {{target}}, чтобы распознавание продолжило работать.",
           "action": "Обновить до {{target}}",
           "success": "Модель Soniox обновлена до {{model}}.",
           "failed": "Не удалось обновить модель Soniox. Измените её в настройках распознавания речи."
