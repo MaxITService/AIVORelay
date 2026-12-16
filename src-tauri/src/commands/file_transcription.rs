@@ -962,8 +962,8 @@ async fn transcribe_audio_file_inner(
         let limit = crate::managers::astra_stt::MAX_AUDIO_SECS as f64;
         if probe_audio_duration(&path).is_ok_and(|duration| duration > limit) {
             return Err(format!(
-                "Astra accepts recordings up to {} minutes. This file is longer; split it or use another model.",
-                crate::managers::astra_stt::MAX_AUDIO_SECS / 60
+                "Astra accepts recordings up to {}. This file is longer; split it or use another model.",
+                crate::managers::astra_stt::MAX_AUDIO_LABEL
             ));
         }
     }

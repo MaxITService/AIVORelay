@@ -71,7 +71,7 @@ import { isSupportedAudioPath, shouldQueueIncomingAudio, supportedExtensions, ta
 
 const DEEPGRAM_MAX_FILE_DURATION_SECONDS = 10 * 60;
 const SONIOX_MAX_FILE_DURATION_SECONDS = 300 * 60;
-const ASTRA_MAX_FILE_DURATION_SECONDS = 10 * 60;
+const ASTRA_MAX_FILE_DURATION_SECONDS = 19 * 60 + 30;
 const GOOGLE_INLINE_REQUEST_LIMIT_BYTES = 20_000_000;
 const GOOGLE_INLINE_REQUEST_OPTIONS_RESERVE_BYTES = 64 * 1024;
 const PREPARED_AUDIO_BYTES_PER_SECOND = 16_000 * 2;
@@ -1802,7 +1802,7 @@ export const TranscribeFileSettings: React.FC = () => {
               <Alert variant="warning" contained className="mt-3">
                 {t(
                   "transcribeFile.astra.durationLimitWarning",
-                  "GPT-6.3 Astra accepts recordings up to 10 minutes and files are not split into chunks. Longer files are rejected.",
+                  "GPT-6.3 Astra accepts recordings up to 19.5 minutes and files are not split into chunks. Longer files are rejected.",
                 )}
                 {selectedFileExceedsAstraLimit && selectedFileDurationWarning
                   ? ` ${selectedFileDurationWarning}`

@@ -4050,6 +4050,10 @@ pub struct AppSettings {
     /// (global, default off).
     #[serde(default)]
     pub astra_fast_mode: bool,
+    /// When the Codex sign-in route fails, retry once with a saved OpenAI
+    /// (then OpenRouter) API key (global, default off).
+    #[serde(default)]
+    pub astra_codex_api_fallback: bool,
     /// Independent model choice for Transcribe File. None inherits the current
     /// Speech / Mic selection until the user chooses a file-specific model.
     #[serde(default)]
@@ -6764,6 +6768,7 @@ pub fn get_default_settings() -> AppSettings {
         astra_selected_prompt_id: None,
         astra_codex_keep_alive: false,
         astra_fast_mode: false,
+        astra_codex_api_fallback: false,
         file_transcription_model_selection: None,
         file_transcription_model_configs: HashMap::new(),
         file_soniox_enable_speaker_diarization: None,

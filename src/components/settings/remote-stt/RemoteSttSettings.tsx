@@ -347,6 +347,9 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
     (settings as any)?.astra_codex_keep_alive ?? false,
   );
   const astraFastMode = Boolean((settings as any)?.astra_fast_mode ?? false);
+  const astraCodexApiFallback = Boolean(
+    (settings as any)?.astra_codex_api_fallback ?? false,
+  );
   const elevenLabsNoVerbatim = Boolean(
     (settings as any)?.elevenlabs_stt_no_verbatim ?? false,
   );
@@ -2270,6 +2273,30 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                     ).catch((error) => toast.error(String(error)))
                   }
                   isUpdating={isUpdating("astra_codex_keep_alive")}
+                  descriptionMode={descriptionMode}
+                  grouped={grouped}
+                />
+              )}
+
+              {currentRemoteInterface === "astra_codex" && (
+                <ToggleSwitch
+                  label={t(
+                    "settings.advanced.remoteStt.astra.codexApiFallback.title",
+                    "Fall back to API key",
+                  )}
+                  description={t(
+                    "settings.advanced.remoteStt.astra.codexApiFallback.description",
+                    "Off (default): if Codex fails, the error is shown. On: if Codex fails, the same recording is sent once more with your saved OpenAI API key (or OpenRouter key if there is no OpenAI key). API requests are billed. Applies to all profiles and models.",
+                  )}
+                  checked={astraCodexApiFallback}
+                  onChange={(enabled) =>
+                    void updateSetting(
+                      "astra_codex_api_fallback" as any,
+                      enabled as any,
+                      { throwOnError: true },
+                    ).catch((error) => toast.error(String(error)))
+                  }
+                  isUpdating={isUpdating("astra_codex_api_fallback")}
                   descriptionMode={descriptionMode}
                   grouped={grouped}
                 />

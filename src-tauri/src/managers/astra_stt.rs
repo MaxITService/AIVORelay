@@ -6,6 +6,9 @@
 //! - `openai`: direct OpenAI Responses API with the user's OpenAI key.
 //! - `openrouter`: OpenRouter Chat Completions with the user's OpenRouter key.
 //!
+//! With `astra_codex_api_fallback` on, a failed Codex request is retried once
+//! with a saved OpenAI (then OpenRouter) key.
+//!
 //! The whole transcript is returned only when the provider reports a completed
 //! answer; incomplete or truncated answers are errors, never partial text.
 
@@ -37,8 +40,15 @@ const PRESET_OPENROUTER: &str = "openrouter";
 
 /// Recorder sample rate used by `encode_wav_bytes`.
 const SAMPLE_RATE: usize = 16_000;
-/// Longest accepted recording (10 minutes).
-pub(crate) const MAX_AUDIO_SECS: usize = 10 * 60;
+/// Longest accepted recording: 19.5 minutes. OpenAI documents 20 minutes per
+/// recording and 50 MiB per inline data URL; 19.5 minutes of 16 kHz mono
+/// 16-bit WAV is about 49.9 MB as base64, so the payload stays under both.
+pub(crate) const MAX_AUDIO_SECS: usize = 19 * 60 + 30;
+/// Human-readable form of `MAX_AUDIO_SECS` for error messages.
+pub(crate) const MAX_AUDIO_LABEL: &str = "19.5 minutes";
+/// OpenAI's limit on an inline audio data URL, prefix and base64 included.
+#[cfg(test)]
+const MAX_INLINE_AUDIO_BYTES: usize = 50 * 1024 * 1024;
 /// Fixed processing allowance on top of the audio duration.
 const BASE_TIMEOUT_SECS: u64 = 90;
 /// Successful responses carry only text; anything larger is rejected.
@@ -95,7 +105,7 @@ fn validate_effort(effort: &str) -> Result<&'static str> {
 
 fn validate_duration(audio_samples: &[f32]) -> Result<()> {
     if audio_samples.len() > MAX_AUDIO_SECS * SAMPLE_RATE {
-        bail!("Astra accepts recordings up to 10 minutes.");
+        bail!("Astra accepts recordings up to {MAX_AUDIO_LABEL}.");
     }
     Ok(())
 }
@@ -113,6 +123,7 @@ pub(crate) async fn transcribe(
     effort: &str,
     fast: bool,
     prompt: &str,
+    codex_api_fallback: bool,
 ) -> Result<String> {
     let route = resolve_route(settings)?;
     let effort = validate_effort(effort)?;
@@ -132,7 +143,7 @@ pub(crate) async fn transcribe(
                     Some(recording_id) => {
                         pool::transcribe_dictation(
                             recording_id,
-                            wav,
+                            wav.clone(),
                             prompt.to_string(),
                             effort,
                             fast,
@@ -142,64 +153,115 @@ pub(crate) async fn transcribe(
                     None => codex::transcribe(&wav, prompt, effort, fast).await,
                 }
             };
-            tokio::time::timeout(deadline, request)
+            let codex_result = tokio::time::timeout(deadline, request)
                 .await
-                .map_err(|_| anyhow!("Astra through ChatGPT Codex timed out."))?
+                .map_err(|_| anyhow!("Astra through ChatGPT Codex timed out."))
+                .and_then(|result| result);
+            let codex_error = match codex_result {
+                Ok(text) => return Ok(text),
+                Err(error) => error,
+            };
+            if !codex_api_fallback {
+                return Err(codex_error);
+            }
+            let Some((fallback_route, fallback_settings)) = api_fallback(settings) else {
+                return Err(codex_error);
+            };
+            log::warn!("Astra through Codex failed ({codex_error}); retrying with the saved API key.");
+            transcribe_api(client, fallback_route, &fallback_settings, &wav, effort, fast, prompt, deadline)
+                .await
+                .map_err(|api_error| {
+                    anyhow!("Codex failed: {codex_error} API fallback failed: {api_error}")
+                })
         }
         Route::OpenAi | Route::OpenRouter => {
-            let api_key = get_remote_stt_api_key_for_request(settings)?.value;
-            let (url, body, label) = match route {
-                Route::OpenAi => (
-                    format!("{REMOTE_STT_OPENAI_BASE_URL}/responses"),
-                    openai_payload(&wav, effort, fast, prompt),
-                    "OpenAI",
-                ),
-                _ => (
-                    format!("{LLM_OPENROUTER_BASE_URL}/chat/completions"),
-                    openrouter_payload(&wav, effort, fast, prompt),
-                    "OpenRouter",
-                ),
-            };
-            let response = client
-                .post(&url)
-                .bearer_auth(&api_key)
-                .timeout(deadline)
-                .json(&body)
-                .send()
-                .await
-                .map_err(|error| {
-                    let message = if error.is_timeout() {
-                        format!("Astra request to {label} timed out.")
-                    } else {
-                        format!("Astra request to {label} failed: {error}")
-                    };
-                    anyhow!(redact_remote_stt_api_key(&message, &api_key))
-                })?;
-
-            let status = response.status();
-            if !status.is_success() {
-                let body = read_bounded(response, MAX_ERROR_BODY_BYTES)
-                    .await
-                    .unwrap_or_default();
-                let message = parse_provider_error(&body, status);
-                bail!(redact_remote_stt_api_key(
-                    &format!("{label} Astra error: {message}"),
-                    &api_key
-                ));
-            }
-
-            let body = read_bounded(response, MAX_RESPONSE_BYTES)
-                .await
-                .map_err(|error| anyhow!(redact_remote_stt_api_key(&error.to_string(), &api_key)))?;
-            let json: Value = serde_json::from_slice(&body)
-                .map_err(|_| anyhow!("{label} returned an invalid Astra response."))?;
-            let parsed = match route {
-                Route::OpenAi => parse_openai_response(&json),
-                _ => parse_openrouter_response(&json),
-            };
-            parsed.map_err(|error| anyhow!(redact_remote_stt_api_key(&error.to_string(), &api_key)))
+            transcribe_api(client, route, settings, &wav, effort, fast, prompt, deadline).await
         }
     }
+}
+
+/// Settings for the first Astra API route with a saved key: OpenAI, then OpenRouter.
+fn api_fallback(settings: &RemoteSttSettings) -> Option<(Route, RemoteSttSettings)> {
+    [
+        (Route::OpenAi, REMOTE_STT_PRESET_OPENAI, REMOTE_STT_OPENAI_BASE_URL, ASTRA_MODEL),
+        (Route::OpenRouter, PRESET_OPENROUTER, LLM_OPENROUTER_BASE_URL, ROUTER_ASTRA_MODEL),
+    ]
+    .into_iter()
+    .find_map(|(route, preset, base_url, model)| {
+        let candidate = RemoteSttSettings {
+            provider_preset: preset.to_string(),
+            base_url: base_url.to_string(),
+            model_id: model.to_string(),
+            ..settings.clone()
+        };
+        get_remote_stt_api_key_for_request(&candidate)
+            .is_ok()
+            .then_some((route, candidate))
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn transcribe_api(
+    client: &reqwest::Client,
+    route: Route,
+    settings: &RemoteSttSettings,
+    wav: &[u8],
+    effort: &str,
+    fast: bool,
+    prompt: &str,
+    deadline: Duration,
+) -> Result<String> {
+    let api_key = get_remote_stt_api_key_for_request(settings)?.value;
+    let (url, body, label) = match route {
+        Route::OpenAi => (
+            format!("{REMOTE_STT_OPENAI_BASE_URL}/responses"),
+            openai_payload(wav, effort, fast, prompt),
+            "OpenAI",
+        ),
+        _ => (
+            format!("{LLM_OPENROUTER_BASE_URL}/chat/completions"),
+            openrouter_payload(wav, effort, fast, prompt),
+            "OpenRouter",
+        ),
+    };
+    let response = client
+        .post(&url)
+        .bearer_auth(&api_key)
+        .timeout(deadline)
+        .json(&body)
+        .send()
+        .await
+        .map_err(|error| {
+            let message = if error.is_timeout() {
+                format!("Astra request to {label} timed out.")
+            } else {
+                format!("Astra request to {label} failed: {error}")
+            };
+            anyhow!(redact_remote_stt_api_key(&message, &api_key))
+        })?;
+
+    let status = response.status();
+    if !status.is_success() {
+        let body = read_bounded(response, MAX_ERROR_BODY_BYTES)
+            .await
+            .unwrap_or_default();
+        let message = parse_provider_error(&body, status);
+        bail!(redact_remote_stt_api_key(
+            &format!("{label} Astra error: {message}"),
+            &api_key
+        ));
+    }
+
+    let body = read_bounded(response, MAX_RESPONSE_BYTES)
+        .await
+        .map_err(|error| anyhow!(redact_remote_stt_api_key(&error.to_string(), &api_key)))?;
+    let json: Value = serde_json::from_slice(&body)
+        .map_err(|_| anyhow!("{label} returned an invalid Astra response."))?;
+    let parsed = match route {
+        Route::OpenAi => parse_openai_response(&json),
+        _ => parse_openrouter_response(&json),
+    };
+    parsed.map_err(|error| anyhow!(redact_remote_stt_api_key(&error.to_string(), &api_key)))
 }
 
 async fn read_bounded(mut response: reqwest::Response, max_bytes: usize) -> Result<Vec<u8>> {
@@ -427,12 +489,20 @@ mod tests {
     }
 
     #[test]
-    fn duration_is_bounded_to_ten_minutes() {
+    fn duration_is_bounded_to_nineteen_and_a_half_minutes() {
+        assert_eq!(MAX_AUDIO_SECS, 1170);
         let max = vec![0.0f32; MAX_AUDIO_SECS * SAMPLE_RATE];
         assert!(validate_duration(&max).is_ok());
         let over = vec![0.0f32; MAX_AUDIO_SECS * SAMPLE_RATE + 1];
         assert!(validate_duration(&over).is_err());
         assert_eq!(request_timeout(SAMPLE_RATE * 30), Duration::from_secs(BASE_TIMEOUT_SECS + 30));
+    }
+
+    #[test]
+    fn longest_recording_fits_the_inline_audio_limit() {
+        let wav_bytes = 44 + MAX_AUDIO_SECS * SAMPLE_RATE * 2;
+        let data_url = "data:audio/wav;base64,".len() + wav_bytes.div_ceil(3) * 4;
+        assert!(data_url < MAX_INLINE_AUDIO_BYTES, "{data_url} bytes");
     }
 
     #[test]

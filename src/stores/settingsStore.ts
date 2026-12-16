@@ -545,6 +545,8 @@ settingUpdaters.error_overlay_auto_hide_ms = (value) =>
   invoke("change_astra_codex_keep_alive_setting", { enabled: value });
 (settingUpdaters as any).astra_fast_mode = (value: any) =>
   invoke("change_astra_fast_mode_setting", { enabled: value });
+(settingUpdaters as any).astra_codex_api_fallback = (value: any) =>
+  invoke("change_astra_codex_api_fallback_setting", { enabled: value });
 (settingUpdaters as any).elevenlabs_stt_no_verbatim = (value: any) =>
   invoke("change_elevenlabs_stt_no_verbatim_setting", { enabled: value });
 (settingUpdaters as any).elevenlabs_stt_numbers_as_digits = (value: any) =>

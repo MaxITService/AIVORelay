@@ -4502,6 +4502,16 @@ pub fn change_astra_fast_mode_setting(app: AppHandle, enabled: bool) -> Result<(
     Ok(())
 }
 
+/// Global preference: retry a failed Codex Astra request with a saved API key.
+#[tauri::command]
+#[specta::specta]
+pub fn change_astra_codex_api_fallback_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let mut settings = settings::get_settings(&app);
+    settings.astra_codex_api_fallback = enabled;
+    settings::write_settings(&app, settings);
+    Ok(())
+}
+
 fn validate_astra_prompt_fields(name: &str, prompt: &str) -> Result<(), String> {
     if name.trim().is_empty() {
         return Err("Prompt name cannot be empty".to_string());
