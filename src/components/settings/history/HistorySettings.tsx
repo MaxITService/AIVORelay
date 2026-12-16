@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { AudioPlayer, AudioPlayerGroup } from "../../ui/AudioPlayer";
 import { Button } from "../../ui/Button";
+import { Collapse } from "../../ui/Collapse";
 import { Tooltip } from "../../ui/Tooltip";
 import { ConfirmationModal } from "../../ui/ConfirmationModal";
 import { CopyFeedbackIcon } from "../../ui/CopyFeedbackIcon";
@@ -11,6 +12,7 @@ import {
   Trash2,
   FileText,
   FolderOpen,
+  Sparkles,
   Wand2,
   AlertTriangle,
   RotateCcw,
@@ -51,8 +53,10 @@ import { useSettingsStore } from "@/stores/settingsStore";
 import { navigateToSettingsAnchor } from "@/lib/anchorNavigation";
 import { reconcileHistoryPage } from "./historyPage";
 import {
+  hasLlmPostProcess,
   historyDisplayText,
   matchesHistorySearch,
+  parsePostProcessReasoning,
   rawTranscriptToggle,
   splitByQuery,
 } from "./search";
@@ -875,14 +879,16 @@ const IconButton: React.FC<{
   tooltip?: React.ReactNode;
   disabled?: boolean;
   active?: boolean;
+  ariaExpanded?: boolean;
   children: React.ReactNode;
-}> = ({ onClick, title, tooltip, disabled, active, children }) => {
+}> = ({ onClick, title, tooltip, disabled, active, ariaExpanded, children }) => {
   const button = (
   <button
     type="button"
     onClick={onClick}
     disabled={disabled}
     aria-label={title}
+    aria-expanded={ariaExpanded}
     className={`p-1.5 rounded-md flex items-center justify-center transition-colors cursor-pointer disabled:cursor-not-allowed disabled:text-text/20 ${
       active
         ? "text-logo-primary hover:text-logo-primary/80"
@@ -1533,6 +1539,24 @@ const readRecordingAsBlobUrl = async (path: string): Promise<string | null> => {
   }
 };
 
+const formatPostProcessReasoning = (
+  value: string | null | undefined,
+  t: TFunction,
+  locale: string,
+): string | null => {
+  const parsed = parsePostProcessReasoning(value);
+  if (!parsed) return null;
+  if (parsed.kind === "budget") {
+    return t("settings.history.postProcess.reasoningLevels.budget", {
+      tokens: parsed.tokens.toLocaleString(locale),
+    });
+  }
+  if (parsed.kind === "level") {
+    return t(`settings.history.postProcess.reasoningLevels.${parsed.level}`);
+  }
+  return parsed.value;
+};
+
 const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   entry,
   searchQuery,
@@ -1550,7 +1574,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   );
   const [showCopied, setShowCopied] = useState(false);
   const [copyBurst, setCopyBurst] = useState(0);
-  const [showRaw, setShowRaw] = useState(false);
+  const [showPostProcessDetails, setShowPostProcessDetails] = useState(false);
   const [sendingToBenchmark, setSendingToBenchmark] = useState(false);
   const copyFeedbackTimeoutRef = useRef<number | null>(null);
   const retrying = retryState !== undefined;
@@ -1566,16 +1590,71 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   } | null>(null);
 
   const isAiReplace = entry.action_type === "ai_replace";
-  // Processed text is shown by default; the raw transcript is one click away.
+  // Processed text is shown by default; post-processing details and raw text stay behind the icon.
   const rawToggle = rawTranscriptToggle(entry);
-  const rawToggleLabel = t(rawToggle === "unchanged"
-    ? "settings.history.processedTextUnchanged"
-    : showRaw
-      ? "settings.history.showProcessedText"
-      : "settings.history.showRawTranscript");
-  const displayText = rawToggle === "available" && showRaw
-    ? entry.transcription_text
-    : historyDisplayText(entry);
+  const llmPostProcessed = hasLlmPostProcess(entry);
+  const postProcessProvider = entry.post_process_provider?.trim() || null;
+  const postProcessModel = entry.post_process_model?.trim() || null;
+  const postProcessReasoning = formatPostProcessReasoning(
+    entry.post_process_reasoning,
+    t,
+    i18n.language,
+  );
+  const hasPostProcessMetadata = Boolean(
+    postProcessProvider || postProcessModel || postProcessReasoning,
+  );
+  const postProcessToggleLabel = t(
+    showPostProcessDetails
+      ? "settings.history.postProcess.hideDetails"
+      : "settings.history.postProcess.showDetails",
+  );
+  const postProcessTooltip =
+    rawToggle === "none" ? undefined : (
+      <>
+        <span className="font-medium">
+          {t(
+            llmPostProcessed
+              ? "settings.history.postProcess.tooltipTitle"
+              : "settings.history.postProcess.tooltipTextOnlyTitle",
+          )}
+        </span>
+        {postProcessProvider && (
+          <>
+            <br />
+            {t("settings.history.postProcess.provider")}: {postProcessProvider}
+          </>
+        )}
+        {postProcessModel && (
+          <>
+            <br />
+            {t("settings.history.postProcess.model")}: {postProcessModel}
+          </>
+        )}
+        {postProcessReasoning && (
+          <>
+            <br />
+            {t("settings.history.postProcess.reasoning")}: {postProcessReasoning}
+          </>
+        )}
+        {rawToggle === "unchanged" && (
+          <>
+            <br />
+            <span className="text-[#b8b8b8]">
+              {t("settings.history.processedTextUnchanged")}
+            </span>
+          </>
+        )}
+        <br />
+        <span className="text-xs text-[#b8b8b8]">
+          {t(
+            showPostProcessDetails
+              ? "settings.history.postProcess.clickToHide"
+              : "settings.history.postProcess.clickToShow",
+          )}
+        </span>
+      </>
+    );
+  const displayText = historyDisplayText(entry);
   const hasDisplayText = displayText.trim().length > 0;
   const hasAudioReference =
     !isAiReplace && entry.file_name.trim().length > 0;
@@ -1818,13 +1897,18 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
           )}
           {rawToggle !== "none" && (
             <IconButton
-              onClick={() => setShowRaw((raw) => !raw)}
-              disabled={rawToggle === "unchanged"}
-              active={rawToggle === "available" && showRaw}
-              title={rawToggleLabel}
-              tooltip={rawToggle === "unchanged" ? rawToggleLabel : undefined}
+              onClick={() => setShowPostProcessDetails((open) => !open)}
+              disabled={retrying}
+              active={showPostProcessDetails}
+              ariaExpanded={showPostProcessDetails}
+              title={postProcessToggleLabel}
+              tooltip={postProcessTooltip}
             >
-              <FileText width={16} height={16} />
+              {llmPostProcessed ? (
+                <Sparkles width={16} height={16} aria-hidden="true" />
+              ) : (
+                <FileText width={16} height={16} aria-hidden="true" />
+              )}
             </IconButton>
           )}
           <IconButton
@@ -1979,6 +2063,60 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
                 ? <HighlightedText text={displayText} query={searchQuery} />
                 : t("settings.history.transcriptionFailed")}
           </p>
+          {rawToggle !== "none" && (
+            <Collapse open={showPostProcessDetails && !retrying}>
+              <div className="mb-2 rounded-md border border-mid-gray/25 bg-mid-gray/5 px-3 py-2.5 flex flex-col gap-2 text-xs">
+                {hasPostProcessMetadata && (
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-text/70">
+                    {postProcessProvider && (
+                      <span>
+                        <span className="text-text/50">
+                          {t("settings.history.postProcess.provider")}:{" "}
+                        </span>
+                        <span className="text-text/90 font-medium">
+                          {postProcessProvider}
+                        </span>
+                      </span>
+                    )}
+                    {postProcessModel && (
+                      <span>
+                        <span className="text-text/50">
+                          {t("settings.history.postProcess.model")}:{" "}
+                        </span>
+                        <span className="text-text/90 font-medium break-all">
+                          {postProcessModel}
+                        </span>
+                      </span>
+                    )}
+                    {postProcessReasoning && (
+                      <span>
+                        <span className="text-text/50">
+                          {t("settings.history.postProcess.reasoning")}:{" "}
+                        </span>
+                        <span className="text-text/90 font-medium">
+                          {postProcessReasoning}
+                        </span>
+                      </span>
+                    )}
+                  </div>
+                )}
+                {rawToggle === "unchanged" ? (
+                  <p className="text-text/60 italic">
+                    {t("settings.history.processedTextUnchanged")}
+                  </p>
+                ) : (
+                  <div>
+                    <p className="text-[11px] uppercase tracking-wide text-text/50 mb-0.5">
+                      {t("settings.history.postProcess.originalText")}
+                    </p>
+                    <p className="italic text-text/80 text-sm select-text cursor-text whitespace-pre-wrap break-words">
+                      {entry.transcription_text}
+                    </p>
+                  </div>
+                )}
+              </div>
+            </Collapse>
+          )}
           {playableAudio && (
             <AudioPlayer
               src={playableAudio.url}

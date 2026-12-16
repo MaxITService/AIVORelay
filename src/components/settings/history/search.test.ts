@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import type { HistoryEntry } from "@/bindings";
 import {
-  historyDisplayText, matchesHistorySearch, matchesSearch, rawTranscriptToggle, splitByQuery,
+  hasLlmPostProcess, historyDisplayText, matchesHistorySearch, matchesSearch,
+  parsePostProcessReasoning, rawTranscriptToggle, splitByQuery,
 } from "./search";
 
 const entry = (overrides: Partial<HistoryEntry> = {}): HistoryEntry => ({
@@ -9,7 +10,10 @@ const entry = (overrides: Partial<HistoryEntry> = {}): HistoryEntry => ({
   title: "Recording", transcription_text: "raw words", post_processed_text: null,
   post_process_prompt: null, post_process_requested: false, action_type: "transcribe",
   original_selection: null, ai_response: null,
-  ...{ language: null, language_source: null }, ...overrides,
+  ...{
+    language: null, language_source: null,
+    post_process_provider: null, post_process_model: null, post_process_reasoning: null,
+  }, ...overrides,
 });
 
 test("search and highlights agree for Unicode case folding and preserve original text", () => {
@@ -82,4 +86,18 @@ test("AI Replace searches instructions, full selection, and response", () => {
   }
   expect(historyDisplayText(ai)).toBe("AI result");
   expect(matchesHistorySearch(entry({ action_type: "ai_replace", ai_response: null }), "raw")).toBe(true);
+});
+
+test("detects LLM post-processing metadata and parses effective reasoning values", () => {
+  expect(hasLlmPostProcess(entry())).toBe(false);
+  expect(hasLlmPostProcess(entry({ post_processed_text: "replaced" }))).toBe(false);
+  expect(hasLlmPostProcess(entry({ post_process_prompt: "Fix grammar" }))).toBe(true);
+  expect(hasLlmPostProcess(entry({ post_process_provider: "OpenRouter" }))).toBe(true);
+  expect(hasLlmPostProcess(entry({ action_type: "ai_replace", post_process_provider: "OpenAI" }))).toBe(false);
+
+  expect(parsePostProcessReasoning(null)).toBeNull();
+  expect(parsePostProcessReasoning("  ")).toBeNull();
+  expect(parsePostProcessReasoning("minimal")).toEqual({ kind: "level", level: "minimal" });
+  expect(parsePostProcessReasoning("budget:2048")).toEqual({ kind: "budget", tokens: 2048 });
+  expect(parsePostProcessReasoning("custom-mode")).toEqual({ kind: "raw", value: "custom-mode" });
 });
