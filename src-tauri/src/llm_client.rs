@@ -544,6 +544,15 @@ struct ChatCompletionResponse {
 #[derive(Debug, Deserialize)]
 struct ChatChoice {
     message: ChatMessageResponse,
+    /// Kept loosely typed so an unexpected value cannot fail the whole response.
+    #[serde(default)]
+    finish_reason: Option<Value>,
+}
+
+/// True when the provider stopped because the answer hit the output token
+/// limit. "max_tokens" covers nonstandard OpenAI-compatible servers.
+fn is_truncation_finish_reason(reason: &str) -> bool {
+    reason.eq_ignore_ascii_case("length") || reason.eq_ignore_ascii_case("max_tokens")
 }
 
 fn deserialize_message_content<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
@@ -966,6 +975,8 @@ fn report_reqwest_error(context: &str, error: &reqwest::Error) -> String {
 #[derive(Debug, Default)]
 pub struct ChatCompletionResult {
     pub content: Option<String>,
+    /// The provider cut the answer off at the output token limit.
+    pub truncated: bool,
     /// Effective reasoning/thinking level sent to the provider (`None` when no reasoning control was sent).
     pub effective_reasoning: Option<String>,
 }
@@ -1073,6 +1084,19 @@ fn extract_completion_content(completion: &ChatCompletionResponse) -> Option<Str
     choice.message.content.clone()
 }
 
+fn completion_truncated(completion: &ChatCompletionResponse) -> bool {
+    let truncated = completion
+        .choices
+        .first()
+        .and_then(|choice| choice.finish_reason.as_ref())
+        .and_then(Value::as_str)
+        .is_some_and(is_truncation_finish_reason);
+    if truncated {
+        warn!("API response was cut off by the output token limit");
+    }
+    truncated
+}
+
 fn log_reasoning_preview(reasoning_text: &str) {
     let reasoning_preview = if reasoning_text.len() > 200 {
         let end = reasoning_text
@@ -1166,6 +1190,7 @@ async fn send_chat_completion_resuming(
 
     Ok(ChatCompletionResult {
         content: extract_completion_content(&completion),
+        truncated: completion_truncated(&completion),
         effective_reasoning: attempt.effective_reasoning,
     })
 }
@@ -1311,6 +1336,8 @@ pub struct StreamedCompletion {
     pub streamed: bool,
     /// The caller's callback asked to stop before the answer was complete.
     pub stopped: bool,
+    /// The provider cut the answer off at the output token limit.
+    pub truncated: bool,
     /// Effective reasoning/thinking level sent to the provider (`None` when no reasoning control was sent).
     pub effective_reasoning: Option<String>,
 }
@@ -1496,6 +1523,7 @@ fn completion_from_regular_answer(
         first_token_at: None,
         streamed: false,
         stopped,
+        truncated: result.truncated,
         effective_reasoning: result.effective_reasoning,
     }
 }
@@ -1776,7 +1804,12 @@ impl CompletionStreamParser {
             }
         }
 
-        if self.finish_reason.as_deref() == Some("length") {
+        // A stream that ends without a finish reason is only logged above, not truncation.
+        let truncated = self
+            .finish_reason
+            .as_deref()
+            .is_some_and(is_truncation_finish_reason);
+        if truncated {
             warn!("API response was cut off by the output token limit");
         }
         if !self.reasoning.is_empty() {
@@ -1788,6 +1821,7 @@ impl CompletionStreamParser {
             first_token_at: self.first_token_at,
             streamed: self.kind == ResponseBodyKind::EventStream,
             stopped: self.stopped,
+            truncated,
             effective_reasoning: None,
         })
     }
@@ -2973,6 +3007,53 @@ mod tests {
         assert!(first.body.get("reasoning").is_some());
         assert_eq!(retry.body["stream"], true);
         assert!(retry.body.get("reasoning").is_none());
+    }
+
+    #[test]
+    fn stream_parser_reports_output_token_limit_truncation() {
+        for reason in ["length", "max_tokens", "MAX_TOKENS"] {
+            let body = format!(
+                "data: {{\"choices\":[{{\"delta\":{{\"content\":\"Cut\"}},\"finish_reason\":\"{reason}\"}}]}}\n\ndata: [DONE]\n\n"
+            );
+            let (result, _) = parse_stream_body(body.as_bytes(), 7, |_| true);
+            let completion = result.unwrap();
+            assert_eq!(completion.content.as_deref(), Some("Cut"));
+            assert!(completion.truncated, "{reason}");
+
+            let body = format!(
+                "{{\"choices\":[{{\"message\":{{\"content\":\"Cut\"}},\"finish_reason\":\"{reason}\"}}]}}"
+            );
+            let (result, _) = parse_stream_body(body.as_bytes(), 7, |_| true);
+            assert!(result.unwrap().truncated, "{reason}");
+        }
+
+        let body = "data: {\"choices\":[{\"delta\":{\"content\":\"Done\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n";
+        let (result, _) = parse_stream_body(body.as_bytes(), 7, |_| true);
+        assert!(!result.unwrap().truncated);
+
+        // A stream that just ends without a finish reason is not truncation.
+        let body = "data: {\"choices\":[{\"delta\":{\"content\":\"Partial\"}}]}\n\n";
+        let (result, _) = parse_stream_body(body.as_bytes(), 7, |_| true);
+        assert!(!result.unwrap().truncated);
+    }
+
+    #[test]
+    fn non_streaming_response_reports_output_token_limit_truncation() {
+        let parse = |json: &str| -> ChatCompletionResponse { serde_json::from_str(json).unwrap() };
+        for reason in ["length", "max_tokens", "Max_Tokens"] {
+            let completion = parse(&format!(
+                r#"{{"choices":[{{"message":{{"content":"Cut"}},"finish_reason":"{reason}"}}]}}"#
+            ));
+            assert!(completion_truncated(&completion), "{reason}");
+        }
+        for json in [
+            r#"{"choices":[{"message":{"content":"Done"},"finish_reason":"stop"}]}"#,
+            r#"{"choices":[{"message":{"content":"Done"},"finish_reason":null}]}"#,
+            r#"{"choices":[{"message":{"content":"Done"},"finish_reason":7}]}"#,
+            r#"{"choices":[{"message":{"content":"Done"}}]}"#,
+        ] {
+            assert!(!completion_truncated(&parse(json)), "{json}");
+        }
     }
 
     #[test]

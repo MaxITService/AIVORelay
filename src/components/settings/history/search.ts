@@ -29,7 +29,8 @@ export const rawTranscriptToggle = (entry: HistoryEntry): RawTranscriptToggle =>
 
 /**
  * Explicit failure state; rows saved before it existed fall back to inference
- * (requested, but no processed text). "interrupted" keeps a partial LLM answer.
+ * (requested, but no processed text). "interrupted" keeps a partial LLM answer;
+ * "truncated" is a full answer cut off by the output token limit.
  */
 export const postProcessStatus = (
   entry: HistoryEntry,
@@ -48,6 +49,9 @@ export const isPostProcessFailed = (entry: HistoryEntry): boolean =>
 
 export const isPostProcessInterrupted = (entry: HistoryEntry): boolean =>
   postProcessStatus(entry) === "interrupted";
+
+export const isPostProcessTruncated = (entry: HistoryEntry): boolean =>
+  postProcessStatus(entry) === "truncated";
 
 /** True when LLM output is the processed text; a failed attempt only keeps its details. */
 export const hasLlmPostProcess = (entry: HistoryEntry): boolean =>
