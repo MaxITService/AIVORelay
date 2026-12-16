@@ -407,6 +407,12 @@ the matching app settings pages.
 
 ---
 
+## Other languages
+
+- [简体中文 (Simplified Chinese)](docs/zh-CN/README.md)
+
+---
+
 ## My projects
 
 - [OneClickPrompts](https://github.com/MaxITService/OneClickPrompts) — reusable prompt buttons for AI chats.
