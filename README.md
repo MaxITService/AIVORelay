@@ -4,8 +4,6 @@
 ![large_logo](Promo/large_logo.jpg)
 AI Voice Relay
 
-**[中文 README](./README.zh-CN.md)**
-
 ![AivoRelay Main Window](Promo/Main_window.png)
 
 > 🎙️ AI-powered voice-to-text with smart integrations for Windows  
