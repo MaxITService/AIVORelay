@@ -1856,6 +1856,7 @@ async fn convert_audio_to_text(
     let provider = transcription_provider_name(
         settings.transcription_provider,
         &settings.remote_stt.provider_preset,
+        &settings.remote_stt.model_id,
     );
 
     if !args.json {
@@ -2251,10 +2252,16 @@ fn absolute_path(path: &Path) -> Result<PathBuf, String> {
 fn transcription_provider_name(
     provider: TranscriptionProvider,
     remote_provider_preset: &str,
+    remote_model_id: &str,
 ) -> &'static str {
     match provider {
         TranscriptionProvider::Local => "local",
         TranscriptionProvider::RemoteOpenAiCompatible => match remote_provider_preset {
+            "codex" => "GPT-6.3 Astra (Codex)",
+            "openrouter" => "GPT-6.3 Astra (OpenRouter)",
+            "openai" if remote_model_id.trim() == crate::url_security::ASTRA_MODEL => {
+                "GPT-6.3 Astra (OpenAI)"
+            }
             "vercel" => "Vercel AI Gateway (Gemini 3.5 Transcribe)",
             "google" => "Google Gemini API (Gemini 3.5 Transcribe)",
             "reson8" => "Reson8 (Rumble-2)",
@@ -3034,9 +3041,25 @@ mod tests {
         assert_eq!(
             transcription_provider_name(
                 TranscriptionProvider::RemoteOpenAiCompatible,
-                "elevenlabs"
+                "elevenlabs",
+                ""
             ),
             "ElevenLabs (Scribe v3)"
         );
+    }
+
+    #[test]
+    fn transcription_provider_name_describes_astra_routes() {
+        let name = |preset, model| {
+            transcription_provider_name(
+                TranscriptionProvider::RemoteOpenAiCompatible,
+                preset,
+                model,
+            )
+        };
+        assert_eq!(name("codex", "gpt-6.3-astra"), "GPT-6.3 Astra (Codex)");
+        assert_eq!(name("openrouter", "openai/gpt-6.3-astra"), "GPT-6.3 Astra (OpenRouter)");
+        assert_eq!(name("openai", "gpt-6.3-astra"), "GPT-6.3 Astra (OpenAI)");
+        assert_eq!(name("openai", "whisper-1"), "OpenAI-compatible");
     }
 }

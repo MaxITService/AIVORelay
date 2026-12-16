@@ -5670,6 +5670,11 @@
     "reson8": {
       "subtitlesUnsupported": "Reson8 Rumble-2 does not support SRT/VTT subtitle timestamps in this integration. Select Text output."
     },
+    "astra": {
+      "subtitlesUnsupported": "GPT-6.3 Astra returns plain text without timestamps, so SRT/VTT is unavailable. Select Text output.",
+      "durationLimitWarning": "GPT-6.3 Astra accepts recordings up to 10 minutes and files are not split into chunks. Longer files are rejected.",
+      "durationLimitExceeded": "This file is {{duration}} long. The GPT-6.3 Astra limit is {{limit}}. The file will not be sent."
+    },
     "elevenlabs": {
       "outputFormatHint": "ElevenLabs File Transcription uses the scribe_v3 HTTP companion and supports accurate word-level timestamps for SRT and VTT subtitles.",
       "companionNoticeTitle": "ElevenLabs File Transcription · scribe_v3 HTTP Companion",
