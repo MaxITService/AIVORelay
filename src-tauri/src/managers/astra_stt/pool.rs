@@ -28,7 +28,8 @@ const MAX_PENDING: usize = 2;
 const WARMUP_TIMEOUT: Duration = Duration::from_secs(60);
 /// A warm thread nobody claimed is released after this long (longest
 /// recording plus processing allowance).
-const UNCLAIMED_TTL: Duration = Duration::from_secs(12 * 60);
+const UNCLAIMED_TTL: Duration =
+    Duration::from_secs(super::MAX_AUDIO_SECS as u64 + super::BASE_TIMEOUT_SECS);
 
 tokio::task_local! {
     /// Recording whose transcription is running in the current task.
