@@ -151,6 +151,7 @@ fn build_post_process_history_metadata(
         provider: Some(post_process_provider_display_name(provider)),
         model: (!trimmed_model.is_empty()).then(|| trimmed_model.to_string()),
         reasoning,
+        status: None,
     }
 }
 
@@ -1940,8 +1941,13 @@ async fn stream_post_process_into_live_insert(
         ),
     }
     if let Err(error) = &result {
+        let detail = if live.has_emitted_text() {
+            format!("The AI answer was interrupted. The part already inserted was kept. ({error})")
+        } else {
+            error.to_string()
+        };
         crate::notices::raise(&live.app, "postprocess", Some(notice_generation), "warning", "Text processing failed",
-            Some("errors.postProcessNoticeTitle"), Some(error.to_string()), Some("speech"));
+            Some("errors.postProcessNoticeTitle"), Some(detail), Some("speech"));
     } else if live.processor.raw_text().is_empty() {
         crate::notices::raise(&live.app, "postprocess", Some(notice_generation), "warning", "Text processing failed",
             Some("errors.postProcessNoticeTitle"), Some("The provider returned no text. The original transcript was kept.".into()), Some("speech"));
@@ -1967,13 +1973,16 @@ async fn stream_post_process_into_live_insert(
     // A valid answer may become empty after replacements. It is still processed;
     // falling back here would insert the original dictation instead.
     live.complete();
+    let mut metadata = build_post_process_history_metadata(provider, model, effective_reasoning);
     if result.is_err() {
         warn!("Keeping the part of the LLM answer that was already inserted");
+        // History marks the kept partial answer as interrupted rather than complete.
+        metadata.status = Some(crate::managers::history::PostProcessHistoryStatus::Interrupted);
     }
     PostProcessTranscriptionOutcome::Processed {
         text: live.processor.raw_text().to_string(),
         prompt_template,
-        metadata: build_post_process_history_metadata(provider, model, effective_reasoning),
+        metadata,
     }
 }
 
@@ -8986,6 +8995,34 @@ mod transcription_post_process_tests {
         assert_eq!(before.post_processed_text.as_deref(), Some("the cat"));
     }
 
+    #[test]
+    fn failed_llm_keeps_its_details_when_replacements_changed_the_text() {
+        let mut settings = get_default_settings();
+        settings.text_replacements_enabled = true;
+        settings.text_replacements_before_llm = false;
+        settings.text_replacements = vec![TextReplacement {
+            id: "tr_test".into(),
+            from: "teh".into(),
+            to: "the".into(),
+            enabled: true,
+            case_sensitive: true,
+            is_regex: false,
+        }];
+        let metadata = crate::managers::history::PostProcessHistoryMetadata {
+            provider: Some("OpenRouter".into()),
+            status: Some(crate::managers::history::PostProcessHistoryStatus::Failed),
+            ..Default::default()
+        };
+        let output = finish_transcription_output(
+            &settings, "teh cat", "teh cat".into(), false, Some("prompt".into()), true,
+            Some(metadata.clone()), None, true,
+        );
+        assert_eq!(output.post_processed_text.as_deref(), Some("the cat"));
+        assert!(!output.llm_post_processed);
+        assert_eq!(output.post_process_prompt.as_deref(), Some("prompt"));
+        assert_eq!(output.post_process_metadata, Some(metadata));
+    }
+
     fn streamed_output(from: &str, to: &str, pieces: &[&str]) -> super::ProcessedTranscription {
         let mut settings = get_default_settings();
         settings.text_replacements_enabled = true;
@@ -9694,8 +9731,9 @@ async fn process_transcription_output_with_live_insert(
             }
             PostProcessTranscriptionOutcome::Failed {
                 prompt_template,
-                metadata,
+                mut metadata,
             } => {
+                metadata.status = Some(crate::managers::history::PostProcessHistoryStatus::Failed);
                 post_process_prompt = prompt_template;
                 post_process_metadata = Some(metadata);
             }
@@ -9782,14 +9820,8 @@ fn finish_transcription_output(
     }
     let post_processed_text =
         (llm_processed || final_text != transcription).then(|| final_text.clone());
-    // When LLM failed but text replacements changed the text, do not attach the failed
-    // LLM metadata/prompt to the text-replacement output or the UI will treat it as LLM-processed.
-    let (post_process_prompt, post_process_metadata) =
-        if !llm_processed && post_processed_text.is_some() {
-            (None, None)
-        } else {
-            (post_process_prompt, post_process_metadata)
-        };
+    // A failed LLM attempt keeps its prompt and metadata even when text replacements
+    // changed the text; the history status tells the UI the LLM output was not used.
 
     // If the user recently edited text manually (for example with Backspace),
     // lower the first alphabetic uppercase character in the next matching output.

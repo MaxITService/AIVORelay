@@ -1980,6 +1980,7 @@ mod tests {
             post_process_provider: None,
             post_process_model: None,
             post_process_reasoning: None,
+            post_process_status: None,
         }
     }
 

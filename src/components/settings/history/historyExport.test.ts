@@ -24,6 +24,7 @@ const entry = (id: number, overrides: Partial<HistoryEntry> = {}): HistoryEntry 
   post_process_provider: null,
   post_process_model: null,
   post_process_reasoning: null,
+  post_process_status: null,
   ...overrides,
 });
 

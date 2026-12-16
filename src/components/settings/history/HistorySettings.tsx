@@ -56,6 +56,7 @@ import {
   hasLlmPostProcess,
   historyDisplayText,
   isPostProcessFailed,
+  isPostProcessInterrupted,
   matchesHistorySearch,
   parsePostProcessReasoning,
   rawTranscriptToggle,
@@ -1609,7 +1610,12 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   // Processed text is shown by default; post-processing details and raw text stay behind the icon.
   const rawToggle = rawTranscriptToggle(entry);
   const postProcessFailed = isPostProcessFailed(entry);
-  const showPostProcessButton = rawToggle !== "none" || postProcessFailed;
+  const postProcessInterrupted = isPostProcessInterrupted(entry);
+  const postProcessWarning = postProcessFailed || postProcessInterrupted;
+  // A failed LLM attempt can still leave text-replacement output to show.
+  const failedWithReplacements =
+    postProcessFailed && entry.post_processed_text != null;
+  const showPostProcessButton = rawToggle !== "none" || postProcessWarning;
   const llmPostProcessed = hasLlmPostProcess(entry);
   const postProcessProvider = entry.post_process_provider?.trim() || null;
   const postProcessModel = entry.post_process_model?.trim() || null;
@@ -1636,20 +1642,28 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   const postProcessTooltip =
     !showPostProcessButton ? undefined : (
       <>
-        <span className={`font-medium ${postProcessFailed ? "text-warning" : ""}`}>
+        <span className={`font-medium ${postProcessWarning ? "text-warning" : ""}`}>
           {t(
-            postProcessFailed
-              ? "settings.history.postProcess.failedTooltipTitle"
-              : llmPostProcessed
-                ? "settings.history.postProcess.tooltipTitle"
-                : "settings.history.postProcess.tooltipTextOnlyTitle",
+            postProcessInterrupted
+              ? "settings.history.postProcess.interruptedTooltipTitle"
+              : postProcessFailed
+                ? "settings.history.postProcess.failedTooltipTitle"
+                : llmPostProcessed
+                  ? "settings.history.postProcess.tooltipTitle"
+                  : "settings.history.postProcess.tooltipTextOnlyTitle",
           )}
         </span>
-        {postProcessFailed && (
+        {postProcessWarning && (
           <>
             <br />
             <span className="text-[#b8b8b8]">
-              {t("settings.history.postProcess.failedTooltipDescription")}
+              {t(
+                postProcessInterrupted
+                  ? "settings.history.postProcess.interruptedTooltipDescription"
+                  : failedWithReplacements
+                    ? "settings.history.postProcess.failedReplacementsTooltipDescription"
+                    : "settings.history.postProcess.failedTooltipDescription",
+              )}
             </span>
           </>
         )}
@@ -1671,7 +1685,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
             {t("settings.history.postProcess.reasoning")}: {postProcessReasoning}
           </>
         )}
-        {!postProcessFailed && rawToggle === "unchanged" && (
+        {!postProcessWarning && rawToggle === "unchanged" && (
           <>
             <br />
             <span className="text-[#b8b8b8]">
@@ -2099,12 +2113,12 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
             <Collapse open={showPostProcessDetails && !retrying}>
               <div
                 className={`mb-2 rounded-md border px-3 py-2.5 flex flex-col gap-2 text-xs ${
-                  postProcessFailed
+                  postProcessWarning
                     ? "border-warning/35 bg-warning/5"
                     : "border-mid-gray/25 bg-mid-gray/5"
                 }`}
               >
-                {postProcessFailed && (
+                {postProcessWarning && (
                   <div className="flex items-start gap-1.5 text-warning">
                     <AlertTriangle
                       width={14}
@@ -2112,7 +2126,15 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
                       className="shrink-0 mt-0.5"
                       aria-hidden="true"
                     />
-                    <span>{t("settings.history.postProcess.failedMessage")}</span>
+                    <span>
+                      {t(
+                        postProcessInterrupted
+                          ? "settings.history.postProcess.interruptedMessage"
+                          : failedWithReplacements
+                            ? "settings.history.postProcess.failedReplacementsMessage"
+                            : "settings.history.postProcess.failedMessage",
+                      )}
+                    </span>
                   </div>
                 )}
                 {hasPostProcessMetadata && (
@@ -2149,21 +2171,36 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
                     )}
                   </div>
                 )}
-                {!postProcessFailed &&
-                  (rawToggle === "unchanged" ? (
+                {postProcessInterrupted && (
+                  <div>
+                    <p className="text-[11px] uppercase tracking-wide text-text/50 mb-0.5">
+                      {t("settings.history.postProcess.keptAnswer")}
+                    </p>
+                    <p className="italic text-text/80 text-sm select-text cursor-text whitespace-pre-wrap break-words">
+                      {entry.post_processed_text}
+                      <span className="ml-1 inline-block rounded bg-warning/15 px-1.5 py-px align-baseline text-[11px] font-medium not-italic text-warning select-none whitespace-nowrap">
+                        — {t("settings.history.postProcess.interruptedHere")}
+                      </span>
+                    </p>
+                  </div>
+                )}
+                {rawToggle === "available" ? (
+                  <div>
+                    <p className="text-[11px] uppercase tracking-wide text-text/50 mb-0.5">
+                      {t("settings.history.postProcess.originalText")}
+                    </p>
+                    <p className="italic text-text/80 text-sm select-text cursor-text whitespace-pre-wrap break-words">
+                      {entry.transcription_text}
+                    </p>
+                  </div>
+                ) : (
+                  rawToggle === "unchanged" &&
+                  !postProcessWarning && (
                     <p className="text-text/60 italic">
                       {t("settings.history.processedTextUnchanged")}
                     </p>
-                  ) : (
-                    <div>
-                      <p className="text-[11px] uppercase tracking-wide text-text/50 mb-0.5">
-                        {t("settings.history.postProcess.originalText")}
-                      </p>
-                      <p className="italic text-text/80 text-sm select-text cursor-text whitespace-pre-wrap break-words">
-                        {entry.transcription_text}
-                      </p>
-                    </div>
-                  ))}
+                  )
+                )}
                 {postProcessPrompt && (
                   <div className="pt-0.5">
                     <button

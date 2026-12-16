@@ -5774,7 +5774,11 @@ original_selection: string | null;
 /**
  * For AI Replace: the AI response (None if request failed/never received)
  */
-ai_response: string | null; language: string | null; language_source: string | null; post_process_provider: string | null; post_process_model: string | null; post_process_reasoning: string | null }
+ai_response: string | null; language: string | null; language_source: string | null; post_process_provider: string | null; post_process_model: string | null; post_process_reasoning: string | null;
+/**
+ * Set when LLM post-processing failed or was interrupted; `None` on older rows.
+ */
+post_process_status: PostProcessHistoryStatus | null }
 export type KeyLabel = { number: number; name: string }
 export type LLMPrompt = { id: string; name: string; prompt: string }
 export type LanguageDetectionConfig = { spoken_languages: string[]; mode: LanguageDetectionMode; window_secs: number }
@@ -5953,6 +5957,12 @@ export type PasteMethod = "ctrl_v" | "direct" | "none" | "shift_insert" | "ctrl_
 export type PermissionAccess = "allowed" | "denied" | "unknown"
 export type PlaintextKeyStorageStatus = { available: boolean; enabled: boolean; path: string | null; default_path: string | null; custom_location: boolean; missing: boolean; problem: string | null }
 export type PortableStorageStatus = { active_mode: StorageMode; configured_mode: StorageMode; portable_path: string; desktop_path: string }
+/**
+ * Why an LLM post-processing attempt did not produce a complete answer.
+ * `Failed`: no LLM output was used. `Interrupted`: the answer broke off
+ * mid-stream and the part already inserted was kept as the processed text.
+ */
+export type PostProcessHistoryStatus = "failed" | "interrupted"
 export type PostProcessProvider = { id: string; label: string; base_url: string; allow_base_url_edit?: boolean; allow_insecure_http?: boolean; models_endpoint?: string | null }
 export type PreviewOutputModeStatePayload = { active: boolean; recording: boolean; processing_llm: boolean; flush_visible: boolean; is_realtime: boolean; binding_id: string | null; profile_id: string | null; error_message: string | null }
 /**
