@@ -3919,8 +3919,8 @@
           "tip": "推荐基准配置：stt-rt-v6、实时开启、端点检测开启、端点灵敏度 0.0、保活 10 秒、终结超时 500ms（仅按需调高）。默认设置已经很好用，填入你的 API 密钥即可直接体验。"
         },
         "v5Retirement": {
-          "title": "Soniox {{model}} 将于 2026 年 12 月 15 日停止服务",
-          "description": "Soniox 即将停用 v5。请切换至 {{target}} 以保持转录功能正常运行。",
+          "title": "Soniox {{model}} 已于 2026 年 12 月 15 日停止服务",
+          "description": "Soniox 已停用 v5。请切换至 {{target}} 以保持转录功能正常运行。",
           "action": "更新至 {{target}}",
           "success": "Soniox 模型已更新为 {{model}}。",
           "failed": "无法更新 Soniox 模型。请在语音转文字设置中手动更改。"
