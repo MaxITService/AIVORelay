@@ -61,12 +61,12 @@
     "clipboard": "插入后的剪贴板处理",
     "copyOnElevatedWindow": "管理员窗口阻止插入时复制转录文本",
     "copyOnElevatedWindowWarning": "实验性",
-    "copyOnElevatedWindowHelp": "默认关闭。关闭时，AivoRelay 会使用常规的插入错误处理和剪贴板处理方式。\n\n启用后，如果 AivoRelay 权限较低，导致 Windows 阻止向管理员权限窗口自动输入，录音停止后完整转录文本将放入剪贴板，而不会自动插入。AivoRelay 窗口内会显示一条警告提示（“转录文本已就绪，请手动粘贴”），提示你按 Ctrl+V——不会弹出单独的 Windows 系统通知或对话框。请切换到目标窗口并手动按 Ctrl+V。\n\n在此操作中，剪贴板原有的内容（包括已保存的格式）不会被还原，但你的剪贴板历史记录设置仍然生效。\n\n适用范围：仅在录音停止后自动插入被阻止时生效。它不会授予管理员权限，也无法解决 Windows 或其他鼠标软件未将录音开始快捷键传递给 AivoRelay 的问题。",
+    "copyOnElevatedWindowHelp": "默认关闭。关闭时，AivoRelay 会使用常规的插入错误处理和剪贴板处理方式。\n\n启用后，如果 AivoRelay 权限较低，导致 Windows 阻止向管理员权限窗口自动输入，录音停止后完整转录文本将放入剪贴板，而不会自动插入。AivoRelay 窗口内会显示一条警告提示（“转录文本已就绪，请手动粘贴”），提示您按 Ctrl+V——不会弹出单独的 Windows 系统通知或对话框。请切换到目标窗口并手动按 Ctrl+V。\n\n在此操作中，剪贴板原有的内容（包括已保存的格式）不会被还原，但您的剪贴板历史记录设置仍然生效。\n\n适用范围：仅在录音停止后自动插入被阻止时生效。它不会授予管理员权限，也无法解决 Windows 或其他鼠标软件未将录音开始快捷键传递给 AivoRelay 的问题。",
     "bufferLiveUntilStop": "实时处理语音，但仅在停止录音后插入文本",
     "bufferLiveUntilStopWarning": "实验性",
     "bufferLiveUntilStopSummary": "说话时即在云端实时服务器上识别语音，先将文本暂存在缓冲区中，停止录音后再一次性插入最终结果。",
-    "bufferLiveUntilStopHelp": "默认关闭。仅在未启用“预览”时适用于云端实时模型。\n\n工作原理\n1. 录音期间，AivoRelay 会持续将音频实时流式传输到云端实时模型，因此在你说话的同时服务器就开始语音识别，而不必等到停止录音后从头处理。\n2. 识别出的文本片段在你说话期间不会插入当前活动应用，而是在内存缓冲区中累积，不会干扰你的光标或剪贴板。\n3. 录音期间，你可以自由切换窗口、查看笔记或停顿思考，不必担心文本误输入到错误的应用中。\n4. 停止录音后，AivoRelay 只需等待服务提供商完成末尾语音的最终识别（通常比批量模式上传整段音频快得多），随后对完整转录文本执行标准（非实时）文本处理（简繁中文转换、自定义词汇、语气词/口吃清理、文本替换、标准取消首字母大写、可选的 LLM 后处理及空白字符规则），保存到历史记录，并将最终文本插入当前活动窗口（若启用了流式 LLM 插入且无按键/脚本缓冲，则将 LLM 回复流式插入停止录音时的活动窗口）。\n\n适用范围与交互\n• 仅适用于云端实时模型（Soniox Live、Deepgram Live、OpenAI Realtime、Gemini Live、Reson8、ElevenLabs Scribe Live 及后续新增的云端实时服务提供商）。\n• 不适用于本地模型或非实时批量模型。\n• 如果启用了预览（在此配置方案中或通过全局实时预览启用），预览将优先生效，此选项不会激活。\n• 由于停止前不会向目标窗口输入任何文本，所有标准（非实时）文本处理——包括自动 LLM 后处理——均可与云端实时模型配合使用。",
-    "beforeHelp": "仅在录音结束且文本就绪后、紧接插入前按下。该按键独立于录音开始按键：你可以分别选择不同的按键、同时启用两者，或关闭其中任意一个。启用此按键后，实时文本会先累积，在最后一次性插入。按下此键后，会先等待设定的停顿时间，再插入文本。",
+    "bufferLiveUntilStopHelp": "默认关闭。仅在未启用“预览”时适用于云端实时模型。\n\n工作原理\n1. 录音期间，AivoRelay 会持续将音频实时流式传输到云端实时模型，因此在您说话的同时服务器就开始语音识别，而不必等到停止录音后从头处理。\n2. 识别出的文本片段在您说话期间不会插入当前活动应用，而是在内存缓冲区中累积，不会干扰您的光标或剪贴板。\n3. 录音期间，您可以自由切换窗口、查看笔记或停顿思考，不必担心文本误输入到错误的应用中。\n4. 停止录音后，AivoRelay 只需等待服务提供商完成末尾语音的最终识别（通常比批量模式上传整段音频快得多），随后对完整转录文本执行标准（非实时）文本处理（简繁中文转换、自定义词汇、语气词/口吃清理、文本替换、标准取消首字母大写、可选的 LLM 后处理及空白字符规则），保存到历史记录，并将最终文本插入当前活动窗口（若启用了流式 LLM 插入且无按键/脚本缓冲，则将 LLM 回复流式插入停止录音时的活动窗口）。\n\n适用范围与交互\n• 仅适用于云端实时模型（Soniox Live、Deepgram Live、OpenAI Realtime、Gemini Live、Reson8、ElevenLabs Scribe Live 及后续新增的云端实时服务提供商）。\n• 不适用于本地模型或非实时批量模型。\n• 如果启用了预览（在此配置方案中或通过全局实时预览启用），预览将优先生效，此选项不会激活。\n• 由于停止前不会向目标窗口输入任何文本，所有标准（非实时）文本处理——包括自动 LLM 后处理——均可与云端实时模型配合使用。",
+    "beforeHelp": "仅在录音结束且文本就绪后、紧接插入前按下。该按键独立于录音开始按键：您可以分别选择不同的按键、同时启用两者，或关闭其中任意一个。启用此按键后，实时文本会先累积，在最后一次性插入。按下此键后，会先等待设定的停顿时间，再插入文本。",
     "after": "插入后按此键",
     "noKey": "不按键",
     "customKey": "选择按键或快捷键…",
@@ -75,18 +75,18 @@
     "unsupportedKey": "不支持 {{key}}。请选择其他按键，可选择组合 Ctrl、Shift、Alt 或 Win/Cmd。",
     "pasteDelay": "剪贴板粘贴延迟（毫秒）",
     "checkActiveWindow": "保护目标窗口",
-    "checkActiveWindowHelp": "关闭（默认）\n不锁定原始窗口。实时听写会跟随当前活动窗口和光标位置。切换应用后，后续文字会输入到新应用中。准备好的插入和按键操作也可能在新窗口中继续执行。\n\n开启\n对于即时实时插入，开始录音时的活动窗口将成为目标窗口。只要该窗口保持活动，文本就会插入其中。当你切换到其他窗口时，识别会继续进行，未送达的文本会在后台累积，不会自动插入其他窗口。切回原窗口并等待设定的延迟后，只会插入累积的剩余文本，不会重复已插入的内容。窗口内的具体输入框和光标位置不会被锁定。\n\n录音结束时\n如果录音结束时你不在原始窗口中，可选择将剩余文本留待通过历史记录恢复、仅用未送达的文本打开预览，或等待返回原始窗口并在延迟后粘贴。历史记录中包含完整听写文本；再次粘贴可能会重复已插入的文字。如果等待的窗口已关闭或无法识别，剩余文本会在预览中打开。开始新的听写前，先前等待中的剩余文本会先移至预览。\n\n按键操作\n录音开始按键与插入前按键相互独立。若设置了插入前按键，文本会累积至完成，随后按顺序执行该按键、其停顿时间、文本插入和插入后按键。若仅设置了录音开始按键，实时文本可在其停顿时间结束后出现；插入后按键在最后执行。如果在准备或停顿期间窗口发生变化，窗口检查会中止剩余操作。已插入的文本不会被移除。当 Windows 无法识别活动窗口时，将阻止插入。",
+    "checkActiveWindowHelp": "关闭（默认）\n不锁定原始窗口。实时听写会跟随当前活动窗口和光标位置。切换应用后，后续文字会输入到新应用中。准备好的插入和按键操作也可能在新窗口中继续执行。\n\n开启\n对于即时实时插入，开始录音时的活动窗口将成为目标窗口。只要该窗口保持活动，文本就会插入其中。当您切换到其他窗口时，识别会继续进行，未送达的文本会在后台累积，不会自动插入其他窗口。切回原窗口并等待设定的延迟后，只会插入累积的剩余文本，不会重复已插入的内容。窗口内的具体输入框和光标位置不会被锁定。\n\n录音结束时\n如果录音结束时您不在原始窗口中，可选择将剩余文本留待通过历史记录恢复、仅用未送达的文本打开预览，或等待返回原始窗口并在延迟后粘贴。历史记录中包含完整听写文本；再次粘贴可能会重复已插入的文字。如果等待的窗口已关闭或无法识别，剩余文本会在预览中打开。开始新的听写前，先前等待中的剩余文本会先移至预览。\n\n按键操作\n录音开始按键与插入前按键相互独立。若设置了插入前按键，文本会累积至完成，随后按顺序执行该按键、其停顿时间、文本插入和插入后按键。若仅设置了录音开始按键，实时文本可在其停顿时间结束后出现；插入后按键在最后执行。如果在准备或停顿期间窗口发生变化，窗口检查会中止剩余操作。已插入的文本不会被移除。当 Windows 无法识别活动窗口时，将阻止插入。",
     "liveWindowResumeDelay": "返回窗口后的等待时间（毫秒）",
-    "liveWindowResumeDelayHelp": "当你切回原始窗口时开始计时。计时结束后，累积的未送达文本将插入到该窗口当前的光标位置，不会重复已插入的文字。如果录音仍在进行，后续识别出的文字会恢复实时显示。\n\n若在等待结束前再次切走，倒计时会重置，并在下次切回时重新开始。设为 0 毫秒表示无需额外等待即刻恢复。停止录音后，此等待时间适用于“等待原始窗口并在延迟后粘贴”，但不会替代单独的剪贴板粘贴延迟。",
+    "liveWindowResumeDelayHelp": "当您切回原始窗口时开始计时。计时结束后，累积的未送达文本将插入到该窗口当前的光标位置，不会重复已插入的文字。如果录音仍在进行，后续识别出的文字会恢复实时显示。\n\n若在等待结束前再次切走，倒计时会重置，并在下次切回时重新开始。设为 0 毫秒表示无需额外等待即刻恢复。停止录音后，此等待时间适用于“等待原始窗口并在延迟后粘贴”，但不会替代单独的剪贴板粘贴延迟。",
     "liveWindowStopAction": "录音结束时不在原始窗口中的未送达实时文本",
-    "liveWindowStopActionHelp": "当录音结束且你不在原始窗口中时生效，仅作用于尚未插入的文本。已插入的文本保持不变。完整听写记录仍遵循应用现有的历史记录设置。",
+    "liveWindowStopActionHelp": "当录音结束且您不在原始窗口中时生效，仅作用于尚未插入的文本。已插入的文本保持不变。完整听写记录仍遵循应用现有的历史记录设置。",
     "liveWindowStopActions": {
       "history": "不插入剩余文本（完整文本保留在历史记录中）",
       "preview": "在预览中打开未送达的剩余文本",
       "wait_for_window": "等待原始窗口并在延迟后粘贴"
     },
     "waitLimit": "停止等待超时",
-    "waitLimitHelp": "已完成的听写等待原始窗口的最长时间。超时后，剩余文本将按下方选择的方式处理。设为“无限制”则会一直等待，直到你切回窗口或手动取消。",
+    "waitLimitHelp": "已完成的听写等待原始窗口的最长时间。超时后，剩余文本将按下方选择的方式处理。设为“无限制”则会一直等待，直到您切回窗口或手动取消。",
     "waitLimits": {
       "s0": "无限制",
       "s60": "1 分钟",
@@ -122,7 +122,7 @@
     "liveBufferedWarning": "由于已选择插入前按键，实时文本会累积至录音结束后再插入。请在<toggle>插入前按键设置</toggle>中选择“不按键”以允许实时插入。录音开始按键可单独配置。",
     "liveBufferedWarningNoOpeningKey": "由于启用了插入后按键但未设置录音开始按键，实时文本会累积至录音结束后再插入。请在<toggle>录音开始按键设置</toggle>中选择一个按键以允许实时插入，或关闭插入后按键。",
     "beforeAtStart": "录音开始时按此键",
-    "beforeAtStartHelp": "在录音开始时按一次。在 Windows 上，它会等待你松开录音快捷键的修饰键（Ctrl、Shift、Alt 或 Win）后再触发。此按键及其停顿时间独立于插入前按键，结束时不会再次按下。仅预览模式下录音不会按下此键。若在按下此键后取消录音，可使用可选的取消按键关闭已打开的聊天框。",
+    "beforeAtStartHelp": "在录音开始时按一次。在 Windows 上，它会等待您松开录音快捷键的修饰键（Ctrl、Shift、Alt 或 Win）后再触发。此按键及其停顿时间独立于插入前按键，结束时不会再次按下。仅预览模式下录音不会按下此键。若在按下此键后取消录音，可使用可选的取消按键关闭已打开的聊天框。",
     "cancelKey": "录音取消或结果为空时按此键",
     "cancelKeyHelp": "用于关闭录音开始时打开的聊天框。留空则不执行任何操作。",
     "cancelKeyPicker": "取消按键",
@@ -136,7 +136,7 @@
     "planIfs": "如果…",
     "planPreviewLink": "打开预览设置",
     "plan": {
-      "stepPreview": "完成的文本会保留在预览中，直到你手动从预览中插入。",
+      "stepPreview": "完成的文本会保留在预览中，直到您手动从预览中插入。",
       "stepPreviewNoStartKey": "不会按下录音开始按键：文本保留在预览中。",
       "stepNoInsertion": "不会向任何位置插入文本，也不会按下任何按键（插入方式：无）。",
       "stepInsertInto": "使用“{{method}}”将文本插入当前活动窗口。",
@@ -147,7 +147,7 @@
       "stepDuringCloudBuffered": "录音期间，云端实时模型立即处理语音，但文本暂存在缓冲区中，停止录音后一次性插入。",
       "stepDuringLive": "录音期间，随识别进度实时插入文本。",
       "stepDuringLiveEarly": "录音期间，在按下“{{key}}”并等待 {{delay}} 毫秒后，随识别进度实时插入文本。",
-      "stepFromPreview": "当你从预览中插入文本时：",
+      "stepFromPreview": "当您从预览中插入文本时：",
       "stepEndOpen": "结束时，按下“{{key}}”。",
       "stepEndWait": "然后等待 {{delay}} 毫秒。",
       "stepEndEarlyWait": "结束时，等待至距离按下“{{key}}”满 {{delay}} 毫秒（通常此时已过）。",
@@ -155,9 +155,9 @@
       "stepEndRest": "结束时，插入剩余文本。",
       "stepEndClipboard": "插入后的剪贴板：{{handling}}。",
       "stepEndClipboardNormally": "常规情况下插入后的剪贴板：{{handling}}。管理员窗口的例外情况见下方说明。",
-      "ifElevatedCopy": "如果目标窗口权限高于 AivoRelay，将停止自动插入，并将完整转录文本保留在剪贴板中供你手动按 Ctrl+V 粘贴。此情况下不会还原原有剪贴板内容和格式；窗口保护与打开按键检查仍然适用。",
+      "ifElevatedCopy": "如果目标窗口权限高于 AivoRelay，将停止自动插入，并将完整转录文本保留在剪贴板中供您手动按 Ctrl+V 粘贴。此情况下不会还原原有剪贴板内容和格式；窗口保护与打开按键检查仍然适用。",
       "stepEndSubmit": "等待 {{delay}} 毫秒后，按下“{{key}}”。",
-      "ifEarlyHeld": "在你按住快捷键修饰键期间，录音开始按键会等待你松开它们（按键说话模式下即为结束录音时）。文本插入也会等待其完成。",
+      "ifEarlyHeld": "在您按住快捷键修饰键期间，录音开始按键会等待您松开它们（按键说话模式下即为结束录音时）。文本插入也会等待其完成。",
       "ifEarlyFails": "录音开始按键无法按下：不插入任何内容，显示提示，文本保留在历史记录中。",
       "ifSubmitNeedsWindow": "仅当所有文本均已插入且接收录音开始按键的窗口仍位于前台时，才会按下插入后按键。",
       "ifSubmitNeedsAllText": "仅当所有文本均已插入时，才会按下插入后按键。",
@@ -353,7 +353,7 @@
       "steps": {
         "select": "在任意应用中选中文字。",
         "hotkey": "按下分配给预设的快捷键。",
-        "capture": "AivoRelay 读取选中文字并还原你的剪贴板。",
+        "capture": "AivoRelay 读取选中文字并还原您的剪贴板。",
         "save": "预设将内容写入 Markdown 或结构化 JSON 记录。",
         "command": "可选命令会接收安全的文件路径和变量。",
         "history": "历史记录会保存文字、路径、输出以及任何完整错误信息。"
@@ -365,7 +365,7 @@
       "variablesTitle": "变量",
       "variablesDescription": "占位符仅在文件保存完成后才会被替换。",
       "privacyTitle": "命令与隐私说明",
-      "executionNotes": "命令由你自行编写，并以你的 Windows 账户身份运行。需要退出码和日志时，请使用捕获输出模式。可见窗口命令启动后不会等待结束，因此其临时输入文件会保留至 PowerShell 退出；因应用关闭遗留的过期文件会在之后被清理。",
+      "executionNotes": "命令由您自行编写，并以您的 Windows 账户身份运行。需要退出码和日志时，请使用捕获输出模式。可见窗口命令启动后不会等待结束，因此其临时输入文件会保留至 PowerShell 退出；因应用关闭遗留的过期文件会在之后被清理。",
       "historyNotes": "历史记录中包含选中的文字。请设置合适的历史记录上限，并在来源涉及敏感信息时及时清空。JSON 转义会自动完成；切勿仅为使普通文本符合 JSON 格式而手动添加反斜杠。",
       "fileExamples": {
         "selection": {
@@ -645,7 +645,7 @@
       "title": "向您常用的 AI 聊天助手寻求帮助。",
       "description": "将 AivoRelay 的源代码链接发给它，并说明您想要配置、修改或排查的问题。",
       "exampleIntro": "你好，我需要帮助。我正在使用这款产品：",
-      "questionLead": "你能指导我操作它的菜单吗？我想要实现：",
+      "questionLead": "您能指导我操作它的菜单吗？我想要实现：",
       "questionPlaceholder": "在此填写您的问题",
       "copy": "复制示例",
       "copied": "已复制",
@@ -2862,7 +2862,7 @@
       "cycleActiveProfilesShort": "用于循环切换激活配置方案的全局快捷键",
       "existingProfiles": "管理配置方案",
       "title": "转录配置方案",
-      "help": "这里用于设置一键启动语音转文字的快捷键！该功能通过配置方案实现。配置方案可让你在不同语言、语音转文字（STT）模型和后处理设置之间自由切换。你至少需要配置默认配置方案，然后通过快捷键调用它。",
+      "help": "这里用于设置一键启动语音转文字的快捷键！该功能通过配置方案实现。配置方案可让您在不同语言、语音转文字（STT）模型和后处理设置之间自由切换。您至少需要配置默认配置方案，然后通过快捷键调用它。",
       "createNew": "创建新配置方案",
       "createNewDescription": "创建一个具有独立设置的自定义配置方案。",
       "addProfile": "创建配置方案",
@@ -2873,14 +2873,14 @@
       "translateToEnglishDescription": "在转录过程中将语音翻译为英语。",
       "translateToEnglishTooltip": "启用后，模型会尝试将检测到的语音翻译为英语。",
       "shortcut": "直达快捷键（可选）：即使当前激活的是其他配置方案，也直接使用此方案",
-      "shortcutHint": "如果你通过“设为当前”或<cycle>切换快捷键</cycle>选择配置方案，并使用<transcribe>主转录快捷键</transcribe>听写，则无需设置此项。",
+      "shortcutHint": "如果您通过“设为当前”或<cycle>切换快捷键</cycle>选择配置方案，并使用<transcribe>主转录快捷键</transcribe>听写，则无需设置此项。",
       "includeInCycle": "加入循环切换",
       "includeInCycleDescription": "允许通过“循环切换配置方案”快捷键切换到此方案。",
       "automaticApps": {
         "sectionTitle": "我希望在不同应用中使用不同的配置方案。",
         "clickIfYes": "如需开启请点击",
         "enabledStatus": "已启用",
-        "sectionHelp": "开启此功能后，打开上方的任意配置方案，你会看到一个新的蓝色区域“在指定应用中自动使用此配置方案”，你可以在其中列出要应用该方案的程序（例如 chrome.exe）。当你在这些程序中开始听写时，系统会自动使用对应的配置方案；其他程序则继续使用你手动选择的配置方案。关闭此功能时，AivoRelay 不会检测当前活动的应用。",
+        "sectionHelp": "开启此功能后，打开上方的任意配置方案，您会看到一个新的蓝色区域“在指定应用中自动使用此配置方案”，您可以在其中列出要应用该方案的程序（例如 chrome.exe）。当您在这些程序中开始听写时，系统会自动使用对应的配置方案；其他程序则继续使用您手动选择的配置方案。关闭此功能时，AivoRelay 不会检测当前活动的应用。",
         "masterToggle": "为不同应用使用不同配置方案",
         "masterToggleDescription": "为主转录快捷键启用应用检测。悬浮语音激活按钮仍继续使用手动选择的配置方案。",
         "showAppInOverlay": "在录音浮窗中显示当前应用",
@@ -2891,7 +2891,7 @@
         "help": "每行一条规则。可使用可执行文件名（如 code.exe），或使用 exe:、title:、path: 前缀。匹配不区分大小写，支持 * 和 ? 通配符。最具体的规则优先生效。配置方案专属快捷键始终使用其指定的方案。",
         "saveFailed": "保存自动应用规则失败。",
         "adminNoticeTitle": "管理员窗口：",
-        "adminNoticePrefix": "由于 Windows 用户界面特权隔离（UIPI）机制，除非 AivoRelay 也以管理员身份运行，否则听写内容无法输入到管理员/提权窗口中。你可以配置",
+        "adminNoticePrefix": "由于 Windows 用户界面特权隔离（UIPI）机制，除非 AivoRelay 也以管理员身份运行，否则听写内容无法输入到管理员/提权窗口中。您可以配置",
         "adminNoticeLink": "高级设置中的“以管理员权限自动启动”",
         "adminNoticeNotRecommended": "（不推荐）"
       },
@@ -2931,7 +2931,7 @@
         "customDescription": "为 GPT-6.3 Astra 使用此配置方案专属的指令。不会更改全局 Astra 提示词或通用语音模型提示词。",
         "selectSavedPlaceholder": "选择已保存的 Astra 提示词...",
         "noSavedPrompts": "暂无已保存的 Astra 提示词",
-        "missingPresetFallback": "先前选择的已保存 Astra 提示词已被删除或不再可用。在你选择其他提示词或切换模式前，此配置方案已安全回退到全局 Astra 提示词（{{name}}）。",
+        "missingPresetFallback": "先前选择的已保存 Astra 提示词已被删除或不再可用。在您选择其他提示词或切换模式前，此配置方案已安全回退到全局 Astra 提示词（{{name}}）。",
         "emptyPresetFallback": "所选的已保存 Astra 提示词（{{preset}}）为空。此配置方案已安全回退到全局 Astra 提示词（{{name}}）。",
         "blankCustomFallback": "此自定义 Astra 提示词为空。在为空期间，此配置方案将安全回退到全局 Astra 提示词（{{name}}）。",
         "manageInModels": "在模型设置中管理 Astra 提示词",
@@ -2941,7 +2941,7 @@
         "saveFailed": "无法保存 Astra 系统提示词。"
       },
       "createFailed": "创建配置方案失败。",
-      "shortcutAssignFailed": "配置方案已创建，但无法设置其快捷键：{{error}}。你可以在配置方案卡片中重新设置。",
+      "shortcutAssignFailed": "配置方案已创建，但无法设置其快捷键：{{error}}。您可以在配置方案卡片中重新设置。",
       "deleteFailed": "无法删除配置方案。",
       "sonioxContext": {
         "description": "Soniox 上下文可提升领域术语和专有名词的识别准确度。切换服务提供商时，这些字段仍会保留。",
@@ -3013,7 +3013,7 @@
         "defaultNote": "自定义配置方案可单独覆盖此设置。",
         "outputVariableDoc": {
           "title": "模板变量：${output}",
-          "description": "你的提示词必须包含 <code>${output}</code>，以指明转录文本的插入位置。",
+          "description": "您的提示词必须包含 <code>${output}</code>，以指明转录文本的插入位置。",
           "howItWorks": "工作原理：",
           "step1": "语音转文字完成后，系统会暂存原始转录文本",
           "step2": "提示词中的 <code>${output}</code> 占位符会被替换为实际转录文本",
@@ -3023,8 +3023,8 @@
           "validPrompt": "修正语法和标点：\\n${output}",
           "invalidExample": "无效提示词（缺少 ${output}）：",
           "invalidPrompt": "修正这段文本的语法和标点。",
-          "invalidWarning": "如果没有 <code>${output}</code>，LLM 将无法收到你的转录文本，也就无法进行处理！",
-          "tip": "提示：将 <code>${output}</code> 放在你希望转录文本出现的位置，你可以在其前后添加指令。"
+          "invalidWarning": "如果没有 <code>${output}</code>，LLM 将无法收到您的转录文本，也就无法进行处理！",
+          "tip": "提示：将 <code>${output}</code> 放在您希望转录文本出现的位置，您可以在其前后添加指令。"
         }
       }
     },
@@ -3071,7 +3071,7 @@
       "description": "捕获扬声器、麦克风或两者的音频，并在此处直接查看实时转录内容。",
       "whatIsThis": {
         "toggle": "什么是实时监听？",
-        "content": "实时监听会将扬声器、麦克风或两者的音频流实时转录到本页面，并支持可选的说话人识别，让你清楚看到谁说了什么。\n\n与听写不同，实时监听永远不会将文本插入到其他应用中。你可以用它跟进会议、通话或任意音频，随后再审阅、交由 AI 处理或保存到文件。\n\n提示：麦克风实时流式转录的表现可能与扬声器不同——如果感觉延迟较高或语句被截断，可以尝试调整下方的会话设置。"
+        "content": "实时监听会将扬声器、麦克风或两者的音频流实时转录到本页面，并支持可选的说话人识别，让您清楚看到谁说了什么。\n\n与听写不同，实时监听永远不会将文本插入到其他应用中。您可以用它跟进会议、通话或任意音频，随后再审阅、交由 AI 处理或保存到文件。\n\n提示：麦克风实时流式转录的表现可能与扬声器不同——如果感觉延迟较高或语句被截断，可以尝试调整下方的会话设置。"
       },
       "elevenlabs": {
         "liveNotice": "ElevenLabs Scribe v3 Live 通过 WebSocket 同时流式传输临时预览与定稿语音片段，支持带自动说话人合并的实时说话人分离，并使用当前配置方案/全局语言提示和自定义词表（keyterm_library）。"
@@ -3705,8 +3705,8 @@
         },
         "customHttpOverride": {
           "title": "允许不安全的 HTTP",
-          "description": "仅适用于自定义/本地端点的高级覆盖选项。除非端点位于本地且网络完全受你控制，否则请保持关闭。",
-          "warning": "危险：明文 HTTP 不提供任何加密。如果为此端点配置了 API 密钥，密钥以及整个 HTTP 通信过程（包括所有请求和响应内容）都会在传输中暴露。任何能够监听网络的人都可以窃取密钥、读取所有传输数据并篡改请求或响应。切勿在互联网上使用明文 HTTP。仅在你完全控制的本地网络中的本地端点上启用此项。"
+          "description": "仅适用于自定义/本地端点的高级覆盖选项。除非端点位于本地且网络完全受您控制，否则请保持关闭。",
+          "warning": "危险：明文 HTTP 不提供任何加密。如果为此端点配置了 API 密钥，密钥以及整个 HTTP 通信过程（包括所有请求和响应内容）都会在传输中暴露。任何能够监听网络的人都可以窃取密钥、读取所有传输数据并篡改请求或响应。切勿在互联网上使用明文 HTTP。仅在您完全控制的本地网络中的本地端点上启用此项。"
         },
         "modelId": {
           "title": "远程模型 ID",
@@ -3754,7 +3754,7 @@
         },
         "codex": {
           "title": "Codex 登录",
-          "description": "GPT-6.3 Astra 通过 Codex CLI 使用你的 ChatGPT 登录状态，不会存储 API 密钥。",
+          "description": "GPT-6.3 Astra 通过 Codex CLI 使用您的 ChatGPT 登录状态，不会存储 API 密钥。",
           "instructions": "请先安装 Codex CLI，在终端运行 `codex login` 并使用 ChatGPT 登录，然后在此处检查登录状态。",
           "check": "检查登录状态",
           "checkInDefault": "请在“默认”配置方案中选择 Codex 以检查登录状态。"
@@ -3782,7 +3782,7 @@
         "astra": {
           "route": {
             "title": "GPT-6.3 Astra 访问途径",
-            "description": "选择 AivoRelay 访问 GPT-6.3 Astra 的方式：通过 Codex CLI 中的 ChatGPT 登录（无需 API 密钥）、使用你的 OpenAI API 密钥，或使用你的 OpenRouter API 密钥。每种途径均独立保存凭据。",
+            "description": "选择 AivoRelay 访问 GPT-6.3 Astra 的方式：通过 Codex CLI 中的 ChatGPT 登录（无需 API 密钥）、使用您的 OpenAI API 密钥，或使用您的 OpenRouter API 密钥。每种途径均独立保存凭据。",
             "codex": "Codex 登录（ChatGPT 账号，无需 API 密钥）",
             "openai": "OpenAI API 密钥",
             "openrouter": "OpenRouter API 密钥"
@@ -3807,7 +3807,7 @@
           "interfaceHint": "ElevenLabs Scribe v3 Live（scribe_v3_live）通过 WebSocket 流式传输临时和最终语音结果（并支持实时监听说话人分离），同时使用 scribe_v3 HTTP 配套接口处理已完成录音和文件；scribe_v3 仅用于已完成录音和文件的 HTTP 转录。",
           "apiKeyTitle": "ElevenLabs 语音转文字 API 密钥",
           "apiKeyDescription": "专为 ElevenLabs 语音转文字单独存储，与 ElevenLabs 文字转语音密钥相互独立。",
-          "apiKeyPlaceholder": "输入你的 ElevenLabs API 密钥",
+          "apiKeyPlaceholder": "输入您的 ElevenLabs API 密钥",
           "modelTitle": "ElevenLabs 语音转文字模型",
           "modelDescription": "选择 scribe_v3_live 用于实时听写和实时监听（自动搭配 scribe_v3 处理文件），或选择 scribe_v3 仅用于已完成录音和文件的 HTTP 转录。",
           "modelLiveOption": "scribe_v3_live — 实时 WebSocket + scribe_v3 文件配套（推荐）",
@@ -3830,7 +3830,7 @@
           },
           "zeroRetention": {
             "title": "不让 ElevenLabs 保留数据",
-            "warning": "如果开启此设置但你的 ElevenLabs 套餐不支持零保留（Zero Retention），ElevenLabs 转录将会失败，直到你关闭此设置。"
+            "warning": "如果开启此设置但您的 ElevenLabs 套餐不支持零保留（Zero Retention），ElevenLabs 转录将会失败，直到您关闭此设置。"
           }
         }
       },
@@ -3845,7 +3845,7 @@
         "tellMeMore": {
           "title": "了解更多：Soniox 实时模式",
           "headline": "Soniox 实时模式在 AivoRelay 中的工作方式。",
-          "liveFlow": "启用实时模式后，麦克风音频会通过 WebSocket 直接流式传输到 Soniox。Soniox 可以返回临时词元和最终词元，但 AivoRelay 专注于稳定的最终输出，避免你输入的文字频繁闪烁。",
+          "liveFlow": "启用实时模式后，麦克风音频会通过 WebSocket 直接流式传输到 Soniox。Soniox 可以返回临时词元和最终词元，但 AivoRelay 专注于稳定的最终输出，避免您输入的文字频繁闪烁。",
           "stopFlow": "按下停止后，AivoRelay 会立即在界面上停止麦克风采集，然后向 Soniox 发送终结指令，在设定的超时时间内等待延迟到达的最终词元，最后关闭实时会话。实际体验上，录音会瞬间停止，而应用仍可能在后台补全最后 1～2 个词。",
           "realtimeBehavior": {
             "title": "来自 Soniox 文档的实时行为说明（应用于 AivoRelay）",
@@ -3872,11 +3872,11 @@
                 "title": "实时流式转录",
                 "whenToUse": "希望边说边出字，并获得最低交互延迟。",
                 "tradeoff": "相比异步模式，对网络稳定性更敏感。",
-                "recommended": "使用 stt-rt 模型时开启；仅当你明确偏好非实时流程时才关闭。"
+                "recommended": "使用 stt-rt 模型时开启；仅当您明确偏好非实时流程时才关闭。"
               },
               "finalizeTimeout": {
                 "title": "实时终结超时",
-                "whenToUse": "当你按下停止后转录结果偶尔丢失结尾，或网络不稳定导致最终词元延迟到达时使用。",
+                "whenToUse": "当您按下停止后转录结果偶尔丢失结尾，或网络不稳定导致最终词元延迟到达时使用。",
                 "tradeoff": "较高的值能提高完整度（减少末尾漏词），但会让会话在后台保持更长时间才完全结束。较低的值体感更快，但更容易丢掉说话最末尾的词。",
                 "recommended": "默认为 500ms 以实现快速停止。如果经常丢失末尾词句可适当调高；仅在网络不稳定时进一步增大。"
               },
@@ -3916,7 +3916,7 @@
             "languageIdentification": "语言识别：包含每个词元检测到的语种元数据。",
             "speakerDiarization": "说话人分离：包含每个词元的说话人标签元数据。"
           },
-          "tip": "推荐基准配置：stt-rt-v6、实时开启、端点检测开启、端点灵敏度 0.0、保活 10 秒、终结超时 500ms（仅按需调高）。默认设置已经很好用，填入你的 API 密钥即可直接体验。"
+          "tip": "推荐基准配置：stt-rt-v6、实时开启、端点检测开启、端点灵敏度 0.0、保活 10 秒、终结超时 500ms（仅按需调高）。默认设置已经很好用，填入您的 API 密钥即可直接体验。"
         },
         "v5Retirement": {
           "title": "Soniox {{model}} 已于 2026 年 12 月 15 日停止服务",
@@ -3931,7 +3931,7 @@
           "placeholder": "stt-rt-v6",
           "asyncNotice": "Soniox 异步模型会将完成的录音作为文件上传、创建转录任务、轮询直至完成，再拉取转录文本。因此对于短句听写，它天然比 Groq Whisper Turbo 等单次请求服务提供商更慢。AivoRelay 可以降低轮询开销，但无法将 Soniox 异步文件/任务管线变成即时请求。",
           "upgradeTitle": "Soniox 实时 v6 已可用",
-          "upgradeDescription": "你当前正在使用 {{currentModel}}。点击此处将此字段切换为 {{targetModel}} 并应用。",
+          "upgradeDescription": "您当前正在使用 {{currentModel}}。点击此处将此字段切换为 {{targetModel}} 并应用。",
           "upgradeButton": "更新至 stt-rt-v6",
           "upgradeSuccess": "Soniox 实时模型已更新为 stt-rt-v6。",
           "upgradeFailed": "更新 Soniox 实时模型失败：{{error}}",
@@ -3949,7 +3949,7 @@
         },
         "live": {
           "title": "实时流式转录",
-          "description": "配合 stt-rt 模型启用时，AivoRelay 会通过 WebSocket 将麦克风音频直接流式传输到 Soniox，并在你说话时实时插入已确认词元。关闭此项则以“先录音后转录”模式使用实时模型：AivoRelay 会录下整段语音，停止后再发送并一次性插入最终结果。如果你思考时的停顿容易被端点检测切分句子，关闭此项会很有帮助。这与 Soniox stt-async 不同，且通常比异步文件/任务管线更快。",
+          "description": "配合 stt-rt 模型启用时，AivoRelay 会通过 WebSocket 将麦克风音频直接流式传输到 Soniox，并在您说话时实时插入已确认词元。关闭此项则以“先录音后转录”模式使用实时模型：AivoRelay 会录下整段语音，停止后再发送并一次性插入最终结果。如果您思考时的停顿容易被端点检测切分句子，关闭此项会很有帮助。这与 Soniox stt-async 不同，且通常比异步文件/任务管线更快。",
           "realtimeOnly": "实时流式转录仅适用于 Soniox 实时模型（stt-rt-*）。"
         },
         "optimizeDeliveryPreconnect": {
@@ -3992,7 +3992,7 @@
         },
         "finalizeTimeout": {
           "title": "实时终结超时（毫秒）",
-          "description": "你能看到的现象：按下停止后，界面上的录音立即结束。后台发生的事情：AivoRelay 仍会在后台等待延迟到达的 Soniox 最终词元，最长不超过此超时时间，随后强制关闭会话（100～20000ms）。默认为 500ms。如果经常丢失最后几个词，请调高此值；仅当你希望更迅速结束且能接受偶尔截断末尾时才调低。如需几乎瞬间结束，请使用“立即停止”。适用范围：仅限实时模式。"
+          "description": "您能看到的现象：按下停止后，界面上的录音立即结束。后台发生的事情：AivoRelay 仍会在后台等待延迟到达的 Soniox 最终词元，最长不超过此超时时间，随后强制关闭会话（100～20000ms）。默认为 500ms。如果经常丢失最后几个词，请调高此值；仅当您希望更迅速结束且能接受偶尔截断末尾时才调低。如需几乎瞬间结束，请使用“立即停止”。适用范围：仅限实时模式。"
         },
         "instantStop": {
           "title": "立即停止（本地功能）",
@@ -4057,7 +4057,7 @@
                 "title": "实时流式转录",
                 "whenToUse": "需要边说边出字并追求最低交互延迟。",
                 "tradeoff": "实时会话比非实时单次请求流程对网络质量更敏感。",
-                "recommended": "交互式听写建议开启；仅当你明确需要非实时行为时才关闭。"
+                "recommended": "交互式听写建议开启；仅当您明确需要非实时行为时才关闭。"
               },
               "interim": {
                 "title": "临时结果",
@@ -4073,7 +4073,7 @@
               },
               "endpointingMs": {
                 "title": "端点检测（毫秒）",
-                "whenToUse": "根据你的说话习惯和使用场景调整停顿灵敏度。",
+                "whenToUse": "根据您的说话习惯和使用场景调整停顿灵敏度。",
                 "tradeoff": "较低的值响应更快但可能过早断句；较高的值更稳妥但定稿更慢。",
                 "recommended": "应用默认 400ms。Deepgram 建议对话式助手使用 300～500ms；极速响应机器人可使用更低值。"
               },
@@ -4127,7 +4127,7 @@
         },
         "model": {
           "title": "Deepgram 模型",
-          "description": "每次请求时传递给 Deepgram 的模型标识符（`model=<value>`）。大多数听写请使用 `nova-3`；仅在大量涉及医疗领域词汇时使用 `nova-3-medical`。应用保留此项自定义能力，方便你无需等待界面更新即可使用更新的 Deepgram 模型。"
+          "description": "每次请求时传递给 Deepgram 的模型标识符（`model=<value>`）。大多数听写请使用 `nova-3`；仅在大量涉及医疗领域词汇时使用 `nova-3-medical`。应用保留此项自定义能力，方便您无需等待界面更新即可使用更新的 Deepgram 模型。"
         },
         "timeout": {
           "title": "Deepgram 超时时间（秒）",
@@ -4135,7 +4135,7 @@
         },
         "live": {
           "title": "实时流式转录",
-          "description": "启用后，录音将使用 Deepgram WebSocket 实时流程，并在你说话时持续输出转录更新。停止时，应用会在后台完成流终结（Finalize + CloseStream）并关闭会话。"
+          "description": "启用后，录音将使用 Deepgram WebSocket 实时流程，并在您说话时持续输出转录更新。停止时，应用会在后台完成流终结（Finalize + CloseStream）并关闭会话。"
         },
         "interim": {
           "title": "临时结果",
@@ -4652,7 +4652,7 @@
       "unsafeSecretLogging": {
         "title": "不在日志中脱敏密钥 — 非常危险",
         "description": "当服务提供商在响应中回显 API 密钥时，允许远程语音转文字诊断日志包含完整的 API 密钥。面向用户的错误信息仍会脱敏。",
-        "activeWarning": "原始密钥日志记录已启用。切勿分享或上传诊断日志。关闭此项会清除应用内的远程语音转文字日志，但无法删除你已导出的副本。",
+        "activeWarning": "原始密钥日志记录已启用。切勿分享或上传诊断日志。关闭此项会清除应用内的远程语音转文字日志，但无法删除您已导出的副本。",
         "confirmationTitle": "要在诊断日志中暴露密钥吗？",
         "confirmationMessage": "远程语音转文字服务提供商可能会在错误响应中回显完整的 API 密钥。启用此设置后，这些密钥会被原样保留在诊断日志中，任何能访问日志的人都可能窃取它们。面向用户的错误信息仍会保持脱敏。请仅在受控的调试会话期间启用，并在调试完成后立即关闭。",
         "confirm": "启用原始密钥日志记录",
@@ -4660,8 +4660,8 @@
       },
       "transcriptionTextLogging": {
         "title": "记录转录文本",
-        "description": "在诊断日志中包含识别出的语音内容。这可能会暴露你的私密听写内容。API 密钥日志记录由另一项设置单独控制。",
-        "activeWarning": "转录文本日志记录已启用。诊断日志可能包含你听写的所有内容。请勿分享或上传这些日志。",
+        "description": "在诊断日志中包含识别出的语音内容。这可能会暴露您的私密听写内容。API 密钥日志记录由另一项设置单独控制。",
+        "activeWarning": "转录文本日志记录已启用。诊断日志可能包含您听写的所有内容。请勿分享或上传这些日志。",
         "confirmationTitle": "要在诊断日志中包含听写文本吗？",
         "confirmationMessage": "启用后，正式构建版会将识别出的语音内容写入诊断日志，而不再替换为 [REDACTED]。任何能访问这些日志的人都可以读取听写内容。API 密钥仍由单独的密钥日志设置控制。",
         "confirm": "启用文本日志记录",
@@ -4674,18 +4674,18 @@
       "notes": {
         "title": "笔记（实验性）",
         "description": "添加“笔记”板块，用于录制和保存语音笔记。",
-        "warning": "实验性功能：请做好数据丢失的心理准备。如果发生 Bug，它可能会删除你电脑上的任何数据。请务必在其他地方备份重要笔记。",
+        "warning": "实验性功能：请做好数据丢失的心理准备。如果发生 Bug，它可能会删除您电脑上的任何数据。请务必在其他地方备份重要笔记。",
         "confirmationTitle": "启用实验性“笔记”功能？",
         "confirm": "启用",
         "cancel": "取消"
       },
       "voiceCommands": {
         "title": "语音命令",
-        "description": "启用语音触发操作，运行你配置的命令或脚本。",
+        "description": "启用语音触发操作，运行您配置的命令或脚本。",
         "warningTitle": "⚠️ 仅限高级用户",
-        "warningMessage": "语音命令可以在你的电脑上执行<strong>任意脚本或命令</strong>。请前往侧边栏的<strong>语音命令</strong>进行配置。",
+        "warningMessage": "语音命令可以在您的电脑上执行<strong>任意脚本或命令</strong>。请前往侧边栏的<strong>语音命令</strong>进行配置。",
         "confirmationTitle": "☢️ 启用即表示自担风险 ☢️",
-        "confirmationMessage": "⚠️ 极度危险：“语音命令”是一项实验性功能，会根据语音输入执行任意 PowerShell 脚本。💀 恶意触发或误触发可能会永久清空你的数据、导致系统完全无法使用，或为黑客留出后门以暗中控制你的电脑并造成无法估量的危害。☢️ 此功能仅供资深开发者使用。除非你是 PowerShell 专业人员并完全理解其对系统和安全可能造成的灾难性风险，否则请勿启用。☣️",
+        "confirmationMessage": "⚠️ 极度危险：“语音命令”是一项实验性功能，会根据语音输入执行任意 PowerShell 脚本。💀 恶意触发或误触发可能会永久清空您的数据、导致系统完全无法使用，或为黑客留出后门以暗中控制您的电脑并造成无法估量的危害。☢️ 此功能仅供资深开发者使用。除非您是 PowerShell 专业人员并完全理解其对系统和安全可能造成的灾难性风险，否则请勿启用。☣️",
         "confirm": "我同意，自愿承担风险",
         "cancel": "取消"
       },
@@ -4796,15 +4796,15 @@
             },
             "cons": {
               "title": "局限与风险：",
-              "security": "系统级监听：该钩子会检查来自其他应用的键盘事件以识别你的快捷键。",
+              "security": "系统级监听：该钩子会检查来自其他应用的键盘事件以识别您的快捷键。",
               "antiCheat": "受保护的应用（包括部分游戏）可能会拦截全局键盘钩子。若在这些应用中快捷键失效，请尝试其他引擎；具体兼容性取决于对应应用。",
               "performance": "所有键盘事件都会经过该钩子。若钩子响应缓慢或被阻塞，可能会导致输入延迟；如打字变卡顿，请尝试其他引擎。",
-              "harshReality": "更改引擎会影响所有全局快捷键。重启后，请在常用应用中检查你使用的快捷键组合。"
+              "harshReality": "更改引擎会影响所有全局快捷键。重启后，请在常用应用中检查您使用的快捷键组合。"
             }
           },
           "verdict": {
             "title": "建议：",
-            "text": "HandyKeys 为默认选项，因为它支持后端侧快捷键录制，且按键覆盖范围比 Tauri 更广。如果你希望开销最低且只需标准快捷键，请使用原生引擎（Tauri）。仅当需要其他引擎不支持的按键组合时，再选择 rdev。"
+            "text": "HandyKeys 为默认选项，因为它支持后端侧快捷键录制，且按键覆盖范围比 Tauri 更广。如果您希望开销最低且只需标准快捷键，请使用原生引擎（Tauri）。仅当需要其他引擎不支持的按键组合时，再选择 rdev。"
           }
         },
         "confirmRestart": {
@@ -5013,13 +5013,13 @@
       },
       "help": {
         "title": "什么是浏览器连接器？",
-        "description": "浏览器连接器可通过 <link>AivoRelay Connector</link> Chrome 扩展，将你的语音转录结果直接发送到 AI 聊天界面（如 ChatGPT、Claude）。",
-        "feature0": "AivoRelay 可以为你自动解压扩展。点击下方的“如何安装浏览器扩展”，然后点击“解压到此处”。",
+        "description": "浏览器连接器可通过 <link>AivoRelay Connector</link> Chrome 扩展，将您的语音转录结果直接发送到 AI 聊天界面（如 ChatGPT、Claude）。",
+        "feature0": "AivoRelay 可以为您自动解压扩展。点击下方的“如何安装浏览器扩展”，然后点击“解压到此处”。",
         "feature1": "说话即可将消息直接发送到 ChatGPT 或其他 AI 聊天界面",
         "feature2": "使用“发送转录 + 选中内容”将选中的文本作为上下文一并发送",
         "feature3": "发送前可选进行 LLM 处理（例如翻译、重新排版）",
         "feature4": "安全提示：AivoRelay 会生成唯一的连接密码。由应用导出的扩展副本会自动配置该密码；手动安装的副本必须先填入相同密码才能连接。",
-        "feature5": "AivoRelay 通过你电脑上的本地 Axum v{{version}} Web 服务器提供此连接器服务。如果你的威胁模型认为此 Axum 版本不够安全，请完全禁用浏览器连接器。"
+        "feature5": "AivoRelay 通过您电脑上的本地 Axum v{{version}} Web 服务器提供此连接器服务。如果您的威胁模型认为此 Axum 版本不够安全，请完全禁用浏览器连接器。"
       },
       "tellMeMore": {
         "title": "如何安装浏览器扩展",
@@ -5042,7 +5042,7 @@
             "reloadHint": "如果该文件夹已在 Chrome/Edge 中作为已解压扩展加载，请打开 chrome://extensions 并点击 AivoRelay Connector 的“重新加载”。磁盘文件变更时，浏览器不会自动重新加载已解压的扩展。",
             "identityHint": "扩展身份标识也是 AivoRelay 本地连接器服务器受信任 CORS 白名单的一部分。保持相同身份标识可保留浏览器对该导出副本的信任状态。",
             "generateNewIdLabel": "全新开始（生成新扩展身份标识）",
-            "generateNewIdHint": "保持关闭可原地更新 AivoRelay 此前导出到同一路径的连接器副本。仅当你有意需要新的浏览器扩展身份标识、新的受信任 CORS 来源以及新的连接器配对状态时再开启。",
+            "generateNewIdHint": "保持关闭可原地更新 AivoRelay 此前导出到同一路径的连接器副本。仅当您有意需要新的浏览器扩展身份标识、新的受信任 CORS 来源以及新的连接器配对状态时再开启。",
             "generateNewIdForcedHint": "此路径必须开启该选项，因为 AivoRelay 尚未在此路径记录过先前的导出。首次导出将创建新的扩展身份标识、新的受信任 CORS 来源以及新的初始连接器密钥。",
             "selectFolderTitle": "选择浏览器扩展导出位置",
             "exportSuccess": "浏览器扩展已导出至 {{path}}。已配置来源：{{origin}}。已生成并保存新的连接器密码。本地连接器服务器正在后台刷新，因此首次重新连接可能需要几秒钟。如果 Chrome/Edge 已加载此已解压文件夹，请点击扩展卡片上的“重新加载”以应用新文件。",
@@ -5070,7 +5070,7 @@
           "title": "受支持的网站：",
           "description": "ChatGPT、Claude、Perplexity、Gemini、Grok 以及 Google AI Studio"
         },
-        "tip": "连接成功后，即可使用下方配置的快捷键，将语音转录结果直接发送到你的 AI 聊天中！"
+        "tip": "连接成功后，即可使用下方配置的快捷键，将语音转录结果直接发送到您的 AI 聊天中！"
       },
       "status": {
         "sectionTitle": "扩展状态",
@@ -5139,7 +5139,7 @@
           "title": "捕获命令",
           "description": "用于捕获屏幕区域的命令。在 Windows 上推荐使用 ShareX。"
         },
-        "warning": "此功能存在一定风险。最新截图检测可能并不完全准确，你可能会意外将错误的图片发送到网页聊天中。请谨慎使用，并确保目录中没有无关截图。特此提醒。",
+        "warning": "此功能存在一定风险。最新截图检测可能并不完全准确，您可能会意外将错误的图片发送到网页聊天中。请谨慎使用，并确保目录中没有无关截图。特此提醒。",
         "folder": {
           "title": "截图文件夹",
           "description": "保存截图的文件夹。支持 %USERPROFILE% 等环境变量。"
@@ -5190,7 +5190,7 @@
         },
         "encryption": {
           "title": "消息加密",
-          "description": "使用你的连接密码（AES-GCM）加密 AivoRelay 与浏览器扩展之间的通信。请在安全环境中使用扩展。不建议禁用加密。",
+          "description": "使用您的连接密码（AES-GCM）加密 AivoRelay 与浏览器扩展之间的通信。请在安全环境中使用扩展。不建议禁用加密。",
           "label": "启用加密"
         },
         "host": {
@@ -5255,21 +5255,21 @@
     "aiReplace": {
       "help": {
         "title": "关于 AI 替换",
-        "description": "选中文本，说出指令，让 LLM 改写该文本。若未选中文本，则会根据你的指令生成全新内容。",
+        "description": "选中文本，说出指令，让 LLM 改写该文本。若未选中文本，则会根据您的指令生成全新内容。",
         "step1": "在任意应用中使用自然语言编辑、重构或翻译文本。",
         "step2": "按下快捷键并说出指令（例如“翻译成法语”）",
-        "step3": "AI 会将你选中的内容替换为转换后的结果",
+        "step3": "AI 会将您选中的内容替换为转换后的结果",
         "configRequiredTitle": "需要配置",
         "configRequiredBody": "此功能需要可用的 LLM API 连接来处理指令。本地语音模型仅负责语音转文字。请在本页底部的“API 配置”区域配置 API 密钥。",
         "proTipTitle": "进阶技巧：生成新文本",
-        "proTipBody": "如果不选中任何文本，你可以让 AI 从零开始撰写全新内容。"
+        "proTipBody": "如果不选中任何文本，您可以让 AI 从零开始撰写全新内容。"
       },
       "shortcuts": {
         "title": "快捷键"
       },
       "api": {
         "title": "AI 替换（选中文本）",
-        "description": "配置用于 AI 替换功能的 LLM。你可以单独配置，也可以与后处理共用相同设置。",
+        "description": "配置用于 AI 替换功能的 LLM。您可以单独配置，也可以与后处理共用相同设置。",
         "sameAsPostProcessing": "使用与转录后处理相同的设置",
         "sameAsPostProcessingOption": "与后处理相同",
         "differentSettings": "为 AI 替换使用单独设置",
@@ -5277,7 +5277,7 @@
       },
       "noSelection": {
         "title": "无选中文本模式",
-        "description": "未选中文本时，AI 可根据你的语音指令生成新文本。",
+        "description": "未选中文本时，AI 可根据您的语音指令生成新文本。",
         "allowToggle": {
           "label": "允许无选中文本",
           "description": "无需先选中任何内容，直接仅凭语音生成新文本。"
@@ -5285,7 +5285,7 @@
         "systemPrompt": {
           "title": "系统提示词（无选中文本）",
           "description": "从零生成文本时使用的系统提示词。",
-          "variables": "可用变量：${instruction}（你的语音）、${current_app}、${language}、${profile_name}、${time_local}、${date_iso}、${short_prev_transcript}"
+          "variables": "可用变量：${instruction}（您的语音）、${current_app}、${language}、${profile_name}、${time_local}、${date_iso}、${short_prev_transcript}"
         },
         "userPrompt": {
           "title": "用户提示词（无选中文本）",
@@ -5322,7 +5322,7 @@
           "withSelection": "有选中文本模式：同时包含 ${instruction} 和 ${output}/${selection}。"
         },
         "variables": {
-          "instruction": "你说出的内容（语音转录文本）",
+          "instruction": "您说出的内容（语音转录文本）",
           "output": "选中的文本（未选中时为空）",
           "selection": "与 ${output} 相同",
           "currentApp": "当前活动窗口标题（例如 Notepad、VS Code）",
@@ -5352,16 +5352,16 @@
       },
       "withSelection": {
         "title": "有选中文本模式",
-        "description": "配置 AI 如何结合语音指令处理你选中的文本。",
+        "description": "配置 AI 如何结合语音指令处理您选中的文本。",
         "systemPrompt": {
           "title": "系统提示词",
           "description": "引导 AI 生成可直接粘贴输出的系统提示词。"
         },
         "userPrompt": {
           "title": "用户提示词模板",
-          "description": "将你的语音与选中文本发送给 AI 的格式。可编辑以自定义。"
+          "description": "将您的语音与选中文本发送给 AI 的格式。可编辑以自定义。"
         },
-        "variables": "可用变量：${instruction}（你的语音）、${output}（选中文本）",
+        "variables": "可用变量：${instruction}（您的语音）、${output}（选中文本）",
         "maxChars": {
           "title": "最大字符数",
           "description": "限制选中文本的长度以避免高昂的 API 费用。超出后将跳过处理。",
