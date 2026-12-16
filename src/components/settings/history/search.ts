@@ -1,4 +1,4 @@
-import type { HistoryEntry } from "@/bindings";
+import type { HistoryEntry, PostProcessHistoryStatus } from "@/bindings";
 
 export interface TextSegment {
   text: string;
@@ -27,20 +27,38 @@ export const rawTranscriptToggle = (entry: HistoryEntry): RawTranscriptToggle =>
       ? "unchanged"
       : "available";
 
+/**
+ * Explicit failure state; rows saved before it existed fall back to inference
+ * (requested, but no processed text). "interrupted" keeps a partial LLM answer.
+ */
+export const postProcessStatus = (
+  entry: HistoryEntry,
+): PostProcessHistoryStatus | null => {
+  if (entry.action_type === "ai_replace") return null;
+  if (entry.post_process_status) return entry.post_process_status;
+  return entry.post_process_requested &&
+    entry.post_processed_text == null &&
+    entry.transcription_text.trim().length > 0
+    ? "failed"
+    : null;
+};
+
+export const isPostProcessFailed = (entry: HistoryEntry): boolean =>
+  postProcessStatus(entry) === "failed";
+
+export const isPostProcessInterrupted = (entry: HistoryEntry): boolean =>
+  postProcessStatus(entry) === "interrupted";
+
+/** True when LLM output is the processed text; a failed attempt only keeps its details. */
 export const hasLlmPostProcess = (entry: HistoryEntry): boolean =>
   entry.action_type !== "ai_replace" &&
+  !isPostProcessFailed(entry) &&
   Boolean(
     entry.post_process_provider ||
       entry.post_process_model ||
       entry.post_process_reasoning ||
       entry.post_process_prompt,
   );
-
-export const isPostProcessFailed = (entry: HistoryEntry): boolean =>
-  entry.action_type !== "ai_replace" &&
-  entry.post_process_requested &&
-  entry.post_processed_text == null &&
-  entry.transcription_text.trim().length > 0;
 
 export type PostProcessReasoningLevel =
   | "none"

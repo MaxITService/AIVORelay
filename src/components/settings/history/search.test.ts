@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
 import type { HistoryEntry } from "@/bindings";
 import {
-  hasLlmPostProcess, historyDisplayText, isPostProcessFailed, matchesHistorySearch,
-  matchesSearch, parsePostProcessReasoning, rawTranscriptToggle, splitByQuery,
+  hasLlmPostProcess, historyDisplayText, isPostProcessFailed, isPostProcessInterrupted,
+  matchesHistorySearch, matchesSearch, parsePostProcessReasoning, postProcessStatus,
+  rawTranscriptToggle, splitByQuery,
 } from "./search";
 
 const entry = (overrides: Partial<HistoryEntry> = {}): HistoryEntry => ({
@@ -13,6 +14,7 @@ const entry = (overrides: Partial<HistoryEntry> = {}): HistoryEntry => ({
   ...{
     language: null, language_source: null,
     post_process_provider: null, post_process_model: null, post_process_reasoning: null,
+    post_process_status: null,
   }, ...overrides,
 });
 
@@ -115,4 +117,33 @@ test("detects failed post-processing without flagging failed transcriptions or A
   expect(isPostProcessFailed(entry({ post_process_requested: true, post_processed_text: "" }))).toBe(false);
   expect(isPostProcessFailed(entry({ post_process_requested: true, transcription_text: "   " }))).toBe(false);
   expect(isPostProcessFailed(entry({ action_type: "ai_replace", post_process_requested: true }))).toBe(false);
+});
+
+test("explicit post-processing status wins over inference and separates failed from interrupted", () => {
+  const failedWithReplacements = entry({
+    post_process_requested: true,
+    post_process_status: "failed",
+    post_processed_text: "replaced",
+    post_process_provider: "OpenRouter",
+    post_process_prompt: "Fix grammar",
+  });
+  expect(postProcessStatus(failedWithReplacements)).toBe("failed");
+  expect(isPostProcessFailed(failedWithReplacements)).toBe(true);
+  expect(hasLlmPostProcess(failedWithReplacements)).toBe(false);
+
+  const interrupted = entry({
+    post_process_requested: true,
+    post_process_status: "interrupted",
+    post_processed_text: "Partial answ",
+    post_process_provider: "OpenRouter",
+  });
+  expect(postProcessStatus(interrupted)).toBe("interrupted");
+  expect(isPostProcessInterrupted(interrupted)).toBe(true);
+  expect(isPostProcessFailed(interrupted)).toBe(false);
+  expect(hasLlmPostProcess(interrupted)).toBe(true);
+  expect(historyDisplayText(interrupted)).toBe("Partial answ");
+
+  expect(postProcessStatus(entry({ post_process_requested: true }))).toBe("failed");
+  expect(isPostProcessInterrupted(entry({ post_process_requested: true }))).toBe(false);
+  expect(postProcessStatus(entry({ action_type: "ai_replace", post_process_status: "failed" }))).toBeNull();
 });
