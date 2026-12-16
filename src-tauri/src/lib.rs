@@ -1512,7 +1512,8 @@ pub fn run(cli_args: CliArgs) {
         shortcut::change_remote_stt_allow_insecure_http_setting,
         shortcut::change_remote_stt_model_id_setting,
         shortcut::change_astra_reasoning_effort_setting,
-        shortcut::change_astra_codex_keep_alive_setting,
+        shortcut::change_astra_codex_process_mode_setting,
+        shortcut::change_astra_codex_idle_timeout_setting,
         shortcut::change_astra_fast_mode_setting,
         shortcut::change_astra_codex_api_fallback_setting,
         shortcut::add_astra_prompt,
@@ -2293,9 +2294,9 @@ pub fn run(cli_args: CliArgs) {
             let app_handle = app.handle().clone();
 
             // GUI process only: headless CLI paths returned above and workers never reach setup.
-            if settings.astra_codex_keep_alive {
-                managers::astra_stt::set_codex_keep_alive(true);
-            }
+            managers::astra_stt::set_codex_process_mode(managers::astra_stt::codex_process_mode(
+                &settings,
+            ));
 
             if webview_mode::webviews_disabled() {
                 log::info!(

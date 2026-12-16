@@ -541,8 +541,10 @@ settingUpdaters.error_overlay_auto_hide_ms = (value) =>
   invoke("change_deepgram_endpointing_enabled_setting", { enabled: value });
 (settingUpdaters as any).deepgram_endpointing_ms = (value: any) =>
   invoke("change_deepgram_endpointing_ms_setting", { valueMs: value });
-(settingUpdaters as any).astra_codex_keep_alive = (value: any) =>
-  invoke("change_astra_codex_keep_alive_setting", { enabled: value });
+(settingUpdaters as any).astra_codex_process_mode = (value: any) =>
+  invoke("change_astra_codex_process_mode_setting", { mode: value });
+(settingUpdaters as any).astra_codex_idle_timeout_minutes = (value: any) =>
+  invoke("change_astra_codex_idle_timeout_setting", { minutes: value });
 (settingUpdaters as any).astra_fast_mode = (value: any) =>
   invoke("change_astra_fast_mode_setting", { enabled: value });
 (settingUpdaters as any).astra_codex_api_fallback = (value: any) =>

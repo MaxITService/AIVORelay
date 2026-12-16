@@ -3790,9 +3790,16 @@
             "title": "快速模式",
             "description": "响应速度提升约 2 倍。会消耗更多 ChatGPT 额度（Codex）或增加单次请求费用（API）。"
           },
-          "codexKeepAlive": {
-            "title": "保持 Codex 运行",
-            "description": "关闭（默认）：按下听写键时才启动 Codex 进程。开启：在 AivoRelay 打开期间，进程会在两次听写之间保持运行，从而加快听写启动速度。无论哪种方式，每次听写都会开启独立会话，并在松开按键时发送音频。此设置适用于所有配置方案和模型。"
+          "codexProcessMode": {
+            "title": "Codex 进程",
+            "description": "Codex 进程何时运行。按键时启动（默认）：按下听写键时启动，每次听写后停止。空闲时停止：首次听写时启动，在设定的分钟数内没有听写后停止。始终运行：随 AivoRelay 一起启动。保持运行的进程可加快听写启动速度。无论哪种方式，每次听写都会开启独立会话，并在松开按键时发送音频。此设置适用于所有配置方案和模型。",
+            "onPress": "按键时启动",
+            "idleTimeout": "空闲时停止",
+            "always": "始终运行"
+          },
+          "codexIdleTimeout": {
+            "title": "空闲多少分钟后停止",
+            "description": "没有听写多少分钟后停止 Codex 进程（1–240）。"
           },
           "codexApiFallback": {
             "title": "回退到 API 密钥",

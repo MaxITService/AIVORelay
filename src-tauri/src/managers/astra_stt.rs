@@ -16,9 +16,10 @@ mod codex;
 mod pool;
 
 pub(crate) use codex::{check_login, codex_path};
+pub(crate) use pool::ProcessMode as CodexProcessMode;
 pub(crate) use pool::{
     begin_dictation_warmup, cancel_dictation_warmups, release_dictation_warmup,
-    set_codex_keep_alive, shutdown_codex, with_dictation_recording,
+    set_codex_process_mode, shutdown_codex, with_dictation_recording,
 };
 
 use crate::audio_toolkit::encode_wav_bytes;
@@ -55,6 +56,20 @@ const BASE_TIMEOUT_SECS: u64 = 90;
 const MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
 /// Error bodies are only parsed for a message.
 const MAX_ERROR_BODY_BYTES: usize = 64 * 1024;
+
+/// The pool's process mode for the saved settings.
+pub(crate) fn codex_process_mode(settings: &crate::settings::AppSettings) -> CodexProcessMode {
+    use crate::settings::AstraCodexProcessMode as Mode;
+    match settings.astra_codex_process_mode {
+        Some(Mode::Always) => CodexProcessMode::Always,
+        Some(Mode::IdleTimeout) => CodexProcessMode::IdleTimeout(Duration::from_secs(
+            u64::from(crate::settings::clamp_astra_codex_idle_timeout_minutes(
+                settings.astra_codex_idle_timeout_minutes,
+            )) * 60,
+        )),
+        Some(Mode::OnPress) | None => CodexProcessMode::OnPress,
+    }
+}
 
 const REASONING_EFFORTS: &[&str] = &["low", "medium", "high", "xhigh"];
 

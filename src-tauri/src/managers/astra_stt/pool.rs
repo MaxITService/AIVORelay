@@ -6,9 +6,11 @@
 //! sent with `turn/start` only after release. A warm thread belongs to exactly
 //! one recording and one prompt; anything else falls back to on-demand setup.
 //!
-//! With keep-alive enabled, one initialized app-server without any thread is
+//! While keep-alive is on, one initialized app-server without any thread is
 //! kept idle between dictations. Threads are never reused: after each turn the
-//! thread is unsubscribed and only the process goes back to idle.
+//! thread is unsubscribed and only the process goes back to idle. The process
+//! mode decides keep-alive: never, from the first dictation until it has been
+//! idle for the chosen time, or always from app start.
 
 use anyhow::{anyhow, Result};
 use once_cell::sync::Lazy;
@@ -53,8 +55,21 @@ impl Drop for Pending {
     }
 }
 
+/// When the idle app-server is kept running.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum ProcessMode {
+    /// Started on press, stopped after each dictation.
+    #[default]
+    OnPress,
+    /// Started on the first press, stopped after this long without dictation.
+    IdleTimeout(Duration),
+    /// Started at app start and kept running.
+    Always,
+}
+
 #[derive(Default)]
 struct Pool {
+    mode: ProcessMode,
     keep_alive: bool,
     shut_down: bool,
     /// Last login check failed: no idle refills until a check succeeds again.
@@ -63,6 +78,8 @@ struct Pool {
     /// Idle refill in progress: generation and its cancellation.
     idle_warming: Option<(u64, CancellationToken)>,
     next_generation: u64,
+    /// Generation of the idle-timeout timer; bumping it cancels a running one.
+    idle_timer: u64,
     /// Finished dictation sessions still releasing their thread.
     recycling: usize,
     pending: Vec<Pending>,
@@ -75,26 +92,80 @@ fn pool() -> MutexGuard<'static, Pool> {
     POOL.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// Enables or disables the always-on idle app-server. Never touches dictations
-/// in progress or their warm threads.
-pub(crate) fn set_codex_keep_alive(enabled: bool) {
+/// Applies the process mode. Never touches dictations in progress or their
+/// warm threads. The idle-timeout mode keeps a running process (restarting its
+/// timer) and otherwise waits for the next dictation.
+pub(crate) fn set_codex_process_mode(mode: ProcessMode) {
     let released = {
         let mut p = pool();
-        p.keep_alive = enabled;
-        if enabled {
-            p.signed_out = false;
-            None
-        } else {
-            if let Some((_, token)) = p.idle_warming.take() {
-                token.cancel();
-            }
-            p.idle.take()
+        if p.shut_down {
+            return;
+        }
+        p.mode = mode;
+        p.idle_timer += 1;
+        match mode {
+            ProcessMode::OnPress => set_keep_alive(&mut p, false),
+            ProcessMode::Always => set_keep_alive(&mut p, true),
+            ProcessMode::IdleTimeout(_) => None,
         }
     };
     drop(released);
-    if enabled {
-        schedule_idle_refill();
+    let restart_timer = {
+        let p = pool();
+        matches!(p.mode, ProcessMode::IdleTimeout(_)) && p.keep_alive
+    };
+    if restart_timer {
+        touch_idle_timer();
     }
+    schedule_idle_refill();
+}
+
+/// Turns keep-alive on or off; returns the idle session to drop outside the lock.
+fn set_keep_alive(p: &mut Pool, enabled: bool) -> Option<Session> {
+    p.keep_alive = enabled;
+    if enabled {
+        p.signed_out = false;
+        None
+    } else {
+        if let Some((_, token)) = p.idle_warming.take() {
+            token.cancel();
+        }
+        p.idle.take()
+    }
+}
+
+/// Dictation activity in idle-timeout mode: keep-alive on, timer restarted.
+fn arm_idle_timer(p: &mut Pool) -> Option<(u64, Duration)> {
+    let ProcessMode::IdleTimeout(timeout) = p.mode else {
+        return None;
+    };
+    if p.shut_down {
+        return None;
+    }
+    if !p.keep_alive {
+        set_keep_alive(p, true);
+    }
+    p.idle_timer += 1;
+    Some((p.idle_timer, timeout))
+}
+
+/// The timer of `generation` ran out: keep-alive off unless it was restarted.
+fn expire_idle_timer(p: &mut Pool, generation: u64) -> Option<Session> {
+    if p.idle_timer != generation || !matches!(p.mode, ProcessMode::IdleTimeout(_)) {
+        return None;
+    }
+    set_keep_alive(p, false)
+}
+
+fn touch_idle_timer() {
+    let Some((generation, timeout)) = arm_idle_timer(&mut pool()) else {
+        return;
+    };
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(timeout).await;
+        let released = expire_idle_timer(&mut pool(), generation);
+        drop(released);
+    });
 }
 
 /// Stops every owned app-server at app exit. Later warm-ups are refused.
@@ -102,6 +173,8 @@ pub(crate) fn shutdown_codex() {
     let (pending, idle) = {
         let mut p = pool();
         p.shut_down = true;
+        p.mode = ProcessMode::OnPress;
+        p.idle_timer += 1;
         p.keep_alive = false;
         if let Some((_, token)) = p.idle_warming.take() {
             token.cancel();
@@ -123,6 +196,7 @@ pub(crate) fn begin_dictation_warmup(
     if !super::is_codex_route(settings) {
         return;
     }
+    touch_idle_timer();
     let cancel = CancellationToken::new();
     let (tx, rx) = oneshot::channel();
     let (evicted, idle) = {
@@ -300,6 +374,7 @@ async fn prepare(idle: Option<Session>, prompt: &str) -> Result<WarmThread> {
 /// Releases the finished thread; the process goes back to idle only when
 /// keep-alive wants it, otherwise it is stopped right away.
 async fn recycle(mut session: Session, thread_id: String) {
+    touch_idle_timer();
     let healthy = wants_idle()
         && session.unsubscribe(&thread_id).await.is_ok()
         && session.is_alive();
@@ -400,6 +475,24 @@ mod tests {
         p.signed_out = false;
         p.shut_down = true;
         assert!(!accepts_idle(&p));
+    }
+
+    #[test]
+    fn idle_timeout_starts_on_dictation_and_ends_unless_restarted() {
+        let mut p = Pool::default();
+        assert_eq!(arm_idle_timer(&mut p), None);
+        p.mode = ProcessMode::IdleTimeout(Duration::from_secs(600));
+        p.signed_out = true;
+        let (first, timeout) = arm_idle_timer(&mut p).unwrap();
+        assert_eq!(timeout, Duration::from_secs(600));
+        assert!(p.keep_alive && !p.signed_out);
+        let (second, _) = arm_idle_timer(&mut p).unwrap();
+        assert!(expire_idle_timer(&mut p, first).is_none());
+        assert!(p.keep_alive);
+        let token = CancellationToken::new();
+        p.idle_warming = Some((1, token.clone()));
+        expire_idle_timer(&mut p, second);
+        assert!(!p.keep_alive && token.is_cancelled());
     }
 
     #[test]

@@ -202,6 +202,33 @@ pub struct SonioxContext {
     pub terms: Vec<String>,
 }
 
+/// When the Codex sign-in route keeps its app-server process running.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum AstraCodexProcessMode {
+    /// Start on press, stop after each dictation.
+    OnPress,
+    /// Start on the first press, stop after `astra_codex_idle_timeout_minutes`
+    /// without dictation.
+    IdleTimeout,
+    /// Start with the app and keep running.
+    Always,
+}
+
+pub const ASTRA_CODEX_IDLE_TIMEOUT_MINUTES_MIN: u32 = 1;
+pub const ASTRA_CODEX_IDLE_TIMEOUT_MINUTES_MAX: u32 = 240;
+
+fn default_astra_codex_idle_timeout_minutes() -> u32 {
+    10
+}
+
+pub fn clamp_astra_codex_idle_timeout_minutes(minutes: u32) -> u32 {
+    minutes.clamp(
+        ASTRA_CODEX_IDLE_TIMEOUT_MINUTES_MIN,
+        ASTRA_CODEX_IDLE_TIMEOUT_MINUTES_MAX,
+    )
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum GeminiTranscriptionMode {
@@ -4041,11 +4068,18 @@ pub struct AppSettings {
     /// Selected Astra prompt; the built-in prompt is used when unset or unknown.
     #[serde(default)]
     pub astra_selected_prompt_id: Option<String>,
-    /// Keep the Codex sign-in route's app-server process running between
-    /// dictations (global, default off). Each dictation still opens its own
-    /// session; when off, the process starts on press. GUI app only.
+    /// Legacy 1.0.61 keep-alive switch, migrated into `astra_codex_process_mode`
+    /// and kept equal to its `Always` choice.
     #[serde(default)]
     pub astra_codex_keep_alive: bool,
+    /// When the Codex sign-in route's app-server process runs between
+    /// dictations (global). Each dictation still opens its own session.
+    /// None only before settings repair. GUI app only.
+    #[serde(default)]
+    pub astra_codex_process_mode: Option<AstraCodexProcessMode>,
+    /// Idle time before the `IdleTimeout` process mode stops the process.
+    #[serde(default = "default_astra_codex_idle_timeout_minutes")]
+    pub astra_codex_idle_timeout_minutes: u32,
     /// Ask for the faster, higher-usage service tier on all Astra routes
     /// (global, default off).
     #[serde(default)]
@@ -6767,6 +6801,8 @@ pub fn get_default_settings() -> AppSettings {
         astra_prompts: default_astra_prompts(),
         astra_selected_prompt_id: None,
         astra_codex_keep_alive: false,
+        astra_codex_process_mode: Some(AstraCodexProcessMode::OnPress),
+        astra_codex_idle_timeout_minutes: default_astra_codex_idle_timeout_minutes(),
         astra_fast_mode: false,
         astra_codex_api_fallback: false,
         file_transcription_model_selection: None,
@@ -7868,6 +7904,22 @@ fn migrate_legacy_settings_fields(settings: &mut AppSettings) -> bool {
         && !settings.recording_overlay_has_saved_custom_position
     {
         settings.recording_overlay_has_saved_custom_position = true;
+        changed = true;
+    }
+
+    if settings.astra_codex_process_mode.is_none() {
+        settings.astra_codex_process_mode = Some(if settings.astra_codex_keep_alive {
+            AstraCodexProcessMode::Always
+        } else {
+            AstraCodexProcessMode::OnPress
+        });
+        changed = true;
+    }
+
+    let idle_minutes =
+        clamp_astra_codex_idle_timeout_minutes(settings.astra_codex_idle_timeout_minutes);
+    if settings.astra_codex_idle_timeout_minutes != idle_minutes {
+        settings.astra_codex_idle_timeout_minutes = idle_minutes;
         changed = true;
     }
 

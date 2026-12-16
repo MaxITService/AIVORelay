@@ -343,8 +343,10 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
   const deepgramSmartFormat = Boolean(
     (settings as any)?.deepgram_smart_format ?? true,
   );
-  const astraCodexKeepAlive = Boolean(
-    (settings as any)?.astra_codex_keep_alive ?? false,
+  const astraCodexProcessMode: string =
+    (settings as any)?.astra_codex_process_mode ?? "on_press";
+  const astraCodexIdleTimeoutMinutes = Number(
+    (settings as any)?.astra_codex_idle_timeout_minutes ?? 10,
   );
   const astraFastMode = Boolean((settings as any)?.astra_fast_mode ?? false);
   const astraCodexApiFallback = Boolean(
@@ -575,6 +577,9 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
   const [sonioxTimeoutInput, setSonioxTimeoutInput] = useState(
     String(sonioxTimeout),
   );
+  const [astraCodexIdleTimeoutInput, setAstraCodexIdleTimeoutInput] = useState(
+    String(astraCodexIdleTimeoutMinutes),
+  );
   const [sonioxLanguageHintsInput, setSonioxLanguageHintsInput] = useState(
     sonioxLanguageHints.join(", "),
   );
@@ -702,6 +707,10 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
   useEffect(() => {
     setSonioxTimeoutInput(String(sonioxTimeout));
   }, [sonioxTimeout]);
+
+  useEffect(() => {
+    setAstraCodexIdleTimeoutInput(String(astraCodexIdleTimeoutMinutes));
+  }, [astraCodexIdleTimeoutMinutes]);
 
   useEffect(() => {
     setSonioxLanguageHintsInput(sonioxLanguageHints.join(", "));
@@ -1648,6 +1657,23 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
     }
   };
 
+  const handleAstraCodexIdleTimeoutBlur = () => {
+    const parsed = Number.parseInt(astraCodexIdleTimeoutInput, 10);
+    if (Number.isNaN(parsed)) {
+      setAstraCodexIdleTimeoutInput(String(astraCodexIdleTimeoutMinutes));
+      return;
+    }
+    const minutes = Math.min(240, Math.max(1, parsed));
+    setAstraCodexIdleTimeoutInput(String(minutes));
+    if (minutes !== astraCodexIdleTimeoutMinutes) {
+      void updateSetting(
+        "astra_codex_idle_timeout_minutes" as any,
+        minutes as any,
+        { throwOnError: true },
+      ).catch((error) => toast.error(String(error)));
+    }
+  };
+
   const handleSonioxTimeoutBlur = () => {
     const parsed = Number.parseInt(sonioxTimeoutInput, 10);
     if (Number.isNaN(parsed)) {
@@ -2255,28 +2281,89 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
               )}
 
               {currentRemoteInterface === "astra_codex" && (
-                <ToggleSwitch
-                  label={t(
-                    "settings.advanced.remoteStt.astra.codexKeepAlive.title",
-                    "Keep Codex running",
+                <SettingContainer
+                  title={t(
+                    "settings.advanced.remoteStt.astra.codexProcessMode.title",
+                    "Codex process",
                   )}
                   description={t(
-                    "settings.advanced.remoteStt.astra.codexKeepAlive.description",
-                    "Off (default): the Codex process starts when you press the dictation key. On: the process keeps running between dictations while AivoRelay is open, so dictation starts faster. Either way each dictation opens its own session, and audio is sent when you release the key. Applies to all profiles and models.",
+                    "settings.advanced.remoteStt.astra.codexProcessMode.description",
+                    "When the Codex process runs. Start on press (default): it starts when you press the dictation key and stops after each dictation. Stop when idle: it starts at your first dictation and stops after the chosen number of minutes without dictation. Always running: it starts with AivoRelay. A running process makes dictation start faster. Either way each dictation opens its own session, and audio is sent when you release the key. Applies to all profiles and models.",
                   )}
-                  checked={astraCodexKeepAlive}
-                  onChange={(enabled) =>
-                    void updateSetting(
-                      "astra_codex_keep_alive" as any,
-                      enabled as any,
-                      { throwOnError: true },
-                    ).catch((error) => toast.error(String(error)))
-                  }
-                  isUpdating={isUpdating("astra_codex_keep_alive")}
                   descriptionMode={descriptionMode}
                   grouped={grouped}
-                />
+                  layout="stacked"
+                >
+                  <Select
+                    value={astraCodexProcessMode}
+                    options={[
+                      {
+                        value: "on_press",
+                        label: t(
+                          "settings.advanced.remoteStt.astra.codexProcessMode.onPress",
+                          "Start on press",
+                        ),
+                      },
+                      {
+                        value: "idle_timeout",
+                        label: t(
+                          "settings.advanced.remoteStt.astra.codexProcessMode.idleTimeout",
+                          "Stop when idle",
+                        ),
+                      },
+                      {
+                        value: "always",
+                        label: t(
+                          "settings.advanced.remoteStt.astra.codexProcessMode.always",
+                          "Always running",
+                        ),
+                      },
+                    ]}
+                    onChange={(value) =>
+                      value &&
+                      void updateSetting(
+                        "astra_codex_process_mode" as any,
+                        value as any,
+                        { throwOnError: true },
+                      ).catch((error) => toast.error(String(error)))
+                    }
+                    disabled={isUpdating("astra_codex_process_mode")}
+                    isClearable={false}
+                    className="w-full"
+                  />
+                </SettingContainer>
               )}
+
+              {currentRemoteInterface === "astra_codex" &&
+                astraCodexProcessMode === "idle_timeout" && (
+                  <SettingContainer
+                    title={t(
+                      "settings.advanced.remoteStt.astra.codexIdleTimeout.title",
+                      "Stop after idle minutes",
+                    )}
+                    description={t(
+                      "settings.advanced.remoteStt.astra.codexIdleTimeout.description",
+                      "Minutes without dictation before the Codex process stops (1–240).",
+                    )}
+                    descriptionMode={descriptionMode}
+                    grouped={grouped}
+                    layout="stacked"
+                  >
+                    <PersistentHintInput
+                      type="number"
+                      value={astraCodexIdleTimeoutInput}
+                      onChange={(event) =>
+                        setAstraCodexIdleTimeoutInput(event.target.value)
+                      }
+                      onBlur={handleAstraCodexIdleTimeoutBlur}
+                      min={1}
+                      max={240}
+                      hint="10"
+                      hintClassName="right-8"
+                      inputPaddingClassName="pr-20"
+                    />
+                  </SettingContainer>
+                )}
 
               {currentRemoteInterface === "astra_codex" && (
                 <ToggleSwitch
