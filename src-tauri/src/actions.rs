@@ -124,7 +124,17 @@ enum PostProcessTranscriptionOutcome {
     Processed {
         text: String,
         prompt_template: String,
+        metadata: crate::managers::history::PostProcessHistoryMetadata,
     },
+}
+
+fn post_process_provider_display_name(provider: &crate::settings::PostProcessProvider) -> String {
+    let label = provider.label.trim();
+    if label.is_empty() {
+        provider.id.clone()
+    } else {
+        label.to_string()
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -1665,6 +1675,11 @@ async fn maybe_post_process_transcription_inner(
                         PostProcessTranscriptionOutcome::Processed {
                             text: result,
                             prompt_template,
+                            metadata: crate::managers::history::PostProcessHistoryMetadata {
+                                provider: Some(post_process_provider_display_name(&provider)),
+                                model: Some(model.trim().to_string()),
+                                reasoning: None,
+                            },
                         }
                     }
                 }
@@ -1731,7 +1746,7 @@ async fn maybe_post_process_transcription_inner(
     }
 
     // Send the chat completion request with optional reasoning
-    match crate::llm_client::send_chat_completion_with_reasoning(
+    match crate::llm_client::send_chat_completion_with_reasoning_details(
         &provider,
         api_key,
         &model,
@@ -1740,7 +1755,10 @@ async fn maybe_post_process_transcription_inner(
     )
     .await
     {
-        Ok(Some(content)) => {
+        Ok(crate::llm_client::ChatCompletionResult {
+            content: Some(content),
+            effective_reasoning,
+        }) => {
             if llm_tracker.is_cancelled(operation_id) {
                 debug!(
                     "LLM post-processing operation {} was cancelled, discarding result",
@@ -1773,9 +1791,14 @@ async fn maybe_post_process_transcription_inner(
             PostProcessTranscriptionOutcome::Processed {
                 text: content,
                 prompt_template,
+                metadata: crate::managers::history::PostProcessHistoryMetadata {
+                    provider: Some(post_process_provider_display_name(&provider)),
+                    model: Some(model.trim().to_string()),
+                    reasoning: effective_reasoning,
+                },
             }
         }
-        Ok(None) => {
+        Ok(crate::llm_client::ChatCompletionResult { content: None, .. }) => {
             if llm_tracker.is_cancelled(operation_id) {
                 debug!(
                     "LLM post-processing operation {} was cancelled, skipping error handling",
@@ -1883,6 +1906,14 @@ async fn stream_post_process_into_live_insert(
     PostProcessTranscriptionOutcome::Processed {
         text: live.processor.raw_text().to_string(),
         prompt_template,
+        metadata: crate::managers::history::PostProcessHistoryMetadata {
+            provider: Some(post_process_provider_display_name(provider)),
+            model: Some(model.trim().to_string()),
+            reasoning: result
+                .as_ref()
+                .ok()
+                .and_then(|completion| completion.effective_reasoning.clone()),
+        },
     }
 }
 
@@ -2345,6 +2376,7 @@ pub(crate) struct ProcessedTranscription {
     pub post_processed_text: Option<String>,
     pub post_process_prompt: Option<String>,
     pub post_process_requested: bool,
+    pub post_process_metadata: Option<crate::managers::history::PostProcessHistoryMetadata>,
 }
 
 pub(crate) fn reset_toggle_state(app: &AppHandle, binding_id: &str) {
@@ -4204,7 +4236,7 @@ async fn get_transcription_or_cleanup_detailed(
                     if gemini_realtime_manager.runtime_error_was_reported(Some(recording_operation_id), None, None) {
                         if !filtered.trim().is_empty() {
                             if let Err(error) = app.state::<Arc<HistoryManager>>()
-                                .save_transcription(samples, filtered, false, None, None, None).await
+                                .save_transcription(samples, filtered, false, None, None, None, None).await
                             {
                                 warn!("Could not retain partial Gemini instruction in History: {}", error);
                             }
@@ -8875,7 +8907,7 @@ mod transcription_post_process_tests {
             is_regex: false,
         }];
         let history = |raw: &str, after_llm: &str, llm: bool| {
-            finish_transcription_output(&settings, raw, after_llm.into(), llm, None, llm, None, true)
+            finish_transcription_output(&settings, raw, after_llm.into(), llm, None, llm, None, None, true)
                 .post_processed_text
         };
         // Replacements alone count as processing; the raw transcript stays separate.
@@ -8888,7 +8920,7 @@ mod transcription_post_process_tests {
         // Replacements before the LLM are already in its input.
         settings.text_replacements_before_llm = true;
         let before =
-            finish_transcription_output(&settings, "teh cat", "the cat".into(), false, None, false, None, true);
+            finish_transcription_output(&settings, "teh cat", "the cat".into(), false, None, false, None, None, true);
         assert_eq!(before.post_processed_text.as_deref(), Some("the cat"));
     }
 
@@ -8913,7 +8945,7 @@ mod transcription_post_process_tests {
         processor.finish();
         finish_transcription_output(
             &settings, "original dictation", processor.replaced_text().to_string(), true,
-            Some("prompt".into()), true, Some(&processor), true,
+            Some("prompt".into()), true, None, Some(&processor), true,
         )
     }
 
@@ -9562,6 +9594,7 @@ async fn process_transcription_output_with_live_insert(
     let mut final_text = transcription.to_string();
     let mut llm_processed = false;
     let mut post_process_prompt: Option<String> = None;
+    let mut post_process_metadata: Option<crate::managers::history::PostProcessHistoryMetadata> = None;
 
     // Look up the profile if a custom profile is being used
     let profile = profile_id
@@ -9600,10 +9633,12 @@ async fn process_transcription_output_with_live_insert(
             PostProcessTranscriptionOutcome::Processed {
                 text,
                 prompt_template,
+                metadata,
             } => {
                 final_text = text;
                 llm_processed = true;
                 post_process_prompt = Some(prompt_template);
+                post_process_metadata = Some(metadata);
             }
         }
     }
@@ -9615,6 +9650,7 @@ async fn process_transcription_output_with_live_insert(
         llm_processed,
         post_process_prompt,
         post_process_requested,
+        post_process_metadata,
         live.as_deref().filter(|live| live.completed).map(|live| &live.processor),
         !isolated,
     );
@@ -9647,6 +9683,7 @@ fn apply_configured_text_replacements(settings: &AppSettings, text: &str) -> Str
 
 /// Output steps after the LLM. History keeps the text after text replacements, so it
 /// shows what the user got; the raw transcript stays available separately.
+#[allow(clippy::too_many_arguments)]
 fn finish_transcription_output(
     settings: &AppSettings,
     transcription: &str,
@@ -9654,6 +9691,7 @@ fn finish_transcription_output(
     llm_processed: bool,
     post_process_prompt: Option<String>,
     post_process_requested: bool,
+    post_process_metadata: Option<crate::managers::history::PostProcessHistoryMetadata>,
     streamed_output: Option<&crate::llm_live_output::LlmLiveOutputProcessor>,
     consume_decapitalize: bool,
 ) -> ProcessedTranscription {
@@ -9665,6 +9703,7 @@ fn finish_transcription_output(
             post_processed_text: Some(streamed_output.replaced_text().to_string()),
             post_process_prompt,
             post_process_requested,
+            post_process_metadata,
         };
     }
     // Apply text replacements AFTER LLM if NOT configured for before
@@ -9689,6 +9728,7 @@ fn finish_transcription_output(
         post_processed_text,
         post_process_prompt,
         post_process_requested,
+        post_process_metadata,
     }
 }
 
@@ -9757,6 +9797,7 @@ async fn apply_post_processing_and_history(
                 transcription,
                 processed.post_processed_text.clone(),
                 processed.post_process_prompt.clone(),
+                processed.post_process_metadata.clone(),
             )
         } else if let Some(file_name) = pre_saved_file_name {
             hm.save_entry_with_language(
@@ -9766,6 +9807,7 @@ async fn apply_post_processing_and_history(
                 processed.post_processed_text.clone(),
                 processed.post_process_prompt.clone(),
                 language_decision,
+                processed.post_process_metadata.clone(),
             )
         } else {
             hm.save_transcription(
@@ -9775,6 +9817,7 @@ async fn apply_post_processing_and_history(
                 processed.post_processed_text.clone(),
                 processed.post_process_prompt.clone(),
                 language_decision,
+                processed.post_process_metadata.clone(),
             )
             .await
         };

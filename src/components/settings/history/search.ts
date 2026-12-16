@@ -27,6 +27,63 @@ export const rawTranscriptToggle = (entry: HistoryEntry): RawTranscriptToggle =>
       ? "unchanged"
       : "available";
 
+export const hasLlmPostProcess = (entry: HistoryEntry): boolean =>
+  entry.action_type !== "ai_replace" &&
+  Boolean(
+    entry.post_process_provider ||
+      entry.post_process_model ||
+      entry.post_process_reasoning ||
+      entry.post_process_prompt,
+  );
+
+export type PostProcessReasoningLevel =
+  | "none"
+  | "disabled"
+  | "enabled"
+  | "default"
+  | "minimal"
+  | "low"
+  | "medium"
+  | "high"
+  | "xhigh"
+  | "max";
+
+export type ParsedPostProcessReasoning =
+  | { kind: "budget"; tokens: number }
+  | { kind: "level"; level: PostProcessReasoningLevel }
+  | { kind: "raw"; value: string };
+
+const KNOWN_REASONING_LEVELS: ReadonlySet<string> = new Set<PostProcessReasoningLevel>([
+  "none",
+  "disabled",
+  "enabled",
+  "default",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+]);
+
+export const parsePostProcessReasoning = (
+  value: string | null | undefined,
+): ParsedPostProcessReasoning | null => {
+  const trimmed = value?.trim();
+  if (!trimmed) return null;
+  const lower = trimmed.toLowerCase();
+  if (lower.startsWith("budget:")) {
+    const tokens = Number.parseInt(lower.slice("budget:".length), 10);
+    if (Number.isFinite(tokens) && tokens > 0) {
+      return { kind: "budget", tokens };
+    }
+  }
+  if (KNOWN_REASONING_LEVELS.has(lower)) {
+    return { kind: "level", level: lower as PostProcessReasoningLevel };
+  }
+  return { kind: "raw", value: trimmed };
+};
+
 export const matchesHistorySearch = (entry: HistoryEntry, query: string): boolean =>
   entry.action_type === "ai_replace"
     ? [

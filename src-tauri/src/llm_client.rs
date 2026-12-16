@@ -126,6 +126,31 @@ struct ReasoningRequestOptions {
     thinking: Option<ThinkingParams>,
 }
 
+impl ReasoningRequestOptions {
+    /// Effective reasoning/thinking level sent in this request, or `None` when
+    /// no reasoning level control was sent.
+    fn effective_reasoning(&self) -> Option<String> {
+        if let Some(effort) = self.reasoning_effort.as_deref() {
+            return Some(effort.to_string());
+        }
+        if let Some(params) = self.reasoning.as_ref() {
+            if let Some(effort) = params.effort.as_deref() {
+                return Some(effort.to_string());
+            }
+            if let Some(budget) = params.max_tokens {
+                return Some(format!("budget:{budget}"));
+            }
+        }
+        if let Some(thinking) = self.thinking.as_ref() {
+            if let Some(budget) = thinking.budget_tokens {
+                return Some(format!("budget:{budget}"));
+            }
+            return Some(thinking.thinking_type.clone());
+        }
+        None
+    }
+}
+
 /// Map a token budget (min 1024, default 2048) to standard OpenAI-style reasoning effort levels.
 fn reasoning_effort_for_budget(budget: u32) -> &'static str {
     match budget {
@@ -937,6 +962,14 @@ fn report_reqwest_error(context: &str, error: &reqwest::Error) -> String {
     details
 }
 
+/// Result of a non-streamed chat completion including the effective reasoning level sent.
+#[derive(Debug, Default)]
+pub struct ChatCompletionResult {
+    pub content: Option<String>,
+    /// Effective reasoning/thinking level sent to the provider (`None` when no reasoning control was sent).
+    pub effective_reasoning: Option<String>,
+}
+
 /// Send a chat completion with Extended Thinking / Reasoning support
 pub async fn send_chat_completion_with_reasoning(
     provider: &PostProcessProvider,
@@ -951,6 +984,28 @@ pub async fn send_chat_completion_with_reasoning(
         model,
         vec![user_message(prompt)],
         reasoning,
+    )
+    .await
+}
+
+/// Send a chat completion with Extended Thinking / Reasoning support and return
+/// both the answer text and the effective reasoning level actually sent.
+pub async fn send_chat_completion_with_reasoning_details(
+    provider: &PostProcessProvider,
+    api_key: String,
+    model: &str,
+    prompt: String,
+    reasoning: ReasoningConfig,
+) -> Result<ChatCompletionResult, String> {
+    let base_url = canonical_llm_provider_base_url(provider)?;
+    send_chat_completion_resuming(
+        provider,
+        api_key,
+        model,
+        vec![user_message(prompt)],
+        reasoning,
+        &base_url,
+        None,
     )
     .await
 }
@@ -1062,6 +1117,7 @@ async fn send_chat_completion_with_messages_at_base_url(
 ) -> Result<Option<String>, String> {
     send_chat_completion_resuming(provider, api_key, model, messages, reasoning, base_url, None)
         .await
+        .map(|result| result.content)
 }
 
 /// `resume_mode` carries an OFF mode a streaming attempt already found after
@@ -1074,7 +1130,7 @@ async fn send_chat_completion_resuming(
     reasoning: ReasoningConfig,
     base_url: &str,
     resume_mode: Option<OffMode>,
-) -> Result<Option<String>, String> {
+) -> Result<ChatCompletionResult, String> {
     let url = format!("{}/chat/completions", base_url);
 
     debug!(
@@ -1108,7 +1164,10 @@ async fn send_chat_completion_resuming(
         .await
         .map_err(|e| report_reqwest_error("Failed to parse API response", &e))?;
 
-    Ok(extract_completion_content(&completion))
+    Ok(ChatCompletionResult {
+        content: extract_completion_content(&completion),
+        effective_reasoning: attempt.effective_reasoning,
+    })
 }
 
 enum AttemptOutcome {
@@ -1124,6 +1183,8 @@ struct ReasoningAttempt {
     /// Set when earlier candidates were genuinely rejected: the mode in effect
     /// when this attempt ended.
     resolved_mode: Option<OffMode>,
+    /// Effective reasoning/thinking level sent in the request that ended this attempt.
+    effective_reasoning: Option<String>,
 }
 
 /// Sends one chat request, walking through the reasoning candidates for this
@@ -1157,6 +1218,7 @@ async fn send_with_reasoning_fallback(
     loop {
         let mode = candidates[index];
         let options = reasoning_request_options_for_mode(provider, model, reasoning, mode);
+        let effective_reasoning = options.effective_reasoning();
         let request = ChatCompletionRequest::new(model, messages.to_vec(), stream, options);
 
         let response = client
@@ -1200,6 +1262,7 @@ async fn send_with_reasoning_fallback(
             return Ok(ReasoningAttempt {
                 outcome: AttemptOutcome::Success(response),
                 resolved_mode: rejected_any.then_some(mode),
+                effective_reasoning,
             });
         }
 
@@ -1232,6 +1295,7 @@ async fn send_with_reasoning_fallback(
         return Ok(ReasoningAttempt {
             outcome: AttemptOutcome::Failed { status, body },
             resolved_mode: rejected_any.then_some(mode),
+            effective_reasoning,
         });
     }
 }
@@ -1247,6 +1311,8 @@ pub struct StreamedCompletion {
     pub streamed: bool,
     /// The caller's callback asked to stop before the answer was complete.
     pub stopped: bool,
+    /// Effective reasoning/thinking level sent to the provider (`None` when no reasoning control was sent).
+    pub effective_reasoning: Option<String>,
 }
 
 /// Stream a chat completion with Extended Thinking / Reasoning support.
@@ -1381,7 +1447,7 @@ async fn stream_chat_completion_with_messages_at_base_url(
                 attempt.resolved_mode,
             )
             .await
-            .map(|content| completion_from_regular_answer(content, on_content));
+            .map(|completion| completion_from_regular_answer(completion, on_content));
             if result.is_ok() {
                 info!("Streaming is not supported for this model; later requests will not stream");
                 remember_streaming_unsupported(support_key);
@@ -1390,8 +1456,9 @@ async fn stream_chat_completion_with_messages_at_base_url(
         }
     };
 
-    let (completion, answered_without_streaming) =
+    let (mut completion, answered_without_streaming) =
         read_completion_stream(response, on_content).await?;
+    completion.effective_reasoning = attempt.effective_reasoning;
     if answered_without_streaming {
         info!("Provider answered a streaming request without streaming");
         remember_streaming_unsupported(support_key);
@@ -1408,27 +1475,28 @@ async fn complete_without_streaming(
     base_url: &str,
     on_content: &mut (dyn FnMut(&str) -> bool + Send),
 ) -> Result<StreamedCompletion, String> {
-    let content = send_chat_completion_with_messages_at_base_url(
-        provider, api_key, model, messages, reasoning, base_url,
+    let result = send_chat_completion_resuming(
+        provider, api_key, model, messages, reasoning, base_url, None,
     )
     .await?;
-    Ok(completion_from_regular_answer(content, on_content))
+    Ok(completion_from_regular_answer(result, on_content))
 }
 
 /// Delivers a regular (non-streamed) answer to the streaming callback as one piece.
 fn completion_from_regular_answer(
-    content: Option<String>,
+    result: ChatCompletionResult,
     on_content: &mut (dyn FnMut(&str) -> bool + Send),
 ) -> StreamedCompletion {
-    let stopped = match content.as_deref() {
+    let stopped = match result.content.as_deref() {
         Some(text) if !text.is_empty() => !on_content(text),
         _ => false,
     };
     StreamedCompletion {
-        content,
+        content: result.content,
         first_token_at: None,
         streamed: false,
         stopped,
+        effective_reasoning: result.effective_reasoning,
     }
 }
 
@@ -1720,6 +1788,7 @@ impl CompletionStreamParser {
             first_token_at: self.first_token_at,
             streamed: self.kind == ResponseBodyKind::EventStream,
             stopped: self.stopped,
+            effective_reasoning: None,
         })
     }
 }

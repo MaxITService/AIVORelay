@@ -5774,7 +5774,7 @@ original_selection: string | null;
 /**
  * For AI Replace: the AI response (None if request failed/never received)
  */
-ai_response: string | null; language: string | null; language_source: string | null }
+ai_response: string | null; language: string | null; language_source: string | null; post_process_provider: string | null; post_process_model: string | null; post_process_reasoning: string | null }
 export type KeyLabel = { number: number; name: string }
 export type LLMPrompt = { id: string; name: string; prompt: string }
 export type LanguageDetectionConfig = { spoken_languages: string[]; mode: LanguageDetectionMode; window_secs: number }

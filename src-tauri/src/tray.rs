@@ -1977,6 +1977,9 @@ mod tests {
             ai_response: None,
             language: None,
             language_source: None,
+            post_process_provider: None,
+            post_process_model: None,
+            post_process_reasoning: None,
         }
     }
 
