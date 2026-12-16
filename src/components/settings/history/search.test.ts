@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import type { HistoryEntry } from "@/bindings";
 import {
   hasLlmPostProcess, historyDisplayText, isPostProcessFailed, isPostProcessInterrupted,
+  isPostProcessTruncated,
   matchesHistorySearch, matchesSearch, parsePostProcessReasoning, postProcessStatus,
   rawTranscriptToggle, splitByQuery,
 } from "./search";
@@ -119,7 +120,7 @@ test("detects failed post-processing without flagging failed transcriptions or A
   expect(isPostProcessFailed(entry({ action_type: "ai_replace", post_process_requested: true }))).toBe(false);
 });
 
-test("explicit post-processing status wins over inference and separates failed from interrupted", () => {
+test("explicit post-processing status wins over inference and separates failed, interrupted and truncated", () => {
   const failedWithReplacements = entry({
     post_process_requested: true,
     post_process_status: "failed",
@@ -142,6 +143,22 @@ test("explicit post-processing status wins over inference and separates failed f
   expect(isPostProcessFailed(interrupted)).toBe(false);
   expect(hasLlmPostProcess(interrupted)).toBe(true);
   expect(historyDisplayText(interrupted)).toBe("Partial answ");
+
+  // Cut off by the output token limit: still the processed result, only labeled.
+  const truncated = entry({
+    post_process_requested: true,
+    post_process_status: "truncated",
+    post_processed_text: "Long answer that stops",
+    post_process_provider: "OpenRouter",
+  });
+  expect(postProcessStatus(truncated)).toBe("truncated");
+  expect(isPostProcessTruncated(truncated)).toBe(true);
+  expect(isPostProcessInterrupted(truncated)).toBe(false);
+  expect(isPostProcessFailed(truncated)).toBe(false);
+  expect(hasLlmPostProcess(truncated)).toBe(true);
+  expect(historyDisplayText(truncated)).toBe("Long answer that stops");
+  expect(matchesHistorySearch(truncated, "stops")).toBe(true);
+  expect(isPostProcessTruncated(interrupted)).toBe(false);
 
   expect(postProcessStatus(entry({ post_process_requested: true }))).toBe("failed");
   expect(isPostProcessInterrupted(entry({ post_process_requested: true }))).toBe(false);

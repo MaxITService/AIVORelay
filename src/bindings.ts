@@ -6015,8 +6015,10 @@ export type PortableStorageStatus = { active_mode: StorageMode; configured_mode:
  * Why an LLM post-processing attempt did not produce a complete answer.
  * `Failed`: no LLM output was used. `Interrupted`: the answer broke off
  * mid-stream and the part already inserted was kept as the processed text.
+ * `Truncated`: the provider stopped at the output token limit; the answer is
+ * used as usual but may be incomplete.
  */
-export type PostProcessHistoryStatus = "failed" | "interrupted"
+export type PostProcessHistoryStatus = "failed" | "interrupted" | "truncated"
 export type PostProcessProvider = { id: string; label: string; base_url: string; allow_base_url_edit?: boolean; allow_insecure_http?: boolean; models_endpoint?: string | null }
 export type PreviewOutputModeStatePayload = { active: boolean; recording: boolean; processing_llm: boolean; flush_visible: boolean; is_realtime: boolean; binding_id: string | null; profile_id: string | null; error_message: string | null }
 /**

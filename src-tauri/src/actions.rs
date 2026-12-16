@@ -1795,6 +1795,7 @@ async fn maybe_post_process_transcription_inner(
     {
         Ok(crate::llm_client::ChatCompletionResult {
             content: Some(content),
+            truncated,
             effective_reasoning,
         }) => {
             if llm_tracker.is_cancelled(operation_id) {
@@ -1833,19 +1834,22 @@ async fn maybe_post_process_transcription_inner(
                 provider.id,
                 content.len()
             );
+            let mut metadata =
+                build_post_process_history_metadata(&provider, &model, effective_reasoning);
+            if truncated {
+                // Still a successful answer; History only marks that it may be incomplete.
+                metadata.status = Some(crate::managers::history::PostProcessHistoryStatus::Truncated);
+            }
             PostProcessTranscriptionOutcome::Processed {
                 text: content,
                 prompt_template,
-                metadata: build_post_process_history_metadata(
-                    &provider,
-                    &model,
-                    effective_reasoning,
-                ),
+                metadata,
             }
         }
         Ok(crate::llm_client::ChatCompletionResult {
             content: None,
             effective_reasoning,
+            ..
         }) => {
             if llm_tracker.is_cancelled(operation_id) {
                 debug!(
@@ -1978,6 +1982,9 @@ async fn stream_post_process_into_live_insert(
         warn!("Keeping the part of the LLM answer that was already inserted");
         // History marks the kept partial answer as interrupted rather than complete.
         metadata.status = Some(crate::managers::history::PostProcessHistoryStatus::Interrupted);
+    } else if result.as_ref().is_ok_and(|completion| completion.truncated) {
+        // Still a successful answer; History only marks that it may be incomplete.
+        metadata.status = Some(crate::managers::history::PostProcessHistoryStatus::Truncated);
     }
     PostProcessTranscriptionOutcome::Processed {
         text: live.processor.raw_text().to_string(),

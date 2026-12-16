@@ -57,6 +57,7 @@ import {
   historyDisplayText,
   isPostProcessFailed,
   isPostProcessInterrupted,
+  isPostProcessTruncated,
   matchesHistorySearch,
   parsePostProcessReasoning,
   rawTranscriptToggle,
@@ -1611,7 +1612,9 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   const rawToggle = rawTranscriptToggle(entry);
   const postProcessFailed = isPostProcessFailed(entry);
   const postProcessInterrupted = isPostProcessInterrupted(entry);
-  const postProcessWarning = postProcessFailed || postProcessInterrupted;
+  const postProcessTruncated = isPostProcessTruncated(entry);
+  const postProcessWarning =
+    postProcessFailed || postProcessInterrupted || postProcessTruncated;
   // A failed LLM attempt can still leave text-replacement output to show.
   const failedWithReplacements =
     postProcessFailed && entry.post_processed_text != null;
@@ -1646,11 +1649,13 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
           {t(
             postProcessInterrupted
               ? "settings.history.postProcess.interruptedTooltipTitle"
-              : postProcessFailed
-                ? "settings.history.postProcess.failedTooltipTitle"
-                : llmPostProcessed
-                  ? "settings.history.postProcess.tooltipTitle"
-                  : "settings.history.postProcess.tooltipTextOnlyTitle",
+              : postProcessTruncated
+                ? "settings.history.postProcess.truncatedTooltipTitle"
+                : postProcessFailed
+                  ? "settings.history.postProcess.failedTooltipTitle"
+                  : llmPostProcessed
+                    ? "settings.history.postProcess.tooltipTitle"
+                    : "settings.history.postProcess.tooltipTextOnlyTitle",
           )}
         </span>
         {postProcessWarning && (
@@ -1660,9 +1665,11 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
               {t(
                 postProcessInterrupted
                   ? "settings.history.postProcess.interruptedTooltipDescription"
-                  : failedWithReplacements
-                    ? "settings.history.postProcess.failedReplacementsTooltipDescription"
-                    : "settings.history.postProcess.failedTooltipDescription",
+                  : postProcessTruncated
+                    ? "settings.history.postProcess.truncatedTooltipDescription"
+                    : failedWithReplacements
+                      ? "settings.history.postProcess.failedReplacementsTooltipDescription"
+                      : "settings.history.postProcess.failedTooltipDescription",
               )}
             </span>
           </>
@@ -2130,9 +2137,11 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
                       {t(
                         postProcessInterrupted
                           ? "settings.history.postProcess.interruptedMessage"
-                          : failedWithReplacements
-                            ? "settings.history.postProcess.failedReplacementsMessage"
-                            : "settings.history.postProcess.failedMessage",
+                          : postProcessTruncated
+                            ? "settings.history.postProcess.truncatedMessage"
+                            : failedWithReplacements
+                              ? "settings.history.postProcess.failedReplacementsMessage"
+                              : "settings.history.postProcess.failedMessage",
                       )}
                     </span>
                   </div>

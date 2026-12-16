@@ -80,11 +80,14 @@ fn ensure_post_process_metadata_columns(conn: &Connection) -> Result<()> {
 /// Why an LLM post-processing attempt did not produce a complete answer.
 /// `Failed`: no LLM output was used. `Interrupted`: the answer broke off
 /// mid-stream and the part already inserted was kept as the processed text.
+/// `Truncated`: the provider stopped at the output token limit; the answer is
+/// used as usual but may be incomplete.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum PostProcessHistoryStatus {
     Failed,
     Interrupted,
+    Truncated,
 }
 
 impl PostProcessHistoryStatus {
@@ -92,6 +95,7 @@ impl PostProcessHistoryStatus {
         match self {
             Self::Failed => "failed",
             Self::Interrupted => "interrupted",
+            Self::Truncated => "truncated",
         }
     }
 
@@ -99,6 +103,7 @@ impl PostProcessHistoryStatus {
         match value {
             "failed" => Some(Self::Failed),
             "interrupted" => Some(Self::Interrupted),
+            "truncated" => Some(Self::Truncated),
             _ => None,
         }
     }
@@ -1584,6 +1589,7 @@ mod tests {
         for (stored, expected) in [
             (Some("interrupted"), Some(PostProcessHistoryStatus::Interrupted)),
             (Some("failed"), Some(PostProcessHistoryStatus::Failed)),
+            (Some("truncated"), Some(PostProcessHistoryStatus::Truncated)),
             (Some("unknown"), None),
             (None, None),
         ] {
