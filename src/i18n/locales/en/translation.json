@@ -751,14 +751,13 @@
       }
     },
     "whatsNew": {
-      "since": "Since version 1.0.60",
+      "since": "Since version 1.0.61",
       "title": "What's New",
       "description": "Highlights added since the previous release:",
       "items": {
-        "gptAstra": "New speech recognition model GPT Astra: use it with your ChatGPT sign-in through the Codex app, an OpenAI key or OpenRouter. Pick its prompt per transcription profile and turn on Fast mode for quicker results.",
-        "apiKeyNames": "API keys can now be named and are tied to the server they belong to; the app asks before reusing a key on another server. Keys saved by the previous version are moved over automatically.",
-        "whisperChunking": "Long recordings with local Whisper models: set the shortest and longest piece (up to 40 seconds) right in the Whisper model card. Silent pieces are skipped, and file transcription uses the same settings.",
-        "reasoning": "LLM post-processing now uses the lowest reasoning level each model allows, remembers models that refuse to turn reasoning off, and shows when a model always reasons."
+        "historyPostProcessing": "History now shows what LLM post-processing did with each transcription: click the icon next to an entry to see the prompt and model. Failed and interrupted answers are clearly marked, including where an answer stopped.",
+        "astraLonger": "GPT Astra now accepts recordings up to 19.5 minutes. If you use it with your ChatGPT sign-in, you can turn on a backup API key: when Codex fails, the recording is sent again with your OpenAI or OpenRouter key.",
+        "chinese": "The app is now available in Simplified Chinese."
       }
     },
     "aboutLinkPrefix": "Version, updates, licenses, and project information:"
