@@ -3795,6 +3795,10 @@
             "title": "Keep Codex running",
             "description": "Off (default): the Codex process starts when you press the dictation key. On: the process keeps running between dictations while AivoRelay is open, so dictation starts faster. Either way each dictation opens its own session, and audio is sent when you release the key. Applies to all profiles and models."
           },
+          "codexApiFallback": {
+            "title": "Fall back to API key",
+            "description": "Off (default): if Codex fails, the error is shown. On: if Codex fails, the same recording is sent once more with your saved OpenAI API key (or OpenRouter key if there is no OpenAI key). API requests are billed. Applies to all profiles and models."
+          },
           "prompt": {
             "title": "Astra system prompt",
             "description": "The instructions GPT-6.3 Astra receives with every recording. The selected prompt is used by the Codex sign-in, OpenAI, and OpenRouter routes. The built-in prompt can be edited but not deleted.",
@@ -5679,7 +5683,7 @@
     },
     "astra": {
       "subtitlesUnsupported": "GPT-6.3 Astra returns plain text without timestamps, so SRT/VTT is unavailable. Select Text output.",
-      "durationLimitWarning": "GPT-6.3 Astra accepts recordings up to 10 minutes and files are not split into chunks. Longer files are rejected.",
+      "durationLimitWarning": "GPT-6.3 Astra accepts recordings up to 19.5 minutes and files are not split into chunks. Longer files are rejected.",
       "durationLimitExceeded": "This file is {{duration}} long. The GPT-6.3 Astra limit is {{limit}}. The file will not be sent."
     },
     "elevenlabs": {

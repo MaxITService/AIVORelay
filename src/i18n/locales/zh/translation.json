@@ -3795,6 +3795,10 @@
             "title": "保持 Codex 运行",
             "description": "关闭（默认）：按下听写键时才启动 Codex 进程。开启：在 AivoRelay 打开期间，进程会在两次听写之间保持运行，从而加快听写启动速度。无论哪种方式，每次听写都会开启独立会话，并在松开按键时发送音频。此设置适用于所有配置方案和模型。"
           },
+          "codexApiFallback": {
+            "title": "回退到 API 密钥",
+            "description": "关闭（默认）：Codex 失败时显示错误。开启：Codex 失败时，会使用您保存的 OpenAI API 密钥（如无，则使用 OpenRouter 密钥）再次发送同一段录音。API 请求会产生费用。此设置适用于所有配置方案和模型。"
+          },
           "prompt": {
             "title": "Astra 系统提示词",
             "description": "每次录音时发送给 GPT-6.3 Astra 的指令。所选提示词会用于 Codex 登录、OpenAI 和 OpenRouter 途径。内置提示词可编辑但不可删除。",

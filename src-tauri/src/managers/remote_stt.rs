@@ -1528,6 +1528,7 @@ impl RemoteSttManager {
                 &app_settings.astra_reasoning_effort,
                 app_settings.astra_fast_mode,
                 &prompt,
+                app_settings.astra_codex_api_fallback,
             )
                 .await
                 .map(|text| RemoteFileTranscription { text, ..Default::default() })

@@ -1069,6 +1069,17 @@ async changeAstraFastModeSetting(enabled: boolean) : Promise<Result<null, string
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Global preference: retry a failed Codex Astra request with a saved API key.
+ */
+async changeAstraCodexApiFallbackSetting(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_astra_codex_api_fallback_setting", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async addAstraPrompt(name: string, prompt: string) : Promise<Result<LLMPrompt, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("add_astra_prompt", { name, prompt }) };
@@ -5073,6 +5084,11 @@ astra_codex_keep_alive?: boolean;
  * (global, default off).
  */
 astra_fast_mode?: boolean;
+/**
+ * When the Codex sign-in route fails, retry once with a saved OpenAI
+ * (then OpenRouter) API key (global, default off).
+ */
+astra_codex_api_fallback?: boolean;
 /**
  * Independent model choice for Transcribe File. None inherits the current
  * Speech / Mic selection until the user chooses a file-specific model.

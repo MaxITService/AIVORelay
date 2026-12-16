@@ -15,7 +15,7 @@ extension must be `.md` or `.txt`. When `--output` is omitted, AivoRelay writes
 Markdown beside the input file.
 
 The command uses the provider, credentials, model, language, diarization,
-chunking (not for GPT-6.3 Astra, which rejects files over 10 minutes), and other
+chunking (not for GPT-6.3 Astra, which rejects files over 19.5 minutes), and other
 file-transcription options saved in the app. Configure file-specific behavior
 under **Transcribe File** in the sidebar.
 

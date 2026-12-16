@@ -1514,6 +1514,7 @@ pub fn run(cli_args: CliArgs) {
         shortcut::change_astra_reasoning_effort_setting,
         shortcut::change_astra_codex_keep_alive_setting,
         shortcut::change_astra_fast_mode_setting,
+        shortcut::change_astra_codex_api_fallback_setting,
         shortcut::add_astra_prompt,
         shortcut::update_astra_prompt,
         shortcut::delete_astra_prompt,
