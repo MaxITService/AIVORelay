@@ -485,7 +485,36 @@
       "save": "Uložit přepis",
       "unsave": "Odebrat z uložených",
       "delete": "Smazat záznam",
-      "deleteError": "Nepodařilo se smazat záznam. Zkuste to prosím znovu."
+      "deleteError": "Nepodařilo se smazat záznam. Zkuste to prosím znovu.",
+      "postProcess": {
+        "tooltipTitle": "Zpracováno pomocí LLM",
+        "tooltipTextOnlyTitle": "Zpracovaný přepis",
+        "failedTooltipTitle": "Post-processing selhal",
+        "failedTooltipDescription": "Byl použit původní přepis",
+        "failedMessage": "Post-processing selhal. Byl použit původní přepis.",
+        "showDetails": "Zobrazit podrobnosti post-processingu",
+        "hideDetails": "Skrýt podrobnosti post-processingu",
+        "clickToShow": "Kliknutím zobrazíte podrobnosti",
+        "clickToHide": "Kliknutím skryjete podrobnosti",
+        "provider": "Poskytovatel",
+        "model": "Model",
+        "reasoning": "Uvažování",
+        "originalText": "Původní text",
+        "prompt": "Prompt",
+        "reasoningLevels": {
+          "none": "Vypnuto",
+          "disabled": "Vypnuto",
+          "enabled": "Zapnuto",
+          "default": "Výchozí",
+          "minimal": "Minimální",
+          "low": "Nízké",
+          "medium": "Střední",
+          "high": "Vysoké",
+          "xhigh": "Extra vysoké",
+          "max": "Maximum",
+          "budget": "{{tokens}} tokenů"
+        }
+      }
     },
     "debug": {
       "title": "Ladění",

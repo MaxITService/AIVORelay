@@ -4542,6 +4542,9 @@
       "postProcess": {
         "tooltipTitle": "Обработано LLM",
         "tooltipTextOnlyTitle": "Обработанная расшифровка",
+        "failedTooltipTitle": "Ошибка постобработки",
+        "failedTooltipDescription": "Использована исходная расшифровка",
+        "failedMessage": "Постобработка не удалась. Использована исходная расшифровка.",
         "showDetails": "Показать детали постобработки",
         "hideDetails": "Скрыть детали постобработки",
         "clickToShow": "Нажмите, чтобы показать детали",
@@ -4550,6 +4553,7 @@
         "model": "Модель",
         "reasoning": "Рассуждение",
         "originalText": "Исходный текст",
+        "prompt": "Промпт",
         "reasoningLevels": {
           "none": "Выкл.",
           "disabled": "Выкл.",

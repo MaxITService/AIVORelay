@@ -485,7 +485,36 @@
       "save": "Salva la trascrizione",
       "unsave": "Rimuovi dai salvataggi",
       "delete": "Elimina elemento",
-      "deleteError": "Errore nell'eliminazione dell'elemento. Per favore, prova di nuovo."
+      "deleteError": "Errore nell'eliminazione dell'elemento. Per favore, prova di nuovo.",
+      "postProcess": {
+        "tooltipTitle": "Post-elaborato con LLM",
+        "tooltipTextOnlyTitle": "Trascrizione elaborata",
+        "failedTooltipTitle": "Post-elaborazione non riuscita",
+        "failedTooltipDescription": "È stata usata la trascrizione originale",
+        "failedMessage": "Post-elaborazione non riuscita. È stata usata la trascrizione originale.",
+        "showDetails": "Mostra dettagli della post-elaborazione",
+        "hideDetails": "Nascondi dettagli della post-elaborazione",
+        "clickToShow": "Clicca per mostrare i dettagli",
+        "clickToHide": "Clicca per nascondere i dettagli",
+        "provider": "Provider",
+        "model": "Modello",
+        "reasoning": "Ragionamento",
+        "originalText": "Testo originale",
+        "prompt": "Prompt",
+        "reasoningLevels": {
+          "none": "Disattivato",
+          "disabled": "Disattivato",
+          "enabled": "Attivato",
+          "default": "Predefinito",
+          "minimal": "Minimo",
+          "low": "Basso",
+          "medium": "Medio",
+          "high": "Alto",
+          "xhigh": "Molto alto",
+          "max": "Massimo",
+          "budget": "{{tokens}} token"
+        }
+      }
     },
     "debug": {
       "title": "Debug",

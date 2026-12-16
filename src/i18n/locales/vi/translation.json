@@ -486,7 +486,36 @@
       "save": "Lưu bản ghi",
       "unsave": "Xóa khỏi đã lưu",
       "delete": "Xóa mục",
-      "deleteError": "Không thể xóa mục. Vui lòng thử lại."
+      "deleteError": "Không thể xóa mục. Vui lòng thử lại.",
+      "postProcess": {
+        "tooltipTitle": "Đã hậu xử lý bằng LLM",
+        "tooltipTextOnlyTitle": "Bản ghi đã xử lý",
+        "failedTooltipTitle": "Hậu xử lý thất bại",
+        "failedTooltipDescription": "Đã sử dụng bản ghi gốc",
+        "failedMessage": "Hậu xử lý thất bại. Đã sử dụng bản ghi gốc.",
+        "showDetails": "Hiển thị chi tiết hậu xử lý",
+        "hideDetails": "Ẩn chi tiết hậu xử lý",
+        "clickToShow": "Nhấp để hiển thị chi tiết",
+        "clickToHide": "Nhấp để ẩn chi tiết",
+        "provider": "Nhà cung cấp",
+        "model": "Mô hình",
+        "reasoning": "Suy luận",
+        "originalText": "Văn bản gốc",
+        "prompt": "Prompt",
+        "reasoningLevels": {
+          "none": "Tắt",
+          "disabled": "Tắt",
+          "enabled": "Bật",
+          "default": "Mặc định",
+          "minimal": "Tối thiểu",
+          "low": "Thấp",
+          "medium": "Trung bình",
+          "high": "Cao",
+          "xhigh": "Rất cao",
+          "max": "Tối đa",
+          "budget": "{{tokens}} token"
+        }
+      }
     },
     "debug": {
       "title": "Gỡ lỗi",

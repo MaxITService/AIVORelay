@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test";
 import type { HistoryEntry } from "@/bindings";
 import {
-  hasLlmPostProcess, historyDisplayText, matchesHistorySearch, matchesSearch,
-  parsePostProcessReasoning, rawTranscriptToggle, splitByQuery,
+  hasLlmPostProcess, historyDisplayText, isPostProcessFailed, matchesHistorySearch,
+  matchesSearch, parsePostProcessReasoning, rawTranscriptToggle, splitByQuery,
 } from "./search";
 
 const entry = (overrides: Partial<HistoryEntry> = {}): HistoryEntry => ({
@@ -100,4 +100,19 @@ test("detects LLM post-processing metadata and parses effective reasoning values
   expect(parsePostProcessReasoning("minimal")).toEqual({ kind: "level", level: "minimal" });
   expect(parsePostProcessReasoning("budget:2048")).toEqual({ kind: "budget", tokens: 2048 });
   expect(parsePostProcessReasoning("custom-mode")).toEqual({ kind: "raw", value: "custom-mode" });
+});
+
+test("detects failed post-processing without flagging failed transcriptions or AI Replace", () => {
+  expect(isPostProcessFailed(entry())).toBe(false);
+  expect(isPostProcessFailed(entry({ post_process_requested: true }))).toBe(true);
+  expect(isPostProcessFailed(entry({
+    post_process_requested: true,
+    post_process_provider: "OpenRouter",
+    post_process_model: "gpt-4o",
+    post_process_prompt: "Fix grammar",
+  }))).toBe(true);
+  expect(isPostProcessFailed(entry({ post_process_requested: true, post_processed_text: "Polished" }))).toBe(false);
+  expect(isPostProcessFailed(entry({ post_process_requested: true, post_processed_text: "" }))).toBe(false);
+  expect(isPostProcessFailed(entry({ post_process_requested: true, transcription_text: "   " }))).toBe(false);
+  expect(isPostProcessFailed(entry({ action_type: "ai_replace", post_process_requested: true }))).toBe(false);
 });

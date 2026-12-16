@@ -492,7 +492,36 @@
       "save": "Enregistrer la transcription",
       "unsave": "Retirer des favoris",
       "delete": "Supprimer l'entrée",
-      "deleteError": "Échec de la suppression de l'entrée. Veuillez réessayer."
+      "deleteError": "Échec de la suppression de l'entrée. Veuillez réessayer.",
+      "postProcess": {
+        "tooltipTitle": "Post-traité avec LLM",
+        "tooltipTextOnlyTitle": "Transcription traitée",
+        "failedTooltipTitle": "Échec du post-traitement",
+        "failedTooltipDescription": "La transcription brute a été utilisée",
+        "failedMessage": "Le post-traitement a échoué. La transcription brute a été utilisée.",
+        "showDetails": "Afficher les détails du post-traitement",
+        "hideDetails": "Masquer les détails du post-traitement",
+        "clickToShow": "Cliquer pour afficher les détails",
+        "clickToHide": "Cliquer pour masquer les détails",
+        "provider": "Fournisseur",
+        "model": "Modèle",
+        "reasoning": "Raisonnement",
+        "originalText": "Texte original",
+        "prompt": "Prompt",
+        "reasoningLevels": {
+          "none": "Désactivé",
+          "disabled": "Désactivé",
+          "enabled": "Activé",
+          "default": "Par défaut",
+          "minimal": "Minimal",
+          "low": "Faible",
+          "medium": "Moyen",
+          "high": "Élevé",
+          "xhigh": "Très élevé",
+          "max": "Maximum",
+          "budget": "{{tokens}} jetons"
+        }
+      }
     },
     "debug": {
       "title": "Débogage",
