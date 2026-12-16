@@ -166,6 +166,7 @@ pub async fn retry_history_entry_transcription(
         .update_transcription(
             id,
             transcription,
+            processed.post_process_requested,
             processed.post_processed_text,
             processed.post_process_prompt,
             processed.post_process_metadata,

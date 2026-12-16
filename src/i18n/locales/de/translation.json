@@ -491,7 +491,36 @@
       "save": "Transkription speichern",
       "unsave": "Aus Gespeicherten entfernen",
       "delete": "Eintrag löschen",
-      "deleteError": "Eintrag konnte nicht gelöscht werden. Bitte versuche es erneut."
+      "deleteError": "Eintrag konnte nicht gelöscht werden. Bitte versuche es erneut.",
+      "postProcess": {
+        "tooltipTitle": "Mit LLM nachbearbeitet",
+        "tooltipTextOnlyTitle": "Bearbeitete Transkription",
+        "failedTooltipTitle": "Nachbearbeitung fehlgeschlagen",
+        "failedTooltipDescription": "Die ursprüngliche Transkription wurde verwendet",
+        "failedMessage": "Nachbearbeitung fehlgeschlagen. Die ursprüngliche Transkription wurde verwendet.",
+        "showDetails": "Nachbearbeitungsdetails anzeigen",
+        "hideDetails": "Nachbearbeitungsdetails ausblenden",
+        "clickToShow": "Klicken, um Details anzuzeigen",
+        "clickToHide": "Klicken, um Details auszublenden",
+        "provider": "Anbieter",
+        "model": "Modell",
+        "reasoning": "Reasoning",
+        "originalText": "Originaltext",
+        "prompt": "Prompt",
+        "reasoningLevels": {
+          "none": "Aus",
+          "disabled": "Aus",
+          "enabled": "Ein",
+          "default": "Standard",
+          "minimal": "Minimal",
+          "low": "Niedrig",
+          "medium": "Mittel",
+          "high": "Hoch",
+          "xhigh": "Sehr hoch",
+          "max": "Maximal",
+          "budget": "{{tokens}} Token"
+        }
+      }
     },
     "debug": {
       "title": "Debug",

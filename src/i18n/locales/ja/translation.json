@@ -485,7 +485,36 @@
       "save": "文字起こしを保存",
       "unsave": "保存から削除",
       "delete": "エントリーを削除",
-      "deleteError": "エントリーの削除に失敗しました。もう一度お試しください。"
+      "deleteError": "エントリーの削除に失敗しました。もう一度お試しください。",
+      "postProcess": {
+        "tooltipTitle": "LLMで後処理済み",
+        "tooltipTextOnlyTitle": "処理済みの文字起こし",
+        "failedTooltipTitle": "後処理に失敗しました",
+        "failedTooltipDescription": "元の文字起こしを使用しました",
+        "failedMessage": "後処理に失敗しました。元の文字起こしを使用しました。",
+        "showDetails": "後処理の詳細を表示",
+        "hideDetails": "後処理の詳細を非表示",
+        "clickToShow": "クリックして詳細を表示",
+        "clickToHide": "クリックして詳細を非表示",
+        "provider": "プロバイダー",
+        "model": "モデル",
+        "reasoning": "推論",
+        "originalText": "元のテキスト",
+        "prompt": "プロンプト",
+        "reasoningLevels": {
+          "none": "オフ",
+          "disabled": "オフ",
+          "enabled": "オン",
+          "default": "デフォルト",
+          "minimal": "最小",
+          "low": "低",
+          "medium": "中",
+          "high": "高",
+          "xhigh": "非常に高",
+          "max": "最大",
+          "budget": "{{tokens}}トークン"
+        }
+      }
     },
     "debug": {
       "title": "デバッグ",

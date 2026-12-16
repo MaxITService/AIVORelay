@@ -505,7 +505,36 @@
       "save": "Transkripsiyonu kaydet",
       "unsave": "Kaydedilenlerden kaldır",
       "delete": "Kaydı sil",
-      "deleteError": "Kayıt silinemedi. Lütfen tekrar deneyin."
+      "deleteError": "Kayıt silinemedi. Lütfen tekrar deneyin.",
+      "postProcess": {
+        "tooltipTitle": "LLM ile sonradan işlendi",
+        "tooltipTextOnlyTitle": "İşlenmiş transkripsiyon",
+        "failedTooltipTitle": "Son işlem başarısız oldu",
+        "failedTooltipDescription": "Ham transkripsiyon kullanıldı",
+        "failedMessage": "Son işlem başarısız oldu. Ham transkripsiyon kullanıldı.",
+        "showDetails": "Son işlem ayrıntılarını göster",
+        "hideDetails": "Son işlem ayrıntılarını gizle",
+        "clickToShow": "Ayrıntıları göstermek için tıklayın",
+        "clickToHide": "Ayrıntıları gizlemek için tıklayın",
+        "provider": "Sağlayıcı",
+        "model": "Model",
+        "reasoning": "Akıl yürütme",
+        "originalText": "Orijinal metin",
+        "prompt": "İstem",
+        "reasoningLevels": {
+          "none": "Kapalı",
+          "disabled": "Kapalı",
+          "enabled": "Açık",
+          "default": "Varsayılan",
+          "minimal": "En az",
+          "low": "Düşük",
+          "medium": "Orta",
+          "high": "Yüksek",
+          "xhigh": "Çok yüksek",
+          "max": "Maksimum",
+          "budget": "{{tokens}} jeton"
+        }
+      }
     },
     "debug": {
       "title": "Hata Ayıklama",

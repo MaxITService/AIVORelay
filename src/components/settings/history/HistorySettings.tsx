@@ -10,11 +10,11 @@ import { CopyFeedbackIcon } from "../../ui/CopyFeedbackIcon";
 import {
   Star,
   Trash2,
-  FileText,
   FolderOpen,
   Sparkles,
   Wand2,
   AlertTriangle,
+  ChevronDown,
   RotateCcw,
   Search,
   X,
@@ -55,6 +55,7 @@ import { reconcileHistoryPage } from "./historyPage";
 import {
   hasLlmPostProcess,
   historyDisplayText,
+  isPostProcessFailed,
   matchesHistorySearch,
   parsePostProcessReasoning,
   rawTranscriptToggle,
@@ -879,9 +880,19 @@ const IconButton: React.FC<{
   tooltip?: React.ReactNode;
   disabled?: boolean;
   active?: boolean;
+  tone?: "default" | "warning";
   ariaExpanded?: boolean;
   children: React.ReactNode;
-}> = ({ onClick, title, tooltip, disabled, active, ariaExpanded, children }) => {
+}> = ({
+  onClick,
+  title,
+  tooltip,
+  disabled,
+  active,
+  tone = "default",
+  ariaExpanded,
+  children,
+}) => {
   const button = (
   <button
     type="button"
@@ -890,9 +901,13 @@ const IconButton: React.FC<{
     aria-label={title}
     aria-expanded={ariaExpanded}
     className={`p-1.5 rounded-md flex items-center justify-center transition-colors cursor-pointer disabled:cursor-not-allowed disabled:text-text/20 ${
-      active
-        ? "text-logo-primary hover:text-logo-primary/80"
-        : "text-text/50 hover:text-logo-primary"
+      tone === "warning"
+        ? active
+          ? "text-warning bg-warning/15 hover:text-warning/80"
+          : "text-warning hover:text-warning/80"
+        : active
+          ? "text-logo-primary hover:text-logo-primary/80"
+          : "text-text/50 hover:text-logo-primary"
     } ${tooltip && disabled ? "pointer-events-none" : ""}`}
     title={tooltip ? undefined : title}
   >
@@ -1575,6 +1590,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   const [showCopied, setShowCopied] = useState(false);
   const [copyBurst, setCopyBurst] = useState(0);
   const [showPostProcessDetails, setShowPostProcessDetails] = useState(false);
+  const [showPostProcessPrompt, setShowPostProcessPrompt] = useState(false);
   const [sendingToBenchmark, setSendingToBenchmark] = useState(false);
   const copyFeedbackTimeoutRef = useRef<number | null>(null);
   const retrying = retryState !== undefined;
@@ -1592,9 +1608,12 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   const isAiReplace = entry.action_type === "ai_replace";
   // Processed text is shown by default; post-processing details and raw text stay behind the icon.
   const rawToggle = rawTranscriptToggle(entry);
+  const postProcessFailed = isPostProcessFailed(entry);
+  const showPostProcessButton = rawToggle !== "none" || postProcessFailed;
   const llmPostProcessed = hasLlmPostProcess(entry);
   const postProcessProvider = entry.post_process_provider?.trim() || null;
   const postProcessModel = entry.post_process_model?.trim() || null;
+  const postProcessPrompt = entry.post_process_prompt?.trim() || null;
   const postProcessReasoning = formatPostProcessReasoning(
     entry.post_process_reasoning,
     t,
@@ -1603,21 +1622,37 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   const hasPostProcessMetadata = Boolean(
     postProcessProvider || postProcessModel || postProcessReasoning,
   );
+  const togglePostProcessDetails = () => {
+    setShowPostProcessDetails((open) => {
+      if (open) setShowPostProcessPrompt(false);
+      return !open;
+    });
+  };
   const postProcessToggleLabel = t(
     showPostProcessDetails
       ? "settings.history.postProcess.hideDetails"
       : "settings.history.postProcess.showDetails",
   );
   const postProcessTooltip =
-    rawToggle === "none" ? undefined : (
+    !showPostProcessButton ? undefined : (
       <>
-        <span className="font-medium">
+        <span className={`font-medium ${postProcessFailed ? "text-warning" : ""}`}>
           {t(
-            llmPostProcessed
-              ? "settings.history.postProcess.tooltipTitle"
-              : "settings.history.postProcess.tooltipTextOnlyTitle",
+            postProcessFailed
+              ? "settings.history.postProcess.failedTooltipTitle"
+              : llmPostProcessed
+                ? "settings.history.postProcess.tooltipTitle"
+                : "settings.history.postProcess.tooltipTextOnlyTitle",
           )}
         </span>
+        {postProcessFailed && (
+          <>
+            <br />
+            <span className="text-[#b8b8b8]">
+              {t("settings.history.postProcess.failedTooltipDescription")}
+            </span>
+          </>
+        )}
         {postProcessProvider && (
           <>
             <br />
@@ -1636,7 +1671,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
             {t("settings.history.postProcess.reasoning")}: {postProcessReasoning}
           </>
         )}
-        {rawToggle === "unchanged" && (
+        {!postProcessFailed && rawToggle === "unchanged" && (
           <>
             <br />
             <span className="text-[#b8b8b8]">
@@ -1895,20 +1930,17 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
               </span>
             </IconButton>
           )}
-          {rawToggle !== "none" && (
+          {showPostProcessButton && (
             <IconButton
-              onClick={() => setShowPostProcessDetails((open) => !open)}
+              onClick={togglePostProcessDetails}
               disabled={retrying}
               active={showPostProcessDetails}
+              tone={postProcessFailed ? "warning" : "default"}
               ariaExpanded={showPostProcessDetails}
               title={postProcessToggleLabel}
               tooltip={postProcessTooltip}
             >
-              {llmPostProcessed ? (
-                <Sparkles width={16} height={16} aria-hidden="true" />
-              ) : (
-                <FileText width={16} height={16} aria-hidden="true" />
-              )}
+              <Sparkles width={16} height={16} aria-hidden="true" />
             </IconButton>
           )}
           <IconButton
@@ -2063,9 +2095,26 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
                 ? <HighlightedText text={displayText} query={searchQuery} />
                 : t("settings.history.transcriptionFailed")}
           </p>
-          {rawToggle !== "none" && (
+          {showPostProcessButton && (
             <Collapse open={showPostProcessDetails && !retrying}>
-              <div className="mb-2 rounded-md border border-mid-gray/25 bg-mid-gray/5 px-3 py-2.5 flex flex-col gap-2 text-xs">
+              <div
+                className={`mb-2 rounded-md border px-3 py-2.5 flex flex-col gap-2 text-xs ${
+                  postProcessFailed
+                    ? "border-warning/35 bg-warning/5"
+                    : "border-mid-gray/25 bg-mid-gray/5"
+                }`}
+              >
+                {postProcessFailed && (
+                  <div className="flex items-start gap-1.5 text-warning">
+                    <AlertTriangle
+                      width={14}
+                      height={14}
+                      className="shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    />
+                    <span>{t("settings.history.postProcess.failedMessage")}</span>
+                  </div>
+                )}
                 {hasPostProcessMetadata && (
                   <div className="flex flex-wrap gap-x-4 gap-y-1 text-text/70">
                     {postProcessProvider && (
@@ -2100,18 +2149,42 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
                     )}
                   </div>
                 )}
-                {rawToggle === "unchanged" ? (
-                  <p className="text-text/60 italic">
-                    {t("settings.history.processedTextUnchanged")}
-                  </p>
-                ) : (
-                  <div>
-                    <p className="text-[11px] uppercase tracking-wide text-text/50 mb-0.5">
-                      {t("settings.history.postProcess.originalText")}
+                {!postProcessFailed &&
+                  (rawToggle === "unchanged" ? (
+                    <p className="text-text/60 italic">
+                      {t("settings.history.processedTextUnchanged")}
                     </p>
-                    <p className="italic text-text/80 text-sm select-text cursor-text whitespace-pre-wrap break-words">
-                      {entry.transcription_text}
-                    </p>
+                  ) : (
+                    <div>
+                      <p className="text-[11px] uppercase tracking-wide text-text/50 mb-0.5">
+                        {t("settings.history.postProcess.originalText")}
+                      </p>
+                      <p className="italic text-text/80 text-sm select-text cursor-text whitespace-pre-wrap break-words">
+                        {entry.transcription_text}
+                      </p>
+                    </div>
+                  ))}
+                {postProcessPrompt && (
+                  <div className="pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowPostProcessPrompt((open) => !open)}
+                      aria-expanded={showPostProcessPrompt}
+                      className="inline-flex items-center gap-1 text-[11px] uppercase tracking-wide text-text/55 hover:text-text/90 transition-colors cursor-pointer"
+                    >
+                      <ChevronDown
+                        width={14}
+                        height={14}
+                        className={`transition-transform ${showPostProcessPrompt ? "rotate-180" : ""}`}
+                        aria-hidden="true"
+                      />
+                      <span>{t("settings.history.postProcess.prompt")}</span>
+                    </button>
+                    <Collapse open={showPostProcessPrompt}>
+                      <p className="mt-1.5 rounded bg-background/60 border border-mid-gray/20 px-2.5 py-2 text-xs text-text/80 select-text cursor-text whitespace-pre-wrap break-words">
+                        {postProcessPrompt}
+                      </p>
+                    </Collapse>
                   </div>
                 )}
               </div>

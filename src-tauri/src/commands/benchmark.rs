@@ -1483,8 +1483,8 @@ async fn run_benchmark_step(
             }
 
             // `post_processed_text` is also set when only Text Replacements changed the
-            // text; the LLM ran only when a prompt was used.
-            let llm_applied = processed.post_process_prompt.is_some();
+            // text, and `post_process_prompt` may be kept on failed attempts for history details.
+            let llm_applied = processed.llm_post_processed;
             let raw_opt = if llm_applied || processed.final_text != stt_text {
                 Some(stt_text)
             } else {

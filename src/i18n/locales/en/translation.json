@@ -4545,6 +4545,9 @@
       "postProcess": {
         "tooltipTitle": "Post-processed with LLM",
         "tooltipTextOnlyTitle": "Processed transcript",
+        "failedTooltipTitle": "Post-processing failed",
+        "failedTooltipDescription": "Raw transcription was used",
+        "failedMessage": "Post-processing failed. The raw transcription was used.",
         "showDetails": "Show post-processing details",
         "hideDetails": "Hide post-processing details",
         "clickToShow": "Click to show details",
@@ -4553,6 +4556,7 @@
         "model": "Model",
         "reasoning": "Reasoning",
         "originalText": "Original text",
+        "prompt": "Prompt",
         "reasoningLevels": {
           "none": "Off",
           "disabled": "Off",

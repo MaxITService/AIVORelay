@@ -575,10 +575,12 @@ impl HistoryManager {
         self.save_entry(String::new(), transcription_text, false, None, None)
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn update_transcription(
         &self,
         id: i64,
         transcription_text: String,
+        post_process_requested: bool,
         post_processed_text: Option<String>,
         post_process_prompt: Option<String>,
         post_process_metadata: Option<PostProcessHistoryMetadata>,
@@ -592,14 +594,16 @@ impl HistoryManager {
         let updated = conn.execute(
             "UPDATE transcription_history
              SET transcription_text = ?1,
-                 post_processed_text = ?2,
-                 post_process_prompt = ?3,
-                 post_process_provider = ?4,
-                 post_process_model = ?5,
-                 post_process_reasoning = ?6
-             WHERE id = ?7",
+                 post_process_requested = ?2,
+                 post_processed_text = ?3,
+                 post_process_prompt = ?4,
+                 post_process_provider = ?5,
+                 post_process_model = ?6,
+                 post_process_reasoning = ?7
+             WHERE id = ?8",
             params![
                 transcription_text,
+                post_process_requested,
                 post_processed_text,
                 post_process_prompt,
                 post_process_provider,

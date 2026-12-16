@@ -36,6 +36,12 @@ export const hasLlmPostProcess = (entry: HistoryEntry): boolean =>
       entry.post_process_prompt,
   );
 
+export const isPostProcessFailed = (entry: HistoryEntry): boolean =>
+  entry.action_type !== "ai_replace" &&
+  entry.post_process_requested &&
+  entry.post_processed_text == null &&
+  entry.transcription_text.trim().length > 0;
+
 export type PostProcessReasoningLevel =
   | "none"
   | "disabled"

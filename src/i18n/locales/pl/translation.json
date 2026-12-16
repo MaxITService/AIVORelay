@@ -485,7 +485,36 @@
       "save": "Zapisz transkrypcję",
       "unsave": "Usuń z zapisanych",
       "delete": "Usuń wpis",
-      "deleteError": "Nie udało się usunąć wpisu. Spróbuj ponownie."
+      "deleteError": "Nie udało się usunąć wpisu. Spróbuj ponownie.",
+      "postProcess": {
+        "tooltipTitle": "Przetworzono przez LLM",
+        "tooltipTextOnlyTitle": "Przetworzona transkrypcja",
+        "failedTooltipTitle": "Przetwarzanie końcowe nie powiodło się",
+        "failedTooltipDescription": "Użyto surowej transkrypcji",
+        "failedMessage": "Przetwarzanie końcowe nie powiodło się. Użyto surowej transkrypcji.",
+        "showDetails": "Pokaż szczegóły przetwarzania końcowego",
+        "hideDetails": "Ukryj szczegóły przetwarzania końcowego",
+        "clickToShow": "Kliknij, aby pokazać szczegóły",
+        "clickToHide": "Kliknij, aby ukryć szczegóły",
+        "provider": "Dostawca",
+        "model": "Model",
+        "reasoning": "Rozumowanie",
+        "originalText": "Oryginalny tekst",
+        "prompt": "Prompt",
+        "reasoningLevels": {
+          "none": "Wył.",
+          "disabled": "Wył.",
+          "enabled": "Wł.",
+          "default": "Domyślny",
+          "minimal": "Minimalny",
+          "low": "Niski",
+          "medium": "Średni",
+          "high": "Wysoki",
+          "xhigh": "Bardzo wysoki",
+          "max": "Maksymalny",
+          "budget": "{{tokens}} tokenów"
+        }
+      }
     },
     "debug": {
       "title": "Debugowanie",

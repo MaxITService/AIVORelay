@@ -485,7 +485,36 @@
       "save": "Salvar transcrição",
       "unsave": "Remover dos salvos",
       "delete": "Excluir entrada",
-      "deleteError": "Falha ao excluir entrada. Por favor, tente novamente."
+      "deleteError": "Falha ao excluir entrada. Por favor, tente novamente.",
+      "postProcess": {
+        "tooltipTitle": "Pós-processado com LLM",
+        "tooltipTextOnlyTitle": "Transcrição processada",
+        "failedTooltipTitle": "Falha no pós-processamento",
+        "failedTooltipDescription": "A transcrição original foi usada",
+        "failedMessage": "O pós-processamento falhou. A transcrição original foi usada.",
+        "showDetails": "Mostrar detalhes do pós-processamento",
+        "hideDetails": "Ocultar detalhes do pós-processamento",
+        "clickToShow": "Clique para mostrar detalhes",
+        "clickToHide": "Clique para ocultar detalhes",
+        "provider": "Provedor",
+        "model": "Modelo",
+        "reasoning": "Raciocínio",
+        "originalText": "Texto original",
+        "prompt": "Prompt",
+        "reasoningLevels": {
+          "none": "Desativado",
+          "disabled": "Desativado",
+          "enabled": "Ativado",
+          "default": "Padrão",
+          "minimal": "Mínimo",
+          "low": "Baixo",
+          "medium": "Médio",
+          "high": "Alto",
+          "xhigh": "Extra alto",
+          "max": "Máximo",
+          "budget": "{{tokens}} tokens"
+        }
+      }
     },
     "debug": {
       "title": "Depuração",

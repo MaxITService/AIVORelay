@@ -121,6 +121,10 @@ use crate::settings::TranscriptionProfile;
 enum PostProcessTranscriptionOutcome {
     Skipped,
     Cancelled,
+    Failed {
+        prompt_template: Option<String>,
+        metadata: crate::managers::history::PostProcessHistoryMetadata,
+    },
     Processed {
         text: String,
         prompt_template: String,
@@ -134,6 +138,19 @@ fn post_process_provider_display_name(provider: &crate::settings::PostProcessPro
         provider.id.clone()
     } else {
         label.to_string()
+    }
+}
+
+fn build_post_process_history_metadata(
+    provider: &crate::settings::PostProcessProvider,
+    model: &str,
+    reasoning: Option<String>,
+) -> crate::managers::history::PostProcessHistoryMetadata {
+    let trimmed_model = model.trim();
+    crate::managers::history::PostProcessHistoryMetadata {
+        provider: Some(post_process_provider_display_name(provider)),
+        model: (!trimmed_model.is_empty()).then(|| trimmed_model.to_string()),
+        reasoning,
     }
 }
 
@@ -1586,7 +1603,10 @@ async fn maybe_post_process_transcription_inner(
             "Post-processing skipped because provider '{}' has no model configured",
             provider.id
         );
-        return PostProcessTranscriptionOutcome::Skipped;
+        return PostProcessTranscriptionOutcome::Failed {
+            prompt_template: None,
+            metadata: build_post_process_history_metadata(&provider, &model, None),
+        };
     }
 
     // Determine prompt: profile override > global selected prompt
@@ -1605,7 +1625,10 @@ async fn maybe_post_process_transcription_inner(
                 Some(id) => id.clone(),
                 None => {
                     debug!("Post-processing skipped because no prompt is selected");
-                    return PostProcessTranscriptionOutcome::Skipped;
+                    return PostProcessTranscriptionOutcome::Failed {
+                        prompt_template: None,
+                        metadata: build_post_process_history_metadata(&provider, &model, None),
+                    };
                 }
             };
 
@@ -1620,7 +1643,10 @@ async fn maybe_post_process_transcription_inner(
                         "Post-processing skipped because prompt '{}' was not found",
                         selected_prompt_id
                     );
-                    return PostProcessTranscriptionOutcome::Skipped;
+                    return PostProcessTranscriptionOutcome::Failed {
+                        prompt_template: None,
+                        metadata: build_post_process_history_metadata(&provider, &model, None),
+                    };
                 }
             }
         }
@@ -1628,7 +1654,10 @@ async fn maybe_post_process_transcription_inner(
 
     if prompt_template.trim().is_empty() {
         debug!("Post-processing skipped because the selected prompt is empty");
-        return PostProcessTranscriptionOutcome::Skipped;
+        return PostProcessTranscriptionOutcome::Failed {
+            prompt_template: None,
+            metadata: build_post_process_history_metadata(&provider, &model, None),
+        };
     }
 
     debug!(
@@ -1644,7 +1673,10 @@ async fn maybe_post_process_transcription_inner(
         {
             if !apple_intelligence::check_apple_intelligence_availability() {
                 debug!("Apple Intelligence selected but not currently available on this device");
-                return PostProcessTranscriptionOutcome::Skipped;
+                return PostProcessTranscriptionOutcome::Failed {
+                    prompt_template: Some(prompt_template),
+                    metadata: build_post_process_history_metadata(&provider, &model, None),
+                };
             }
 
             let llm_tracker = app.state::<Arc<LlmOperationTracker>>();
@@ -1666,7 +1698,10 @@ async fn maybe_post_process_transcription_inner(
                         debug!("Apple Intelligence returned an empty response");
                         crate::notices::raise(app, notice_source, Some(notice_generation), "warning", "Text processing failed",
                             Some("errors.postProcessNoticeTitle"), Some("Apple Intelligence returned no text. The original transcript was kept.".into()), Some("speech"));
-                        PostProcessTranscriptionOutcome::Skipped
+                        PostProcessTranscriptionOutcome::Failed {
+                            prompt_template: Some(prompt_template),
+                            metadata: build_post_process_history_metadata(&provider, &model, None),
+                        }
                     } else {
                         debug!(
                             "Apple Intelligence post-processing succeeded. Output length: {} chars",
@@ -1675,11 +1710,7 @@ async fn maybe_post_process_transcription_inner(
                         PostProcessTranscriptionOutcome::Processed {
                             text: result,
                             prompt_template,
-                            metadata: crate::managers::history::PostProcessHistoryMetadata {
-                                provider: Some(post_process_provider_display_name(&provider)),
-                                model: Some(model.trim().to_string()),
-                                reasoning: None,
-                            },
+                            metadata: build_post_process_history_metadata(&provider, &model, None),
                         }
                     }
                 }
@@ -1695,7 +1726,10 @@ async fn maybe_post_process_transcription_inner(
                     error!("Apple Intelligence post-processing failed: {}", err);
                     crate::notices::raise(app, notice_source, Some(notice_generation), "warning", "Text processing failed",
                         Some("errors.postProcessNoticeTitle"), Some(err.to_string()), Some("speech"));
-                    PostProcessTranscriptionOutcome::Skipped
+                    PostProcessTranscriptionOutcome::Failed {
+                        prompt_template: Some(prompt_template),
+                        metadata: build_post_process_history_metadata(&provider, &model, None),
+                    }
                 }
             };
         }
@@ -1703,7 +1737,10 @@ async fn maybe_post_process_transcription_inner(
         #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
         {
             debug!("Apple Intelligence provider selected on unsupported platform");
-            return PostProcessTranscriptionOutcome::Skipped;
+            return PostProcessTranscriptionOutcome::Failed {
+                prompt_template: Some(prompt_template),
+                metadata: build_post_process_history_metadata(&provider, &model, None),
+            };
         }
     }
 
@@ -1781,7 +1818,14 @@ async fn maybe_post_process_transcription_inner(
                 warn!("LLM post-processing returned blank text; using the original transcription");
                 crate::notices::raise(app, notice_source, Some(notice_generation), "warning", "Text processing failed",
                     Some("errors.postProcessNoticeTitle"), Some("The provider returned blank text. The original transcript was kept.".into()), Some("speech"));
-                return PostProcessTranscriptionOutcome::Skipped;
+                return PostProcessTranscriptionOutcome::Failed {
+                    prompt_template: Some(prompt_template),
+                    metadata: build_post_process_history_metadata(
+                        &provider,
+                        &model,
+                        effective_reasoning,
+                    ),
+                };
             }
             debug!(
                 "LLM post-processing succeeded for provider '{}'. Output length: {} chars",
@@ -1791,14 +1835,17 @@ async fn maybe_post_process_transcription_inner(
             PostProcessTranscriptionOutcome::Processed {
                 text: content,
                 prompt_template,
-                metadata: crate::managers::history::PostProcessHistoryMetadata {
-                    provider: Some(post_process_provider_display_name(&provider)),
-                    model: Some(model.trim().to_string()),
-                    reasoning: effective_reasoning,
-                },
+                metadata: build_post_process_history_metadata(
+                    &provider,
+                    &model,
+                    effective_reasoning,
+                ),
             }
         }
-        Ok(crate::llm_client::ChatCompletionResult { content: None, .. }) => {
+        Ok(crate::llm_client::ChatCompletionResult {
+            content: None,
+            effective_reasoning,
+        }) => {
             if llm_tracker.is_cancelled(operation_id) {
                 debug!(
                     "LLM post-processing operation {} was cancelled, skipping error handling",
@@ -1810,7 +1857,14 @@ async fn maybe_post_process_transcription_inner(
             error!("LLM API response has no content");
             crate::notices::raise(app, notice_source, Some(notice_generation), "warning", "Text processing failed",
                 Some("errors.postProcessNoticeTitle"), Some("The provider returned no text. The original transcript was kept.".into()), Some("speech"));
-            PostProcessTranscriptionOutcome::Skipped
+            PostProcessTranscriptionOutcome::Failed {
+                prompt_template: Some(prompt_template),
+                metadata: build_post_process_history_metadata(
+                    &provider,
+                    &model,
+                    effective_reasoning,
+                ),
+            }
         }
         Err(e) => {
             if llm_tracker.is_cancelled(operation_id) {
@@ -1828,7 +1882,10 @@ async fn maybe_post_process_transcription_inner(
             );
             crate::notices::raise(app, notice_source, Some(notice_generation), "warning", "Text processing failed",
                 Some("errors.postProcessNoticeTitle"), Some(e.to_string()), Some("speech"));
-            PostProcessTranscriptionOutcome::Skipped
+            PostProcessTranscriptionOutcome::Failed {
+                prompt_template: Some(prompt_template),
+                metadata: build_post_process_history_metadata(&provider, &model, None),
+            }
         }
     }
 }
@@ -1889,13 +1946,23 @@ async fn stream_post_process_into_live_insert(
         crate::notices::raise(&live.app, "postprocess", Some(notice_generation), "warning", "Text processing failed",
             Some("errors.postProcessNoticeTitle"), Some("The provider returned no text. The original transcript was kept.".into()), Some("speech"));
     }
+    let effective_reasoning = result
+        .as_ref()
+        .ok()
+        .and_then(|completion| completion.effective_reasoning.clone());
     if result.is_err() && !live.has_emitted_text() {
         // Nothing was inserted yet, so the transcription is inserted as without streaming.
-        return PostProcessTranscriptionOutcome::Skipped;
+        return PostProcessTranscriptionOutcome::Failed {
+            prompt_template: Some(prompt_template),
+            metadata: build_post_process_history_metadata(provider, model, None),
+        };
     }
     if live.processor.raw_text().is_empty() {
         error!("LLM API response has no content");
-        return PostProcessTranscriptionOutcome::Skipped;
+        return PostProcessTranscriptionOutcome::Failed {
+            prompt_template: Some(prompt_template),
+            metadata: build_post_process_history_metadata(provider, model, effective_reasoning),
+        };
     }
     // A valid answer may become empty after replacements. It is still processed;
     // falling back here would insert the original dictation instead.
@@ -1906,14 +1973,7 @@ async fn stream_post_process_into_live_insert(
     PostProcessTranscriptionOutcome::Processed {
         text: live.processor.raw_text().to_string(),
         prompt_template,
-        metadata: crate::managers::history::PostProcessHistoryMetadata {
-            provider: Some(post_process_provider_display_name(provider)),
-            model: Some(model.trim().to_string()),
-            reasoning: result
-                .as_ref()
-                .ok()
-                .and_then(|completion| completion.effective_reasoning.clone()),
-        },
+        metadata: build_post_process_history_metadata(provider, model, effective_reasoning),
     }
 }
 
@@ -2373,6 +2433,7 @@ fn resolve_forced_post_process_requested(
 
 pub(crate) struct ProcessedTranscription {
     pub final_text: String,
+    pub llm_post_processed: bool,
     pub post_processed_text: Option<String>,
     pub post_process_prompt: Option<String>,
     pub post_process_requested: bool,
@@ -7953,7 +8014,8 @@ pub(crate) async fn process_live_sound_transcription_text(app: AppHandle) -> Res
             PostProcessTranscriptionOutcome::Processed { text, .. } => {
                 Ok(Some(text))
             }
-            PostProcessTranscriptionOutcome::Skipped => Err(
+            PostProcessTranscriptionOutcome::Skipped
+            | PostProcessTranscriptionOutcome::Failed { .. } => Err(
                 "LLM processing could not run. Check provider, model, and prompt settings."
                     .to_string(),
             ),
@@ -9630,6 +9692,13 @@ async fn process_transcription_output_with_live_insert(
             PostProcessTranscriptionOutcome::Cancelled => {
                 return None;
             }
+            PostProcessTranscriptionOutcome::Failed {
+                prompt_template,
+                metadata,
+            } => {
+                post_process_prompt = prompt_template;
+                post_process_metadata = Some(metadata);
+            }
             PostProcessTranscriptionOutcome::Processed {
                 text,
                 prompt_template,
@@ -9700,6 +9769,7 @@ fn finish_transcription_output(
     if let Some(streamed_output) = streamed_output {
         return ProcessedTranscription {
             final_text: streamed_output.final_text(settings),
+            llm_post_processed: llm_processed,
             post_processed_text: Some(streamed_output.replaced_text().to_string()),
             post_process_prompt,
             post_process_requested,
@@ -9712,6 +9782,14 @@ fn finish_transcription_output(
     }
     let post_processed_text =
         (llm_processed || final_text != transcription).then(|| final_text.clone());
+    // When LLM failed but text replacements changed the text, do not attach the failed
+    // LLM metadata/prompt to the text-replacement output or the UI will treat it as LLM-processed.
+    let (post_process_prompt, post_process_metadata) =
+        if !llm_processed && post_processed_text.is_some() {
+            (None, None)
+        } else {
+            (post_process_prompt, post_process_metadata)
+        };
 
     // If the user recently edited text manually (for example with Backspace),
     // lower the first alphabetic uppercase character in the next matching output.
@@ -9725,6 +9803,7 @@ fn finish_transcription_output(
 
     ProcessedTranscription {
         final_text,
+        llm_post_processed: llm_processed,
         post_processed_text,
         post_process_prompt,
         post_process_requested,
@@ -9795,6 +9874,7 @@ async fn apply_post_processing_and_history(
             hm.update_transcription(
                 id,
                 transcription,
+                processed.post_process_requested,
                 processed.post_processed_text.clone(),
                 processed.post_process_prompt.clone(),
                 processed.post_process_metadata.clone(),
@@ -15398,7 +15478,8 @@ pub async fn preview_llm_process_action(app: AppHandle) -> Result<(), String> {
                 replace_preview_text_for_output_mode(&app, &text);
                 Ok(())
             }
-            PostProcessTranscriptionOutcome::Skipped => Err(
+            PostProcessTranscriptionOutcome::Skipped
+            | PostProcessTranscriptionOutcome::Failed { .. } => Err(
                 "LLM processing could not run. Check provider, model, and prompt settings."
                     .to_string(),
             ),
