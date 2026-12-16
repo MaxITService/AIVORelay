@@ -38,7 +38,7 @@ const PRESET_OPENROUTER: &str = "openrouter";
 /// Recorder sample rate used by `encode_wav_bytes`.
 const SAMPLE_RATE: usize = 16_000;
 /// Longest accepted recording (10 minutes).
-const MAX_AUDIO_SECS: usize = 10 * 60;
+pub(crate) const MAX_AUDIO_SECS: usize = 10 * 60;
 /// Fixed processing allowance on top of the audio duration.
 const BASE_TIMEOUT_SECS: u64 = 90;
 /// Successful responses carry only text; anything larger is rejected.

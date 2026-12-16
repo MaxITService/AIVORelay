@@ -865,7 +865,7 @@ async fn transcribe_audio_file_inner(
         && !crate::managers::remote_stt::supports_subtitle_timestamps(&settings.remote_stt.model_id)
     {
         return Err(format!(
-            "Model '{}' does not provide segment timestamps. Select Text output or a timestamp-capable Whisper model.",
+            "Model '{}' does not provide segment timestamps. Select Text output or a model that returns timestamps.",
             settings.remote_stt.model_id
         ));
     }
@@ -957,6 +957,16 @@ async fn transcribe_audio_file_inner(
     } else {
         None
     };
+    if use_remote && crate::settings::is_astra_remote_stt(&settings.remote_stt) {
+        // Astra rejects long audio only after a full decode; fail early when the length is cheaply known.
+        let limit = crate::managers::astra_stt::MAX_AUDIO_SECS as f64;
+        if probe_audio_duration(&path).is_ok_and(|duration| duration > limit) {
+            return Err(format!(
+                "Astra accepts recordings up to {} minutes. This file is longer; split it or use another model.",
+                crate::managers::astra_stt::MAX_AUDIO_SECS / 60
+            ));
+        }
+    }
     file_operation.ensure_active()?;
     let samples = if use_deepgram {
         Vec::new()

@@ -1695,6 +1695,11 @@
     "reson8": {
       "subtitlesUnsupported": "Reson8 Rumble-2 не поддерживает субтитры SRT/VTT с таймкодами в этой интеграции. Выберите формат Text."
     },
+    "astra": {
+      "subtitlesUnsupported": "GPT-6.3 Astra возвращает обычный текст без таймкодов, поэтому SRT/VTT недоступны. Выберите формат Text.",
+      "durationLimitWarning": "GPT-6.3 Astra принимает записи до 10 минут, файлы не разбиваются на части. Более длинные файлы отклоняются.",
+      "durationLimitExceeded": "Длительность файла — {{duration}}. Лимит GPT-6.3 Astra — {{limit}}. Файл не будет отправлен."
+    },
     "elevenlabs": {
       "outputFormatHint": "Расшифровка файлов через ElevenLabs использует HTTP-компаньон scribe_v3 и поддерживает точные пословные таймкоды для субтитров SRT и VTT.",
       "companionNoticeTitle": "Расшифровка файлов ElevenLabs · HTTP-компаньон scribe_v3",
