@@ -22,7 +22,39 @@ pub(crate) use pool::{
     invalidate_codex_path, initialize_codex_process_mode, set_codex_process_mode, shutdown_codex, with_dictation_recording,
 };
 
+use super::{history::RequestRoute, subscription_cli::catalog::CliError};
 use crate::audio_toolkit::encode_wav_bytes;
+
+tokio::task_local! {
+    static HISTORY: std::cell::RefCell<Option<RequestRoute>>;
+}
+
+pub(crate) async fn capture_history<F: std::future::Future>(future: F) -> F::Output {
+    HISTORY.scope(Default::default(), future).await
+}
+
+pub(crate) fn history_route() -> Option<RequestRoute> {
+    HISTORY.try_with(|slot| slot.borrow().clone()).ok().flatten()
+}
+
+fn record(route: RequestRoute) {
+    let _ = HISTORY.try_with(|slot| slot.replace(Some(route)));
+}
+
+fn failure_kind(message: &str) -> CliError {
+    let lower = message.to_ascii_lowercase();
+    crate::llm_dispatch::limit_kind(message).unwrap_or_else(|| {
+        if lower.contains("not runnable") || lower.contains("checking codex login") ||
+            lower.contains("failed to run codex") { CliError::FoundNotRunnable }
+        else if lower.contains("timed out") { CliError::Timeout }
+        else if lower.contains("not signed in") || lower.contains("not logged in") ||
+            lower.contains("requires a chatgpt login") { CliError::FoundNotSignedIn }
+        else if lower.contains("not found") { CliError::NotFound }
+        else if lower.contains("disallowed tool") { CliError::Unsafe }
+        else if lower.contains("retry") { CliError::RetryLimit }
+        else { CliError::Protocol }
+    })
+}
 use crate::managers::provider_error::parse_provider_error;
 use crate::managers::remote_stt::redact_remote_stt_api_key;
 use crate::managers::remote_stt_keys::get_remote_stt_api_key_for_request;
@@ -153,6 +185,7 @@ pub(crate) async fn transcribe(
 
     match route {
         Route::Codex => {
+            record(RequestRoute::new("cli_codex", "Codex"));
             let fallback = api_fallback_with(settings, codex_api_fallback, |candidate| {
                 get_remote_stt_api_key_for_request(candidate).is_ok()
             });
@@ -181,18 +214,25 @@ pub(crate) async fn transcribe(
                 Ok(text) => return Ok(text),
                 Err(error) => error,
             };
+            let reason = failure_kind(&codex_error.to_string());
+            let mut failed = RequestRoute::new("cli_codex", "Codex");
+            failed.error = Some(reason);
+            record(failed);
             let Some((fallback_route, fallback_settings)) = fallback else {
+                if crate::llm_dispatch::limit_kind(&codex_error.to_string()).is_some() {
+                    bail!(crate::llm_dispatch::error_message("Codex", reason));
+                }
                 return Err(codex_error);
             };
             log::warn!("Astra through Codex failed ({codex_error}); retrying with the saved API key.");
-            transcribe_api(client, fallback_route, &fallback_settings, &wav, effort, fast, prompt, deadline)
+            transcribe_api(client, fallback_route, &fallback_settings, &wav, effort, fast, prompt, deadline, Some(reason))
                 .await
                 .map_err(|api_error| {
-                    anyhow!("Codex failed: {codex_error} API fallback failed: {api_error}")
+                    anyhow!("{}; API fallback failed: {api_error}", crate::llm_dispatch::error_message("Codex", reason))
                 })
         }
         Route::OpenAi | Route::OpenRouter => {
-            transcribe_api(client, route, settings, &wav, effort, fast, prompt, deadline).await
+            transcribe_api(client, route, settings, &wav, effort, fast, prompt, deadline, None).await
         }
     }
 }
@@ -233,6 +273,7 @@ async fn transcribe_api(
     fast: bool,
     prompt: &str,
     deadline: Duration,
+    fallback: Option<CliError>,
 ) -> Result<String> {
     let api_key = get_remote_stt_api_key_for_request(settings)?.value;
     let (url, body, label) = match route {
@@ -247,6 +288,10 @@ async fn transcribe_api(
             "OpenRouter",
         ),
     };
+    let mut history = RequestRoute::new("api", label);
+    history.key_name = super::remote_stt_keys::request_key_name(&api_key);
+    if let Some(reason) = fallback { history.fallback("cli_codex", reason); }
+    record(history.clone());
     let response = client
         .post(&url)
         .bearer_auth(&api_key)
@@ -269,6 +314,11 @@ async fn transcribe_api(
             .await
             .unwrap_or_default();
         let message = parse_provider_error(&body, status);
+        if let Some(code) = crate::llm_dispatch::limit_kind(&format!("{status} {}", String::from_utf8_lossy(&body))) {
+            history.error = Some(code);
+            record(history);
+            bail!(crate::llm_dispatch::error_message(label, code));
+        }
         bail!(redact_remote_stt_api_key(
             &format!("{label} Astra error: {message}"),
             &api_key
@@ -641,6 +691,24 @@ mod tests {
         assert!(parse_openrouter_response(&choice_error).is_err());
 
         assert!(parse_openrouter_response(&json!({ "choices": [] })).is_err());
+    }
+
+    #[test]
+    fn history_route_is_empty_outside_recording() {
+        assert!(history_route().is_none());
+    }
+
+    #[tokio::test]
+    async fn concurrent_astra_history_is_request_local() {
+        let run = |label: &'static str| capture_history(async move {
+            record(RequestRoute::new("api", label));
+            tokio::task::yield_now().await;
+            history_route().unwrap().provider
+        });
+        let (a, b) = tokio::join!(run("OpenAI"), run("OpenRouter"));
+        assert_eq!(a, "OpenAI");
+        assert_eq!(b, "OpenRouter");
+        assert!(history_route().is_none());
     }
 
     #[test]

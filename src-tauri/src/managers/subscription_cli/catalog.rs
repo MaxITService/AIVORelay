@@ -16,6 +16,8 @@ pub enum CliError {
     VersionTooOld,
     Timeout,
     RateLimited,
+    QuotaExceeded,
+    SpendLimit,
     RetryLimit,
     Empty,
     Protocol,

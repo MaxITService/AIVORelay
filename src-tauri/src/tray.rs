@@ -1981,6 +1981,8 @@ mod tests {
             post_process_model: None,
             post_process_reasoning: None,
             post_process_status: None,
+            post_process_route: None,
+            astra_route: None,
         }
     }
 

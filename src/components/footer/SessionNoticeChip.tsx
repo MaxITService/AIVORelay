@@ -69,7 +69,7 @@ export const SessionNoticeChip: React.FC = () => {
             actions[notice.source]?.onClick(event); remove(notice.id);
           }}>{actions[notice.source]?.label}</button>}
           {notice.target && <button type="button" className="mt-2 underline" onClick={() => {
-            const section = notice.target === "models" ? "models" : notice.target === "transcribe" ? "transcribeFile" : "general";
+            const section = notice.target === "postprocessing" ? "postprocessing" : notice.target === "models" ? "models" : notice.target === "transcribe" ? "transcribeFile" : "general";
             useNavigationStore.getState().setSection(section); setOpen(false);
           }}>{t("notices.openSettings")}</button>}
         </div>

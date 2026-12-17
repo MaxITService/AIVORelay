@@ -1022,6 +1022,19 @@ pub async fn send_chat_completion_with_reasoning_details(
 }
 
 /// Send a chat completion with system/user prompts and Extended Thinking support
+pub async fn send_chat_completion_with_system_details(
+    provider: &PostProcessProvider,
+    api_key: String,
+    model: &str,
+    system_prompt: String,
+    user_prompt: String,
+    reasoning: ReasoningConfig,
+) -> Result<ChatCompletionResult, String> {
+    let messages = system_and_user_messages(system_prompt, user_prompt);
+    let base_url = canonical_llm_provider_base_url(provider)?;
+    send_chat_completion_resuming(provider, api_key, model, messages, reasoning, &base_url, None).await
+}
+
 pub async fn send_chat_completion_with_system_and_reasoning(
     provider: &PostProcessProvider,
     api_key: String,

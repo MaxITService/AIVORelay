@@ -73,6 +73,8 @@ fn ensure_post_process_metadata_columns(conn: &Connection) -> Result<()> {
             "post_process_model",
             "post_process_reasoning",
             "post_process_status",
+            "post_process_route",
+            "astra_route",
         ],
     )
 }
@@ -109,12 +111,42 @@ impl PostProcessHistoryStatus {
     }
 }
 
+use super::subscription_cli::catalog::CliError;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct RequestRoute {
+    pub route: String,
+    pub provider: String,
+    pub key_name: Option<String>,
+    pub fallback_from: Option<String>,
+    pub fallback_to: Option<String>,
+    pub fallback_reason: Option<CliError>,
+    pub error: Option<CliError>,
+}
+
+impl RequestRoute {
+    pub fn new(route: &str, provider: &str) -> Self {
+        Self {
+            route: route.into(), provider: provider.into(), key_name: None,
+            fallback_from: None, fallback_to: None, fallback_reason: None, error: None,
+        }
+    }
+
+    pub fn fallback(&mut self, from: &str, reason: CliError) {
+        self.fallback_from = Some(from.into());
+        self.fallback_to = Some(self.route.clone());
+        self.fallback_reason = Some(reason);
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PostProcessHistoryMetadata {
     pub provider: Option<String>,
     pub model: Option<String>,
     pub reasoning: Option<String>,
     pub status: Option<PostProcessHistoryStatus>,
+    pub route: Option<RequestRoute>,
+    pub astra: Option<RequestRoute>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type)]
@@ -162,6 +194,10 @@ pub struct HistoryEntry {
     pub post_process_reasoning: Option<String>,
     /// Set when LLM post-processing failed or was interrupted; `None` on older rows.
     pub post_process_status: Option<PostProcessHistoryStatus>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub post_process_route: Option<RequestRoute>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub astra_route: Option<RequestRoute>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -299,6 +335,8 @@ fn save_imported_entry(
             post_process_model: None,
             post_process_reasoning: None,
             post_process_status: None,
+            post_process_route: None,
+            astra_route: None,
         })
     })();
     if result.is_err() {
@@ -530,6 +568,10 @@ impl HistoryManager {
     ) -> Result<HistoryEntry> {
         let language_source = decision.as_ref().map(|value| value.source.as_str().to_string());
         let language = decision.and_then(|value| value.language);
+        let post_process_route = post_process_metadata.as_ref().and_then(|m| m.route.clone());
+        let astra_route = post_process_metadata.as_ref().and_then(|m| m.astra.clone());
+        let route_json = post_process_route.as_ref().map(serde_json::to_string).transpose()?;
+        let astra_json = astra_route.as_ref().map(serde_json::to_string).transpose()?;
         let (post_process_provider, post_process_model, post_process_reasoning, post_process_status) =
             match post_process_metadata {
                 Some(metadata) => (metadata.provider, metadata.model, metadata.reasoning, metadata.status),
@@ -555,8 +597,8 @@ impl HistoryManager {
                 post_process_provider,
                 post_process_model,
                 post_process_reasoning,
-                post_process_status
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+                post_process_status, post_process_route, astra_route
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
             params![
                 file_name,
                 timestamp,
@@ -572,7 +614,7 @@ impl HistoryManager {
                 post_process_provider,
                 post_process_model,
                 post_process_reasoning,
-                post_process_status_db
+                post_process_status_db, route_json, astra_json
             ],
         )?;
 
@@ -595,6 +637,8 @@ impl HistoryManager {
             post_process_model,
             post_process_reasoning,
             post_process_status,
+            post_process_route,
+            astra_route,
         };
 
         debug!("Saved transcription to database");
@@ -626,6 +670,10 @@ impl HistoryManager {
         post_process_prompt: Option<String>,
         post_process_metadata: Option<PostProcessHistoryMetadata>,
     ) -> Result<HistoryEntry> {
+        let post_process_route = post_process_metadata.as_ref().and_then(|m| m.route.clone());
+        let astra_route = post_process_metadata.as_ref().and_then(|m| m.astra.clone());
+        let route_json = post_process_route.as_ref().map(serde_json::to_string).transpose()?;
+        let astra_json = astra_route.as_ref().map(serde_json::to_string).transpose()?;
         let (post_process_provider, post_process_model, post_process_reasoning, post_process_status) =
             match post_process_metadata {
                 Some(metadata) => (metadata.provider, metadata.model, metadata.reasoning, metadata.status),
@@ -642,7 +690,8 @@ impl HistoryManager {
                  post_process_provider = ?5,
                  post_process_model = ?6,
                  post_process_reasoning = ?7,
-                 post_process_status = ?8
+                 post_process_status = ?8,
+                 post_process_route = ?10, astra_route = ?11
              WHERE id = ?9",
             params![
                 transcription_text,
@@ -653,7 +702,7 @@ impl HistoryManager {
                 post_process_model,
                 post_process_reasoning,
                 post_process_status_db,
-                id
+                id, route_json, astra_json
             ],
         )?;
 
@@ -663,7 +712,7 @@ impl HistoryManager {
 
         let entry = conn
             .query_row(
-                "SELECT id, file_name, timestamp, saved, title, transcription_text, post_processed_text, post_process_prompt, post_process_requested, action_type, original_selection, ai_response, language, language_source, post_process_provider, post_process_model, post_process_reasoning, post_process_status
+                "SELECT id, file_name, timestamp, saved, title, transcription_text, post_processed_text, post_process_prompt, post_process_requested, action_type, original_selection, ai_response, language, language_source, post_process_provider, post_process_model, post_process_reasoning, post_process_status, post_process_route, astra_route
                  FROM transcription_history
                  WHERE id = ?1",
                 params![id],
@@ -843,6 +892,10 @@ impl HistoryManager {
             post_process_provider: row.get("post_process_provider")?,
             post_process_model: row.get("post_process_model")?,
             post_process_reasoning: row.get("post_process_reasoning")?,
+            post_process_route: row.get::<_, Option<String>>("post_process_route")?
+                .and_then(|s| serde_json::from_str(&s).ok()),
+            astra_route: row.get::<_, Option<String>>("astra_route")?
+                .and_then(|s| serde_json::from_str(&s).ok()),
             post_process_status: row
                 .get::<_, Option<String>>("post_process_status")?
                 .as_deref()
@@ -920,7 +973,7 @@ impl HistoryManager {
         let mut entries = match (cursor, limit) {
             (Some(cursor_id), Some(page_size)) => {
                 let mut stmt = conn.prepare(
-                    "SELECT id, file_name, timestamp, saved, title, transcription_text, post_processed_text, post_process_prompt, post_process_requested, action_type, original_selection, ai_response, language, language_source, post_process_provider, post_process_model, post_process_reasoning, post_process_status
+                    "SELECT id, file_name, timestamp, saved, title, transcription_text, post_processed_text, post_process_prompt, post_process_requested, action_type, original_selection, ai_response, language, language_source, post_process_provider, post_process_model, post_process_reasoning, post_process_status, post_process_route, astra_route
                      FROM transcription_history
                      WHERE id < ?1
                      ORDER BY id DESC
@@ -934,7 +987,7 @@ impl HistoryManager {
             }
             (None, Some(page_size)) => {
                 let mut stmt = conn.prepare(
-                    "SELECT id, file_name, timestamp, saved, title, transcription_text, post_processed_text, post_process_prompt, post_process_requested, action_type, original_selection, ai_response, language, language_source, post_process_provider, post_process_model, post_process_reasoning, post_process_status
+                    "SELECT id, file_name, timestamp, saved, title, transcription_text, post_processed_text, post_process_prompt, post_process_requested, action_type, original_selection, ai_response, language, language_source, post_process_provider, post_process_model, post_process_reasoning, post_process_status, post_process_route, astra_route
                      FROM transcription_history
                      ORDER BY id DESC
                      LIMIT ?1",
@@ -945,7 +998,7 @@ impl HistoryManager {
             }
             (_, None) => {
                 let mut stmt = conn.prepare(
-                    "SELECT id, file_name, timestamp, saved, title, transcription_text, post_processed_text, post_process_prompt, post_process_requested, action_type, original_selection, ai_response, language, language_source, post_process_provider, post_process_model, post_process_reasoning, post_process_status
+                    "SELECT id, file_name, timestamp, saved, title, transcription_text, post_processed_text, post_process_prompt, post_process_requested, action_type, original_selection, ai_response, language, language_source, post_process_provider, post_process_model, post_process_reasoning, post_process_status, post_process_route, astra_route
                      FROM transcription_history
                      ORDER BY id DESC",
                 )?;
@@ -975,7 +1028,7 @@ impl HistoryManager {
             .build()?;
         let fetch_count = limit.map_or(usize::MAX, |value| value + 1);
         let mut stmt = conn.prepare(
-            "SELECT id, file_name, timestamp, saved, title, transcription_text, post_processed_text, post_process_prompt, post_process_requested, action_type, original_selection, ai_response, language, language_source, post_process_provider, post_process_model, post_process_reasoning, post_process_status
+            "SELECT id, file_name, timestamp, saved, title, transcription_text, post_processed_text, post_process_prompt, post_process_requested, action_type, original_selection, ai_response, language, language_source, post_process_provider, post_process_model, post_process_reasoning, post_process_status, post_process_route, astra_route
              FROM transcription_history
              WHERE ?1 IS NULL OR id < ?1
              ORDER BY id DESC",
@@ -1023,7 +1076,7 @@ impl HistoryManager {
 
     fn get_latest_entry_with_conn(conn: &Connection) -> Result<Option<HistoryEntry>> {
         let mut stmt = conn.prepare(
-            "SELECT id, file_name, timestamp, saved, title, transcription_text, post_processed_text, post_process_prompt, post_process_requested, action_type, original_selection, ai_response, language, language_source, post_process_provider, post_process_model, post_process_reasoning, post_process_status
+            "SELECT id, file_name, timestamp, saved, title, transcription_text, post_processed_text, post_process_prompt, post_process_requested, action_type, original_selection, ai_response, language, language_source, post_process_provider, post_process_model, post_process_reasoning, post_process_status, post_process_route, astra_route
              FROM transcription_history
              ORDER BY timestamp DESC, id DESC
              LIMIT 1",
@@ -1041,7 +1094,7 @@ impl HistoryManager {
 
     fn get_latest_completed_entry_with_conn(conn: &Connection) -> Result<Option<HistoryEntry>> {
         let mut stmt = conn.prepare(
-            "SELECT id, file_name, timestamp, saved, title, transcription_text, post_processed_text, post_process_prompt, post_process_requested, action_type, original_selection, ai_response, language, language_source, post_process_provider, post_process_model, post_process_reasoning, post_process_status
+            "SELECT id, file_name, timestamp, saved, title, transcription_text, post_processed_text, post_process_prompt, post_process_requested, action_type, original_selection, ai_response, language, language_source, post_process_provider, post_process_model, post_process_reasoning, post_process_status, post_process_route, astra_route
              FROM transcription_history
              WHERE action_type = 'transcribe' AND transcription_text != ''
              ORDER BY timestamp DESC, id DESC
@@ -1092,7 +1145,7 @@ impl HistoryManager {
     pub async fn get_entry_by_id(&self, id: i64) -> Result<Option<HistoryEntry>> {
         let conn = self.get_connection()?;
         let mut stmt = conn.prepare(
-            "SELECT id, file_name, timestamp, saved, title, transcription_text, post_processed_text, post_process_prompt, post_process_requested, action_type, original_selection, ai_response, language, language_source, post_process_provider, post_process_model, post_process_reasoning, post_process_status
+            "SELECT id, file_name, timestamp, saved, title, transcription_text, post_processed_text, post_process_prompt, post_process_requested, action_type, original_selection, ai_response, language, language_source, post_process_provider, post_process_model, post_process_reasoning, post_process_status, post_process_route, astra_route
              FROM transcription_history WHERE id = ?1",
         )?;
 
@@ -1315,6 +1368,8 @@ impl HistoryManager {
                 post_process_model: None,
                 post_process_reasoning: None,
                 post_process_status: None,
+                post_process_route: None,
+                astra_route: None,
             });
         }
 
@@ -1623,6 +1678,22 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
+    #[test]
+    fn history_reads_distinct_routes_and_snapshot_names() {
+        let conn = setup_conn();
+        insert_entry(&conn, 1, "hello", None);
+        let mut astra = RequestRoute::new("api", "OpenRouter");
+        astra.fallback("cli_codex", CliError::QuotaExceeded);
+        astra.key_name = Some("Work".into());
+        let mut post = RequestRoute::new("api", "OpenAI");
+        post.error = Some(CliError::SpendLimit);
+        conn.execute("UPDATE transcription_history SET astra_route = ?1, post_process_route = ?2",
+            params![serde_json::to_string(&astra).unwrap(), serde_json::to_string(&post).unwrap()]).unwrap();
+        let entry = HistoryManager::get_latest_entry_with_conn(&conn).unwrap().unwrap();
+        assert_eq!(entry.astra_route, Some(astra));
+        assert_eq!(entry.post_process_route, Some(post));
+    }
+
     fn setup_conn() -> Connection {
         let conn = Connection::open_in_memory().expect("open in-memory db");
         conn.execute_batch(
@@ -1644,7 +1715,7 @@ mod tests {
                 post_process_provider TEXT,
                 post_process_model TEXT,
                 post_process_reasoning TEXT,
-                post_process_status TEXT
+                post_process_status TEXT, post_process_route TEXT, astra_route TEXT
             );",
         )
         .expect("create transcription_history table");

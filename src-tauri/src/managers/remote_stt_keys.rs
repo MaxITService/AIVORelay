@@ -116,6 +116,15 @@ impl KeyLabel {
     }
 }
 
+/// Resolve the label of the exact credential sent, without rereading a mutable slot.
+pub(crate) fn request_key_name(key: &str) -> Option<String> {
+    if key.trim().is_empty() { return None; }
+    let name = OsKeyStore.read_meta().ok()
+        .and_then(|meta| meta.labels.get(&key_id(key)).map(KeyLabel::display))
+        .filter(|name| !name.contains(key.trim()));
+    Some(name.unwrap_or_else(|| "Unnamed key".into()))
+}
+
 fn key_id(key: &str) -> String {
     use sha2::{Digest, Sha256};
     format!("{:x}", Sha256::digest(key.trim().as_bytes()))

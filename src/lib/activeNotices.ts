@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import i18n from "@/i18n";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { isProviderLimit, limitsUrlForMessage } from "@/lib/providerLimits";
 import { toast } from "sonner";
 import { useNavigationStore } from "@/stores/navigationStore";
 import { useActiveNoticeStore, type NoticeSnapshot, type ActiveNotice } from "@/stores/activeNoticeStore";
@@ -27,9 +29,15 @@ export async function connectActiveNotices(): Promise<UnlistenFn> {
       const accepted = useActiveNoticeStore.getState().apply(payload);
       const notice = payload.raised;
       if (accepted && notice && !notice.source.startsWith("ui:") && !showShortcutRepair(notice)) {
-        useSessionToastStore.getState().addToast({ level: notice.level,
-          message: notice.title_key ? i18n.t(notice.title_key, { defaultValue: notice.title }) : notice.title,
-          description: notice.detail ?? undefined });
+        const message = notice.title_key ? i18n.t(notice.title_key, { defaultValue: notice.title }) : notice.title;
+        const description = notice.detail ?? undefined;
+        if (notice.title_key?.startsWith("errors.cli.") && isProviderLimit(notice.title_key.slice(11))) {
+          const url = limitsUrlForMessage(description ?? "");
+          toast.warning(message, { description, action: url ? {
+            label: i18n.t("settings.history.postProcess.checkLimits"), onClick: () => void openUrl(url),
+          } : undefined });
+        }
+        useSessionToastStore.getState().addToast({ level: notice.level, message, description });
       }
     }));
     const refresh = async () => {
