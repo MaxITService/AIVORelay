@@ -2270,8 +2270,8 @@ fn maybe_warm_post_process_connection(
             LlmFeature::PostProcessing => settings.active_post_process_provider(),
         };
         if let Some(provider) = provider.filter(|p| catalog::reserved(&p.id)) {
-            let kind = crate::settings::CliKind::Codex;
-            if catalog::kind(&provider.id) != Some(kind) || !catalog::allowed(settings, kind) { return; }
+            let Some(kind) = catalog::kind(&provider.id) else { return };
+            if !catalog::allowed(settings, kind) { return; }
             let model = match feature {
                 LlmFeature::AiReplace => settings.ai_replace_model(&provider.id),
                 LlmFeature::VoiceCommand => settings.voice_command_model(&provider.id),
@@ -2280,7 +2280,8 @@ fn maybe_warm_post_process_connection(
                     .or_else(|| settings.post_process_models.get(&provider.id).cloned()).unwrap_or_default(),
             };
             let Ok(model) = catalog::model_id(&model) else { return };
-            let spec = pool::SessionSpec::text(model.into(), None, !matches!(feature, LlmFeature::PostProcessing));
+            let deferred = kind == crate::settings::CliKind::Claude || !matches!(feature, LlmFeature::PostProcessing);
+            let spec = pool::SessionSpec::text(kind, model.into(), None, deferred);
             pool::begin(pool::text_key(recording), spec, pool::StartReason {
                 owner: pool::Owner::PostProcess, trigger: pool::Trigger::Dictation,
                 profile: profile.map(|p| p.id.clone()),

@@ -245,25 +245,29 @@ async fn run_cli(app: AppHandle, req: Arc<Request>, ready: bool, pieces: tokio::
     -> Result<Answer, CliError>
 {
     use crate::managers::subscription_cli::{pool, codex::TextError, status};
-    let kind = CliKind::Codex;
+    let kind = catalog::kind(&req.provider.id).ok_or(CliError::Disabled)?;
     let check = || {
         if req.cancel.is_cancelled() { return Err(CliError::Cancelled); }
-        if catalog::kind(&req.provider.id) != Some(kind) { return Err(CliError::Disabled); }
         status::selected(&get_settings(&app), status::CliSurface::PostProcessing, kind).map(|_| ())
     };
     check()?;
-    let spec = pool::SessionSpec::text(req.model.trim().into(), req.system.clone(), false);
+    let spec = pool::SessionSpec::text(kind, req.model.trim().into(), req.system.clone(), false);
     let reason = pool::StartReason { owner: pool::Owner::PostProcess, trigger: pool::Trigger::OnDemand,
         profile: req.profile.clone() };
     let mut lease = pool::acquire(req.recording.map(pool::text_key), spec, reason, req.cancel.clone()).await
         .map_err(|e| e.downcast_ref::<TextError>().map_or(CliError::Protocol, |e| e.0))?;
-    let (session, thread) = lease.text().map_err(|_| CliError::Unsafe)?;
     check()?;
     pieces.send(None).await.map_err(|_| CliError::Cancelled)?;
-    let (content, first_token_at) = session.run_text(thread, &req.user, ready, req.stream, &pieces).await?;
-    pool::recycle(lease).await;
+    let (content, first_token_at, truncated) = if kind == CliKind::Claude {
+        lease.run_claude(req.system.as_deref(), &req.user, req.stream, &pieces).await?
+    } else {
+        let (session, thread) = lease.text().map_err(|_| CliError::Unsafe)?;
+        let (content, first) = session.run_text(thread, &req.user, ready, req.stream, &pieces).await?;
+        pool::recycle(lease).await;
+        (content, first, false)
+    };
     Ok(Answer { route: Route::new(req.provider.clone(), req.model.clone()), content: Some(content),
-        streamed: req.stream, first_token_at, truncated: false, effective_reasoning: None })
+        streamed: req.stream, first_token_at, truncated, effective_reasoning: None })
 }
 
 struct Turn(tauri::async_runtime::JoinHandle<Result<Answer, CliError>>);

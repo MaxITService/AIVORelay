@@ -110,7 +110,7 @@ impl Session {
         } else { None };
         let mut child = child::spawn_owned(exe, &launch_args(hardened), Purpose::Worker)
             .await.map_err(|_| anyhow!("Failed to start Codex app-server"))?;
-        let id = super::pool::spawned(instance, child.pid, child.exited.clone());
+        let id = super::pool::spawned(crate::settings::CliKind::Codex, instance, child.pid, child.exited.clone());
         let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
             bail!("Codex app-server pipes unavailable");
         };
@@ -153,7 +153,7 @@ impl Session {
             super::CHECKS.text_capabilities(CliKind::Codex, &exe, &StatusRunner).await.map_err(TextError)?;
             let account = self.call("account/read", json!({"refreshToken":false})).await?;
             if account.pointer("/account/type").and_then(Value::as_str) != Some("chatgpt") {
-                super::pool::text_auth_failed();
+                super::pool::text_auth_failed(crate::settings::CliKind::Codex);
                 return Err(TextError(CliError::FoundNotSignedIn).into());
             }
             self.authorized = true;
@@ -534,7 +534,7 @@ fn check_event(msg: &Value) -> Result<(), CliError> {
 fn text_error(value: &Value) -> CliError {
     let message = value.to_string().to_ascii_lowercase();
     if message.contains("unauthorized") || message.contains("not logged in") || message.contains("401") {
-        super::pool::text_auth_failed();
+        super::pool::text_auth_failed(crate::settings::CliKind::Codex);
         return CliError::FoundNotSignedIn;
     }
     crate::llm_dispatch::limit_kind(&message).unwrap_or(CliError::Protocol)
