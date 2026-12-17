@@ -222,7 +222,7 @@ async fn probe(runner: &impl Runner, exe: &ResolvedExe, kind: CliKind, surface: 
     ProbeResult { report, text_supported }
 }
 
-fn selected(s: &AppSettings, surface: CliSurface, kind: CliKind) -> Result<Option<&Path>, CliError> {
+pub(crate) fn selected(s: &AppSettings, surface: CliSurface, kind: CliKind) -> Result<Option<&Path>, CliError> {
     let allowed = match surface {
         CliSurface::PostProcessing => catalog::kind(&s.post_process_provider_id) == Some(kind)
             && catalog::allowed(s, kind),
@@ -272,6 +272,7 @@ pub struct Checks {
 }
 
 impl Checks {
+    #[allow(dead_code)]
     pub async fn text_capabilities(
         &self, kind: CliKind, exe: &ResolvedExe, runner: &impl Runner,
     ) -> Result<String, CliError> {
@@ -300,11 +301,11 @@ impl Checks {
     }
 
     pub async fn check(
-        &self, settings: &AppSettings, surface: CliSurface, kind: CliKind,
+        &self, settings: impl FnOnce() -> AppSettings, surface: CliSurface, kind: CliKind,
         force: bool, runner: &impl Runner,
     ) -> Result<CliReport, CliError> {
         let generation = self.slots.lock().unwrap().entry(surface).or_default().generation;
-        let manual = selected(settings, surface, kind)?.map(Path::to_owned);
+        let manual = selected(&settings(), surface, kind)?.map(Path::to_owned);
         let resolved = tokio::task::spawn_blocking(move || {
             let exe = resolve(kind, manual.as_deref())?;
             let identity = exe.identity()?;
@@ -495,9 +496,9 @@ mod tests {
         s.post_process_cli.codex.path = Some(path.to_string_lossy().into_owned());
         s.post_process_provider_id = "cli_codex".into();
         for (surface, kind) in [(Astra, Claude), (PostProcessing, Codex), (PostProcessing, Claude)] {
-            assert_eq!(checks.check(&s, surface, kind, false, &fake).await.unwrap_err(), CliError::Disabled);
+            assert_eq!(checks.check(|| s.clone(), surface, kind, false, &fake).await.unwrap_err(), CliError::Disabled);
         }
-        let check = |force| checks.check(&s, Astra, Codex, force, &fake);
+        let check = |force| checks.check(|| s.clone(), Astra, Codex, force, &fake);
         assert_eq!(check(false).await.unwrap().status, CliStatus::NotFound);
         assert_eq!(fake.calls.load(Ordering::SeqCst), 0);
         write();

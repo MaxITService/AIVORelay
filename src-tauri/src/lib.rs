@@ -1600,6 +1600,11 @@ pub fn run(cli_args: CliArgs) {
         shortcut::change_post_process_custom_http_override_setting,
         shortcut::change_post_process_api_key_setting,
         shortcut::change_post_process_model_setting,
+        commands::subscription_cli::cli_requires_opt_in,
+        commands::subscription_cli::change_beta_cli_post_processing_enabled_setting,
+        commands::subscription_cli::set_post_process_cli_options,
+        commands::subscription_cli::set_astra_codex_path,
+        commands::subscription_cli::check_subscription_cli,
         shortcut::set_post_process_provider,
         shortcut::fetch_post_process_models,
         shortcut::fetch_llm_models,
@@ -2152,9 +2157,11 @@ pub fn run(cli_args: CliArgs) {
         .setup(move |app| {
             output_dispatch::set_main_thread();
             secure_keys::init(app.handle());
+            let startup_settings = settings::get_settings(app.handle());
+            managers::subscription_cli::configure(&startup_settings);
             managers::remote_stt_keys::init(app.handle());
             managers::remote_stt_keys::migrate_previous_release_keys(
-                &settings::get_settings(app.handle()).remote_stt,
+                &startup_settings.remote_stt,
             );
             // A None backend must not even construct the X11 hotkey manager.
             // Store is initialized by this point, so read the persisted choice
@@ -2430,6 +2437,7 @@ pub fn run(cli_args: CliArgs) {
                 // Actual exit (tray Quit, restart, last window closed without tray);
                 // close-to-tray only hides the window and never reaches here.
                 managers::astra_stt::shutdown_codex();
+                managers::subscription_cli::child::shutdown();
             }
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Reopen { .. } => {

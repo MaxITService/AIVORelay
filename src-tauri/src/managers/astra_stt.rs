@@ -19,7 +19,7 @@ pub(crate) use codex::{check_login, codex_path};
 pub(crate) use pool::ProcessMode as CodexProcessMode;
 pub(crate) use pool::{
     begin_dictation_warmup, cancel_dictation_warmups, release_dictation_warmup,
-    set_codex_process_mode, shutdown_codex, with_dictation_recording,
+    invalidate_codex_path, set_codex_process_mode, shutdown_codex, with_dictation_recording,
 };
 
 use crate::audio_toolkit::encode_wav_bytes;

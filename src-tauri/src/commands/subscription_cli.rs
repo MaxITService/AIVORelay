@@ -1,0 +1,67 @@
+use crate::managers::subscription_cli::{
+    catalog, child::StatusRunner, status::{selected, CliReport, CliSurface}, CHECKS,
+};
+use crate::settings::{get_settings, write_settings_checked, AppSettings, CliKind, CliOptions};
+use tauri::AppHandle;
+
+fn save(app: &AppHandle, settings: AppSettings) -> Result<(), String> {
+    write_settings_checked(app, settings).map_err(|_| "api_failed".into())
+}
+
+fn path_option(path: Option<String>) -> Result<Option<String>, String> {
+    Ok(catalog::manual_path(path.as_deref().unwrap_or_default())?.map(str::to_owned))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn cli_requires_opt_in(_app: AppHandle) -> bool {
+    crate::distribution::cli_requires_opt_in()
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn change_beta_cli_post_processing_enabled_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let mut settings = get_settings(&app);
+    settings.beta_cli_post_processing_enabled = enabled;
+    save(&app, settings)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn set_post_process_cli_options(app: AppHandle, kind: CliKind, mut options: CliOptions) -> Result<(), String> {
+    let mut settings = get_settings(&app);
+    selected(&settings, CliSurface::PostProcessing, kind).map_err(|_| "disabled")?;
+    options.path = path_option(options.path)?;
+    // Fail closed until the API fallback validator and dispatcher land together.
+    if options.api_fallback.is_some() {
+        return Err("disabled".into());
+    }
+    let cli = &mut settings.post_process_cli;
+    match kind {
+        CliKind::Codex => cli.codex = options,
+        CliKind::Claude => cli.claude = options,
+        CliKind::Antigravity => cli.antigravity = options,
+    }
+    save(&app, settings)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn set_astra_codex_path(app: AppHandle, path: Option<String>) -> Result<(), String> {
+    let mut settings = get_settings(&app);
+    selected(&settings, CliSurface::Astra, CliKind::Codex).map_err(|_| "disabled")?;
+    settings.post_process_cli.codex.path = path_option(path)?;
+    save(&app, settings)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn check_subscription_cli(
+    app: AppHandle, surface: CliSurface, kind: CliKind, force: bool,
+) -> Result<CliReport, String> {
+    CHECKS.check(|| get_settings(&app), surface, kind, force, &StatusRunner).await
+        .map_err(|error| match error {
+            catalog::CliError::Disabled => "disabled".into(),
+            _ => "cancelled".into(),
+        })
+}

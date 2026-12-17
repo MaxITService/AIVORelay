@@ -19,14 +19,11 @@ const MAX_ERROR_CHARS: usize = 250;
 const RETRY_NOTICES_BEFORE_FALLBACK: u32 = 2;
 
 pub(crate) fn codex_path() -> Result<PathBuf> {
-    #[cfg(windows)]
-    {
-        resolve_codex_windows()
-    }
-    #[cfg(not(windows))]
-    {
-        resolve_codex_unix()
-    }
+    crate::managers::subscription_cli::resolve_codex().map_err(|error| match error {
+        crate::managers::subscription_cli::catalog::CliError::NotFound =>
+            anyhow!("Codex CLI was not found. Install @openai/codex and sign in with ChatGPT."),
+        _ => anyhow!("Codex CLI is not runnable. Check the selected executable."),
+    })
 }
 
 pub(crate) async fn check_login() -> Result<()> {
@@ -110,6 +107,7 @@ pub(super) async fn check_login_with(exe: &Path) -> Result<()> {
 /// audio lives in a separate temporary directory. Both are removed only after
 /// the process has exited, also when the session is dropped mid-request.
 pub(super) struct Session {
+    pub(super) executable: PathBuf,
     child: Option<Child>,
     stdin: ChildStdin,
     reader: BufReader<ChildStdout>,
@@ -145,6 +143,7 @@ impl Session {
         };
 
         let mut session = Self {
+            executable: exe.to_owned(),
             child: Some(child),
             stdin,
             reader: BufReader::new(stdout),
@@ -488,157 +487,6 @@ async fn read_json_line<R: AsyncBufRead + Unpin>(reader: &mut R) -> Result<Value
 fn is_disallowed_tool_item(item_type: &str) -> bool {
     item_type.ends_with("Call")
         || matches!(item_type, "commandExecution" | "fileChange" | "webSearch")
-}
-
-#[cfg(windows)]
-fn resolve_codex_windows() -> Result<PathBuf> {
-    let mut npm_openai_dirs = Vec::new();
-
-    if let Some(path_var) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&path_var) {
-            let native = dir.join("codex.exe");
-            if native.is_file() {
-                return Ok(native);
-            }
-            if dir.join("codex.cmd").is_file() {
-                npm_openai_dirs.push(dir.join("node_modules").join("@openai"));
-            }
-        }
-    }
-
-    for env_key in ["APPDATA", "LOCALAPPDATA"] {
-        if let Some(base) = std::env::var_os(env_key) {
-            let candidate = PathBuf::from(base)
-                .join("npm")
-                .join("node_modules")
-                .join("@openai");
-            if !npm_openai_dirs.contains(&candidate) {
-                npm_openai_dirs.push(candidate);
-            }
-        }
-    }
-
-    for openai_dir in npm_openai_dirs {
-        if let Some(found) = resolve_windows_npm_codex(&openai_dir) {
-            return Ok(found);
-        }
-    }
-
-    bail!("Codex CLI was not found. Install @openai/codex and sign in with ChatGPT.")
-}
-
-#[cfg(windows)]
-fn resolve_windows_npm_codex(openai_dir: &Path) -> Option<PathBuf> {
-    if !openai_dir.is_dir() {
-        return None;
-    }
-
-    let (pkg, triple) = if cfg!(target_arch = "aarch64") {
-        ("codex-win32-arm64", "aarch64-pc-windows-msvc")
-    } else {
-        ("codex-win32-x64", "x86_64-pc-windows-msvc")
-    };
-
-    let direct_candidates = [
-        openai_dir
-            .join("codex")
-            .join("node_modules")
-            .join("@openai")
-            .join(pkg)
-            .join("vendor")
-            .join(triple)
-            .join("bin")
-            .join("codex.exe"),
-        openai_dir
-            .join(pkg)
-            .join("vendor")
-            .join(triple)
-            .join("bin")
-            .join("codex.exe"),
-    ];
-
-    for candidate in direct_candidates {
-        if candidate.is_file() {
-            return Some(candidate);
-        }
-    }
-
-    let codex_pkg = openai_dir.join("codex");
-    if codex_pkg.is_dir() {
-        if let Some(found) = find_codex_exe(&codex_pkg, 8) {
-            return Some(found);
-        }
-    }
-
-    find_codex_exe(openai_dir, 6)
-}
-
-#[cfg(windows)]
-fn find_codex_exe(root: &Path, max_depth: usize) -> Option<PathBuf> {
-    let entries = std::fs::read_dir(root).ok()?;
-    let mut subdirs = Vec::new();
-    for entry in entries.flatten() {
-        let Ok(file_type) = entry.file_type() else {
-            continue;
-        };
-        let path = entry.path();
-        if file_type.is_file()
-            && entry
-                .file_name()
-                .to_str()
-                .is_some_and(|name| name.eq_ignore_ascii_case("codex.exe"))
-        {
-            return Some(path);
-        }
-        if file_type.is_dir() && max_depth > 0 {
-            subdirs.push(path);
-        }
-    }
-
-    for dir in subdirs {
-        if let Some(found) = find_codex_exe(&dir, max_depth - 1) {
-            return Some(found);
-        }
-    }
-    None
-}
-
-#[cfg(not(windows))]
-fn resolve_codex_unix() -> Result<PathBuf> {
-    if let Some(path_var) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&path_var) {
-            let candidate = dir.join("codex");
-            if is_executable_file(&candidate) {
-                return Ok(candidate);
-            }
-        }
-    }
-
-    let mut fallbacks = vec![
-        PathBuf::from("/opt/homebrew/bin/codex"),
-        PathBuf::from("/usr/local/bin/codex"),
-    ];
-    if let Some(home) = std::env::var_os("HOME") {
-        let home = PathBuf::from(home);
-        fallbacks.push(home.join(".npm-global").join("bin").join("codex"));
-        fallbacks.push(home.join(".local").join("bin").join("codex"));
-    }
-
-    for candidate in fallbacks {
-        if is_executable_file(&candidate) {
-            return Ok(candidate);
-        }
-    }
-
-    bail!("Codex CLI was not found. Install @openai/codex and sign in with ChatGPT.")
-}
-
-#[cfg(not(windows))]
-fn is_executable_file(path: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::metadata(path)
-        .map(|meta| meta.is_file() && (meta.permissions().mode() & 0o111 != 0))
-        .unwrap_or(false)
 }
 
 #[cfg(windows)]

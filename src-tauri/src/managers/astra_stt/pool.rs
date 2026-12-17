@@ -93,6 +93,19 @@ fn pool() -> MutexGuard<'static, Pool> {
     POOL.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+pub(crate) fn invalidate_codex_path() {
+    let retired = {
+        let mut p = pool();
+        if let Some((_, token)) = p.idle_warming.take() {
+            token.cancel();
+        }
+        p.signed_out = false;
+        (std::mem::take(&mut p.pending), p.idle.take())
+    };
+    drop(retired);
+    schedule_idle_refill();
+}
+
 /// Applies the process mode. Never touches dictations in progress or their
 /// warm threads. The idle-timeout mode keeps a running process (restarting its
 /// timer) and otherwise waits for the next dictation.
@@ -337,7 +350,9 @@ async fn run_dictation(
         },
         None => None,
     };
-    let warm = warm.and_then(|mut w| if w.session.is_alive() { Some(w) } else { None });
+    let warm = warm.and_then(|mut w| {
+        (w.session.is_alive() && codex_path().ok().as_ref() == Some(&w.session.executable)).then_some(w)
+    });
     let WarmThread {
         mut session,
         thread_id,
@@ -391,7 +406,7 @@ async fn prepare(idle: Option<Session>, prompt: &str) -> Result<WarmThread> {
     let login = check_login_with(&exe).await;
     pool().signed_out = login.is_err();
     login?;
-    let idle = idle.and_then(|mut s| if s.is_alive() { Some(s) } else { None });
+    let idle = idle.and_then(|mut s| if s.executable == exe && s.is_alive() { Some(s) } else { None });
     let mut session = match idle {
         Some(session) => session,
         None => Session::start(&exe).await?,
@@ -406,7 +421,8 @@ async fn recycle(mut session: Session, thread_id: String) {
     touch_idle_timer();
     let healthy = wants_idle()
         && session.unsubscribe(&thread_id).await.is_ok()
-        && session.is_alive();
+        && session.is_alive()
+        && codex_path().ok().as_ref() == Some(&session.executable);
     let rejected = {
         let mut p = pool();
         p.recycling = p.recycling.saturating_sub(1);

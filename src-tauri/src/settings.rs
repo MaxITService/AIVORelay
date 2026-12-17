@@ -2750,7 +2750,7 @@ pub enum CliKind {
     Antigravity,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
 #[serde(default)]
 pub struct CliOptions {
     pub path: Option<String>,
@@ -2770,13 +2770,13 @@ impl Default for CliOptions {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
 pub struct CliApiFallback {
     pub provider_id: String,
     pub model: String,
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize, Type)]
+#[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize, Type)]
 #[serde(default)]
 pub struct CliSettings {
     pub codex: CliOptions,
@@ -8805,6 +8805,7 @@ pub fn write_settings_checked(app: &AppHandle, mut settings: AppSettings) -> Res
         }
         return Err(format!("Failed to save settings to disk: {error}"));
     }
+    crate::managers::subscription_cli::configure(&settings);
     Ok(())
 }
 
