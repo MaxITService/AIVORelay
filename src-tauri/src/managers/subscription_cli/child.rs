@@ -115,6 +115,13 @@ impl OwnedChild {
         !self.exit.is_finished() && !self._lease.0.is_cancelled()
     }
 
+    pub(super) async fn wait_success(self) -> Result<(), CliError> {
+        match self.exit.await.map_err(|_| FAILED)?? {
+            Some(0) => Ok(()),
+            _ => Err(FAILED),
+        }
+    }
+
     pub async fn shutdown(self) -> Result<(), CliError> {
         self._lease.0.cancel();
         tokio::time::timeout(REAP, self.exit).await.map_err(|_| CliError::Timeout)?

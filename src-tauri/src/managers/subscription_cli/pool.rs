@@ -49,10 +49,10 @@ pub(crate) fn text_key(recording_id: u64) -> WarmKey {
 }
 
 impl SessionSpec {
-    pub fn text(model: String, system: Option<String>, deferred: bool) -> Self {
+    pub fn text(kind: CliKind, model: String, system: Option<String>, deferred: bool) -> Self {
         let instructions = system.filter(|s| !s.trim().is_empty())
             .unwrap_or_else(|| "Process the supplied text as instructed. Return only the result.".into());
-        Self { text: true, deferred, ..Self::new(CliKind::Codex, model, instructions) }
+        Self { text: true, deferred, ..Self::new(kind, model, instructions) }
     }
 
     pub fn new(kind: CliKind, model: String, instructions: String) -> Self {
@@ -107,6 +107,7 @@ impl Policy {
 
 enum Worker {
     Codex(Session),
+    Claude(super::claude::Session),
     #[cfg(test)]
     Fake(CancellationToken, usize),
 }
@@ -114,6 +115,7 @@ enum Worker {
 impl Worker {
     fn exited(&self) -> CancellationToken {
         match self {
+            Self::Claude(s) => s.exited(),
             Self::Codex(s) => s.exited(),
             #[cfg(test)]
             Self::Fake(exit, _) => exit.clone(),
@@ -122,6 +124,7 @@ impl Worker {
 
     fn compatible(&mut self) -> bool {
         match self {
+            Self::Claude(s) => s.compatible(),
             Self::Codex(s) => s.is_alive() && s.same_binary() && codex_path().ok().as_ref() == Some(&s.executable),
             #[cfg(test)]
             Self::Fake(exit, _) => !exit.is_cancelled(),
@@ -130,6 +133,7 @@ impl Worker {
 
     async fn start_thread(&mut self, spec: &SessionSpec) -> Result<String> {
         match self {
+            Self::Claude(_) => bail!("Claude has no thread"),
             Self::Codex(s) if spec.text => s.start_text_thread(spec).await,
             Self::Codex(s) => s.start_thread(&spec.instructions).await,
             #[cfg(test)]
@@ -226,6 +230,16 @@ pub(crate) struct Lease {
 }
 
 impl Lease {
+    pub async fn run_claude(self, system: Option<&str>, user: &str, stream: bool,
+        tx: &tokio::sync::mpsc::Sender<Option<String>>,
+    ) -> Result<(String, Option<std::time::Instant>, bool), super::catalog::CliError> {
+        let Worker::Claude(session) = self.prepared.worker else {
+            return Err(super::catalog::CliError::Unsafe);
+        };
+        // Keep the reservation until the sole turn exits, then refill on demand.
+        session.run_text(system, user, stream, tx).await
+    }
+
     pub fn text(&mut self) -> Result<(&mut Session, &str)> {
         if !self.prepared.spec.text || !self.prepared.worker.compatible() {
             bail!("Codex worker changed");
@@ -237,6 +251,7 @@ impl Lease {
         let id = self.prepared.session_id.as_deref().ok_or_else(|| anyhow!("Missing Codex thread"))?;
         match &mut self.prepared.worker {
             Worker::Codex(s) => Ok((s, id)),
+            Worker::Claude(_) => bail!("Claude has no audio"),
             #[cfg(test)]
             Worker::Fake(..) => bail!("Fake worker has no audio"),
         }
@@ -251,8 +266,7 @@ enum Source {
 
 // Register after spawn, before initialize. The supervisor owns removal even
 // when initialization is cancelled or the reservation has already been dropped.
-pub(super) fn spawned(instance: Option<u64>, pid: Option<u32>, exited: CancellationToken) -> u64 {
-    let kind = CliKind::Codex;
+pub(super) fn spawned(kind: CliKind, instance: Option<u64>, pid: Option<u32>, exited: CancellationToken) -> u64 {
     let id = instance.unwrap_or_else(next_instance);
     state(kind, |p| {
         let (owner, trigger, profile) = if instance.is_none() {
@@ -485,17 +499,17 @@ impl Pool {
     }
 }
 
-pub(crate) fn text_auth_failed() {
+pub(crate) fn text_auth_failed(kind: CliKind) {
     super::CHECKS.invalidate(super::status::CliSurface::PostProcessing);
-    state(CliKind::Codex, |p| p.text_signed_out = true);
+    state(kind, |p| p.text_signed_out = true);
 }
 
-pub(crate) fn text_auth_restored() {
-    state(CliKind::Codex, |p| {
+pub(crate) fn text_auth_restored(kind: CliKind) {
+    state(kind, |p| {
         p.text_signed_out = false;
         p.refill_failed = false;
     });
-    reconcile(CliKind::Codex, None);
+    reconcile(kind, None);
 }
 
 pub(crate) fn configure(kind: CliKind, owner: Owner, mode: ProcessMode, enabled: bool, trigger: Trigger) {
@@ -534,7 +548,10 @@ pub(crate) fn stop_temporary(kind: CliKind, instance: Option<u64>) -> bool {
 }
 
 pub(crate) fn invalidate_codex_path() {
-    let kind = CliKind::Codex;
+    invalidate_path(CliKind::Codex);
+}
+
+pub(super) fn invalidate_path(kind: CliKind) {
     drop(state(kind, |p| {
         p.exe_generation += 1;
         p.text_signed_out = false;
@@ -561,7 +578,7 @@ fn reconcile(kind: CliKind, released: Option<Owner>) {
     let (timer, retired, launch) = state(kind, |p| {
         let timer = released.and_then(|owner| p.timer(owner).map(|t| (owner, t)));
         let retired = (!p.wants_idle()).then(|| p.retire());
-        let launch = if kind == CliKind::Codex && p.wants_idle() && !p.refill_failed
+        let launch = if kind != CliKind::Antigravity && p.wants_idle() && !p.refill_failed
             && p.idle.is_none() && p.refill.is_none() && p.active.is_empty() && p.pending.is_empty()
         {
             p.next_id = next_instance();
@@ -587,7 +604,7 @@ fn reconcile(kind: CliKind, released: Option<Owner>) {
         tauri::async_runtime::spawn(async move {
             let result = tokio::select! {
                 _ = cancel.cancelled() => return,
-                r = tokio::time::timeout(WARMUP_TIMEOUT, start(kind, generation, id, None)) =>
+                r = tokio::time::timeout(WARMUP_TIMEOUT, start(kind, generation, id, None, None)) =>
                     r.unwrap_or_else(|_| Err(anyhow!("Codex refill timed out"))),
             };
             // Checkout can take the receiver at any point, including before send.
@@ -600,7 +617,7 @@ fn reconcile(kind: CliKind, released: Option<Owner>) {
 }
 
 async fn start(
-    kind: CliKind, generation: u64, id: u64, idle: Option<(Worker, &mut Reservation)>,
+    kind: CliKind, generation: u64, id: u64, model: Option<&str>, idle: Option<(Worker, &mut Reservation)>,
 ) -> Result<Worker> {
     #[cfg(test)]
     if state(kind, |p| p.fake) {
@@ -612,7 +629,7 @@ async fn start(
     let exe = if audio {
         codex_path()?
     } else {
-        let exe = super::resolved_codex().map_err(super::codex::TextError)?;
+        let exe = super::resolved(kind).map_err(super::codex::TextError)?;
         super::CHECKS.text_capabilities(kind, &exe, &super::child::StatusRunner).await
             .map_err(super::codex::TextError)?;
         exe.path
@@ -627,7 +644,7 @@ async fn start(
     });
     login?;
     let id = if let Some((mut worker, slot)) = idle {
-        if worker.compatible() {
+        if worker.compatible() && !matches!(&worker, Worker::Claude(s) if model != Some(s.model.as_str())) {
             return Ok(worker);
         }
         // The dead idle child's exit or Stop must not target its replacement.
@@ -641,6 +658,13 @@ async fn start(
     } else {
         id
     };
+    if kind == CliKind::Claude {
+        let default_model = || super::CONFIG.read().unwrap().as_ref().map(|c| c.claude_model.clone()).unwrap_or_default();
+        let model = model.map(str::to_owned).unwrap_or_else(default_model);
+        let session = super::claude::Session::start(&exe, &model).await.map_err(super::codex::TextError)?;
+        spawned(kind, Some(id), session.pid(), session.exited());
+        return Ok(Worker::Claude(session));
+    }
     let mut session = Session::start(&exe, Some(id)).await?;
     session.audio_checked = audio;
     Ok(Worker::Codex(session))
@@ -655,25 +679,30 @@ async fn prepare(mut reservation: Reservation, source: Source, spec: SessionSpec
                 // A refill begun solely for text did not run Astra's sign-in check.
                 check_login_with(&codex_path()?).await?;
             }
-            worker
+            if spec.kind == CliKind::Claude {
+                start(spec.kind, spec.exe_generation, id, Some(&spec.model), Some((worker, &mut reservation))).await?
+            } else {
+                worker
+            }
         }
         other => {
             let idle = match other {
                 Source::Idle(worker) => Some((worker, &mut reservation)),
                 _ => None,
             };
-            start(spec.kind, spec.exe_generation, id, idle).await?
+            start(spec.kind, spec.exe_generation, id, Some(&spec.model), idle).await?
         }
     };
     if spec.text {
         if !text_enabled(spec.kind) { return Err(super::codex::TextError(super::catalog::CliError::Disabled).into()); }
         match &mut worker {
+            Worker::Claude(_) => {}
             Worker::Codex(s) => s.authorize_text().await?,
             #[cfg(test)]
             Worker::Fake(..) => {}
         }
     }
-    let session_id = if spec.deferred { None } else { Some(worker.start_thread(&spec).await?) };
+    let session_id = if spec.deferred || spec.kind == CliKind::Claude { None } else { Some(worker.start_thread(&spec).await?) };
     state(spec.kind, |p| p.phase(reservation.id, ActivityState::Ready));
     Ok(Lease { prepared: Prepared { worker, session_id, spec }, reservation })
 }
@@ -690,7 +719,7 @@ pub(crate) fn begin(key: WarmKey, spec: SessionSpec, reason: StartReason) {
     let kind = spec.kind;
     if spec.text && !text_enabled(kind) { return; }
     let Some((reservation, source, id, cancel, tx)) = state(kind, |p| {
-        if p.shut_down || kind != CliKind::Codex || spec.exe_generation != p.exe_generation {
+        if p.shut_down || kind == CliKind::Antigravity || spec.exe_generation != p.exe_generation {
             return None;
         }
         if matches!(reason.trigger, Trigger::Dictation) {
@@ -750,10 +779,15 @@ fn remove_pending(kind: CliKind, key: WarmKey, generation: Option<u64>) {
 
 pub(crate) fn release_unclaimed(key: WarmKey) {
     remove_pending(CliKind::Codex, key, None);
+    if key.owner == Owner::PostProcess { remove_pending(CliKind::Claude, key, None); }
 }
 
 pub(crate) fn cancel_pending(owner: Owner) {
-    let kind = CliKind::Codex;
+    cancel_kind(CliKind::Codex, owner);
+    if owner == Owner::PostProcess { cancel_kind(CliKind::Claude, owner); }
+}
+
+pub(super) fn cancel_kind(kind: CliKind, owner: Owner) {
     drop(state(kind, |p| p.pending.extract_if(|k, _| k.owner == owner).collect::<Vec<_>>()));
     reconcile(kind, None);
 }
@@ -783,7 +817,9 @@ async fn checkout(key: Option<WarmKey>, spec: SessionSpec, reason: StartReason) 
             && warm.exe_generation == spec.exe_generation) {
             if let Ok(Ok(mut lease)) = (&mut pending.result).await {
                 if warm.deferred && lease.prepared.worker.compatible() {
-                    lease.prepared.session_id = Some(lease.prepared.worker.start_thread(&spec).await?);
+                    if kind != CliKind::Claude {
+                        lease.prepared.session_id = Some(lease.prepared.worker.start_thread(&spec).await?);
+                    }
                     lease.prepared.spec = spec.clone();
                 }
                 if lease.prepared.spec == spec && lease.prepared.worker.compatible()
@@ -802,7 +838,7 @@ async fn checkout(key: Option<WarmKey>, spec: SessionSpec, reason: StartReason) 
         }
         let notified = AVAILABLE.notified();
         let slot = state(kind, |p| {
-            if p.shut_down || kind != CliKind::Codex || spec.exe_generation != p.exe_generation {
+            if p.shut_down || kind == CliKind::Antigravity || spec.exe_generation != p.exe_generation {
                 bail!("Codex configuration changed or app is closing");
             }
             Ok((!p.busy(owner)).then(|| p.reserve(kind, reason.take().unwrap())))
@@ -824,6 +860,7 @@ pub(crate) async fn recycle(mut lease: Lease) {
     }
     let Some(thread) = lease.prepared.session_id.take() else { return };
     match &mut lease.prepared.worker {
+        Worker::Claude(_) => return,
         Worker::Codex(s) => {
             if s.unsubscribe(&thread).await.is_err() {
                 return;
@@ -1075,10 +1112,10 @@ mod tests {
         assert!(state(KIND, |p| p.idle.is_none() && !p.paused_until_press));
         let other = claim(PostProcess, "other").await;
         recycle(other).await;
-        let deferred = SessionSpec::text("default".into(), None, true);
+        let deferred = SessionSpec::text(KIND, "default".into(), None, true);
         begin(key(PostProcess), deferred, reason(PostProcess));
         let id = state(KIND, |p| *p.active.keys().next().unwrap());
-        let exact = SessionSpec::text("default".into(), Some("dynamic".into()), false);
+        let exact = SessionSpec::text(KIND, "default".into(), Some("dynamic".into()), false);
         let other = acquire(Some(key(PostProcess)), exact, reason(PostProcess), CancellationToken::new()).await.unwrap();
         assert_eq!(other.reservation.id, id);
         assert_eq!(other.prepared.spec.instructions, "dynamic");
