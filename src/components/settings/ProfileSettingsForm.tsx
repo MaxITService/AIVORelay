@@ -2525,12 +2525,12 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                           onBlur={() => {}}
                           className="flex-1"
                         />
-                        <ModelRefreshButton
+                        {!settings?.post_process_provider_id?.startsWith("cli_") && <ModelRefreshButton
                           providerId={settings?.post_process_provider_id || ""}
                           onClick={onRefreshModels}
                           isFetching={isFetchingModels}
                           disabled={isUpdating}
-                        />
+                        />}
                       </div>
                     </div>
                   </div>

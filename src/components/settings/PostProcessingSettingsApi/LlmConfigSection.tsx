@@ -1,3 +1,6 @@
+import { cliKind } from "@/lib/subscriptionCli";
+import { CliProviderSettings, CliUnavailable } from "../post-processing/CliProviderSettings";
+import { openCliSettings } from "../post-processing/CliStatusPanel";
 import React from "react";
 import { Alert } from "../../ui/Alert";
 import { useTranslation } from "react-i18next";
@@ -42,6 +45,7 @@ export const LlmConfigSection: React.FC<LlmConfigSectionProps> = ({
 }) => {
   const { t } = useTranslation();
   const { refreshSettings, isUpdating } = useSettings();
+  const kind = cliKind(state.selectedProviderId);
   const unavailable = !state.useSameAsPostProcess &&
     state.selectedProviderId?.startsWith("cli_") && !state.selectedProvider;
   const allowInsecureHttp = Boolean(
@@ -97,7 +101,7 @@ export const LlmConfigSection: React.FC<LlmConfigSectionProps> = ({
       ) : null}
 
       {/* If state has useSameAsPostProcess and it's true, show notice and hide rest */}
-      {unavailable ? null : state.useSameAsPostProcess ? (
+      {unavailable ? <CliUnavailable /> : state.useSameAsPostProcess ? (
         <SettingContainer
           title=""
           description=""
@@ -115,11 +119,13 @@ export const LlmConfigSection: React.FC<LlmConfigSectionProps> = ({
             <p
               className={`text-xs ${state.inheritedPostProcessStatus.className}`}
             >
-              {state.inheritedPostProcessStatus.label}
+              <button type="button" className="underline" onClick={() => openCliSettings("postprocessing")}>
+                {state.inheritedPostProcessStatus.label}
+              </button>
             </p>
           </div>
         </SettingContainer>
-      ) : (
+      ) : kind ? <CliProviderSettings kind={kind} state={state} /> : (
         <>
           {state.isAppleProvider ? (
             <SettingContainer

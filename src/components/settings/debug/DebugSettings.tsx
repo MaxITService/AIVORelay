@@ -1,3 +1,5 @@
+import { cliSettings, requiresOptIn } from "@/lib/subscriptionCli";
+import { openCliSettings } from "../post-processing/CliStatusPanel";
 import React, { useEffect, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { type } from "@tauri-apps/plugin-os";
@@ -39,6 +41,8 @@ export const DebugSettings: React.FC = () => {
     refreshSettings,
     updateRemoteSttUnsafeLogSecrets,
   } = useSettings();
+  const [cliOptIn, setCliOptIn] = useState(false);
+  useEffect(() => { void requiresOptIn().then(setCliOptIn).catch(() => {}); }, []);
   const pushToTalk = getSetting("push_to_talk");
   const isLinux = type() === "linux";
   const isWindows = type() === "windows";
@@ -172,6 +176,20 @@ export const DebugSettings: React.FC = () => {
             </p>
           </div>
         </div>
+
+        {cliOptIn && <SettingContainer id="settings-beta-cli-post-processing"
+          title={t("settings.debug.experimentalFeatures.cliPostProcessing.title")}
+          description={t("settings.debug.experimentalFeatures.cliPostProcessing.description")}
+          descriptionMode="inline" grouped>
+          <div className="flex items-center gap-3">
+            <button type="button" className="text-sm underline" onClick={() => openCliSettings("postprocessing")}>
+              {t("settings.postProcessing.cli.openProvider")}
+            </button>
+            <ToggleSwitch checked={cliSettings(settings)?.beta_cli_post_processing_enabled ?? false}
+              disabled={isUpdating("beta_cli_post_processing_enabled")}
+              onChange={enabled => void updateSetting("beta_cli_post_processing_enabled" as any, enabled)} />
+          </div>
+        </SettingContainer>}
 
         {notesAvailable && (
           <>

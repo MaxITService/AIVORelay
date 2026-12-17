@@ -70,7 +70,11 @@ export const SessionNoticeChip: React.FC = () => {
           }}>{actions[notice.source]?.label}</button>}
           {notice.target && <button type="button" className="mt-2 underline" onClick={() => {
             const section = notice.target === "postprocessing" ? "postprocessing" : notice.target === "models" ? "models" : notice.target === "transcribe" ? "transcribeFile" : "general";
-            useNavigationStore.getState().setSection(section); setOpen(false);
+            if (section === "postprocessing") {
+              navigateToSettingsAnchor({ activateSection: () => useNavigationStore.getState().setSection(section),
+                targetId: "post_processing-llm-provider" });
+            } else useNavigationStore.getState().setSection(section);
+            setOpen(false);
           }}>{t("notices.openSettings")}</button>}
         </div>
         <button type="button" className="self-start p-1" aria-label={t("notices.dismiss")} onClick={() => remove(notice.id)}><X className="h-4 w-4" /></button>

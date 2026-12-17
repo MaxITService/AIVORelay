@@ -241,12 +241,29 @@ async fn http(req: &Request, route: &Route, key: String, sink: &mut (dyn Sink + 
 // frame resets inactivity. Neither frames nor retries renew the hard deadline.
 type Frame = Option<String>;
 
-// The adapter owns checkout and its lease. Do not start an audio worker for text.
-async fn run_cli(req: Arc<Request>, _ready: bool, _pieces: tokio::sync::mpsc::Sender<Frame>)
+async fn run_cli(app: AppHandle, req: Arc<Request>, ready: bool, pieces: tokio::sync::mpsc::Sender<Frame>)
     -> Result<Answer, CliError>
 {
-    let _ = (&req.recording, &req.profile);
-    Err(CliError::Disabled)
+    use crate::managers::subscription_cli::{pool, codex::TextError, status};
+    let kind = CliKind::Codex;
+    let check = || {
+        if req.cancel.is_cancelled() { return Err(CliError::Cancelled); }
+        if catalog::kind(&req.provider.id) != Some(kind) { return Err(CliError::Disabled); }
+        status::selected(&get_settings(&app), status::CliSurface::PostProcessing, kind).map(|_| ())
+    };
+    check()?;
+    let spec = pool::SessionSpec::text(req.model.trim().into(), req.system.clone(), false);
+    let reason = pool::StartReason { owner: pool::Owner::PostProcess, trigger: pool::Trigger::OnDemand,
+        profile: req.profile.clone() };
+    let mut lease = pool::acquire(req.recording.map(pool::text_key), spec, reason, req.cancel.clone()).await
+        .map_err(|e| e.downcast_ref::<TextError>().map_or(CliError::Protocol, |e| e.0))?;
+    let (session, thread) = lease.text().map_err(|_| CliError::Unsafe)?;
+    check()?;
+    pieces.send(None).await.map_err(|_| CliError::Cancelled)?;
+    let (content, first_token_at) = session.run_text(thread, &req.user, ready, req.stream, &pieces).await?;
+    pool::recycle(lease).await;
+    Ok(Answer { route: Route::new(req.provider.clone(), req.model.clone()), content: Some(content),
+        streamed: req.stream, first_token_at, truncated: false, effective_reasoning: None })
 }
 
 struct Turn(tauri::async_runtime::JoinHandle<Result<Answer, CliError>>);
@@ -297,7 +314,7 @@ async fn dispatch(app: &AppHandle, s: &AppSettings, req: Arc<Request>, mut route
     let attempt = async {
         if tokio::time::Instant::now() >= prepare_by { return Err(CliError::Timeout); }
         let (tx, rx) = tokio::sync::mpsc::channel(16);
-        let mut turn = Turn(tauri::async_runtime::spawn(run_cli(req.clone(), fallback.is_some(), tx)));
+        let mut turn = Turn(tauri::async_runtime::spawn(run_cli(app.clone(), req.clone(), fallback.is_some(), tx)));
         drain(rx, &req.cancel, sink, prepare_by).await?;
         (&mut turn.0).await.map_err(|_| CliError::Protocol)?
     };
@@ -308,7 +325,7 @@ async fn dispatch(app: &AppHandle, s: &AppSettings, req: Arc<Request>, mut route
     };
     let Some((api, key)) = fallback else { return Err(route.fail(code, None)); };
     let current = get_settings(app);
-    if !catalog::allowed(&current, k) { return Err(route.fail(CliError::Disabled, None)); }
+    if catalog::kind(&current.post_process_provider_id) != Some(k) || !catalog::allowed(&current, k) { return Err(route.fail(CliError::Disabled, None)); }
     let api = prepare_fallback(&current, k, api, code, &req.cancel, sink)
         .ok_or_else(|| route.fail(code, None))?;
     tokio::time::timeout(Duration::from_secs(120), http(&req, &api, key, sink)).await

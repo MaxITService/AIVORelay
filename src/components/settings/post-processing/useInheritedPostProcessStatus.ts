@@ -1,3 +1,4 @@
+import { cliKind, cliSettings, reportKey, useCliReports } from "@/lib/subscriptionCli";
 import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
@@ -79,12 +80,15 @@ export const useInheritedPostProcessStatus =
       };
     }, [isAppleProvider, localApiKey, providerId]);
 
+    const kind = cliKind(providerId);
+    const path = kind ? cliSettings(settings)?.post_process_cli?.[kind].path ?? null : null;
+    const report = useCliReports(state => kind ? state[reportKey(kind, "post_processing", path)] : undefined);
     const hasApiKey =
       isAppleProvider ||
       Boolean(localApiKey) ||
       (secureKeyStatus?.providerId === providerId && secureKeyStatus.hasKey);
     const hasModel = isAppleProvider || Boolean(model);
-    const isReady = Boolean(provider && hasModel && hasApiKey);
+    const isReady = Boolean(provider && hasModel && (kind ? report?.status === "ready" : hasApiKey));
     const details = provider
       ? [provider.label, isAppleProvider ? "" : model].filter(Boolean).join(" · ")
       : "";
@@ -94,6 +98,10 @@ export const useInheritedPostProcessStatus =
     );
     const statusLabel = !provider && providerId.startsWith("cli_")
       ? t("settings.postProcessing.cli.unavailable")
+      : kind
+      ? [details, t("settings.postProcessing.cli.experimental"), report
+          ? t("settings.postProcessing.cli.status." + report.status)
+          : t("settings.postProcessing.cli.unchecked")].join(" · ")
       : isReady
       ? details
       : t("settings.postProcessing.api.inherited.notSet", "Not set");

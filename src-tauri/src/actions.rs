@@ -2218,6 +2218,15 @@ fn post_process_warmup_feature(
     if !settings.post_process_connection_warmup {
         return None;
     }
+    processing_feature(settings, binding_id, profile, force_post_process)
+}
+
+fn processing_feature(
+    settings: &AppSettings, binding_id: &str, profile: Option<&TranscriptionProfile>, force_post_process: bool,
+) -> Option<LlmFeature> {
+    if binding_id == "voice_command" {
+        return None;
+    }
     if binding_id == "ai_replace_selection" {
         let provider = settings.active_ai_replace_provider()?;
         return (!settings.ai_replace_model(&provider.id).trim().is_empty())
@@ -2242,11 +2251,43 @@ fn post_process_warmup_feature(
 /// Opens the LLM connection in the background while the user speaks. Never
 /// delays or fails the recording; a failed warm-up only leaves a debug log.
 fn maybe_warm_post_process_connection(
+    recording: u64,
     settings: &AppSettings,
     binding_id: &str,
     profile: Option<&TranscriptionProfile>,
     force_post_process: bool,
 ) {
+    use crate::managers::subscription_cli::{catalog, pool};
+    let feature = if binding_id == "voice_command" && settings.voice_command_llm_fallback {
+        Some(LlmFeature::VoiceCommand)
+    } else {
+        processing_feature(settings, binding_id, profile, force_post_process)
+    };
+    if let Some(feature) = feature {
+        let provider = match feature {
+            LlmFeature::AiReplace => settings.active_ai_replace_provider(),
+            LlmFeature::VoiceCommand => settings.active_voice_command_provider(),
+            LlmFeature::PostProcessing => settings.active_post_process_provider(),
+        };
+        if let Some(provider) = provider.filter(|p| catalog::reserved(&p.id)) {
+            let kind = crate::settings::CliKind::Codex;
+            if catalog::kind(&provider.id) != Some(kind) || !catalog::allowed(settings, kind) { return; }
+            let model = match feature {
+                LlmFeature::AiReplace => settings.ai_replace_model(&provider.id),
+                LlmFeature::VoiceCommand => settings.voice_command_model(&provider.id),
+                LlmFeature::PostProcessing => profile.and_then(|p| p.llm_model_override.clone())
+                    .filter(|m| !m.trim().is_empty())
+                    .or_else(|| settings.post_process_models.get(&provider.id).cloned()).unwrap_or_default(),
+            };
+            let Ok(model) = catalog::model_id(&model) else { return };
+            let spec = pool::SessionSpec::text(model.into(), None, !matches!(feature, LlmFeature::PostProcessing));
+            pool::begin(pool::text_key(recording), spec, pool::StartReason {
+                owner: pool::Owner::PostProcess, trigger: pool::Trigger::Dictation,
+                profile: profile.map(|p| p.id.clone()),
+            });
+            return;
+        }
+    }
     let Some(feature) = post_process_warmup_feature(settings, binding_id, profile, force_post_process)
     else {
         return;
@@ -2472,6 +2513,8 @@ impl FinishGuard {
             return;
         }
         self.finished = true;
+        use crate::managers::subscription_cli::pool;
+        pool::release_unclaimed(pool::text_key(self.operation_id));
         crate::managers::astra_stt::release_dictation_warmup(self.operation_id);
 
         debug!(
@@ -3132,6 +3175,7 @@ fn start_recording_with_feedback_with_settings(
         // Register cancel shortcut now that recording is confirmed
         session.register_cancel_shortcut();
         maybe_warm_post_process_connection(
+            operation_id,
             &settings,
             binding_id,
             captured_profile,

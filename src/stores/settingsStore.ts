@@ -637,6 +637,8 @@ settingUpdaters.error_overlay_auto_hide_ms = (value) =>
   invoke("change_lazy_stream_close_setting", { enabled: Boolean(value) });
 (settingUpdaters as any).native_region_capture_mode = (value: any) =>
   invoke("change_native_region_capture_mode_setting", { mode: value });
+(settingUpdaters as any).beta_cli_post_processing_enabled = (enabled: boolean) =>
+  invoke("change_beta_cli_post_processing_enabled_setting", { enabled });
 (settingUpdaters as any).beta_voice_commands_enabled = (value: any) =>
   invoke("change_beta_voice_commands_enabled_setting", { enabled: value });
 (settingUpdaters as any).beta_notes_enabled = (value: any) =>
@@ -1362,6 +1364,7 @@ export const useSettingsStore = create<SettingsStore>()(
           ) {
             throw new Error(String((result as any).error));
           }
+          if (String(key) === "beta_cli_post_processing_enabled") await get().refreshSettings();
           if (needsValidation) {
             set((state) => ({
               settings: state.settings ? { ...state.settings, [key]: value } : null,
@@ -1579,7 +1582,7 @@ export const useSettingsStore = create<SettingsStore>()(
 
       setUpdating(updateKey, true);
 
-      if (settings) {
+      if (settings && !providerId.startsWith("cli_")) {
         set((state) => ({
           settings: state.settings
             ? { ...state.settings, post_process_provider_id: providerId }
@@ -1592,7 +1595,8 @@ export const useSettingsStore = create<SettingsStore>()(
       setPostProcessModelOptions(providerId, null);
 
       try {
-        await commands.setPostProcessProvider(providerId);
+        const result = await commands.setPostProcessProvider(providerId);
+        if (result.status === "error") throw new Error(result.error);
         await refreshSettings();
       } catch (error) {
         console.error("Failed to set post-process provider:", error);
