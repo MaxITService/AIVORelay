@@ -1,3 +1,5 @@
+import { cliModels } from "@/lib/subscriptionCli";
+import { useTranslation } from "react-i18next";
 import { useCallback, useMemo, useState } from "react";
 import { useSettings } from "../../../hooks/useSettings";
 import { commands, type PostProcessProvider } from "@/bindings";
@@ -45,6 +47,7 @@ export const usePostProcessProviderState = (): PostProcessProviderState => {
     postProcessModelOptions,
   } = useSettings();
 
+  const { t } = useTranslation();
   const enabled = getActiveProfilePostProcessingEnabled(settings);
 
   // Settings are guaranteed to have providers after migration
@@ -73,9 +76,9 @@ export const usePostProcessProviderState = (): PostProcessProviderState => {
   const providerOptions = useMemo<DropdownOption[]>(() => {
     return providers.map((provider) => ({
       value: provider.id,
-      label: provider.label,
+      label: provider.id.startsWith("cli_") ? provider.label + " · " + t("settings.postProcessing.cli.experimental") : provider.label,
     }));
-  }, [providers]);
+  }, [providers, t]);
 
   const handleProviderSelect = useCallback(
     async (providerId: string) => {
@@ -180,11 +183,12 @@ export const usePostProcessProviderState = (): PostProcessProviderState => {
   );
 
   const handleRefreshModels = useCallback(() => {
-    if (isAppleProvider) return;
+    if (isAppleProvider || selectedProviderId.startsWith("cli_")) return;
     void fetchPostProcessModels(selectedProviderId);
   }, [fetchPostProcessModels, isAppleProvider, selectedProviderId]);
 
-  const availableModelsRaw = postProcessModelOptions[selectedProviderId] || [];
+  const availableModelsRaw = selectedProviderId.startsWith("cli_")
+    ? cliModels(selectedProviderId, providers) : postProcessModelOptions[selectedProviderId] || [];
 
   const modelOptions = useMemo<ModelOption[]>(() => {
     const seen = new Set<string>();

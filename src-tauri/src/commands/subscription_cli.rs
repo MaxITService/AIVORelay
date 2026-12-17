@@ -32,9 +32,10 @@ pub fn set_post_process_cli_options(app: AppHandle, kind: CliKind, mut options: 
     let mut settings = get_settings(&app);
     selected(&settings, CliSurface::PostProcessing, kind).map_err(|_| "disabled")?;
     options.path = path_option(options.path)?;
-    // Fail closed until the API fallback validator and dispatcher land together.
-    if options.api_fallback.is_some() {
-        return Err("disabled".into());
+    if let Some(api) = &options.api_fallback {
+        catalog::require_api(&api.provider_id)?;
+        catalog::model_id(&api.model)?;
+        if api.provider_id.trim().is_empty() { return Err("unsafe".into()); }
     }
     let cli = &mut settings.post_process_cli;
     match kind {
@@ -59,9 +60,15 @@ pub fn set_astra_codex_path(app: AppHandle, path: Option<String>) -> Result<(), 
 pub async fn check_subscription_cli(
     app: AppHandle, surface: CliSurface, kind: CliKind, force: bool,
 ) -> Result<CliReport, String> {
-    CHECKS.check(|| get_settings(&app), surface, kind, force, &StatusRunner).await
+    let report = CHECKS.check(|| get_settings(&app), surface, kind, force, &StatusRunner).await
         .map_err(|error| match error {
-            catalog::CliError::Disabled => "disabled".into(),
-            _ => "cancelled".into(),
-        })
+            catalog::CliError::Disabled => "disabled".to_owned(),
+            _ => "cancelled".to_owned(),
+        })?;
+    if force && surface == CliSurface::PostProcessing && kind == CliKind::Codex
+        && report.status == crate::managers::subscription_cli::status::CliStatus::Ready
+    {
+        crate::managers::subscription_cli::pool::text_auth_restored();
+    }
+    Ok(report)
 }

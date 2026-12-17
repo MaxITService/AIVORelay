@@ -58,7 +58,7 @@ export const useVoiceCommandProviderState = (): VoiceCommandProviderState => {
   const inheritedPostProcessStatus = useInheritedPostProcessStatus();
 
   const providers = useMemo(
-    () => settings?.post_process_providers.filter((p) => !p.id.startsWith("cli_")) ?? [],
+    () => settings?.post_process_providers?.filter((p) => !p.id.startsWith("cli_")) ?? [],
     [settings?.post_process_providers],
   );
 

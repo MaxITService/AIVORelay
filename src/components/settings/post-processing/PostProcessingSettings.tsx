@@ -762,7 +762,7 @@ export const PostProcessingSettings: React.FC = () => {
 
       <SettingsGroup id="settings-postprocess-api" title={t("settings.postProcessing.api.title")}>
         <PostProcessingSettingsApi />
-        <ConnectionWarmupToggle />
+        {!settings?.post_process_provider_id?.startsWith("cli_") && <ConnectionWarmupToggle />}
       </SettingsGroup>
 
       <PostProcessingBenchmarkComponent />

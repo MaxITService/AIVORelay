@@ -11,6 +11,8 @@ import {
   type TranscriptionProfile,
   type UpdateTranscriptionProfilePayload,
 } from "@/bindings";
+import { AstraCliSettings } from "../post-processing/CliStatusPanel";
+import { CliProcessMode } from "../post-processing/CliProcessMode";
 import { navigateToSettingsAnchor } from "@/lib/anchorNavigation";
 import { getTranscriptionProfileAnchorId } from "@/lib/transcriptionProfileNavigation";
 import {
@@ -2281,89 +2283,16 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
               )}
 
               {currentRemoteInterface === "astra_codex" && (
-                <SettingContainer
-                  title={t(
-                    "settings.advanced.remoteStt.astra.codexProcessMode.title",
-                    "Codex process",
-                  )}
-                  description={t(
-                    "settings.advanced.remoteStt.astra.codexProcessMode.description",
-                    "When the Codex process runs. Start on press (default): it starts when you press the dictation key and stops after each dictation. Stop when idle: it starts at your first dictation and stops after the chosen number of minutes without dictation. Always running: it starts with AivoRelay. A running process makes dictation start faster. Either way each dictation opens its own session, and audio is sent when you release the key. Applies to all profiles and models.",
-                  )}
-                  descriptionMode={descriptionMode}
-                  grouped={grouped}
-                  layout="stacked"
-                >
-                  <Select
-                    value={astraCodexProcessMode}
-                    options={[
-                      {
-                        value: "on_press",
-                        label: t(
-                          "settings.advanced.remoteStt.astra.codexProcessMode.onPress",
-                          "Start on press",
-                        ),
-                      },
-                      {
-                        value: "idle_timeout",
-                        label: t(
-                          "settings.advanced.remoteStt.astra.codexProcessMode.idleTimeout",
-                          "Stop when idle",
-                        ),
-                      },
-                      {
-                        value: "always",
-                        label: t(
-                          "settings.advanced.remoteStt.astra.codexProcessMode.always",
-                          "Always running",
-                        ),
-                      },
-                    ]}
-                    onChange={(value) =>
-                      value &&
-                      void updateSetting(
-                        "astra_codex_process_mode" as any,
-                        value as any,
-                        { throwOnError: true },
-                      ).catch((error) => toast.error(String(error)))
-                    }
-                    disabled={isUpdating("astra_codex_process_mode")}
-                    isClearable={false}
-                    className="w-full"
-                  />
-                </SettingContainer>
+                <CliProcessMode
+                  astra grouped={grouped} descriptionMode={descriptionMode}
+                  mode={astraCodexProcessMode} minutes={astraCodexIdleTimeoutInput}
+                  disabled={isUpdating("astra_codex_process_mode")}
+                  onMode={(value) => void updateSetting("astra_codex_process_mode" as any, value as any,
+                    { throwOnError: true }).catch((error) => toast.error(String(error)))}
+                  onMinutes={setAstraCodexIdleTimeoutInput}
+                  onBlur={handleAstraCodexIdleTimeoutBlur}
+                />
               )}
-
-              {currentRemoteInterface === "astra_codex" &&
-                astraCodexProcessMode === "idle_timeout" && (
-                  <SettingContainer
-                    title={t(
-                      "settings.advanced.remoteStt.astra.codexIdleTimeout.title",
-                      "Stop after idle minutes",
-                    )}
-                    description={t(
-                      "settings.advanced.remoteStt.astra.codexIdleTimeout.description",
-                      "Minutes without dictation before the Codex process stops (1–240).",
-                    )}
-                    descriptionMode={descriptionMode}
-                    grouped={grouped}
-                    layout="stacked"
-                  >
-                    <PersistentHintInput
-                      type="number"
-                      value={astraCodexIdleTimeoutInput}
-                      onChange={(event) =>
-                        setAstraCodexIdleTimeoutInput(event.target.value)
-                      }
-                      onBlur={handleAstraCodexIdleTimeoutBlur}
-                      min={1}
-                      max={240}
-                      hint="10"
-                      hintClassName="right-8"
-                      inputPaddingClassName="pr-20"
-                    />
-                  </SettingContainer>
-                )}
 
               {currentRemoteInterface === "astra_codex" && (
                 <ToggleSwitch
@@ -4362,25 +4291,8 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
               layout="stacked"
             >
               <div className="flex flex-col gap-2 rounded-lg border border-mid-gray/30 bg-mid-gray/5 p-3 text-xs text-text/80">
-                <p>
-                  {t(
-                    "settings.advanced.remoteStt.codex.instructions",
-                    "Install the Codex CLI, run `codex login` in a terminal and sign in with ChatGPT, then check sign-in here.",
-                  )}
-                </p>
                 {canEditCredentials && remoteContext.globalRemotePreset === "codex" ? (
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={handleTestConnection}
-                      disabled={connectionStatus === "checking"}
-                    >
-                      {connectionStatus === "checking"
-                        ? t("settings.advanced.remoteStt.connection.testing")
-                        : t("settings.advanced.remoteStt.codex.check", "Check sign-in")}
-                    </Button>
-                  </div>
+                  <AstraCliSettings />
                 ) : (
                   <p className="text-amber-100">
                     {t(
@@ -4388,11 +4300,6 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                       "Select Codex in the Default profile to check sign-in.",
                     )}
                   </p>
-                )}
-                {connectionMessage && (
-                  <span className={connectionStatus === "success" ? "text-green-400" : "text-red-400"}>
-                    {connectionMessage}
-                  </span>
                 )}
               </div>
             </SettingContainer>

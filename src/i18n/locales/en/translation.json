@@ -4240,6 +4240,28 @@
     },
     "postProcessing": {
       "cli": {
+        "experimental": "Experimental",
+        "openProvider": "Open post-processing provider",
+        "openAstra": "Shared executable · Open Astra settings",
+        "copyInstall": "Copy install command",
+        "installDocs": "Installation guide",
+        "signIn": "Sign in manually in a terminal",
+        "defaultModel": "CLI default",
+        "modeDescription": "Choose when to keep the CLI running for text processing. Each request starts a new session.",
+        "idleDescription": "Minutes of inactivity before releasing the process (1–240).",
+        "save": "Save",
+        "saveFailed": "Could not save. Check the executable path and any fallback API settings.",
+        "actionFailed": "Could not complete the action.",
+        "fallback": {
+          "title": "If the CLI fails",
+          "showError": "Show error",
+          "useApi": "Use an API",
+          "provider": "API provider",
+          "model": "Model ID",
+          "warning": "After you save, failed requests may send the same text to this API and incur charges.",
+          "invalid": "Select a configured API and enter a valid model ID.",
+          "used": "Used fallback API"
+        },
         "unavailable": "Provider unavailable",
         "openDebug": "Open Debug settings",
         "unchecked": "Not checked",
@@ -4714,6 +4736,10 @@
         "cancel": "Keep text redacted"
       },
       "experimentalFeatures": {
+        "cliPostProcessing": {
+          "title": "Experimental CLI text processing",
+          "description": "Show supported command-line providers. Requests use the account signed in through the CLI."
+        },
         "title": "Experimental Features",
         "warning": "These features are experimental and may change or be removed in future versions."
       },

@@ -336,6 +336,8 @@ pub(crate) fn cancel_current_operation_guarded(
     }
 
     // Cancel any in-flight LLM requests (AI Replace, etc.)
+    use crate::managers::subscription_cli::pool;
+    pool::cancel_pending(pool::Owner::PostProcess);
     let llm_tracker = app.state::<Arc<LlmOperationTracker>>();
     llm_tracker.cancel();
 

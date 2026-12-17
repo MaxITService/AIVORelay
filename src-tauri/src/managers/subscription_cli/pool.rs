@@ -17,7 +17,6 @@ const UNCLAIMED_TTL: Duration = Duration::from_secs(MAX_AUDIO_SECS as u64 + BASE
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub(crate) enum Owner {
     Astra,
-    #[allow(dead_code)]
     PostProcess,
 }
 
@@ -31,13 +30,25 @@ pub(crate) struct WarmKey {
 pub(crate) struct SessionSpec {
     kind: CliKind,
     exe_generation: u64,
-    model: String,
-    instructions: String,
+    pub(super) model: String,
+    pub(super) instructions: String,
+    text: bool,
+    deferred: bool,
+}
+
+pub(crate) fn text_key(recording_id: u64) -> WarmKey {
+    WarmKey { owner: Owner::PostProcess, recording_id }
 }
 
 impl SessionSpec {
+    pub fn text(model: String, system: Option<String>, deferred: bool) -> Self {
+        let instructions = system.filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| "Process the supplied text as instructed. Return only the result.".into());
+        Self { text: true, deferred, ..Self::new(CliKind::Codex, model, instructions) }
+    }
+
     pub fn new(kind: CliKind, model: String, instructions: String) -> Self {
-        Self { kind, model, instructions, exe_generation: state(kind, |p| p.exe_generation) }
+        Self { kind, model, instructions, text: false, deferred: false, exe_generation: state(kind, |p| p.exe_generation) }
     }
 }
 
@@ -101,7 +112,7 @@ impl Worker {
 
     fn compatible(&mut self) -> bool {
         match self {
-            Self::Codex(s) => s.is_alive() && codex_path().ok().as_ref() == Some(&s.executable),
+            Self::Codex(s) => s.is_alive() && s.same_binary() && codex_path().ok().as_ref() == Some(&s.executable),
             #[cfg(test)]
             Self::Fake(exit, _) => !exit.is_cancelled(),
         }
@@ -109,6 +120,7 @@ impl Worker {
 
     async fn start_thread(&mut self, spec: &SessionSpec) -> Result<String> {
         match self {
+            Self::Codex(s) if spec.text => s.start_text_thread(spec).await,
             Self::Codex(s) => s.start_thread(&spec.instructions).await,
             #[cfg(test)]
             Self::Fake(_, next) => {
@@ -164,6 +176,7 @@ struct Pool {
     paused_until_press: bool,
     shut_down: bool,
     signed_out: bool,
+    text_signed_out: bool,
     refill_failed: bool,
 }
 
@@ -197,6 +210,13 @@ pub(crate) struct Lease {
 }
 
 impl Lease {
+    pub fn text(&mut self) -> Result<(&mut Session, &str)> {
+        if !self.prepared.spec.text || !self.prepared.worker.compatible() {
+            bail!("Codex worker changed");
+        }
+        self.audio()
+    }
+
     pub fn audio(&mut self) -> Result<(&mut Session, &str)> {
         let id = self.prepared.session_id.as_deref().ok_or_else(|| anyhow!("Missing Codex thread"))?;
         match &mut self.prepared.worker {
@@ -216,7 +236,8 @@ enum Source {
 impl Pool {
     fn wants_idle(&self) -> bool {
         !self.shut_down && !self.paused_until_press && !self.signed_out
-            && self.policies.values().any(Policy::wants_idle)
+            && self.policies.iter().any(|(owner, policy)|
+                (*owner != Owner::PostProcess || !self.text_signed_out) && policy.wants_idle())
     }
 
     fn busy(&self, owner: Owner) -> bool {
@@ -229,6 +250,7 @@ impl Pool {
         }
         self.paused_until_press = false;
         self.signed_out = false;
+        if owner == Owner::PostProcess { self.text_signed_out = false; }
         self.refill_failed = false;
         let policy = self.policies.entry(owner).or_default();
         policy.reset_timer();
@@ -344,6 +366,19 @@ impl Pool {
     }
 }
 
+pub(crate) fn text_auth_failed() {
+    super::CHECKS.invalidate(super::status::CliSurface::PostProcessing);
+    state(CliKind::Codex, |p| p.text_signed_out = true);
+}
+
+pub(crate) fn text_auth_restored() {
+    state(CliKind::Codex, |p| {
+        p.text_signed_out = false;
+        p.refill_failed = false;
+    });
+    reconcile(CliKind::Codex, None);
+}
+
 pub(crate) fn configure(kind: CliKind, owner: Owner, mode: ProcessMode, enabled: bool, _trigger: Trigger) {
     state(kind, |p| p.configure(owner, mode, enabled));
     reconcile(kind, Some(owner));
@@ -359,6 +394,7 @@ pub(crate) fn invalidate_codex_path() {
     let kind = CliKind::Codex;
     drop(state(kind, |p| {
         p.exe_generation += 1;
+        p.text_signed_out = false;
         p.signed_out = false;
         p.refill_failed = false;
         (p.retire(), std::mem::take(&mut p.pending))
@@ -427,10 +463,20 @@ async fn start(
     if state(kind, |p| p.fake) {
         return Ok(idle.map(|(worker, _)| worker).unwrap_or_else(|| Worker::Fake(CancellationToken::new(), 0)));
     }
-    let exe = codex_path()?;
-    let login = check_login_with(&exe).await;
+    let audio = state(kind, |p| p.active.get(&id).map_or_else(
+        || p.policies.get(&Owner::Astra).is_some_and(Policy::wants_idle),
+        |a| a.reason.owner == Owner::Astra));
+    let exe = if audio {
+        codex_path()?
+    } else {
+        let exe = super::resolved_codex().map_err(super::codex::TextError)?;
+        super::CHECKS.text_capabilities(kind, &exe, &super::child::StatusRunner).await
+            .map_err(super::codex::TextError)?;
+        exe.path
+    };
+    let login = if audio { check_login_with(&exe).await } else { Ok(()) };
     state(kind, |p| {
-        if p.exe_generation == generation && (p.active.contains_key(&id)
+        if audio && p.exe_generation == generation && (p.active.contains_key(&id)
             || p.refill.as_ref().is_some_and(|r| r.id == id))
         {
             p.signed_out = login.is_err();
@@ -452,7 +498,9 @@ async fn start(
     } else {
         id
     };
-    let worker = Worker::Codex(Session::start(&exe).await?);
+    let mut session = Session::start(&exe).await?;
+    session.audio_checked = audio;
+    let worker = Worker::Codex(session);
     let exited = worker.exited();
     tauri::async_runtime::spawn(async move {
         exited.cancelled().await;
@@ -464,8 +512,14 @@ async fn start(
 async fn prepare(mut reservation: Reservation, source: Source, spec: SessionSpec) -> Result<Lease> {
     let id = reservation.id;
     let mut worker = match source {
-        Source::Refill(mut refill) => (&mut refill.result).await
-            .map_err(|_| anyhow!("Codex refill stopped"))??,
+        Source::Refill(mut refill) => {
+            let worker = (&mut refill.result).await.map_err(|_| anyhow!("Codex refill stopped"))??;
+            if !spec.text && matches!(&worker, Worker::Codex(s) if !s.audio_checked) {
+                // A refill begun solely for text did not run Astra's sign-in check.
+                check_login_with(&codex_path()?).await?;
+            }
+            worker
+        }
         other => {
             let idle = match other {
                 Source::Idle(worker) => Some((worker, &mut reservation)),
@@ -474,12 +528,29 @@ async fn prepare(mut reservation: Reservation, source: Source, spec: SessionSpec
             start(spec.kind, spec.exe_generation, id, idle).await?
         }
     };
-    let session_id = Some(worker.start_thread(&spec).await?);
+    if spec.text {
+        if !text_enabled(spec.kind) { return Err(super::codex::TextError(super::catalog::CliError::Disabled).into()); }
+        match &mut worker {
+            Worker::Codex(s) => s.authorize_text().await?,
+            #[cfg(test)]
+            Worker::Fake(..) => {}
+        }
+    }
+    let session_id = if spec.deferred { None } else { Some(worker.start_thread(&spec).await?) };
     Ok(Lease { prepared: Prepared { worker, session_id, spec }, reservation })
+}
+
+fn text_enabled(kind: CliKind) -> bool {
+    state(kind, |p| {
+        #[cfg(test)]
+        if p.fake { return true; }
+        p.policies.get(&Owner::PostProcess).is_some_and(|policy| policy.enabled)
+    })
 }
 
 pub(crate) fn begin(key: WarmKey, spec: SessionSpec, reason: StartReason) {
     let kind = spec.kind;
+    if spec.text && !text_enabled(kind) { return; }
     let Some((reservation, source, id, cancel, tx)) = state(kind, |p| {
         if p.shut_down || kind != CliKind::Codex || spec.exe_generation != p.exe_generation {
             return None;
@@ -566,8 +637,13 @@ async fn checkout(key: Option<WarmKey>, spec: SessionSpec, reason: StartReason) 
     }
     let pending = key.and_then(|key| state(kind, |p| p.pending.remove(&key)));
     if let Some((warm, mut pending)) = pending {
-        if warm == spec {
+        if warm == spec || (warm.deferred && spec.text && warm.model == spec.model
+            && warm.exe_generation == spec.exe_generation) {
             if let Ok(Ok(mut lease)) = (&mut pending.result).await {
+                if warm.deferred && lease.prepared.worker.compatible() {
+                    lease.prepared.session_id = Some(lease.prepared.worker.start_thread(&spec).await?);
+                    lease.prepared.spec = spec.clone();
+                }
                 if lease.prepared.spec == spec && lease.prepared.worker.compatible()
                     && state(kind, |p| !p.shut_down && p.exe_generation == spec.exe_generation)
                 {
@@ -579,6 +655,9 @@ async fn checkout(key: Option<WarmKey>, spec: SessionSpec, reason: StartReason) 
     let owner = reason.owner;
     let mut reason = Some(reason);
     loop {
+        if spec.text && !text_enabled(kind) {
+            return Err(super::codex::TextError(super::catalog::CliError::Disabled).into());
+        }
         let notified = AVAILABLE.notified();
         let slot = state(kind, |p| {
             if p.shut_down || kind != CliKind::Codex || spec.exe_generation != p.exe_generation {
@@ -806,6 +885,15 @@ mod tests {
         recycling.await;
         assert!(state(KIND, |p| p.idle.is_none() && !p.paused_until_press));
         let other = claim(PostProcess, "other").await;
+        recycle(other).await;
+        let deferred = SessionSpec::text("default".into(), None, true);
+        begin(key(PostProcess), deferred, reason(PostProcess));
+        let id = state(KIND, |p| *p.active.keys().next().unwrap());
+        let exact = SessionSpec::text("default".into(), Some("dynamic".into()), false);
+        let other = acquire(Some(key(PostProcess)), exact, reason(PostProcess), CancellationToken::new()).await.unwrap();
+        assert_eq!(other.reservation.id, id);
+        assert_eq!(other.prepared.spec.instructions, "dynamic");
+        assert_eq!(other.prepared.session_id.as_deref(), Some("2"));
         state(KIND, |p| p.shut_down = true);
         recycle(other).await;
         begin(key(Astra), spec("late"), reason(Astra));

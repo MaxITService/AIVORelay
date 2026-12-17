@@ -1,3 +1,4 @@
+import { cliModels } from "@/lib/subscriptionCli";
 import React, { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Plus, Trash2, ChevronDown, ChevronUp, Globe, Check, RefreshCw, Pencil } from "lucide-react";
@@ -588,9 +589,10 @@ export const TranscriptionProfiles: React.FC = () => {
   const currentLlmProviderId = settings?.post_process_provider_id || "";
 
   const llmModelOptions = useMemo<ModelOption[]>(() => {
-    const models = postProcessModelOptions[currentLlmProviderId] || [];
+    const models = currentLlmProviderId.startsWith("cli_")
+      ? cliModels(currentLlmProviderId, settings?.post_process_providers) : postProcessModelOptions[currentLlmProviderId] || [];
     return models.map((m) => ({ value: m, label: m }));
-  }, [postProcessModelOptions, currentLlmProviderId]);
+  }, [postProcessModelOptions, currentLlmProviderId, settings?.post_process_providers]);
   const llmModelSortKey = `profile-llm-models:${currentLlmProviderId}`;
 
   const globalLlmModel =
@@ -625,7 +627,7 @@ export const TranscriptionProfiles: React.FC = () => {
   );
 
   const handleRefreshModels = useCallback(async () => {
-    if (!currentLlmProviderId || currentLlmProviderId === APPLE_PROVIDER_ID)
+    if (!currentLlmProviderId || currentLlmProviderId.startsWith("cli_") || currentLlmProviderId === APPLE_PROVIDER_ID)
       return;
     setIsFetchingModels(true);
     try {
