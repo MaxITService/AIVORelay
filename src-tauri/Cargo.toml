@@ -67,7 +67,7 @@ libc = "0.2"
 log = "0.4.25"
 env_filter = "0.1.0"
 tokio = { version = "1.43.0", features = ["rt-multi-thread", "time", "sync", "net", "process", "io-util"] }
-tokio-util = "0.7"
+tokio-util = { version = "0.7", features = ["rt"] }
 vad-rs = { git = "https://github.com/cjpais/vad-rs", default-features = false }
 earshot = "1.2.2"
 enigo = "0.6.1"
@@ -150,6 +150,8 @@ windows = { version = "0.61.3", features = [
   "Win32_System_LibraryLoader",
   "Win32_System_RestartManager",
   "Win32_System_Threading",
+  "Win32_System_JobObjects",
+  "Win32_System_Diagnostics_ToolHelp",
   "Win32_Security",
   "Win32_Security_Cryptography",
   "Win32_System_Variant",
