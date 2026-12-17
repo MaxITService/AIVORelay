@@ -4241,7 +4241,30 @@
     "postProcessing": {
       "cli": {
         "unavailable": "Provider unavailable",
-        "openDebug": "Open Debug settings"
+        "openDebug": "Open Debug settings",
+        "unchecked": "Not checked",
+        "checking": "Checking CLI…",
+        "path": "CLI executable",
+        "auto": "Detect automatically",
+        "browse": "Browse…",
+        "resolvedPath": "Resolved path",
+        "version": "Version",
+        "recheck": "Recheck",
+        "source": {
+          "manual": "Manual selection",
+          "path": "PATH",
+          "npm": "npm",
+          "pnpm": "pnpm",
+          "bun": "Bun",
+          "vendor": "Default installation folder"
+        },
+        "status": {
+          "not_found": "CLI not found. Install it or use Browse to select the executable.",
+          "found_not_runnable": "Couldn’t run or verify the CLI. Use Browse to select the native executable.",
+          "found_not_signed_in": "Sign in to the CLI with a supported account, then select Recheck.",
+          "version_too_old": "This CLI lacks required features. Update it and select Recheck.",
+          "ready": "Ready"
+        }
       },
       "title": "LLM Post Processing",
       "help": {
