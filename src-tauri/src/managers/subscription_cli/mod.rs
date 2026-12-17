@@ -1,3 +1,4 @@
+mod acp;
 pub(crate) mod catalog;
 pub(crate) mod child;
 pub(crate) mod codex;
@@ -34,6 +35,7 @@ pub(crate) fn configure(s: &AppSettings) {
     let mut config = CONFIG.write().unwrap();
     let changed = config.as_ref().is_none_or(|old| old.options != next.options || old.claude_model != next.claude_model
         || old.provider != next.provider || old.opt_in != next.opt_in);
+    let agy_changed = config.as_ref().is_some_and(|old| old.options.antigravity.path != next.options.antigravity.path);
     let claude_changed = config.as_ref().is_some_and(|old| old.options.claude.path != next.options.claude.path
         || old.claude_model != next.claude_model);
     let initial = config.is_none();
@@ -48,7 +50,8 @@ pub(crate) fn configure(s: &AppSettings) {
     }
     *config = Some(next);
     drop(config);
-    for (kind, options) in [(CliKind::Codex, &s.post_process_cli.codex), (CliKind::Claude, &s.post_process_cli.claude)] {
+    for (kind, options) in [(CliKind::Codex, &s.post_process_cli.codex), (CliKind::Claude, &s.post_process_cli.claude),
+        (CliKind::Antigravity, &s.post_process_cli.antigravity)] {
         if !changed || !catalog::released(kind) { continue; }
         use crate::settings::AstraCodexProcessMode as Mode;
         let mode = match options.process_mode {
@@ -61,6 +64,9 @@ pub(crate) fn configure(s: &AppSettings) {
         pool::configure(kind, pool::Owner::PostProcess, mode,
             status::selected(s, CliSurface::PostProcessing, kind).is_ok(),
             if initial { pool::Trigger::AppStart } else { pool::Trigger::SettingsChange });
+    }
+    if agy_changed {
+        pool::invalidate_path(CliKind::Antigravity);
     }
     if claude_changed {
         pool::invalidate_path(CliKind::Claude);
@@ -83,7 +89,7 @@ fn resolved(kind: CliKind) -> Result<discovery::ResolvedExe, catalog::CliError> 
         .and_then(|c| match kind {
             CliKind::Codex => c.options.codex.path.clone(),
             CliKind::Claude => c.options.claude.path.clone(),
-            CliKind::Antigravity => None,
+            CliKind::Antigravity => c.options.antigravity.path.clone(),
         });
     discovery::resolve(kind, path.as_deref().map(std::path::Path::new))
 }

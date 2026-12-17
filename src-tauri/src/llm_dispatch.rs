@@ -260,6 +260,10 @@ async fn run_cli(app: AppHandle, req: Arc<Request>, ready: bool, pieces: tokio::
     pieces.send(None).await.map_err(|_| CliError::Cancelled)?;
     let (content, first_token_at, truncated) = if kind == CliKind::Claude {
         lease.run_claude(req.system.as_deref(), &req.user, req.stream, &pieces).await?
+    } else if kind == CliKind::Antigravity {
+        let answer = lease.run_acp(req.system.as_deref(), &req.user, req.stream, &pieces).await?;
+        pool::recycle(lease).await;
+        answer
     } else {
         let (session, thread) = lease.text().map_err(|_| CliError::Unsafe)?;
         let (content, first) = session.run_text(thread, &req.user, ready, req.stream, &pieces).await?;

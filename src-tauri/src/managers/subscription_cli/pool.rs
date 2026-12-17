@@ -107,6 +107,7 @@ impl Policy {
 
 enum Worker {
     Codex(Session),
+    Antigravity(super::acp::Session),
     Claude(super::claude::Session),
     #[cfg(test)]
     Fake(CancellationToken, usize),
@@ -115,6 +116,7 @@ enum Worker {
 impl Worker {
     fn exited(&self) -> CancellationToken {
         match self {
+            Self::Antigravity(s) => s.exited(),
             Self::Claude(s) => s.exited(),
             Self::Codex(s) => s.exited(),
             #[cfg(test)]
@@ -124,6 +126,7 @@ impl Worker {
 
     fn compatible(&mut self) -> bool {
         match self {
+            Self::Antigravity(s) => s.compatible(),
             Self::Claude(s) => s.compatible(),
             Self::Codex(s) => s.is_alive() && s.same_binary() && codex_path().ok().as_ref() == Some(&s.executable),
             #[cfg(test)]
@@ -133,6 +136,7 @@ impl Worker {
 
     async fn start_thread(&mut self, spec: &SessionSpec) -> Result<String> {
         match self {
+            Self::Antigravity(s) => Ok(s.prepare(&spec.model).await.map_err(super::codex::TextError)?),
             Self::Claude(_) => bail!("Claude has no thread"),
             Self::Codex(s) if spec.text => s.start_text_thread(spec).await,
             Self::Codex(s) => s.start_thread(&spec.instructions).await,
@@ -230,6 +234,16 @@ pub(crate) struct Lease {
 }
 
 impl Lease {
+    pub async fn run_acp(&mut self, system: Option<&str>, user: &str, stream: bool,
+        tx: &tokio::sync::mpsc::Sender<Option<String>>,
+    ) -> Result<(String, Option<std::time::Instant>, bool), super::catalog::CliError> {
+        let Worker::Antigravity(session) = &mut self.prepared.worker else {
+            return Err(super::catalog::CliError::Unsafe);
+        };
+        let id = self.prepared.session_id.as_deref().ok_or(super::catalog::CliError::Unsafe)?;
+        session.run_text(id, system, user, stream, tx).await
+    }
+
     pub async fn run_claude(self, system: Option<&str>, user: &str, stream: bool,
         tx: &tokio::sync::mpsc::Sender<Option<String>>,
     ) -> Result<(String, Option<std::time::Instant>, bool), super::catalog::CliError> {
@@ -251,6 +265,7 @@ impl Lease {
         let id = self.prepared.session_id.as_deref().ok_or_else(|| anyhow!("Missing Codex thread"))?;
         match &mut self.prepared.worker {
             Worker::Codex(s) => Ok((s, id)),
+            Worker::Antigravity(_) => bail!("Antigravity has no audio"),
             Worker::Claude(_) => bail!("Claude has no audio"),
             #[cfg(test)]
             Worker::Fake(..) => bail!("Fake worker has no audio"),
@@ -578,7 +593,7 @@ fn reconcile(kind: CliKind, released: Option<Owner>) {
     let (timer, retired, launch) = state(kind, |p| {
         let timer = released.and_then(|owner| p.timer(owner).map(|t| (owner, t)));
         let retired = (!p.wants_idle()).then(|| p.retire());
-        let launch = if kind != CliKind::Antigravity && p.wants_idle() && !p.refill_failed
+        let launch = if p.wants_idle() && !p.refill_failed
             && p.idle.is_none() && p.refill.is_none() && p.active.is_empty() && p.pending.is_empty()
         {
             p.next_id = next_instance();
@@ -658,6 +673,11 @@ async fn start(
     } else {
         id
     };
+    if kind == CliKind::Antigravity {
+        let session = super::acp::Session::start(&exe).await.map_err(super::codex::TextError)?;
+        spawned(kind, Some(id), session.pid(), session.exited());
+        return Ok(Worker::Antigravity(session));
+    }
     if kind == CliKind::Claude {
         let default_model = || super::CONFIG.read().unwrap().as_ref().map(|c| c.claude_model.clone()).unwrap_or_default();
         let model = model.map(str::to_owned).unwrap_or_else(default_model);
@@ -696,7 +716,7 @@ async fn prepare(mut reservation: Reservation, source: Source, spec: SessionSpec
     if spec.text {
         if !text_enabled(spec.kind) { return Err(super::codex::TextError(super::catalog::CliError::Disabled).into()); }
         match &mut worker {
-            Worker::Claude(_) => {}
+            Worker::Claude(_) | Worker::Antigravity(_) => {}
             Worker::Codex(s) => s.authorize_text().await?,
             #[cfg(test)]
             Worker::Fake(..) => {}
@@ -719,7 +739,7 @@ pub(crate) fn begin(key: WarmKey, spec: SessionSpec, reason: StartReason) {
     let kind = spec.kind;
     if spec.text && !text_enabled(kind) { return; }
     let Some((reservation, source, id, cancel, tx)) = state(kind, |p| {
-        if p.shut_down || kind == CliKind::Antigravity || spec.exe_generation != p.exe_generation {
+        if p.shut_down || spec.exe_generation != p.exe_generation {
             return None;
         }
         if matches!(reason.trigger, Trigger::Dictation) {
@@ -779,12 +799,18 @@ fn remove_pending(kind: CliKind, key: WarmKey, generation: Option<u64>) {
 
 pub(crate) fn release_unclaimed(key: WarmKey) {
     remove_pending(CliKind::Codex, key, None);
-    if key.owner == Owner::PostProcess { remove_pending(CliKind::Claude, key, None); }
+    if key.owner == Owner::PostProcess {
+        remove_pending(CliKind::Claude, key, None);
+        remove_pending(CliKind::Antigravity, key, None);
+    }
 }
 
 pub(crate) fn cancel_pending(owner: Owner) {
     cancel_kind(CliKind::Codex, owner);
-    if owner == Owner::PostProcess { cancel_kind(CliKind::Claude, owner); }
+    if owner == Owner::PostProcess {
+        cancel_kind(CliKind::Claude, owner);
+        cancel_kind(CliKind::Antigravity, owner);
+    }
 }
 
 pub(super) fn cancel_kind(kind: CliKind, owner: Owner) {
@@ -838,7 +864,7 @@ async fn checkout(key: Option<WarmKey>, spec: SessionSpec, reason: StartReason) 
         }
         let notified = AVAILABLE.notified();
         let slot = state(kind, |p| {
-            if p.shut_down || kind == CliKind::Antigravity || spec.exe_generation != p.exe_generation {
+            if p.shut_down || spec.exe_generation != p.exe_generation {
                 bail!("Codex configuration changed or app is closing");
             }
             Ok((!p.busy(owner)).then(|| p.reserve(kind, reason.take().unwrap())))
@@ -861,6 +887,11 @@ pub(crate) async fn recycle(mut lease: Lease) {
     let Some(thread) = lease.prepared.session_id.take() else { return };
     match &mut lease.prepared.worker {
         Worker::Claude(_) => return,
+        Worker::Antigravity(s) => {
+            if !matches!(tokio::time::timeout(Duration::from_secs(5), s.close(&thread)).await, Ok(Ok(()))) {
+                return;
+            }
+        }
         Worker::Codex(s) => {
             if s.unsubscribe(&thread).await.is_err() {
                 return;
