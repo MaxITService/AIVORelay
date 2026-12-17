@@ -12,14 +12,14 @@
 //! The whole transcript is returned only when the provider reports a completed
 //! answer; incomplete or truncated answers are errors, never partial text.
 
-mod codex;
+pub(super) mod codex;
 mod pool;
 
 pub(crate) use codex::{check_login, codex_path};
 pub(crate) use pool::ProcessMode as CodexProcessMode;
 pub(crate) use pool::{
     begin_dictation_warmup, cancel_dictation_warmups, release_dictation_warmup,
-    invalidate_codex_path, set_codex_process_mode, shutdown_codex, with_dictation_recording,
+    invalidate_codex_path, initialize_codex_process_mode, set_codex_process_mode, shutdown_codex, with_dictation_recording,
 };
 
 use crate::audio_toolkit::encode_wav_bytes;
@@ -51,7 +51,7 @@ pub(crate) const MAX_AUDIO_LABEL: &str = "19.5 minutes";
 #[cfg(test)]
 const MAX_INLINE_AUDIO_BYTES: usize = 50 * 1024 * 1024;
 /// Fixed processing allowance on top of the audio duration.
-const BASE_TIMEOUT_SECS: u64 = 90;
+pub(super) const BASE_TIMEOUT_SECS: u64 = 90;
 /// Successful responses carry only text; anything larger is rejected.
 const MAX_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
 /// Error bodies are only parsed for a message.

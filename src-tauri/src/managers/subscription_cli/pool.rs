@@ -1,0 +1,844 @@
+//! One process slot per active owner, one shared idle process per CLI.
+//! All IO, task launches and drops of pending leases happen outside POOLS.
+use super::codex::{check_login_with, codex_path, Session};
+use crate::managers::astra_stt::{BASE_TIMEOUT_SECS, MAX_AUDIO_SECS};
+use crate::settings::CliKind;
+use anyhow::{anyhow, bail, Result};
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex};
+use std::time::Duration;
+use tokio::sync::{oneshot, Notify};
+use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
+
+const WARMUP_TIMEOUT: Duration = Duration::from_secs(60);
+const UNCLAIMED_TTL: Duration = Duration::from_secs(MAX_AUDIO_SECS as u64 + BASE_TIMEOUT_SECS);
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(crate) enum Owner {
+    Astra,
+    #[allow(dead_code)]
+    PostProcess,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(crate) struct WarmKey {
+    pub owner: Owner,
+    pub recording_id: u64,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct SessionSpec {
+    kind: CliKind,
+    exe_generation: u64,
+    model: String,
+    instructions: String,
+}
+
+impl SessionSpec {
+    pub fn new(kind: CliKind, model: String, instructions: String) -> Self {
+        Self { kind, model, instructions, exe_generation: state(kind, |p| p.exe_generation) }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Trigger {
+    AppStart,
+    SettingsChange,
+    Dictation,
+    OnDemand,
+}
+
+pub(crate) struct StartReason {
+    pub owner: Owner,
+    pub trigger: Trigger,
+    #[allow(dead_code)]
+    pub profile: Option<String>,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub(crate) enum ProcessMode {
+    #[default]
+    OnPress,
+    IdleTimeout(Duration),
+    Always,
+}
+
+#[derive(Default)]
+struct Policy {
+    enabled: bool,
+    mode: ProcessMode,
+    deadline: Option<Instant>,
+    timer_generation: u64,
+    armed: bool,
+}
+
+impl Policy {
+    fn reset_timer(&mut self) {
+        self.timer_generation += 1;
+        self.deadline = None;
+    }
+
+    fn wants_idle(&self) -> bool {
+        self.enabled && (self.mode == ProcessMode::Always || self.armed)
+    }
+}
+
+enum Worker {
+    Codex(Session),
+    #[cfg(test)]
+    Fake(CancellationToken, usize),
+}
+
+impl Worker {
+    fn exited(&self) -> CancellationToken {
+        match self {
+            Self::Codex(s) => s.exited(),
+            #[cfg(test)]
+            Self::Fake(exit, _) => exit.clone(),
+        }
+    }
+
+    fn compatible(&mut self) -> bool {
+        match self {
+            Self::Codex(s) => s.is_alive() && codex_path().ok().as_ref() == Some(&s.executable),
+            #[cfg(test)]
+            Self::Fake(exit, _) => !exit.is_cancelled(),
+        }
+    }
+
+    async fn start_thread(&mut self, spec: &SessionSpec) -> Result<String> {
+        match self {
+            Self::Codex(s) => s.start_thread(&spec.instructions).await,
+            #[cfg(test)]
+            Self::Fake(_, next) => {
+                *next += 1;
+                Ok(next.to_string())
+            }
+        }
+    }
+}
+
+struct Prepared {
+    worker: Worker,
+    session_id: Option<String>,
+    spec: SessionSpec,
+}
+
+struct Pending<T> {
+    id: u64,
+    cancel: CancellationToken,
+    result: oneshot::Receiver<Result<T>>,
+}
+
+impl<T> Pending<T> {
+    fn new(id: u64) -> (Self, oneshot::Sender<Result<T>>) {
+        let (tx, result) = oneshot::channel();
+        (Self { id, cancel: CancellationToken::new(), result }, tx)
+    }
+}
+
+impl<T> Drop for Pending<T> {
+    fn drop(&mut self) {
+        self.cancel.cancel();
+    }
+}
+
+struct Active {
+    reason: StartReason,
+    drain: bool,
+}
+
+#[derive(Default)]
+struct Pool {
+    #[cfg(test)]
+    fake: bool,
+    policies: HashMap<Owner, Policy>,
+    idle: Option<(u64, Worker)>,
+    refill: Option<Pending<Worker>>,
+    pending: HashMap<WarmKey, (SessionSpec, Pending<Lease>)>,
+    active: HashMap<u64, Active>,
+    next_id: u64,
+    stop_generation: u64,
+    exe_generation: u64,
+    paused_until_press: bool,
+    shut_down: bool,
+    signed_out: bool,
+    refill_failed: bool,
+}
+
+static POOLS: LazyLock<Mutex<HashMap<CliKind, Pool>>> = LazyLock::new(Default::default);
+static AVAILABLE: Notify = Notify::const_new();
+
+fn state<T>(kind: CliKind, f: impl FnOnce(&mut Pool) -> T) -> T {
+    let mut pools = POOLS.lock().unwrap_or_else(|e| e.into_inner());
+    f(pools.entry(kind).or_default())
+}
+
+struct Reservation {
+    kind: CliKind,
+    id: u64,
+    generation: u64,
+}
+
+impl Drop for Reservation {
+    fn drop(&mut self) {
+        let owner = state(self.kind, |p| p.active.remove(&self.id).map(|a| a.reason.owner));
+        if let Some(owner) = owner {
+            AVAILABLE.notify_waiters();
+            reconcile(self.kind, Some(owner));
+        }
+    }
+}
+
+pub(crate) struct Lease {
+    prepared: Prepared,
+    reservation: Reservation,
+}
+
+impl Lease {
+    pub fn audio(&mut self) -> Result<(&mut Session, &str)> {
+        let id = self.prepared.session_id.as_deref().ok_or_else(|| anyhow!("Missing Codex thread"))?;
+        match &mut self.prepared.worker {
+            Worker::Codex(s) => Ok((s, id)),
+            #[cfg(test)]
+            Worker::Fake(..) => bail!("Fake worker has no audio"),
+        }
+    }
+}
+
+enum Source {
+    Idle(Worker),
+    Refill(Pending<Worker>),
+    Cold,
+}
+
+impl Pool {
+    fn wants_idle(&self) -> bool {
+        !self.shut_down && !self.paused_until_press && !self.signed_out
+            && self.policies.values().any(Policy::wants_idle)
+    }
+
+    fn busy(&self, owner: Owner) -> bool {
+        self.active.values().any(|a| a.reason.owner == owner)
+    }
+
+    fn press(&mut self, owner: Owner) {
+        if self.shut_down {
+            return;
+        }
+        self.paused_until_press = false;
+        self.signed_out = false;
+        self.refill_failed = false;
+        let policy = self.policies.entry(owner).or_default();
+        policy.reset_timer();
+        policy.armed = policy.enabled && matches!(policy.mode, ProcessMode::IdleTimeout(_));
+    }
+
+    fn configure(&mut self, owner: Owner, mode: ProcessMode, enabled: bool) {
+        if self.shut_down {
+            return;
+        }
+        let policy = self.policies.entry(owner).or_default();
+        policy.reset_timer();
+        policy.armed = !self.paused_until_press && enabled && policy.wants_idle()
+            && matches!(mode, ProcessMode::IdleTimeout(_));
+        policy.enabled = enabled;
+        policy.mode = mode;
+        self.refill_failed = false;
+    }
+
+    fn timer(&mut self, owner: Owner) -> Option<(u64, Instant)> {
+        if self.busy(owner) || self.shut_down || self.paused_until_press {
+            return None;
+        }
+        let policy = self.policies.get_mut(&owner)?;
+        let ProcessMode::IdleTimeout(duration) = policy.mode else { return None };
+        if !policy.armed || policy.deadline.is_some() {
+            return None;
+        }
+        let deadline = Instant::now() + duration;
+        policy.deadline = Some(deadline);
+        Some((policy.timer_generation, deadline))
+    }
+
+    fn expire(&mut self, owner: Owner, generation: u64) -> bool {
+        let Some(policy) = self.policies.get_mut(&owner) else { return false };
+        if policy.timer_generation != generation || policy.deadline.is_none() {
+            return false;
+        }
+        policy.reset_timer();
+        policy.armed = false;
+        true
+    }
+
+    fn reserve(&mut self, kind: CliKind, reason: StartReason) -> (Reservation, Source) {
+        self.policies.entry(reason.owner).or_default().reset_timer();
+        self.next_id += 1;
+        let (id, source) = if let Some((id, worker)) = self.idle.take() {
+            (id, Source::Idle(worker))
+        } else if let Some(refill) = self.refill.take() {
+            (refill.id, Source::Refill(refill))
+        } else {
+            (self.next_id, Source::Cold)
+        };
+        self.active.insert(id, Active { reason, drain: self.paused_until_press });
+        (Reservation { kind, id, generation: self.exe_generation }, source)
+    }
+
+    fn accepts(&self, id: u64, generation: u64) -> bool {
+        self.wants_idle() && self.idle.is_none() && generation == self.exe_generation
+            && self.active.get(&id).is_some_and(|a| !a.drain)
+    }
+
+    fn stop(&mut self, instance: Option<u64>) -> bool {
+        if self.shut_down || instance.is_some_and(|id| {
+            !self.active.contains_key(&id) && self.idle.as_ref().map(|w| w.0) != Some(id)
+                && self.refill.as_ref().map(|r| r.id) != Some(id)
+        }) {
+            return false;
+        }
+        self.paused_until_press = true;
+        self.stop_generation += 1;
+        for policy in self.policies.values_mut() {
+            policy.reset_timer();
+            policy.armed = false;
+        }
+        for (&id, active) in &mut self.active {
+            if instance.is_none_or(|target| target == id) {
+                active.drain = true;
+            }
+        }
+        true
+    }
+
+    fn retire(&mut self) -> (Option<(u64, Worker)>, Option<Pending<Worker>>) {
+        (self.idle.take(), self.refill.take())
+    }
+
+    // A receiver taken by checkout belongs to the lease now. A replaced
+    // refill must not consume the replacement's result or mark it failed.
+    fn finish_refill(&mut self, id: u64) -> Option<(Pending<Worker>, Option<Worker>)> {
+        if self.refill.as_ref()?.id != id {
+            return None;
+        }
+        let mut refill = self.refill.take()?;
+        let mut worker = refill.result.try_recv().ok().and_then(Result::ok);
+        if self.wants_idle() && self.idle.is_none() {
+            if let Some(ready) = worker.take_if(|w| !w.exited().is_cancelled()) {
+                self.idle = Some((id, ready));
+            } else {
+                self.refill_failed = true;
+            }
+        }
+        Some((refill, worker))
+    }
+
+    fn exit(&mut self, id: u64) -> Option<(u64, Worker)> {
+        if self.idle.as_ref().is_some_and(|(current, w)| *current == id && w.exited().is_cancelled()) {
+            self.refill_failed = true;
+            self.idle.take()
+        } else {
+            None
+        }
+    }
+}
+
+pub(crate) fn configure(kind: CliKind, owner: Owner, mode: ProcessMode, enabled: bool, _trigger: Trigger) {
+    state(kind, |p| p.configure(owner, mode, enabled));
+    reconcile(kind, Some(owner));
+}
+
+#[allow(dead_code)]
+pub(crate) fn stop_temporary(kind: CliKind, instance: Option<u64>) -> bool {
+    let retired = state(kind, |p| p.stop(instance).then(|| p.retire()));
+    retired.is_some()
+}
+
+pub(crate) fn invalidate_codex_path() {
+    let kind = CliKind::Codex;
+    drop(state(kind, |p| {
+        p.exe_generation += 1;
+        p.signed_out = false;
+        p.refill_failed = false;
+        (p.retire(), std::mem::take(&mut p.pending))
+    }));
+    reconcile(kind, None);
+}
+
+pub(crate) fn shutdown_all() {
+    for kind in [CliKind::Codex, CliKind::Claude, CliKind::Antigravity] {
+        drop(state(kind, |p| {
+            p.shut_down = true;
+            (p.retire(), std::mem::take(&mut p.pending))
+        }));
+    }
+    AVAILABLE.notify_waiters();
+    // Global child supervision also closes checked-out and one-shot workers.
+    super::child::shutdown();
+}
+
+fn reconcile(kind: CliKind, released: Option<Owner>) {
+    let (timer, retired, launch) = state(kind, |p| {
+        let timer = released.and_then(|owner| p.timer(owner).map(|t| (owner, t)));
+        let retired = (!p.wants_idle()).then(|| p.retire());
+        let launch = if kind == CliKind::Codex && p.wants_idle() && !p.refill_failed
+            && p.idle.is_none() && p.refill.is_none() && p.active.is_empty() && p.pending.is_empty()
+        {
+            p.next_id += 1;
+            let (pending, tx) = Pending::new(p.next_id);
+            let launch = (pending.id, p.exe_generation, pending.cancel.clone(), tx);
+            p.refill = Some(pending);
+            Some(launch)
+        } else {
+            None
+        };
+        (timer, retired, launch)
+    });
+    drop(retired);
+    if let Some((owner, (generation, deadline))) = timer {
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep_until(deadline).await;
+            if state(kind, |p| p.expire(owner, generation)) {
+                reconcile(kind, None);
+            }
+        });
+    }
+    if let Some((id, generation, cancel, tx)) = launch {
+        tauri::async_runtime::spawn(async move {
+            let result = tokio::select! {
+                _ = cancel.cancelled() => return,
+                r = tokio::time::timeout(WARMUP_TIMEOUT, start(kind, generation, id, None)) =>
+                    r.unwrap_or_else(|_| Err(anyhow!("Codex refill timed out"))),
+            };
+            // Checkout can take the receiver at any point, including before send.
+            if tx.send(result).is_err() {
+                return;
+            }
+            drop(state(kind, |p| p.finish_refill(id)));
+        });
+    }
+}
+
+async fn start(
+    kind: CliKind, generation: u64, id: u64, idle: Option<(Worker, &mut Reservation)>,
+) -> Result<Worker> {
+    #[cfg(test)]
+    if state(kind, |p| p.fake) {
+        return Ok(idle.map(|(worker, _)| worker).unwrap_or_else(|| Worker::Fake(CancellationToken::new(), 0)));
+    }
+    let exe = codex_path()?;
+    let login = check_login_with(&exe).await;
+    state(kind, |p| {
+        if p.exe_generation == generation && (p.active.contains_key(&id)
+            || p.refill.as_ref().is_some_and(|r| r.id == id))
+        {
+            p.signed_out = login.is_err();
+        }
+    });
+    login?;
+    let id = if let Some((mut worker, slot)) = idle {
+        if worker.compatible() {
+            return Ok(worker);
+        }
+        // The dead idle child's exit or Stop must not target its replacement.
+        state(kind, |p| {
+            let active = p.active.remove(&id).expect("reserved idle process");
+            p.next_id += 1;
+            slot.id = p.next_id;
+            p.active.insert(slot.id, active);
+            slot.id
+        })
+    } else {
+        id
+    };
+    let worker = Worker::Codex(Session::start(&exe).await?);
+    let exited = worker.exited();
+    tauri::async_runtime::spawn(async move {
+        exited.cancelled().await;
+        drop(state(kind, |p| p.exit(id)));
+    });
+    Ok(worker)
+}
+
+async fn prepare(mut reservation: Reservation, source: Source, spec: SessionSpec) -> Result<Lease> {
+    let id = reservation.id;
+    let mut worker = match source {
+        Source::Refill(mut refill) => (&mut refill.result).await
+            .map_err(|_| anyhow!("Codex refill stopped"))??,
+        other => {
+            let idle = match other {
+                Source::Idle(worker) => Some((worker, &mut reservation)),
+                _ => None,
+            };
+            start(spec.kind, spec.exe_generation, id, idle).await?
+        }
+    };
+    let session_id = Some(worker.start_thread(&spec).await?);
+    Ok(Lease { prepared: Prepared { worker, session_id, spec }, reservation })
+}
+
+pub(crate) fn begin(key: WarmKey, spec: SessionSpec, reason: StartReason) {
+    let kind = spec.kind;
+    let Some((reservation, source, id, cancel, tx)) = state(kind, |p| {
+        if p.shut_down || kind != CliKind::Codex || spec.exe_generation != p.exe_generation {
+            return None;
+        }
+        if matches!(reason.trigger, Trigger::Dictation) {
+            p.press(key.owner);
+        }
+        if reason.owner != key.owner || p.busy(key.owner) || p.pending.keys().any(|k| k.owner == key.owner) {
+            return None;
+        }
+        let (reservation, source) = p.reserve(kind, reason);
+        // A reused process can serve multiple recordings. TTL identifies the
+        // reservation, not the process or the (possibly reused) recording ID.
+        let id = p.next_id;
+        let (pending, tx) = Pending::new(id);
+        let cancel = pending.cancel.clone();
+        p.pending.insert(key, (spec.clone(), pending));
+        Some((reservation, source, id, cancel, tx))
+    }) else { return };
+    let token = cancel.clone();
+    tauri::async_runtime::spawn(async move {
+        let result = tokio::select! {
+            _ = token.cancelled() => return,
+            r = tokio::time::timeout(WARMUP_TIMEOUT, prepare(reservation, source, spec)) =>
+                r.unwrap_or_else(|_| Err(anyhow!("Codex warm-up timed out"))),
+        };
+        let failed = result.is_err();
+        let _ = tx.send(result);
+        if failed {
+            remove_pending(kind, key, Some(id));
+        }
+    });
+    tauri::async_runtime::spawn(async move {
+        if wait_for_unclaimed_expiry(cancel).await {
+            remove_pending(kind, key, Some(id));
+        }
+    });
+}
+
+async fn wait_for_unclaimed_expiry(cancel: CancellationToken) -> bool {
+    tokio::select! {
+        _ = cancel.cancelled() => false,
+        _ = tokio::time::sleep(UNCLAIMED_TTL) => true,
+    }
+}
+
+fn remove_pending(kind: CliKind, key: WarmKey, generation: Option<u64>) {
+    let removed = state(kind, |p| {
+        if generation.is_some_and(|g| p.pending.get(&key).map(|w| w.1.id) != Some(g)) {
+            return None;
+        }
+        p.pending.remove(&key)
+    });
+    if removed.is_some() {
+        drop(removed);
+        reconcile(kind, None);
+    }
+}
+
+pub(crate) fn release_unclaimed(key: WarmKey) {
+    remove_pending(CliKind::Codex, key, None);
+}
+
+pub(crate) fn cancel_pending(owner: Owner) {
+    let kind = CliKind::Codex;
+    drop(state(kind, |p| p.pending.extract_if(|k, _| k.owner == owner).collect::<Vec<_>>()));
+    reconcile(kind, None);
+}
+
+pub(crate) async fn acquire(
+    key: Option<WarmKey>, spec: SessionSpec, reason: StartReason, cancel: CancellationToken,
+) -> Result<Lease> {
+    tokio::select! {
+        biased;
+        _ = cancel.cancelled() => bail!("Codex request cancelled"),
+        result = checkout(key, spec, reason) => result,
+    }
+}
+
+async fn checkout(key: Option<WarmKey>, spec: SessionSpec, reason: StartReason) -> Result<Lease> {
+    let kind = spec.kind;
+    if key.is_some_and(|k| k.owner != reason.owner) {
+        bail!("Codex recording owner changed");
+    }
+    let pending = key.and_then(|key| state(kind, |p| p.pending.remove(&key)));
+    if let Some((warm, mut pending)) = pending {
+        if warm == spec {
+            if let Ok(Ok(mut lease)) = (&mut pending.result).await {
+                if lease.prepared.spec == spec && lease.prepared.worker.compatible()
+                    && state(kind, |p| !p.shut_down && p.exe_generation == spec.exe_generation)
+                {
+                    return Ok(lease);
+                }
+            }
+        }
+    }
+    let owner = reason.owner;
+    let mut reason = Some(reason);
+    loop {
+        let notified = AVAILABLE.notified();
+        let slot = state(kind, |p| {
+            if p.shut_down || kind != CliKind::Codex || spec.exe_generation != p.exe_generation {
+                bail!("Codex configuration changed or app is closing");
+            }
+            Ok((!p.busy(owner)).then(|| p.reserve(kind, reason.take().unwrap())))
+        })?;
+        if let Some((reservation, source)) = slot {
+            return prepare(reservation, source, spec).await;
+        }
+        notified.await;
+    }
+}
+
+pub(crate) async fn recycle(mut lease: Lease) {
+    let Reservation { kind, id, generation } = lease.reservation;
+    if !state(kind, |p| p.accepts(id, generation)) {
+        return;
+    }
+    let Some(thread) = lease.prepared.session_id.take() else { return };
+    match &mut lease.prepared.worker {
+        Worker::Codex(s) => {
+            if s.unsubscribe(&thread).await.is_err() {
+                return;
+            }
+        }
+        #[cfg(test)]
+        Worker::Fake(..) => tokio::task::yield_now().await,
+    }
+    if lease.prepared.worker.compatible() {
+        let worker = lease.prepared.worker;
+        drop(state(kind, |p| {
+            if p.accepts(id, generation) && !worker.exited().is_cancelled() {
+                p.idle = Some((id, worker));
+                None
+            } else {
+                Some(worker)
+            }
+        }));
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use Owner::{Astra, PostProcess};
+    use ProcessMode::{Always, IdleTimeout, OnPress};
+
+    const KIND: CliKind = CliKind::Codex;
+
+    fn reason(owner: Owner) -> StartReason {
+        StartReason { owner, trigger: Trigger::Dictation, profile: Some("example".into()) }
+    }
+
+    fn key(owner: Owner) -> WarmKey {
+        WarmKey { owner, recording_id: 7 }
+    }
+
+    fn spec(prompt: &str) -> SessionSpec {
+        SessionSpec::new(KIND, "astra".into(), prompt.into())
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn idle_timeout_starts_on_dictation_and_ends_unless_restarted() {
+        let mut p = Pool::default();
+        p.configure(Astra, IdleTimeout(Duration::from_secs(60)), true);
+        assert!(!p.wants_idle());
+        p.signed_out = true;
+        p.press(Astra);
+        let (old, _) = p.timer(Astra).unwrap();
+        p.press(Astra);
+        let (new, deadline) = p.timer(Astra).unwrap();
+        assert_eq!(deadline, Instant::now() + Duration::from_secs(60));
+        assert!(!p.expire(Astra, old));
+        assert!(p.wants_idle());
+        assert!(p.expire(Astra, new));
+        assert!(!p.wants_idle());
+    }
+
+    #[test]
+    fn mode_changes_invalidate_old_timers_and_cancel_refills() {
+        let mut p = Pool::default();
+        p.configure(Astra, Always, true);
+        p.configure(Astra, IdleTimeout(Duration::from_secs(60)), true);
+        let (old, _) = p.timer(Astra).unwrap();
+        p.configure(PostProcess, Always, true);
+        p.configure(Astra, OnPress, true);
+        assert!(!p.expire(Astra, old));
+        assert!(p.wants_idle());
+        p.configure(PostProcess, Always, false);
+        assert!(!p.wants_idle());
+        let (refill, _) = Pending::new(1);
+        let cancel = refill.cancel.clone();
+        p.refill = Some(refill);
+        assert!(!p.stop(Some(2)));
+        assert!(p.stop(Some(1)));
+        drop(p.retire());
+        assert!(cancel.is_cancelled());
+        p.configure(Astra, Always, true);
+        assert!(!p.wants_idle());
+        p.press(PostProcess);
+        assert!(p.wants_idle());
+    }
+
+    #[test]
+    fn dropping_a_pending_warmup_cancels_it() {
+        let (pending, _) = Pending::<Lease>::new(7);
+        let cancel = pending.cancel.clone();
+        drop(pending);
+        assert!(cancel.is_cancelled());
+    }
+
+    #[test]
+    fn idle_is_accepted_only_when_keep_alive_wants_one() {
+        let mut p = Pool::default();
+        p.active.insert(3, Active { reason: reason(Astra), drain: false });
+        assert!(!p.accepts(3, 0));
+        p.configure(Astra, Always, true);
+        assert!(p.accepts(3, 0));
+        p.signed_out = true;
+        assert!(!p.accepts(3, 0));
+        p.press(Astra);
+        p.exe_generation += 1;
+        assert!(!p.accepts(3, 0));
+        let exit = CancellationToken::new();
+        p.idle = Some((4, Worker::Fake(exit.clone(), 0)));
+        assert!(!p.accepts(3, 1));
+        assert!(p.exit(3).is_none());
+        exit.cancel();
+        assert!(p.exit(4).is_some());
+        assert!(p.refill_failed);
+        p.shut_down = true;
+        p.press(Astra);
+        assert!(!p.accepts(3, 1));
+        assert!(!p.stop(None));
+    }
+
+    #[test]
+    fn stale_refill_cannot_replace_or_consume_new_worker() {
+        let mut p = Pool::default();
+        p.configure(Astra, Always, true);
+        let (first, tx) = Pending::new(1);
+        p.refill = Some(first);
+        assert!(p.stop(Some(1)));
+        drop(p.retire());
+        assert!(tx.send(Ok(Worker::Fake(CancellationToken::new(), 0))).is_err());
+        p.press(Astra);
+        let (replacement, tx) = Pending::new(2);
+        p.refill = Some(replacement);
+        assert!(tx.send(Ok(Worker::Fake(CancellationToken::new(), 0))).is_ok());
+        assert!(p.finish_refill(1).is_none());
+        drop(p.finish_refill(2));
+        assert_eq!(p.idle.as_ref().unwrap().0, 2);
+        assert!(!p.refill_failed);
+    }
+
+    async fn claim(owner: Owner, prompt: &str) -> Lease {
+        acquire(Some(key(owner)), spec(prompt), reason(owner), CancellationToken::new()).await.unwrap()
+    }
+
+    // One scenario owns the global registry. Only fake workers may be created.
+    #[tokio::test]
+    async fn warm_thread_is_used_only_for_the_same_prompt() {
+        state(KIND, |p| {
+            p.fake = true;
+            p.configure(Astra, Always, true);
+            p.configure(PostProcess, OnPress, true);
+        });
+        begin(key(Astra), spec("a"), reason(Astra));
+        begin(key(PostProcess), spec("b"), reason(PostProcess));
+        let warm = state(KIND, |p| {
+            assert_eq!(p.active.len(), 2);
+            p.pending[&key(Astra)].1.id
+        });
+        remove_pending(KIND, key(Astra), Some(warm + 1));
+        let a = claim(Astra, "a").await;
+        assert_eq!(a.reservation.id, warm);
+        let b = claim(PostProcess, "b ").await;
+        assert_eq!(b.prepared.spec.instructions, "b ");
+        assert!(b.reservation.id > warm + 1);
+        let cancel = CancellationToken::new();
+        let waiting = acquire(None, spec("wait"), reason(Astra), cancel.clone());
+        tokio::pin!(waiting);
+        assert!(tokio::time::timeout(Duration::from_millis(5), &mut waiting).await.is_err());
+        cancel.cancel();
+        assert!(waiting.await.is_err());
+        recycle(a).await;
+        recycle(b).await;
+        let next = claim(PostProcess, "c").await;
+        assert_eq!(next.reservation.id, warm);
+        assert_eq!(next.prepared.session_id.as_deref(), Some("2"));
+        assert!(stop_temporary(KIND, Some(warm)));
+        begin(key(Astra), spec("new"), reason(Astra));
+        recycle(next).await;
+        assert!(state(KIND, |p| p.idle.is_none()));
+        let id = state(KIND, |p| *p.active.keys().next().unwrap());
+        assert!(stop_temporary(KIND, Some(id)));
+        let warming = claim(Astra, "new").await;
+        assert_eq!(warming.reservation.id, id);
+        recycle(warming).await;
+        let demand = claim(Astra, "later").await;
+        assert!(state(KIND, |p| p.paused_until_press && !p.shut_down));
+        drop(demand);
+        // An adopted refill is no longer an unassigned process. Stop while
+        // unsubscribe is suspended and rearm before the old lease returns.
+        let (refill, tx) = Pending::new(100);
+        state(KIND, |p| {
+            p.press(Astra);
+            p.refill = Some(refill);
+        });
+        begin(key(Astra), spec("adopt"), reason(Astra));
+        assert!(tx.send(Ok(Worker::Fake(CancellationToken::new(), 0))).is_ok());
+        let adopted = claim(Astra, "adopt").await;
+        assert_eq!(adopted.reservation.id, 100);
+        let recycling = recycle(adopted);
+        tokio::pin!(recycling);
+        tokio::select! {
+            biased;
+            _ = &mut recycling => panic!("expected pending unsubscribe"),
+            _ = std::future::ready(()) => {}
+        }
+        assert!(stop_temporary(KIND, Some(100)));
+        begin(key(PostProcess), spec("other"), reason(PostProcess));
+        recycling.await;
+        assert!(state(KIND, |p| p.idle.is_none() && !p.paused_until_press));
+        let other = claim(PostProcess, "other").await;
+        state(KIND, |p| p.shut_down = true);
+        recycle(other).await;
+        begin(key(Astra), spec("late"), reason(Astra));
+        assert!(acquire(None, spec("late"), reason(Astra), CancellationToken::new()).await.is_err());
+        state(KIND, |p| {
+            assert!(p.active.is_empty() && p.idle.is_none());
+            *p = Pool::default();
+        });
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn longest_recording_keeps_its_warmup_until_processing_deadline() {
+        let deadline = Duration::from_secs(
+            (MAX_AUDIO_SECS as u64) + BASE_TIMEOUT_SECS,
+        );
+        assert_eq!(UNCLAIMED_TTL, deadline);
+
+        let task = tokio::spawn(wait_for_unclaimed_expiry(CancellationToken::new()));
+        tokio::task::yield_now().await; // the sleep is registered before time moves
+        tokio::time::advance(deadline - Duration::from_millis(1)).await;
+        tokio::task::yield_now().await;
+        assert!(!task.is_finished(), "expired before the deadline");
+        tokio::time::advance(Duration::from_millis(1)).await;
+        assert!(task.await.unwrap());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn cancelled_warmup_does_not_expire() {
+        let cancel = CancellationToken::new();
+        let task = tokio::spawn(wait_for_unclaimed_expiry(cancel.clone()));
+        tokio::task::yield_now().await;
+        tokio::time::advance(Duration::from_secs(10)).await;
+        cancel.cancel();
+        assert!(!task.await.unwrap());
+    }
+}

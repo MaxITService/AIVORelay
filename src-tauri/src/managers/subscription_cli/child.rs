@@ -50,7 +50,9 @@ impl Drop for Lease {
 
 pub struct OwnedChild {
     pub stdin: Option<ChildStdin>,
-    pub stdout: ChildStdout,
+    pub stdout: Option<ChildStdout>,
+    pub exited: CancellationToken,
+    pub workdir: std::path::PathBuf,
     _lease: Lease,
     exit: JoinHandle<Result<Option<i32>, CliError>>,
     stderr: JoinHandle<Result<Vec<u8>, CliError>>,
@@ -63,6 +65,11 @@ const FRAME_LIMIT: usize = 4 * 1024 * 1024;
 
 #[allow(dead_code)]
 pub async fn read_frame(reader: &mut (impl AsyncBufRead + Unpin)) -> Result<serde_json::Value, CliError> {
+    let frame = read_line_bounded(reader).await?;
+    serde_json::from_slice(&frame).map_err(|_| CliError::Protocol)
+}
+
+pub(super) async fn read_line_bounded(reader: &mut (impl AsyncBufRead + Unpin)) -> Result<Vec<u8>, CliError> {
     let mut frame = Vec::new();
     loop {
         let bytes = reader.fill_buf().await.map_err(|_| FAILED)?;
@@ -77,7 +84,7 @@ pub async fn read_frame(reader: &mut (impl AsyncBufRead + Unpin)) -> Result<serd
         frame.extend_from_slice(&bytes[..n]);
         reader.consume(n + usize::from(end.is_some()));
         if end.is_some() {
-            return serde_json::from_slice(&frame).map_err(|_| CliError::Protocol);
+            return Ok(frame);
         }
     }
 }
@@ -194,14 +201,18 @@ pub async fn spawn_owned(
     let stdin = child.stdin.take();
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
+    let workdir = dir.path().to_owned();
+    let exited = CancellationToken::new();
+    let signal = exited.clone();
     let exit = tokio::spawn(async move {
+        let _signal = signal.drop_guard();
         let result = supervise(child.wait(), tree, dir, cancel).await;
         drop(token);
         result
     });
     let budget = matches!(purpose, Purpose::Probe).then(|| Arc::new(AtomicUsize::new(OUTPUT_LIMIT)));
     let stderr = tokio::spawn(drain(stderr.ok_or(FAILED)?, budget.clone(), true));
-    Ok(OwnedChild { stdin, stdout: stdout.ok_or(FAILED)?, _lease: lease, exit, stderr, budget })
+    Ok(OwnedChild { stdin, stdout, exited, workdir, _lease: lease, exit, stderr, budget })
 }
 
 pub struct StatusRunner;
@@ -212,7 +223,7 @@ impl Runner for StatusRunner {
         let child = spawn_owned(exe, &args, Purpose::Probe).await?;
         drop(child.stdin);
         let (stdout, stderr, code) = tokio::try_join!(
-            drain(child.stdout, child.budget, false),
+            drain(child.stdout.ok_or(FAILED)?, child.budget, false),
             async { child.stderr.await.map_err(|_| FAILED)? },
             async { child.exit.await.map_err(|_| FAILED)? },
         )?;

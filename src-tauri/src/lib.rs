@@ -2301,7 +2301,7 @@ pub fn run(cli_args: CliArgs) {
             let app_handle = app.handle().clone();
 
             // GUI process only: headless CLI paths returned above and workers never reach setup.
-            managers::astra_stt::set_codex_process_mode(managers::astra_stt::codex_process_mode(
+            managers::astra_stt::initialize_codex_process_mode(managers::astra_stt::codex_process_mode(
                 &settings,
             ));
 
@@ -2437,7 +2437,6 @@ pub fn run(cli_args: CliArgs) {
                 // Actual exit (tray Quit, restart, last window closed without tray);
                 // close-to-tray only hides the window and never reaches here.
                 managers::astra_stt::shutdown_codex();
-                managers::subscription_cli::child::shutdown();
             }
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Reopen { .. } => {
