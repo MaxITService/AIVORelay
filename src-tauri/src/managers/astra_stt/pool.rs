@@ -99,16 +99,10 @@ fn pool() -> MutexGuard<'static, Pool> {
 pub(crate) fn set_codex_process_mode(mode: ProcessMode) {
     let released = {
         let mut p = pool();
-        if p.shut_down {
+        let Some(released) = apply_process_mode(&mut p, mode) else {
             return;
-        }
-        p.mode = mode;
-        p.idle_timer += 1;
-        match mode {
-            ProcessMode::OnPress => set_keep_alive(&mut p, false),
-            ProcessMode::Always => set_keep_alive(&mut p, true),
-            ProcessMode::IdleTimeout(_) => None,
-        }
+        };
+        released
     };
     drop(released);
     let restart_timer = {
@@ -119,6 +113,21 @@ pub(crate) fn set_codex_process_mode(mode: ProcessMode) {
         touch_idle_timer();
     }
     schedule_idle_refill();
+}
+
+/// Records the mode and invalidates running idle timers. `None` after
+/// shutdown (nothing changed); otherwise the idle session to drop outside the lock.
+fn apply_process_mode(p: &mut Pool, mode: ProcessMode) -> Option<Option<Session>> {
+    if p.shut_down {
+        return None;
+    }
+    p.mode = mode;
+    p.idle_timer += 1;
+    Some(match mode {
+        ProcessMode::OnPress => set_keep_alive(p, false),
+        ProcessMode::Always => set_keep_alive(p, true),
+        ProcessMode::IdleTimeout(_) => None,
+    })
 }
 
 /// Turns keep-alive on or off; returns the idle session to drop outside the lock.
@@ -233,11 +242,19 @@ pub(crate) fn begin_dictation_warmup(
         let _ = tx.send(warm);
     });
     tauri::async_runtime::spawn(async move {
-        tokio::select! {
-            _ = cancel.cancelled() => {}
-            _ = tokio::time::sleep(UNCLAIMED_TTL) => release_dictation_warmup(recording_id),
+        if wait_for_unclaimed_expiry(cancel).await {
+            release_dictation_warmup(recording_id);
         }
     });
+}
+
+/// Waits for the warm thread's unclaimed time to run out; false when the
+/// warm-up was cancelled first.
+async fn wait_for_unclaimed_expiry(cancel: CancellationToken) -> bool {
+    tokio::select! {
+        _ = cancel.cancelled() => false,
+        _ = tokio::time::sleep(UNCLAIMED_TTL) => true,
+    }
 }
 
 /// Drops the unclaimed warm thread of `recording_id`, if any.
@@ -527,5 +544,70 @@ mod tests {
             .await;
         assert_eq!(seen, Some(42));
         assert_eq!(current_recording(), None);
+    }
+
+    #[test]
+    fn mode_changes_invalidate_old_timers_and_cancel_refills() {
+        let mut p = Pool::default();
+        let refill = CancellationToken::new();
+        p.idle_warming = Some((1, refill.clone()));
+
+        assert!(apply_process_mode(&mut p, ProcessMode::IdleTimeout(Duration::from_secs(600))).is_some());
+        let (a, _) = arm_idle_timer(&mut p).unwrap();
+
+        // Always keeps keep-alive and the refill; the old timer cannot end it.
+        assert!(apply_process_mode(&mut p, ProcessMode::Always).is_some());
+        assert!(p.keep_alive && !refill.is_cancelled() && p.idle_warming.is_some());
+        assert!(expire_idle_timer(&mut p, a).is_none());
+        assert!(p.keep_alive);
+
+        // A newer timer is not disabled by the older generation.
+        assert!(apply_process_mode(&mut p, ProcessMode::IdleTimeout(Duration::from_secs(120))).is_some());
+        let (b, timeout) = arm_idle_timer(&mut p).unwrap();
+        assert_eq!(timeout, Duration::from_secs(120));
+        assert_ne!(a, b);
+        assert!(expire_idle_timer(&mut p, a).is_none());
+        assert!(p.keep_alive && !refill.is_cancelled());
+
+        // OnPress stops keep-alive, cancels the refill and orphans timer b.
+        assert!(apply_process_mode(&mut p, ProcessMode::OnPress).is_some());
+        assert!(!p.keep_alive && refill.is_cancelled() && p.idle_warming.is_none());
+        assert!(expire_idle_timer(&mut p, b).is_none());
+        assert_eq!(arm_idle_timer(&mut p), None);
+
+        // Same state `shutdown_codex` leaves behind: nothing takes effect anymore.
+        p.shut_down = true;
+        assert!(apply_process_mode(&mut p, ProcessMode::Always).is_none());
+        assert_eq!(p.mode, ProcessMode::OnPress);
+        assert!(!p.keep_alive && !accepts_idle(&p));
+        p.mode = ProcessMode::IdleTimeout(Duration::from_secs(60));
+        assert_eq!(arm_idle_timer(&mut p), None);
+        assert!(!p.keep_alive);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn longest_recording_keeps_its_warmup_until_processing_deadline() {
+        let deadline = Duration::from_secs(
+            (super::super::MAX_AUDIO_SECS as u64) + super::super::BASE_TIMEOUT_SECS,
+        );
+        assert_eq!(UNCLAIMED_TTL, deadline);
+
+        let task = tokio::spawn(wait_for_unclaimed_expiry(CancellationToken::new()));
+        tokio::task::yield_now().await; // the sleep is registered before time moves
+        tokio::time::advance(deadline - Duration::from_millis(1)).await;
+        tokio::task::yield_now().await;
+        assert!(!task.is_finished(), "expired before the deadline");
+        tokio::time::advance(Duration::from_millis(1)).await;
+        assert!(task.await.unwrap());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn cancelled_warmup_does_not_expire() {
+        let cancel = CancellationToken::new();
+        let task = tokio::spawn(wait_for_unclaimed_expiry(cancel.clone()));
+        tokio::task::yield_now().await;
+        tokio::time::advance(Duration::from_secs(10)).await;
+        cancel.cancel();
+        assert!(!task.await.unwrap());
     }
 }

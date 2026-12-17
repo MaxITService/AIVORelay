@@ -153,11 +153,9 @@ pub(crate) async fn transcribe(
 
     match route {
         Route::Codex => {
-            let fallback = if codex_api_fallback {
-                api_fallback(settings)
-            } else {
-                None
-            };
+            let fallback = api_fallback_with(settings, codex_api_fallback, |candidate| {
+                get_remote_stt_api_key_for_request(candidate).is_ok()
+            });
             let fallback_ready = fallback.is_some();
             let request = async {
                 match pool::current_recording() {
@@ -199,8 +197,16 @@ pub(crate) async fn transcribe(
     }
 }
 
-/// Settings for the first Astra API route with a saved key: OpenAI, then OpenRouter.
-fn api_fallback(settings: &RemoteSttSettings) -> Option<(Route, RemoteSttSettings)> {
+/// Settings for the first Astra API route with a saved key: OpenAI, then
+/// OpenRouter. Nothing is looked up unless the fallback is `enabled`.
+fn api_fallback_with(
+    settings: &RemoteSttSettings,
+    enabled: bool,
+    mut has_key: impl FnMut(&RemoteSttSettings) -> bool,
+) -> Option<(Route, RemoteSttSettings)> {
+    if !enabled {
+        return None;
+    }
     [
         (Route::OpenAi, REMOTE_STT_PRESET_OPENAI, REMOTE_STT_OPENAI_BASE_URL, ASTRA_MODEL),
         (Route::OpenRouter, PRESET_OPENROUTER, LLM_OPENROUTER_BASE_URL, ROUTER_ASTRA_MODEL),
@@ -213,9 +219,7 @@ fn api_fallback(settings: &RemoteSttSettings) -> Option<(Route, RemoteSttSetting
             model_id: model.to_string(),
             ..settings.clone()
         };
-        get_remote_stt_api_key_for_request(&candidate)
-            .is_ok()
-            .then_some((route, candidate))
+        has_key(&candidate).then_some((route, candidate))
     })
 }
 
@@ -637,5 +641,65 @@ mod tests {
         assert!(parse_openrouter_response(&choice_error).is_err());
 
         assert!(parse_openrouter_response(&json!({ "choices": [] })).is_err());
+    }
+
+    #[test]
+    fn fallback_selection_respects_opt_in_and_key_priority() {
+        let mut original = settings("codex", ASTRA_MODEL);
+        original.debug_capture = true;
+        // (enabled, openai key, openrouter key) -> (route, lookups)
+        let cases = [
+            (false, true, true, None, vec![]),
+            (true, true, true, Some(Route::OpenAi), vec!["openai"]),
+            (true, false, true, Some(Route::OpenRouter), vec!["openai", "openrouter"]),
+            (true, false, false, None, vec!["openai", "openrouter"]),
+        ];
+        for (enabled, openai_key, openrouter_key, expected, expected_lookups) in cases {
+            let mut lookups = Vec::new();
+            let picked = api_fallback_with(&original, enabled, |candidate| {
+                lookups.push(candidate.provider_preset.clone());
+                match candidate.provider_preset.as_str() {
+                    "openai" => openai_key,
+                    "openrouter" => openrouter_key,
+                    _ => false,
+                }
+            });
+            assert_eq!(lookups, expected_lookups, "enabled={enabled}");
+            assert_eq!(picked.as_ref().map(|(route, _)| *route), expected);
+            if let Some((route, fallback)) = picked {
+                let (preset, url, model) = match route {
+                    Route::OpenAi => ("openai", REMOTE_STT_OPENAI_BASE_URL, ASTRA_MODEL),
+                    _ => ("openrouter", LLM_OPENROUTER_BASE_URL, ROUTER_ASTRA_MODEL),
+                };
+                assert_eq!(fallback.provider_preset, preset);
+                assert_eq!(fallback.base_url, url);
+                assert_eq!(fallback.model_id, model);
+                assert!(fallback.debug_capture, "other settings are carried over");
+            }
+            assert_eq!(original.provider_preset, "codex");
+            assert_eq!(original.base_url, "");
+            assert_eq!(original.model_id, ASTRA_MODEL);
+        }
+    }
+
+    #[test]
+    fn process_mode_follows_the_saved_settings() {
+        use crate::settings::AstraCodexProcessMode as Mode;
+        let mode_of = |mode: Option<Mode>, minutes: u32| {
+            let mut app = crate::settings::get_default_settings();
+            app.astra_codex_process_mode = mode;
+            app.astra_codex_idle_timeout_minutes = minutes;
+            codex_process_mode(&app)
+        };
+        assert_eq!(mode_of(None, 10), CodexProcessMode::OnPress);
+        assert_eq!(mode_of(Some(Mode::OnPress), 10), CodexProcessMode::OnPress);
+        assert_eq!(mode_of(Some(Mode::Always), 10), CodexProcessMode::Always);
+        for (minutes, secs) in [(0, 60), (10, 600), (u32::MAX, 240 * 60)] {
+            assert_eq!(
+                mode_of(Some(Mode::IdleTimeout), minutes),
+                CodexProcessMode::IdleTimeout(Duration::from_secs(secs)),
+                "{minutes} minutes"
+            );
+        }
     }
 }
