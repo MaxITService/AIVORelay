@@ -1,5 +1,7 @@
 pub(crate) mod catalog;
 pub(crate) mod child;
+pub(crate) mod codex;
+pub(crate) mod pool;
 pub(crate) mod discovery;
 pub(crate) mod status;
 

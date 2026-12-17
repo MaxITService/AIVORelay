@@ -10240,6 +10240,7 @@ impl ShortcutAction for TranscribeAction {
         {
             crate::managers::astra_stt::begin_dictation_warmup(
                 recording_operation_id,
+                profile.map(|p| p.id.clone()),
                 &settings.remote_stt,
                 crate::settings::resolve_astra_prompt_for_profile(&settings, profile),
             );
