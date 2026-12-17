@@ -19,6 +19,7 @@ pub mod tts_history;
 pub mod voice_activation_button;
 pub mod voice_command;
 
+use crate::managers::subscription_cli::catalog;
 use crate::settings::{
     clamp_dictation_stats_count, get_settings,
     take_settings_store_reset_notice as take_settings_store_reset_notice_flag, write_settings,
@@ -177,6 +178,7 @@ pub fn set_plaintext_key_storage(enabled: bool, folder: Option<String>) -> Resul
 #[specta::specta]
 pub fn get_app_settings(app: AppHandle) -> Result<AppSettings, String> {
     let mut settings = get_settings(&app);
+    catalog::inject_allowed(&mut settings);
 
     // Windows stores these keys in Credential Manager. Legacy plaintext values
     // must never be returned to the webview, including when migration failed.
@@ -563,7 +565,7 @@ pub fn llm_has_stored_api_key(
     provider_id: String,
 ) -> Result<bool, String> {
     let provider_id = provider_id.trim();
-    if provider_id.is_empty() {
+    if provider_id.is_empty() || catalog::reserved(provider_id) {
         return Ok(false);
     }
 

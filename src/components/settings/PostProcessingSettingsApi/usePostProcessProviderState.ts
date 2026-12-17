@@ -57,7 +57,7 @@ export const usePostProcessProviderState = (): PostProcessProviderState => {
   const selectedProvider = useMemo(() => {
     return (
       providers.find((provider) => provider.id === selectedProviderId) ||
-      providers[0]
+      (selectedProviderId.startsWith("cli_") ? undefined : providers[0])
     );
   }, [providers, selectedProviderId]);
 
@@ -101,7 +101,7 @@ export const usePostProcessProviderState = (): PostProcessProviderState => {
       // a previous provider/base_url can persist and silently 404 at runtime.
       // Skip when the provider isn't configured yet (no API key / empty base URL)
       // to avoid unnecessary backend errors.
-      if (providerId !== APPLE_PROVIDER_ID) {
+      if (providerId !== APPLE_PROVIDER_ID && !providerId.startsWith("cli_")) {
         const provider = providers.find((p) => p.id === providerId);
         const apiKey = settings?.post_process_api_keys?.[providerId] ?? "";
         const hasBaseUrl = (provider?.base_url ?? "").trim() !== "";

@@ -14991,9 +14991,7 @@ fn resolve_voice_command_llm_request_settings(
         .llm_config_for(LlmFeature::VoiceCommand)
         .ok_or_else(|| "No LLM provider configured for Voice Commands".to_string())?;
     let provider = settings
-        .post_process_providers
-        .iter()
-        .find(|provider| provider.id == llm_config.provider_id)
+        .post_process_provider(&llm_config.provider_id)
         .cloned()
         .ok_or_else(|| "No LLM provider configured for Voice Commands".to_string())?;
 

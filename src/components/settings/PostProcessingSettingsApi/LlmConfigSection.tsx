@@ -42,6 +42,8 @@ export const LlmConfigSection: React.FC<LlmConfigSectionProps> = ({
 }) => {
   const { t } = useTranslation();
   const { refreshSettings, isUpdating } = useSettings();
+  const unavailable = !state.useSameAsPostProcess &&
+    state.selectedProviderId?.startsWith("cli_") && !state.selectedProvider;
   const allowInsecureHttp = Boolean(
     (state.selectedProvider as any)?.allow_insecure_http ?? false,
   );
@@ -74,7 +76,14 @@ export const LlmConfigSection: React.FC<LlmConfigSectionProps> = ({
       >
         <div className="flex items-center gap-2">
           <ProviderSelect
-            options={state.providerOptions}
+            options={unavailable ? [
+              ...state.providerOptions,
+              {
+                value: state.selectedProviderId,
+                label: t("settings.postProcessing.cli.unavailable"),
+                disabled: true,
+              },
+            ] : state.providerOptions}
             value={state.selectedProviderId}
             onChange={state.handleProviderSelect}
           />
@@ -88,7 +97,7 @@ export const LlmConfigSection: React.FC<LlmConfigSectionProps> = ({
       ) : null}
 
       {/* If state has useSameAsPostProcess and it's true, show notice and hide rest */}
-      {state.useSameAsPostProcess ? (
+      {unavailable ? null : state.useSameAsPostProcess ? (
         <SettingContainer
           title=""
           description=""

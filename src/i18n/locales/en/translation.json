@@ -4239,6 +4239,10 @@
       }
     },
     "postProcessing": {
+      "cli": {
+        "unavailable": "Provider unavailable",
+        "openDebug": "Open Debug settings"
+      },
       "title": "LLM Post Processing",
       "help": {
         "title": "Model Configuration",

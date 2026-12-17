@@ -57,7 +57,10 @@ export const useVoiceCommandProviderState = (): VoiceCommandProviderState => {
   } = useSettings();
   const inheritedPostProcessStatus = useInheritedPostProcessStatus();
 
-  const providers = settings?.post_process_providers || [];
+  const providers = useMemo(
+    () => settings?.post_process_providers.filter((p) => !p.id.startsWith("cli_")) ?? [],
+    [settings?.post_process_providers],
+  );
 
   // If voice_command_provider_id is null/undefined, use post-processing provider
   const useSameAsPostProcess = !settings?.voice_command_provider_id;
@@ -76,7 +79,7 @@ export const useVoiceCommandProviderState = (): VoiceCommandProviderState => {
   const selectedProvider = useMemo(() => {
     return (
       providers.find((provider) => provider.id === effectiveProviderId) ||
-      providers[0]
+      (effectiveProviderId.startsWith("cli_") ? undefined : providers[0])
     );
   }, [providers, effectiveProviderId]);
 

@@ -35,6 +35,7 @@ pub(crate) mod soniox_auth;
 pub mod soniox_stt;
 #[cfg(test)]
 mod stt_paid_tests;
+pub(crate) mod subscription_cli;
 pub mod transcription;
 pub mod tts;
 pub mod tts_history;
