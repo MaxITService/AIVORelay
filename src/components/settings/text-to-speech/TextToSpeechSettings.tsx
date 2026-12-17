@@ -1866,7 +1866,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
     () =>
       ((settings as any)?.post_process_providers as
         | Array<{ id: string; label: string }>
-        | undefined) ?? [
+        | undefined)?.filter((p) => !p.id.startsWith("cli_")) ?? [
         { id: "openai", label: "OpenAI" },
         { id: "openrouter", label: "OpenRouter" },
         { id: "anthropic", label: "Anthropic" },

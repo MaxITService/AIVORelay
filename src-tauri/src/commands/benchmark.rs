@@ -711,9 +711,7 @@ fn format_settings_snapshot(args: &SettingsSnapshotArgs<'_>) -> String {
         .unwrap_or(settings.post_process_enabled);
     if args.llm_post_processed || args.llm_post_process_requested || llm_enabled_for_profile {
         let provider_name = settings
-            .post_process_providers
-            .iter()
-            .find(|p| p.id == settings.post_process_provider_id)
+            .active_post_process_provider()
             .map(|p| p.label.as_str())
             .unwrap_or(settings.post_process_provider_id.as_str());
         let llm_model = profile

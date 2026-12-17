@@ -34,7 +34,7 @@ const WIN32_APPMODEL_ERROR_NO_PACKAGE: i32 = 15_700;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
-enum WindowsPackageIdentity {
+pub(crate) enum WindowsPackageIdentity {
     Unpackaged,
     Packaged,
     UnexpectedError(i32),
@@ -95,8 +95,12 @@ fn host_identity() -> WindowsPackageIdentity {
     })
 }
 
-fn allows_unmanaged_features(edition: AppEdition, identity: WindowsPackageIdentity) -> bool {
+pub(crate) fn allows_unmanaged_features(edition: AppEdition, identity: WindowsPackageIdentity) -> bool {
     edition == AppEdition::Standard && identity == WindowsPackageIdentity::Unpackaged
+}
+
+pub fn cli_requires_opt_in() -> bool {
+    !allows_unmanaged_features(edition(), host_identity())
 }
 
 pub fn allows_portable_storage() -> bool {

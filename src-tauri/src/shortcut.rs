@@ -1,3 +1,4 @@
+use crate::managers::subscription_cli::catalog;
 use log::{error, info, warn};
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -5470,6 +5471,7 @@ pub fn change_post_process_reasoning_enabled_setting(
     enabled: bool,
 ) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
+    catalog::require_api(&settings.post_process_provider_id)?;
     settings.post_process_reasoning_enabled = enabled;
     settings::write_settings(&app, settings);
     Ok(())
@@ -5496,6 +5498,7 @@ pub fn change_post_process_reasoning_budget_setting(
 ) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
     // Enforce minimum of 1024 per OpenRouter requirements
+    catalog::require_api(&settings.post_process_provider_id)?;
     settings.post_process_reasoning_budget = budget.max(1024);
     settings::write_settings(&app, settings);
     Ok(())
@@ -5508,6 +5511,7 @@ pub fn change_ai_replace_reasoning_enabled_setting(
     enabled: bool,
 ) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
+    catalog::require_api(settings.ai_replace_provider_id.as_deref().unwrap_or(&settings.post_process_provider_id))?;
     settings.ai_replace_reasoning_enabled = enabled;
     settings::write_settings(&app, settings);
     Ok(())
@@ -5520,6 +5524,7 @@ pub fn change_ai_replace_reasoning_budget_setting(
     budget: u32,
 ) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
+    catalog::require_api(settings.ai_replace_provider_id.as_deref().unwrap_or(&settings.post_process_provider_id))?;
     settings.ai_replace_reasoning_budget = budget.max(1024);
     settings::write_settings(&app, settings);
     Ok(())
@@ -5532,6 +5537,7 @@ pub fn change_voice_command_reasoning_enabled_setting(
     enabled: bool,
 ) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
+    catalog::require_api(settings.voice_command_provider_id.as_deref().unwrap_or(&settings.post_process_provider_id))?;
     settings.voice_command_reasoning_enabled = enabled;
     settings::write_settings(&app, settings);
     Ok(())
@@ -5544,6 +5550,7 @@ pub fn change_voice_command_reasoning_budget_setting(
     budget: u32,
 ) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
+    catalog::require_api(settings.voice_command_provider_id.as_deref().unwrap_or(&settings.post_process_provider_id))?;
     settings.voice_command_reasoning_budget = budget.max(1024);
     settings::write_settings(&app, settings);
     Ok(())
@@ -5796,6 +5803,7 @@ pub fn change_post_process_base_url_setting(
     base_url: String,
 ) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
+    catalog::require_api(&provider_id)?;
     let label = settings
         .post_process_provider(&provider_id)
         .map(|provider| provider.label.clone())
@@ -5848,6 +5856,7 @@ fn validate_provider_exists(
     settings: &settings::AppSettings,
     provider_id: &str,
 ) -> Result<(), String> {
+    catalog::require_api(provider_id)?;
     if !settings
         .post_process_providers
         .iter()
@@ -5894,20 +5903,27 @@ pub fn change_post_process_model_setting(
     model: String,
 ) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
-    validate_provider_exists(&settings, &provider_id)?;
-    settings.post_process_models.insert(provider_id, model);
-    settings::write_settings(&app, settings);
-    Ok(())
+    if catalog::checked_kind(&settings, &provider_id)?.is_some() {
+        let model = catalog::model_id(&model)?.to_owned();
+        settings.post_process_models.insert(provider_id, model);
+    } else {
+        validate_provider_exists(&settings, &provider_id)?;
+        settings.post_process_models.insert(provider_id, model);
+    }
+    settings::write_settings_checked(&app, settings)
 }
 
 #[tauri::command]
 #[specta::specta]
 pub fn set_post_process_provider(app: AppHandle, provider_id: String) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
-    validate_provider_exists(&settings, &provider_id)?;
+    if catalog::checked_kind(&settings, &provider_id)?.is_some() {
+        settings.post_process_models.entry(provider_id.clone()).or_insert_with(|| "default".into());
+    } else {
+        validate_provider_exists(&settings, &provider_id)?;
+    }
     settings.post_process_provider_id = provider_id;
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 #[tauri::command]
@@ -6946,6 +6962,9 @@ pub async fn fetch_post_process_models(
     let settings = settings::get_settings(&app);
 
     // Find the provider
+    if let Some(kind) = catalog::checked_kind(&settings, &provider_id)? {
+        return Ok(catalog::models(kind));
+    }
     let provider = settings
         .post_process_providers
         .iter()
@@ -7002,6 +7021,9 @@ pub async fn fetch_llm_models(
         .ok_or_else(|| "No provider configured for this feature".to_string())?;
 
     // Find the provider details
+    if let Some(kind) = catalog::checked_kind(&settings, &config.provider_id)? {
+        return Ok(catalog::models(kind));
+    }
     let provider = settings
         .post_process_providers
         .iter()
@@ -7043,6 +7065,7 @@ pub async fn get_model_reasoning_status(
     model: String,
 ) -> Result<crate::llm_reasoning::ModelReasoningStatus, String> {
     let settings = settings::get_settings(&app);
+    catalog::require_api(&provider_id)?;
     let provider = settings
         .post_process_providers
         .iter()
@@ -7076,6 +7099,7 @@ pub fn reset_learned_reasoning_mode(
     model: String,
 ) -> Result<(), String> {
     let settings = settings::get_settings(&app);
+    catalog::require_api(&provider_id)?;
     let provider = settings
         .post_process_providers
         .iter()

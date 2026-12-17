@@ -44,7 +44,7 @@ export const useInheritedPostProcessStatus =
     useEffect(() => {
       let cancelled = false;
 
-      if (!providerId || isAppleProvider || localApiKey) {
+      if (!providerId || providerId.startsWith("cli_") || isAppleProvider || localApiKey) {
         setSecureKeyStatus(null);
         return () => {
           cancelled = true;
@@ -92,7 +92,9 @@ export const useInheritedPostProcessStatus =
       "settings.postProcessing.api.inherited.option",
       "Same as Post-Processing",
     );
-    const statusLabel = isReady
+    const statusLabel = !provider && providerId.startsWith("cli_")
+      ? t("settings.postProcessing.cli.unavailable")
+      : isReady
       ? details
       : t("settings.postProcessing.api.inherited.notSet", "Not set");
 

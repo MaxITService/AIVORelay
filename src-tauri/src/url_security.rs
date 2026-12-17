@@ -214,6 +214,7 @@ pub fn validate_remote_stt_base_url(
 }
 
 pub fn canonical_llm_provider_base_url(provider: &PostProcessProvider) -> Result<String, String> {
+    crate::managers::subscription_cli::catalog::require_api(&provider.id)?;
     match provider.id.as_str() {
         "openai" => Ok(LLM_OPENAI_BASE_URL.to_string()),
         "zai" => Ok(LLM_ZAI_BASE_URL.to_string()),

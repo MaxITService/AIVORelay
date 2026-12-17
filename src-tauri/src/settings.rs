@@ -1,3 +1,4 @@
+use crate::managers::subscription_cli::catalog;
 use log::{debug, info, warn};
 use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -2741,6 +2742,48 @@ pub fn apply_output_whitespace_policy_for_settings(text: &str, settings: &AppSet
     )
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum CliKind {
+    Codex,
+    Claude,
+    Antigravity,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Type)]
+#[serde(default)]
+pub struct CliOptions {
+    pub path: Option<String>,
+    pub process_mode: AstraCodexProcessMode,
+    pub idle_timeout_minutes: u32,
+    pub api_fallback: Option<CliApiFallback>,
+}
+
+impl Default for CliOptions {
+    fn default() -> Self {
+        Self {
+            path: None,
+            process_mode: AstraCodexProcessMode::OnPress,
+            idle_timeout_minutes: default_astra_codex_idle_timeout_minutes(),
+            api_fallback: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Type)]
+pub struct CliApiFallback {
+    pub provider_id: String,
+    pub model: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, Type)]
+#[serde(default)]
+pub struct CliSettings {
+    pub codex: CliOptions,
+    pub claude: CliOptions,
+    pub antigravity: CliOptions,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, Type)]
 pub struct PostProcessProvider {
     pub id: String,
@@ -4524,6 +4567,10 @@ pub struct AppSettings {
     /// Insert the streamed LLM answer live into the target window while it is generated.
     #[serde(default)]
     pub post_process_live_stream_insert: bool,
+    #[serde(default)]
+    pub beta_cli_post_processing_enabled: bool,
+    #[serde(default)]
+    pub post_process_cli: CliSettings,
     #[serde(default = "default_post_process_provider_id")]
     pub post_process_provider_id: String,
     #[serde(default = "default_post_process_providers")]
@@ -7011,6 +7058,8 @@ pub fn get_default_settings() -> AppSettings {
         transcription_output_defaults: ProfileOutputSettings::default(),
         post_process_enabled: default_post_process_enabled(),
         post_process_live_stream_insert: false,
+        beta_cli_post_processing_enabled: false,
+        post_process_cli: CliSettings::default(),
         post_process_provider_id: default_post_process_provider_id(),
         post_process_providers: default_post_process_providers(),
         post_process_api_keys: default_post_process_api_keys(),
@@ -8274,6 +8323,7 @@ fn repair_runtime_settings(settings: &mut AppSettings) -> bool {
     changed |= ensure_preview_delete_last_word_binding(settings);
     changed |= migrate_legacy_settings_fields(settings);
     changed |= normalize_whisper_accelerator(settings);
+    changed |= catalog::sanitize(settings);
     changed |= ensure_post_process_defaults(settings);
     changed |= normalize_post_process_benchmark_log(settings);
     changed |= ensure_remote_stt_defaults(settings);
@@ -8365,18 +8415,17 @@ impl AppSettings {
     }
 
     pub fn active_post_process_provider(&self) -> Option<&PostProcessProvider> {
-        self.post_process_providers
-            .iter()
-            .find(|provider| provider.id == self.post_process_provider_id)
+        self.post_process_provider(&self.post_process_provider_id)
     }
 
     /// Get the active LLM provider for Voice Commands.
     /// If voice_command_provider_id is set, uses that; otherwise falls back to post-processing provider.
     pub fn active_voice_command_provider(&self) -> Option<&PostProcessProvider> {
         if let Some(ref provider_id) = self.voice_command_provider_id {
-            self.post_process_providers
-                .iter()
-                .find(|provider| &provider.id == provider_id)
+            if catalog::reserved(provider_id) {
+                return None;
+            }
+            self.post_process_provider(provider_id)
         } else {
             // Fallback to post-processing provider for backwards compatibility
             self.active_post_process_provider()
@@ -8422,6 +8471,9 @@ impl AppSettings {
     }
 
     pub fn post_process_provider(&self, provider_id: &str) -> Option<&PostProcessProvider> {
+        if catalog::reserved(provider_id) {
+            return catalog::kind(provider_id).map(catalog::descriptor);
+        }
         self.post_process_providers
             .iter()
             .find(|provider| provider.id == provider_id)
@@ -8431,6 +8483,9 @@ impl AppSettings {
         &mut self,
         provider_id: &str,
     ) -> Option<&mut PostProcessProvider> {
+        if catalog::reserved(provider_id) {
+            return None;
+        }
         self.post_process_providers
             .iter_mut()
             .find(|provider| provider.id == provider_id)
@@ -8440,9 +8495,10 @@ impl AppSettings {
     /// Falls back to post-processing provider if none is set.
     pub fn active_ai_replace_provider(&self) -> Option<&PostProcessProvider> {
         if let Some(ref provider_id) = self.ai_replace_provider_id {
-            self.post_process_providers
-                .iter()
-                .find(|p| &p.id == provider_id)
+            if catalog::reserved(provider_id) {
+                return None;
+            }
+            self.post_process_provider(provider_id)
         } else {
             self.active_post_process_provider()
         }
@@ -8452,6 +8508,9 @@ impl AppSettings {
     /// Uses post-processing API key only when AI Replace provider is set to
     /// "same as post-processing" (ai_replace_provider_id = None).
     pub fn ai_replace_api_key(&self, provider_id: &str) -> String {
+        if catalog::reserved(provider_id) {
+            return String::new();
+        }
         // On Windows, use secure key storage
         #[cfg(target_os = "windows")]
         {
@@ -8512,10 +8571,34 @@ impl AppSettings {
     /// This is the primary entry point for getting LLM settings with proper fallback chains.
     /// On Windows, API keys are fetched from secure storage.
     pub fn llm_config_for(&self, feature: LlmFeature) -> Option<LlmConfig> {
+        self.resolve_llm_config(feature, |provider| self.api_llm_config(feature, provider))
+    }
+
+    pub(crate) fn resolve_llm_config(
+        &self,
+        feature: LlmFeature,
+        resolve_api: impl FnOnce(&PostProcessProvider) -> Option<LlmConfig>,
+    ) -> Option<LlmConfig> {
+        let provider = match feature {
+            LlmFeature::PostProcessing => self.active_post_process_provider(),
+            LlmFeature::AiReplace => self.active_ai_replace_provider(),
+            LlmFeature::VoiceCommand => self.active_voice_command_provider(),
+        }?;
+        if catalog::reserved(&provider.id) {
+            return Some(LlmConfig {
+                provider_id: provider.id.clone(),
+                api_key: String::new(),
+                model: self.post_process_models.get(&provider.id).cloned().unwrap_or_default(),
+                base_url: String::new(),
+            });
+        }
+
+        resolve_api(provider)
+    }
+
+    fn api_llm_config(&self, feature: LlmFeature, provider: &PostProcessProvider) -> Option<LlmConfig> {
         match feature {
             LlmFeature::PostProcessing => {
-                let provider = self.active_post_process_provider()?;
-
                 // On Windows, use secure key storage
                 #[cfg(target_os = "windows")]
                 let api_key = crate::secure_keys::get_post_process_api_key(&provider.id);
@@ -8542,7 +8625,6 @@ impl AppSettings {
                 })
             }
             LlmFeature::AiReplace => {
-                let provider = self.active_ai_replace_provider()?;
                 let api_key = self.ai_replace_api_key(&provider.id);
                 let model = self.ai_replace_model(&provider.id);
 
@@ -8554,8 +8636,6 @@ impl AppSettings {
                 })
             }
             LlmFeature::VoiceCommand => {
-                let provider = self.active_voice_command_provider()?;
-
                 // Use post-processing key only when voice command provider is set to
                 // "same as post-processing" (voice_command_provider_id = None).
                 #[cfg(target_os = "windows")]

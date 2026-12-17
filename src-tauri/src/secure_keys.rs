@@ -743,6 +743,9 @@ pub fn get_named_key(credential_name: &str) -> Result<String> {
 
 /// Get a post-processing API key for a specific provider
 pub fn get_post_process_api_key(provider_id: &str) -> String {
+    if crate::managers::subscription_cli::catalog::reserved(provider_id) {
+        return String::new();
+    }
     // Outside Windows these keys live in the settings JSON, as before.
     #[cfg(not(target_os = "windows"))]
     if let Some(app) = APP_HANDLE.get() {
