@@ -8596,7 +8596,7 @@ impl AppSettings {
         resolve_api(provider)
     }
 
-    fn api_llm_config(&self, feature: LlmFeature, provider: &PostProcessProvider) -> Option<LlmConfig> {
+    pub(crate) fn api_llm_config(&self, feature: LlmFeature, provider: &PostProcessProvider) -> Option<LlmConfig> {
         match feature {
             LlmFeature::PostProcessing => {
                 // On Windows, use secure key storage
@@ -8791,6 +8791,7 @@ pub fn write_settings_checked(app: &AppHandle, mut settings: AppSettings) -> Res
         .store(crate::portable::store_path(SETTINGS_STORE_PATH))
         .expect("Failed to initialize store");
     let previous_settings = store.get("settings");
+    crate::llm_dispatch::validate_fallback_changes(&settings, previous_settings.as_ref())?;
 
     if repair_runtime_settings(&mut settings) {
         debug!("Settings repaired before persisting");

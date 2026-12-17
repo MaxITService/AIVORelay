@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
+import { isProviderLimit, providerLimitsUrl } from "@/lib/providerLimits";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { AudioPlayer, AudioPlayerGroup } from "../../ui/AudioPlayer";
@@ -1618,7 +1620,12 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   // A failed LLM attempt can still leave text-replacement output to show.
   const failedWithReplacements =
     postProcessFailed && entry.post_processed_text != null;
-  const showPostProcessButton = rawToggle !== "none" || postProcessWarning;
+  const routes = entry as HistoryEntry & {
+    astra_route?: HistoryRoute | null;
+    post_process_route?: HistoryRoute | null;
+  };
+  const showPostProcessButton = rawToggle !== "none" || postProcessWarning ||
+    Boolean(routes.astra_route || routes.post_process_route);
   const llmPostProcessed = hasLlmPostProcess(entry);
   const postProcessProvider = entry.post_process_provider?.trim() || null;
   const postProcessModel = entry.post_process_model?.trim() || null;
@@ -1655,6 +1662,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
                   ? "settings.history.postProcess.failedTooltipTitle"
                   : llmPostProcessed
                     ? "settings.history.postProcess.tooltipTitle"
+                    : routes.astra_route ? "settings.history.postProcess.astraDetails"
                     : "settings.history.postProcess.tooltipTextOnlyTitle",
           )}
         </span>
@@ -2125,6 +2133,10 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
                     : "border-mid-gray/25 bg-mid-gray/5"
                 }`}
               >
+                {routes.astra_route && <RouteDetails label="Astra" route={routes.astra_route} />}
+                {routes.post_process_route && (
+                  <RouteDetails label={t("settings.history.postProcess.route")} route={routes.post_process_route} />
+                )}
                 {postProcessWarning && (
                   <div className="flex items-start gap-1.5 text-warning">
                     <AlertTriangle
@@ -2253,3 +2265,46 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
     </div>
   );
 };
+
+type HistoryRoute = {
+  route: string;
+  provider: string;
+  key_name: string | null;
+  fallback_from: string | null;
+  fallback_to: string | null;
+  fallback_reason: string | null;
+  error: string | null;
+};
+
+const routeLabels: Record<string, string> = {
+  api: "API", cli_codex: "Codex", cli_claude: "Claude Code", cli_antigravity: "Antigravity",
+};
+
+function RouteDetails({ label, route }: { label: string; route: HistoryRoute }) {
+  const { t } = useTranslation();
+  const provider = isProviderLimit(route.error) ? route.provider :
+    isProviderLimit(route.fallback_reason) && route.fallback_from ? routeLabels[route.fallback_from] : null;
+  const limitsUrl = providerLimitsUrl(provider);
+  return (
+    <div className="flex flex-wrap gap-x-4 gap-y-1 break-words">
+      <span>{label}: {routeLabels[route.route] ?? route.route}
+        {route.route === "api" && ` · ${route.provider}`}
+      </span>
+      {route.key_name && (
+        <span>{t("settings.history.postProcess.keyName")}: {route.key_name === "Unnamed key"
+          ? t("settings.history.postProcess.unnamedKey") : route.key_name}</span>
+      )}
+      {route.fallback_from && route.fallback_to && (
+        <span>{t("settings.history.postProcess.fallback")}: {routeLabels[route.fallback_from]} → {routeLabels[route.fallback_to]}
+          {route.fallback_reason && ` (${t(`errors.cli.${route.fallback_reason}`)})`}
+        </span>
+      )}
+      {limitsUrl && (
+        <button type="button" className="underline" onClick={() => void openUrl(limitsUrl)}>
+          {t("settings.history.postProcess.checkLimits")} · {provider}
+        </button>
+      )}
+      {route.error && <span className="text-warning">{t(`errors.cli.${route.error}`)}</span>}
+    </div>
+  );
+}

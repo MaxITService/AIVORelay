@@ -1,3 +1,5 @@
+import { limitsUrlForMessage } from "@/lib/providerLimits";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { listenForVoiceCommandResults } from "./stores/voiceCommandLogStore";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -318,8 +320,12 @@ function App() {
             ? event.payload.retryAction
             : null;
 
+        const limitsUrl = limitsUrlForMessage(message);
         toast.error(message, {
           duration: ERROR_TOAST_DURATION_MS,
+          cancel: limitsUrl ? {
+            label: t("settings.history.postProcess.checkLimits"), onClick: () => void openUrl(limitsUrl),
+          } : undefined,
           action: retryAction
             ? {
                 label: t("common.retry", "Retry"),

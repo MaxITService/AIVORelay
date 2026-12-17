@@ -30,6 +30,7 @@ mod language_resolver;
 mod language_detection;
 mod live_output_buffer;
 mod llm_client;
+mod llm_dispatch;
 mod llm_reasoning;
 mod llm_live_output;
 mod managers;

@@ -23,6 +23,7 @@ use crate::managers::gemini_realtime::{
 };
 use crate::managers::history::HistoryManager;
 use crate::managers::llm_operation::LlmOperationTracker;
+use crate::llm_dispatch::{self, Request as CompletionRequest};
 use crate::managers::model::{self, EngineType, ModelManager};
 use crate::managers::openai_realtime_whisper::{
     FinalChunkCallback as OpenAiRealtimeWhisperFinalChunkCallback, OpenAiRealtimeWhisperManager,
@@ -152,6 +153,7 @@ fn build_post_process_history_metadata(
         model: (!trimmed_model.is_empty()).then(|| trimmed_model.to_string()),
         reasoning,
         status: None,
+        ..Default::default()
     }
 }
 
@@ -1511,6 +1513,47 @@ mod llm_live_insert_tests {
     }
 }
 
+struct LiveSink<'a>(&'a mut LlmLiveInsert, &'a AppSettings);
+
+impl llm_dispatch::Sink for LiveSink<'_> {
+    fn push(&mut self, text: &str) -> bool { self.0.deliver(text) }
+    fn committed(&self) -> bool { self.0.has_emitted_text() }
+    fn discard_uncommitted(&mut self) {
+        self.0.processor = crate::llm_live_output::LlmLiveOutputProcessor::from_settings(self.1);
+    }
+}
+
+fn routed_metadata(route: &llm_dispatch::Route, reasoning: Option<String>) -> crate::managers::history::PostProcessHistoryMetadata {
+    let mut metadata = build_post_process_history_metadata(&route.provider, &route.model, reasoning);
+    metadata.route = Some(route.history.clone());
+    metadata
+}
+
+fn report_completion_failure(app: &AppHandle, source: &str, generation: u64,
+    error: &llm_dispatch::Failure, interrupted: bool)
+{
+    use crate::managers::subscription_cli::catalog::CliError;
+    use crate::plus_overlay_state::OverlayErrorCategory;
+    let key = if interrupted {
+        "errors.cli.interrupted".to_string()
+    } else if error.code == CliError::ApiFailed && error.route.history.fallback_from.is_none() {
+        "errors.postProcessNoticeTitle".to_string()
+    } else {
+        format!("errors.cli.{}", serde_json::to_value(error.code).unwrap_or_default().as_str().unwrap_or("api_failed"))
+    };
+    let detail = error.to_string();
+    let raised = crate::notices::raise_with_id(app, source, Some(generation), "warning", "Text processing failed",
+        Some(&key), Some(detail.clone()), Some("postprocessing"));
+    if raised.is_some() && source == "postprocess" {
+        let category = match error.code {
+            CliError::RateLimited => OverlayErrorCategory::RateLimited,
+            CliError::QuotaExceeded | CliError::SpendLimit => OverlayErrorCategory::Billing,
+            _ => return,
+        };
+        crate::plus_overlay_state::show_error_overlay_with_message(app, category, detail);
+    }
+}
+
 /// Post-process transcription with LLM, optionally using profile-specific settings.
 ///
 /// If `profile` is Some, uses the profile's LLM settings:
@@ -1529,12 +1572,17 @@ async fn maybe_post_process_transcription(
     template_context: &LlmTemplateContext,
     force_manual: bool,
     live: Option<&mut LlmLiveInsert>,
+    recording: Option<u64>,
     notice_source: &'static str,
 ) -> PostProcessTranscriptionOutcome {
     let generation = crate::notices::begin_next(app, notice_source);
     let result = maybe_post_process_transcription_inner(app, settings, profile, template_context,
-        force_manual, live, notice_source, generation).await;
-    if matches!(&result, PostProcessTranscriptionOutcome::Processed { .. }) {
+        force_manual, live, recording, notice_source, generation).await;
+    if let PostProcessTranscriptionOutcome::Processed { metadata, .. } = &result {
+        if let Some(route) = metadata.route.as_ref().filter(|r| r.fallback_from.is_some() && r.error.is_none()) {
+            crate::notices::raise(app, notice_source, Some(generation), "warning", "API fallback used",
+                Some("errors.cli.fallback_used"), Some(route.provider.clone()), Some("postprocessing"));
+        }
         crate::notices::succeed(app, notice_source, generation);
     }
     result
@@ -1547,6 +1595,7 @@ async fn maybe_post_process_transcription_inner(
     template_context: &LlmTemplateContext,
     force_manual: bool,
     live: Option<&mut LlmLiveInsert>,
+    recording: Option<u64>,
     notice_source: &'static str,
     notice_generation: u64,
 ) -> PostProcessTranscriptionOutcome {
@@ -1749,17 +1798,6 @@ async fn maybe_post_process_transcription_inner(
     let operation_id = llm_tracker.start_operation();
     show_thinking_overlay(app);
 
-    // On Windows, use secure key storage
-    #[cfg(target_os = "windows")]
-    let api_key = crate::secure_keys::get_post_process_api_key(&provider.id);
-
-    // On non-Windows, use JSON settings
-    #[cfg(not(target_os = "windows"))]
-    let api_key = settings
-        .post_process_api_keys
-        .get(&provider.id)
-        .cloned()
-        .unwrap_or_default();
 
     // Build reasoning config from settings
     let reasoning_config = crate::llm_client::ReasoningConfig::from_user_toggle(
@@ -1767,37 +1805,18 @@ async fn maybe_post_process_transcription_inner(
         settings.post_process_reasoning_budget,
     );
 
+    let request = CompletionRequest {
+        provider, model, system: None, user: processed_prompt, reasoning: reasoning_config,
+        feature: LlmFeature::PostProcessing, recording, profile: profile.map(|p| p.id.clone()),
+        stream: live.is_some(), cancel: llm_tracker.token_for(operation_id),
+    };
     if let Some(live) = live {
-        return stream_post_process_into_live_insert(
-            live,
-            &provider,
-            api_key,
-            &model,
-            processed_prompt,
-            reasoning_config,
-            llm_tracker.inner(),
-            operation_id,
-            prompt_template,
-            notice_generation,
-        )
-        .await;
+        return stream_post_process_into_live_insert(live, settings, request, llm_tracker.inner(),
+            operation_id, prompt_template, notice_generation).await;
     }
 
-    // Send the chat completion request with optional reasoning
-    match crate::llm_client::send_chat_completion_with_reasoning_details(
-        &provider,
-        api_key,
-        &model,
-        processed_prompt,
-        reasoning_config,
-    )
-    .await
-    {
-        Ok(crate::llm_client::ChatCompletionResult {
-            content: Some(content),
-            truncated,
-            effective_reasoning,
-        }) => {
+    match llm_dispatch::complete(app, settings, request, &mut llm_dispatch::Collect).await {
+        Ok(llm_dispatch::Answer { route, content: Some(content), truncated, effective_reasoning, .. }) => {
             if llm_tracker.is_cancelled(operation_id) {
                 debug!(
                     "LLM post-processing operation {} was cancelled, discarding result",
@@ -1822,20 +1841,16 @@ async fn maybe_post_process_transcription_inner(
                     Some("errors.postProcessNoticeTitle"), Some("The provider returned blank text. The original transcript was kept.".into()), Some("speech"));
                 return PostProcessTranscriptionOutcome::Failed {
                     prompt_template: Some(prompt_template),
-                    metadata: build_post_process_history_metadata(
-                        &provider,
-                        &model,
-                        effective_reasoning,
-                    ),
+                    metadata: routed_metadata(&route, effective_reasoning),
                 };
             }
             debug!(
                 "LLM post-processing succeeded for provider '{}'. Output length: {} chars",
-                provider.id,
+                route.provider.id,
                 content.len()
             );
             let mut metadata =
-                build_post_process_history_metadata(&provider, &model, effective_reasoning);
+                routed_metadata(&route, effective_reasoning);
             if truncated {
                 // Still a successful answer; History only marks that it may be incomplete.
                 metadata.status = Some(crate::managers::history::PostProcessHistoryStatus::Truncated);
@@ -1846,7 +1861,7 @@ async fn maybe_post_process_transcription_inner(
                 metadata,
             }
         }
-        Ok(crate::llm_client::ChatCompletionResult {
+        Ok(llm_dispatch::Answer { route,
             content: None,
             effective_reasoning,
             ..
@@ -1864,15 +1879,11 @@ async fn maybe_post_process_transcription_inner(
                 Some("errors.postProcessNoticeTitle"), Some("The provider returned no text. The original transcript was kept.".into()), Some("speech"));
             PostProcessTranscriptionOutcome::Failed {
                 prompt_template: Some(prompt_template),
-                metadata: build_post_process_history_metadata(
-                    &provider,
-                    &model,
-                    effective_reasoning,
-                ),
+                metadata: routed_metadata(&route, effective_reasoning),
             }
         }
         Err(e) => {
-            if llm_tracker.is_cancelled(operation_id) {
+            if e.code == crate::managers::subscription_cli::catalog::CliError::Cancelled || llm_tracker.is_cancelled(operation_id) {
                 debug!(
                     "LLM post-processing operation {} was cancelled, skipping error handling",
                     operation_id
@@ -1882,14 +1893,13 @@ async fn maybe_post_process_transcription_inner(
 
             error!(
                 "LLM post-processing failed for provider '{}': {}. Falling back to original transcription.",
-                provider.id,
+                e.route.provider.id,
                 e
             );
-            crate::notices::raise(app, notice_source, Some(notice_generation), "warning", "Text processing failed",
-                Some("errors.postProcessNoticeTitle"), Some(e.to_string()), Some("speech"));
+            report_completion_failure(app, notice_source, notice_generation, &e, false);
             PostProcessTranscriptionOutcome::Failed {
                 prompt_template: Some(prompt_template),
-                metadata: build_post_process_history_metadata(&provider, &model, None),
+                metadata: routed_metadata(&e.route, None),
             }
         }
     }
@@ -1902,30 +1912,19 @@ async fn maybe_post_process_transcription_inner(
 #[allow(clippy::too_many_arguments)]
 async fn stream_post_process_into_live_insert(
     live: &mut LlmLiveInsert,
-    provider: &crate::settings::PostProcessProvider,
-    api_key: String,
-    model: &str,
-    prompt: String,
-    reasoning: crate::llm_client::ReasoningConfig,
+    settings: &AppSettings,
+    request: CompletionRequest,
     llm_tracker: &Arc<LlmOperationTracker>,
     operation_id: u64,
     prompt_template: String,
     notice_generation: u64,
 ) -> PostProcessTranscriptionOutcome {
-    let result = {
-        let mut on_content =
-            |piece: &str| !llm_tracker.is_cancelled(operation_id) && live.deliver(piece);
-        crate::llm_client::stream_chat_completion_with_reasoning(
-            provider,
-            api_key,
-            model,
-            prompt,
-            reasoning,
-            &mut on_content,
-        )
-        .await
-    };
-    if llm_tracker.is_cancelled(operation_id) || live.stamp.was_cancelled(&live.app) {
+    let app = live.app.clone();
+    let result = llm_dispatch::complete(&app, settings, request, &mut LiveSink(live, settings)).await;
+    let route = match &result { Ok(answer) => &answer.route, Err(error) => &error.route };
+    let provider = &route.provider;
+    if llm_tracker.is_cancelled(operation_id) || live.stamp.was_cancelled(&live.app)
+        || result.as_ref().is_err_and(|e| e.code == crate::managers::subscription_cli::catalog::CliError::Cancelled) {
         debug!(
             "LLM post-processing operation {} was cancelled, discarding streamed result",
             operation_id
@@ -1945,13 +1944,7 @@ async fn stream_post_process_into_live_insert(
         ),
     }
     if let Err(error) = &result {
-        let detail = if live.has_emitted_text() {
-            format!("The AI answer was interrupted. The part already inserted was kept. ({error})")
-        } else {
-            error.to_string()
-        };
-        crate::notices::raise(&live.app, "postprocess", Some(notice_generation), "warning", "Text processing failed",
-            Some("errors.postProcessNoticeTitle"), Some(detail), Some("speech"));
+        report_completion_failure(&live.app, "postprocess", notice_generation, error, live.has_emitted_text());
     } else if live.processor.raw_text().is_empty() {
         crate::notices::raise(&live.app, "postprocess", Some(notice_generation), "warning", "Text processing failed",
             Some("errors.postProcessNoticeTitle"), Some("The provider returned no text. The original transcript was kept.".into()), Some("speech"));
@@ -1964,20 +1957,20 @@ async fn stream_post_process_into_live_insert(
         // Nothing was inserted yet, so the transcription is inserted as without streaming.
         return PostProcessTranscriptionOutcome::Failed {
             prompt_template: Some(prompt_template),
-            metadata: build_post_process_history_metadata(provider, model, None),
+            metadata: routed_metadata(route, None),
         };
     }
     if live.processor.raw_text().is_empty() {
         error!("LLM API response has no content");
         return PostProcessTranscriptionOutcome::Failed {
             prompt_template: Some(prompt_template),
-            metadata: build_post_process_history_metadata(provider, model, effective_reasoning),
+            metadata: routed_metadata(route, effective_reasoning),
         };
     }
     // A valid answer may become empty after replacements. It is still processed;
     // falling back here would insert the original dictation instead.
     live.complete();
-    let mut metadata = build_post_process_history_metadata(provider, model, effective_reasoning);
+    let mut metadata = routed_metadata(route, effective_reasoning);
     if result.is_err() {
         warn!("Keeping the part of the LLM answer that was already inserted");
         // History marks the kept partial answer as interrupted rather than complete.
@@ -2068,29 +2061,14 @@ pub async fn run_llm_post_process_benchmark(
         }
     };
 
-    let config = match settings.llm_config_for(LlmFeature::PostProcessing) {
-        Some(config) => config,
-        None => {
-            return Ok(build_llm_post_process_benchmark_result(
-                timestamp_ms,
-                provider.id,
-                provider.label,
-                String::new(),
-                LlmBenchmarkTiming::default(),
-                system_prompt,
-                user_message,
-                String::new(),
-                Some("No post-processing provider selected.".to_string()),
-            ));
-        }
-    };
+    let model = settings.post_process_models.get(&provider.id).cloned().unwrap_or_default();
 
-    if config.model.trim().is_empty() {
+    if model.trim().is_empty() {
         return Ok(build_llm_post_process_benchmark_result(
             timestamp_ms,
             provider.id,
             provider.label,
-            config.model,
+            model,
             LlmBenchmarkTiming::default(),
             system_prompt,
             user_message,
@@ -2113,7 +2091,7 @@ pub async fn run_llm_post_process_benchmark(
             if !apple_intelligence::check_apple_intelligence_availability() {
                 Err("Apple Intelligence is not currently available on this device.".to_string())
             } else {
-                let token_limit = config.model.trim().parse::<i32>().unwrap_or(0);
+                let token_limit = model.trim().parse::<i32>().unwrap_or(0);
                 apple_intelligence::process_text(&prompt, token_limit)
             }
         };
@@ -2131,7 +2109,7 @@ pub async fn run_llm_post_process_benchmark(
                 timestamp_ms,
                 provider.id,
                 provider.label,
-                config.model,
+                model,
                 timing,
                 system_prompt,
                 user_message,
@@ -2142,7 +2120,7 @@ pub async fn run_llm_post_process_benchmark(
                 timestamp_ms,
                 provider.id,
                 provider.label,
-                config.model,
+                model,
                 timing,
                 system_prompt,
                 user_message,
@@ -2163,35 +2141,21 @@ pub async fn run_llm_post_process_benchmark(
         ..Default::default()
     };
     let started = Instant::now();
-    let benchmark_response = if stream_requested {
-        crate::llm_client::stream_chat_completion_with_system_and_reasoning(
-            &provider,
-            config.api_key,
-            &config.model,
-            system_prompt.clone(),
-            user_message.clone(),
-            reasoning_config,
-            &mut |_: &str| true,
-        )
-        .await
-        .map(|completion| {
-            timing.first_token_ms = completion
-                .first_token_at
-                .map(|at| at.saturating_duration_since(started).as_millis() as u64);
-            timing.streamed = completion.streamed;
-            completion.content
-        })
-    } else {
-        crate::llm_client::send_chat_completion_with_system_and_reasoning(
-            &provider,
-            config.api_key,
-            &config.model,
-            system_prompt.clone(),
-            user_message.clone(),
-            reasoning_config,
-        )
-        .await
+    let request = CompletionRequest {
+        provider, model, system: Some(system_prompt.clone()), user: user_message.clone(),
+        reasoning: reasoning_config, feature: LlmFeature::PostProcessing, recording: None,
+        profile: None, stream: stream_requested, cancel: llm_dispatch::admit(&app),
     };
+    let result = llm_dispatch::complete(&app, &settings, request, &mut llm_dispatch::Collect).await;
+    let route = match &result { Ok(answer) => &answer.route, Err(error) => &error.route };
+    let provider = route.provider.clone();
+    let model = route.model.clone();
+    let benchmark_response = result.map(|completion| {
+        timing.first_token_ms = completion.first_token_at
+            .map(|at| at.saturating_duration_since(started).as_millis() as u64);
+        timing.streamed = completion.streamed;
+        completion.content
+    }).map_err(|error| error.to_string());
     timing.duration_ms = started.elapsed().as_millis() as u64;
 
     Ok(match benchmark_response {
@@ -2209,7 +2173,7 @@ pub async fn run_llm_post_process_benchmark(
                 timestamp_ms,
                 provider.id,
                 provider.label,
-                config.model,
+                model,
                 timing,
                 system_prompt,
                 user_message,
@@ -2221,7 +2185,7 @@ pub async fn run_llm_post_process_benchmark(
             timestamp_ms,
             provider.id,
             provider.label,
-            config.model,
+            model,
             timing,
             system_prompt,
             user_message,
@@ -2232,7 +2196,7 @@ pub async fn run_llm_post_process_benchmark(
             timestamp_ms,
             provider.id,
             provider.label,
-            config.model,
+            model,
             timing,
             system_prompt,
             user_message,
@@ -2293,6 +2257,7 @@ fn maybe_warm_post_process_connection(
         let resolved = tauri::async_runtime::spawn_blocking(move || {
             let config = settings.llm_config_for(feature)?;
             let provider = settings.post_process_provider(&config.provider_id).cloned()?;
+            if crate::managers::subscription_cli::catalog::reserved(&provider.id) { return None; }
             Some((provider, config.api_key))
         })
         .await;
@@ -4490,7 +4455,10 @@ fn save_failed_transcription_entry(
     post_process_requested: bool,
 ) -> Option<i64> {
     let hm = Arc::clone(&app.state::<Arc<HistoryManager>>());
-    match hm.save_entry(file_name, String::new(), post_process_requested, None, None) {
+    match hm.save_entry_with_language(file_name, String::new(), post_process_requested, None, None, None,
+        crate::managers::astra_stt::history_route().map(|astra| crate::managers::history::PostProcessHistoryMetadata {
+            astra: Some(astra), ..Default::default()
+        })) {
         Ok(entry) => Some(entry.id),
         Err(err) => {
             error!("Failed to save failed history entry: {}", err);
@@ -4681,7 +4649,7 @@ pub async fn retry_last_remote_transcription(app: AppHandle) -> Result<(), Strin
     let request = begin_last_remote_recording_retry(&app)?;
     let retry_id = request.retry_id;
 
-    tauri::async_runtime::spawn(async move {
+    tauri::async_runtime::spawn(crate::managers::astra_stt::capture_history(async move {
         debug!(
             "Retrying failed Remote API transcription for binding '{}'",
             request.binding_id
@@ -4786,7 +4754,7 @@ pub async fn retry_last_remote_transcription(app: AppHandle) -> Result<(), Strin
                 overlay_generation,
             );
         }
-    });
+    }));
 
     Ok(())
 }
@@ -6763,29 +6731,28 @@ async fn run_sliding_lm_request(app: AppHandle, request: SlidingLmRequest) -> Re
         &context,
     );
 
-    #[cfg(target_os = "windows")]
-    let api_key = crate::secure_keys::get_post_process_api_key(&provider.id);
-
-    #[cfg(not(target_os = "windows"))]
-    let api_key = settings
-        .post_process_api_keys
-        .get(&provider.id)
-        .cloned()
-        .unwrap_or_default();
 
     let reasoning_config = crate::llm_client::ReasoningConfig::from_user_toggle(
         settings.post_process_reasoning_enabled,
         settings.post_process_reasoning_budget,
     );
 
-    let response = crate::llm_client::send_chat_completion_with_reasoning(
-        &provider,
-        api_key,
-        &model,
-        prompt,
-        reasoning_config,
-    )
-    .await?
+    let completion = CompletionRequest {
+        provider, model, system: None, user: prompt, reasoning: reasoning_config,
+        feature: LlmFeature::PostProcessing, recording: None, profile: request.profile_id.clone(),
+        stream: false, cancel: llm_dispatch::admit(&app),
+    };
+    let stale = async {
+        while is_local_preview_auto_flush_current(&request.binding_id, request.generation) {
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+    };
+    let mut sink = llm_dispatch::Collect;
+    let response = tokio::select! {
+        biased;
+        _ = stale => return Ok(()),
+        result = llm_dispatch::complete(&app, settings, completion, &mut sink) => result,
+    }.map_err(|error| error.to_string())?.content
     .ok_or_else(|| "LLM response had no content.".to_string())?;
 
     let corrected_tail = sanitize_sliding_lm_response(response, &request)
@@ -8024,7 +7991,7 @@ pub(crate) async fn process_live_sound_transcription_text(app: AppHandle) -> Res
     );
 
     let result =
-        match maybe_post_process_transcription(&app, &settings, profile, &template_context, true, None, "postprocess")
+        match maybe_post_process_transcription(&app, &settings, profile, &template_context, true, None, None, "postprocess")
             .await
         {
             PostProcessTranscriptionOutcome::Processed { text, .. } => {
@@ -9659,6 +9626,7 @@ pub(crate) async fn process_transcription_output(
         force_post_process,
         None,
         false,
+        None,
     )
     .await
 }
@@ -9682,6 +9650,7 @@ pub(crate) async fn process_transcription_output_isolated(
         false,
         None,
         true,
+        None,
     )
     .await
 }
@@ -9696,6 +9665,7 @@ async fn process_transcription_output_with_live_insert(
     force_post_process: bool,
     mut live: Option<&mut LlmLiveInsert>,
     isolated: bool,
+    recording: Option<u64>,
 ) -> Option<ProcessedTranscription> {
     let mut final_text = transcription.to_string();
     let mut llm_processed = false;
@@ -9728,6 +9698,7 @@ async fn process_transcription_output_with_live_insert(
             &template_context,
             force_post_process,
             live.as_deref_mut(),
+            recording,
             if isolated { "benchmark_postprocess" } else { "postprocess" },
         )
         .await
@@ -9872,7 +9843,7 @@ async fn apply_post_processing_and_history(
     live: Option<&mut LlmLiveInsert>,
     language_decision: Option<crate::language_detection::LanguageDecision>,
 ) -> Option<String> {
-    let processed = process_transcription_output_with_live_insert(
+    let mut processed = process_transcription_output_with_live_insert(
         app,
         settings,
         &transcription,
@@ -9881,6 +9852,7 @@ async fn apply_post_processing_and_history(
         force_post_process,
         live,
         false,
+        operation_stamp.map(|stamp| stamp.operation_id),
     )
     .await?;
 
@@ -9896,6 +9868,9 @@ async fn apply_post_processing_and_history(
 
     if let Some(stamp) = operation_stamp {
         crate::notices::succeed(app, "dictation", stamp.operation_id);
+    }
+    if let Some(astra) = crate::managers::astra_stt::history_route() {
+        processed.post_process_metadata.get_or_insert_with(Default::default).astra = Some(astra);
     }
     let hm = Arc::clone(&app.state::<Arc<HistoryManager>>());
     let history_app = app.clone();
@@ -10015,6 +9990,8 @@ async fn ai_replace_with_llm(
     selected_text: &str,
     instruction: &str,
     current_app: &str,
+    operation_id: u64,
+    recording: u64,
 ) -> Result<String, String> {
     let provider = settings
         .active_ai_replace_provider()
@@ -10085,13 +10062,6 @@ async fn ai_replace_with_llm(
         provider.id, model
     );
 
-    let api_key = settings.ai_replace_api_key(&provider.id);
-    if api_key.trim().is_empty() && provider.id != "custom" {
-        return Err(format!(
-            "No API key configured for provider '{}'",
-            provider.label
-        ));
-    }
 
     // Build reasoning config from settings
     let reasoning_config = crate::llm_client::ReasoningConfig::from_user_toggle(
@@ -10099,17 +10069,12 @@ async fn ai_replace_with_llm(
         settings.ai_replace_reasoning_budget,
     );
 
-    // Use the HTTP-based LLM client with optional reasoning
-    match crate::llm_client::send_chat_completion_with_system_and_reasoning(
-        &provider,
-        api_key,
-        &model,
-        system_prompt,
-        user_prompt,
-        reasoning_config,
-    )
-    .await
-    {
+    let request = CompletionRequest {
+        provider, model, system: Some(system_prompt), user: user_prompt, reasoning: reasoning_config,
+        feature: LlmFeature::AiReplace, recording: Some(recording), profile: Some(settings.active_profile_id.clone()),
+        stream: false, cancel: app.state::<Arc<LlmOperationTracker>>().token_for(operation_id),
+    };
+    match llm_dispatch::complete(app, settings, request, &mut llm_dispatch::Collect).await.map(|a| a.content) {
         Ok(Some(content)) => {
             if content.trim().is_empty() {
                 return Err("LLM API response is empty".to_string());
@@ -12677,7 +12642,7 @@ impl ShortcutAction for TranscribeAction {
         let invoked_from_preview_action = invoked_from_preview_action;
         let invoked_from_preview_llm = invoked_from_preview_llm;
 
-        tauri::async_runtime::spawn(async move {
+        tauri::async_runtime::spawn(crate::managers::astra_stt::capture_history(async move {
             let mut finish_guard = FinishGuard::new(
                 ah.clone(),
                 binding_id.clone(),
@@ -13069,7 +13034,7 @@ impl ShortcutAction for TranscribeAction {
             }
 
             finish_guard.finish();
-        });
+        }));
     }
 }
 
@@ -14110,6 +14075,8 @@ impl ShortcutAction for AiReplaceSelectionAction {
                 &selected_text,
                 &transcription,
                 &current_app,
+                operation_id,
+                recording_operation_id,
             )
             .await
             {
@@ -14988,9 +14955,12 @@ fn resolve_voice_command_llm_request_settings(
     crate::settings::PostProcessProvider,
     crate::settings::LlmConfig,
 ), String> {
-    let llm_config = settings
-        .llm_config_for(LlmFeature::VoiceCommand)
-        .ok_or_else(|| "No LLM provider configured for Voice Commands".to_string())?;
+    let llm_config = settings.resolve_llm_config(LlmFeature::VoiceCommand, |provider| {
+        Some(crate::settings::LlmConfig {
+            provider_id: provider.id.clone(), api_key: String::new(),
+            model: settings.voice_command_model(&provider.id), base_url: provider.base_url.clone(),
+        })
+    }).ok_or_else(|| "No LLM provider configured for Voice Commands".to_string())?;
     let provider = settings
         .post_process_provider(&llm_config.provider_id)
         .cloned()
@@ -15016,7 +14986,10 @@ mod voice_command_llm_settings_regression_tests {
             .voice_command_models
             .insert(provider_id, "hidden-separate-model".to_string());
 
-        let shared = settings.llm_config_for(LlmFeature::VoiceCommand).unwrap();
+        let shared = settings.resolve_llm_config(LlmFeature::VoiceCommand, |p| Some(crate::settings::LlmConfig {
+            provider_id: p.id.clone(), api_key: String::new(), model: settings.voice_command_model(&p.id),
+            base_url: p.base_url.clone(),
+        })).unwrap();
         let (provider, execution) = resolve_voice_command_llm_request_settings(&settings).unwrap();
 
         assert_eq!(provider.id, shared.provider_id);
@@ -15035,9 +15008,10 @@ async fn generate_command_with_llm_with_settings(
     settings: &AppSettings,
     spoken_text: &str,
     current_app: &str,
+    recording: Option<u64>,
+    cancel: tokio_util::sync::CancellationToken,
 ) -> Result<String, String> {
-    // Use the shared resolver so provider, key, and model follow the same
-    // explicit-versus-inherited selection rules everywhere.
+    // The dispatcher resolves the feature key only after route selection.
     let (provider, llm_config) = resolve_voice_command_llm_request_settings(settings)?;
     let model = llm_config.model;
 
@@ -15067,16 +15041,12 @@ async fn generate_command_with_llm_with_settings(
         settings.voice_command_reasoning_budget,
     );
 
-    match crate::llm_client::send_chat_completion_with_system_and_reasoning(
-        &provider,
-        llm_config.api_key,
-        &model,
-        system_prompt,
-        user_prompt,
-        reasoning_config,
-    )
-    .await
-    {
+    let request = CompletionRequest {
+        provider, model, system: Some(system_prompt), user: user_prompt, reasoning: reasoning_config,
+        feature: LlmFeature::VoiceCommand, recording, profile: Some(settings.active_profile_id.clone()),
+        stream: false, cancel,
+    };
+    match llm_dispatch::complete(app, settings, request, &mut llm_dispatch::Collect).await.map(|a| a.content) {
         Ok(Some(content)) => {
             let trimmed = content.trim();
             if trimmed == "UNSAFE_REQUEST" {
@@ -15106,7 +15076,7 @@ pub async fn generate_command_with_llm(
     } else {
         String::new()
     };
-    generate_command_with_llm_with_settings(app, &settings, spoken_text, &current_app).await
+    generate_command_with_llm_with_settings(app, &settings, spoken_text, &current_app, None, llm_dispatch::admit(app)).await
 }
 
 fn emit_voice_command_error(app: &AppHandle, message: impl Into<String>) {
@@ -15252,14 +15222,17 @@ impl ShortcutAction for VoiceCommandAction {
 
                 show_thinking_overlay(&ah);
 
+                let tracker = ah.state::<Arc<LlmOperationTracker>>();
+                let id = tracker.start_operation();
                 let generated_command = generate_command_with_llm_with_settings(
                     &ah,
                     &recording_settings,
                     &transcription,
                     &current_app,
+                    Some(recording_operation_id), tracker.token_for(id),
                 )
                 .await;
-                if !finish_guard.is_current() {
+                if tracker.is_cancelled(id) || !finish_guard.is_current() {
                     finish_guard.finish();
                     return;
                 }
@@ -15507,6 +15480,7 @@ pub async fn preview_llm_process_action(app: AppHandle) -> Result<(), String> {
             profile,
             &template_context,
             true,
+            None,
             None,
             "postprocess",
         )

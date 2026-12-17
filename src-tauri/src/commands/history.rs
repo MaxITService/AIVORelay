@@ -117,6 +117,7 @@ pub async fn retry_history_entry_transcription(
     } else {
         None
     };
+    let mut astra = None;
     let transcription = if let Some(guard) = &replay_guard {
         tokio::select! {
             biased;
@@ -124,7 +125,12 @@ pub async fn retry_history_entry_transcription(
             result = perform_history_live_transcription(&app, &samples, &settings, &guard.replay) => result?,
         }
     } else {
-        match perform_transcription_for_profile(&app, samples, None, profile_id.clone(), &settings).await {
+        let outcome = crate::managers::astra_stt::capture_history(async {
+            let result = perform_transcription_for_profile(&app, samples, None, profile_id.clone(), &settings).await;
+            astra = crate::managers::astra_stt::history_route();
+            result
+        }).await;
+        match outcome {
             TranscriptionOutcome::Success(text, _) => text,
             TranscriptionOutcome::Cancelled => {
                 return Err("Re-transcription was cancelled".to_string());
@@ -147,7 +153,7 @@ pub async fn retry_history_entry_transcription(
         "History retry",
         false,
     );
-    let processed = if let Some(guard) = &replay_guard {
+    let mut processed = if let Some(guard) = &replay_guard {
         guard.replay.emit("processing");
         tokio::select! {
             biased;
@@ -161,6 +167,9 @@ pub async fn retry_history_entry_transcription(
 
     if replay_guard.as_ref().is_some_and(|guard| guard.replay.is_cancelled()) {
         return Err(HISTORY_REPLAY_CANCELLED.to_string());
+    }
+    if astra.is_some() {
+        processed.post_process_metadata.get_or_insert_with(Default::default).astra = astra;
     }
     history_manager
         .update_transcription(
