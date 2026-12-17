@@ -49,6 +49,7 @@ impl Drop for Lease {
 }
 
 pub struct OwnedChild {
+    pub pid: Option<u32>,
     pub stdin: Option<ChildStdin>,
     pub stdout: Option<ChildStdout>,
     pub exited: CancellationToken,
@@ -196,6 +197,7 @@ pub async fn spawn_owned(
             return Err(err);
         }
     };
+    let pid = child.id();
     let lease = Lease(EXIT.child_token());
     let cancel = lease.0.clone();
     let stdin = child.stdin.take();
@@ -212,7 +214,7 @@ pub async fn spawn_owned(
     });
     let budget = matches!(purpose, Purpose::Probe).then(|| Arc::new(AtomicUsize::new(OUTPUT_LIMIT)));
     let stderr = tokio::spawn(drain(stderr.ok_or(FAILED)?, budget.clone(), true));
-    Ok(OwnedChild { stdin, stdout, exited, workdir, _lease: lease, exit, stderr, budget })
+    Ok(OwnedChild { pid, stdin, stdout, exited, workdir, _lease: lease, exit, stderr, budget })
 }
 
 pub struct StatusRunner;

@@ -5460,6 +5460,50 @@
     }
   },
   "footer": {
+    "background": {
+      "label": "Background",
+      "title": "Background activity",
+      "count": "Background activity ({{count}})",
+      "tooltip": "Stop lets current work finish and keeps your settings. The next eligible dictation starts the resource again. Stop all CLIs leaves the microphone on.",
+      "microphone": "Always-on microphone",
+      "astra": "Astra",
+      "postProcessing": "Post-processing",
+      "profile": "Profile {{profile}}",
+      "since": "Since {{time}}",
+      "process": "Process {{pid}}",
+      "ram": "{{size}} MiB RAM",
+      "idleRemaining": "Stops in {{time}} if idle",
+      "never": "No automatic stop",
+      "afterWork": "Stops after current work",
+      "afterIdle": "Idle timer starts after work finishes",
+      "stop": "Stop",
+      "stopAllClis": "Stop all CLIs",
+      "stopAllHint": "Only CLI processes will stop. Microphone and local models stay active.",
+      "stopFailed": "Could not stop background activity",
+      "openSettings": "Open settings",
+      "close": "Close",
+      "capture": "Microphone stream open",
+      "current": "In use by {{owner}}",
+      "state": {
+        "starting": "Starting",
+        "ready": "Ready",
+        "busy": "Busy",
+        "releasing": "Cleaning up",
+        "idle": "Idle",
+        "stopping": "Stopping"
+      },
+      "trigger": {
+        "app_start": "App startup",
+        "settings_change": "Settings changed",
+        "dictation": "Dictation",
+        "on_demand": "On demand"
+      },
+      "mode": {
+        "on_press": "On press",
+        "idle_timeout": "Until idle for {{minutes}} min",
+        "always": "Always"
+      }
+    },
     "downloadingModel": "Downloading {{model}}...",
     "checkingUpdates": "Checking for updates...",
     "updateAvailable": "Update available: {{version}}",

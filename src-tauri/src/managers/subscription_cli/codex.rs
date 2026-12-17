@@ -101,7 +101,7 @@ pub(crate) struct Session {
 
 impl Session {
     /// Spawns the app-server and completes `initialize`.
-    pub(crate) async fn start(exe: &Path) -> Result<Self> {
+    pub(crate) async fn start(exe: &Path, instance: Option<u64>) -> Result<Self> {
         let hardened = catalog::released(CliKind::Codex);
         let identity = if hardened {
             let resolved = super::resolved_codex().map_err(TextError)?;
@@ -110,6 +110,7 @@ impl Session {
         } else { None };
         let mut child = child::spawn_owned(exe, &launch_args(hardened), Purpose::Worker)
             .await.map_err(|_| anyhow!("Failed to start Codex app-server"))?;
+        let id = super::pool::spawned(instance, child.pid, child.exited.clone());
         let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
             bail!("Codex app-server pipes unavailable");
         };
@@ -137,6 +138,7 @@ impl Session {
             )
             .await?;
         send_rpc_message(&mut session.stdin, None, "initialized", json!({})).await?;
+        if instance.is_none() { super::pool::one_shot_ready(id); }
         Ok(session)
     }
 

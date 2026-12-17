@@ -57,6 +57,7 @@ enum Cmd {
 /// wait-free single-producer/single-consumer ring.
 #[derive(Default)]
 struct CaptureTransportState {
+    failed: tokio_util::sync::CancellationToken,
     pause_requested: AtomicBool,
     pause_acknowledged: AtomicBool,
     overrun_samples: AtomicU64,
@@ -122,6 +123,7 @@ impl NoiseCancellationControl {
 }
 
 pub struct AudioRecorder {
+    stream_ended: tokio_util::sync::CancellationToken,
     device: Option<Device>,
     cmd_tx: Option<mpsc::Sender<Cmd>>,
     worker_handle: Option<std::thread::JoinHandle<()>>,
@@ -144,6 +146,7 @@ impl AudioRecorder {
         Ok(AudioRecorder {
             device: None,
             cmd_tx: None,
+            stream_ended: Default::default(),
             worker_handle: None,
             vad: None,
             level_cb: None,
@@ -267,8 +270,11 @@ impl AudioRecorder {
         let config_cache = Arc::clone(&self.config_cache);
         let stream_error = Arc::clone(&self.stream_error);
 
+        self.stream_ended = Default::default();
+        let failed = self.stream_ended.clone();
         let worker = std::thread::spawn(move || {
-            let transport = Arc::new(CaptureTransportState::default());
+            let _ended = failed.clone().drop_guard();
+            let transport = Arc::new(CaptureTransportState { failed, ..Default::default() });
 
             let init_result = (|| -> Result<(cpal::Stream, u32, Consumer<f32>), String> {
                 let config_started = Instant::now();
@@ -517,6 +523,11 @@ impl AudioRecorder {
             };
             Box::new(Error::new(kind, message)) as Box<dyn std::error::Error>
         })
+    }
+
+    /// Each successful open has a separate failure/exit signal.
+    pub(crate) fn stream_ended(&self) -> tokio_util::sync::CancellationToken {
+        self.stream_ended.clone()
     }
 
     /// True when the active capture stream must be rebuilt.
@@ -2211,6 +2222,10 @@ fn run_consumer(
             stream_error.store(true, Ordering::Release);
             stream_error_logged = true;
             failure.get_or_insert(interruption);
+        }
+        // CPAL only sets the atomic. Wake observers from the consumer.
+        if stream_error_logged && !transport.failed.is_cancelled() {
+            transport.failed.cancel();
         }
     }
 }
