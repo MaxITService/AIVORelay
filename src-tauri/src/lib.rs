@@ -36,6 +36,7 @@ mod llm_live_output;
 mod managers;
 mod memory;
 mod no_clobber;
+mod background_activity;
 mod notices;
 mod overlay;
 mod plus_overlay_state;
@@ -1496,6 +1497,9 @@ pub fn run(cli_args: CliArgs) {
         shortcut::change_paste_method_setting,
         shortcut::get_available_typing_tools,
         shortcut::change_typing_tool_setting,
+        background_activity::get_background_activity,
+        background_activity::stop_background_activity,
+        background_activity::stop_all_background_clis,
         notices::get_active_notices,
         notices::dismiss_active_notice,
         notices::publish_ui_notice,
@@ -2156,6 +2160,7 @@ pub fn run(cli_args: CliArgs) {
         .manage(std::sync::Mutex::new(settings::ShortcutEngine::default())
             as shortcut::ActiveShortcutEngine)
         .setup(move |app| {
+            background_activity::init(app.handle());
             output_dispatch::set_main_thread();
             secure_keys::init(app.handle());
             let startup_settings = settings::get_settings(app.handle());

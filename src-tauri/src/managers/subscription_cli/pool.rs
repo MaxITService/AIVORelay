@@ -2,7 +2,14 @@
 //! All IO, task launches and drops of pending leases happen outside POOLS.
 use super::codex::{check_login_with, codex_path, Session};
 use crate::managers::astra_stt::{BASE_TIMEOUT_SECS, MAX_AUDIO_SECS};
-use crate::settings::CliKind;
+use crate::background_activity::{publish, Activity, ActivityState, Retention};
+use crate::settings::{AstraCodexProcessMode, CliKind};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+fn next_instance() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
 use anyhow::{anyhow, bail, Result};
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
@@ -14,7 +21,8 @@ use tokio_util::sync::CancellationToken;
 const WARMUP_TIMEOUT: Duration = Duration::from_secs(60);
 const UNCLAIMED_TTL: Duration = Duration::from_secs(MAX_AUDIO_SECS as u64 + BASE_TIMEOUT_SECS);
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, serde::Serialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum Owner {
     Astra,
     PostProcess,
@@ -52,7 +60,8 @@ impl SessionSpec {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, serde::Serialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum Trigger {
     AppStart,
     SettingsChange,
@@ -63,7 +72,6 @@ pub(crate) enum Trigger {
 pub(crate) struct StartReason {
     pub owner: Owner,
     pub trigger: Trigger,
-    #[allow(dead_code)]
     pub profile: Option<String>,
 }
 
@@ -80,6 +88,7 @@ struct Policy {
     enabled: bool,
     mode: ProcessMode,
     deadline: Option<Instant>,
+    deadline_ms: Option<i64>,
     timer_generation: u64,
     armed: bool,
 }
@@ -88,6 +97,7 @@ impl Policy {
     fn reset_timer(&mut self) {
         self.timer_generation += 1;
         self.deadline = None;
+        self.deadline_ms = None;
     }
 
     fn wants_idle(&self) -> bool {
@@ -165,6 +175,9 @@ struct Active {
 struct Pool {
     #[cfg(test)]
     fake: bool,
+    processes: HashMap<u64, Activity>,
+    one_shots: std::collections::HashSet<u64>,
+    refill_reason: Option<(Owner, Trigger)>,
     policies: HashMap<Owner, Policy>,
     idle: Option<(u64, Worker)>,
     refill: Option<Pending<Worker>>,
@@ -185,7 +198,10 @@ static AVAILABLE: Notify = Notify::const_new();
 
 fn state<T>(kind: CliKind, f: impl FnOnce(&mut Pool) -> T) -> T {
     let mut pools = POOLS.lock().unwrap_or_else(|e| e.into_inner());
-    f(pools.entry(kind).or_default())
+    let pool = pools.entry(kind).or_default();
+    let result = f(pool);
+    pool.publish_activity(kind);
+    result
 }
 
 struct Reservation {
@@ -233,7 +249,82 @@ enum Source {
     Cold,
 }
 
+// Register after spawn, before initialize. The supervisor owns removal even
+// when initialization is cancelled or the reservation has already been dropped.
+pub(super) fn spawned(instance: Option<u64>, pid: Option<u32>, exited: CancellationToken) -> u64 {
+    let kind = CliKind::Codex;
+    let id = instance.unwrap_or_else(next_instance);
+    state(kind, |p| {
+        let (owner, trigger, profile) = if instance.is_none() {
+            p.one_shots.insert(id);
+            (Owner::Astra, Trigger::OnDemand, None)
+        } else if let Some(active) = p.active.get(&id) {
+            (active.reason.owner, active.reason.trigger, active.reason.profile.clone())
+        } else {
+            let (owner, trigger) = p.refill_reason.unwrap_or((Owner::Astra, Trigger::AppStart));
+            (owner, trigger, None)
+        };
+        p.processes.insert(id, Activity {
+            id: format!("cli:{id}"), kind: Some(kind), state: ActivityState::Starting,
+            trigger, started_ms: chrono::Utc::now().timestamp_millis(), started_by: Some(owner),
+            profile, active_owner: Some(owner), policies: vec![], pid, ram_bytes: None,
+        });
+    });
+    tauri::async_runtime::spawn(async move {
+        exited.cancelled().await;
+        drop(state(kind, |p| {
+            p.processes.remove(&id);
+            p.one_shots.remove(&id);
+            p.exit(id)
+        }));
+    });
+    id
+}
+
+pub(super) fn one_shot_ready(id: u64) {
+    state(CliKind::Codex, |p| {
+        if let Some(row) = p.processes.get_mut(&id) {
+            if row.state == ActivityState::Starting { row.state = ActivityState::Busy; }
+        }
+    });
+}
+
 impl Pool {
+    fn phase(&mut self, id: u64, phase: ActivityState) {
+        if let Some(row) = self.processes.get_mut(&id) {
+            row.state = phase;
+        }
+    }
+
+    fn publish_activity(&mut self, kind: CliKind) {
+        for (&id, row) in &mut self.processes {
+            if self.one_shots.contains(&id) { continue; }
+            let active = self.active.get(&id);
+            row.active_owner = active.map(|a| a.reason.owner);
+            let idle = self.idle.as_ref().is_some_and(|w| w.0 == id);
+            let refill = self.refill.as_ref().is_some_and(|r| r.id == id);
+            if idle {
+                row.state = ActivityState::Idle;
+            } else if active.map_or(!refill, |a| a.drain) {
+                row.state = ActivityState::Stopping;
+            }
+            row.policies.clear();
+            if self.paused_until_press || row.state == ActivityState::Stopping { continue; }
+            for owner in [Owner::Astra, Owner::PostProcess] {
+                let Some(policy) = self.policies.get(&owner) else { continue };
+                if !policy.wants_idle() && row.active_owner != Some(owner) { continue; }
+                if owner == Owner::PostProcess && self.text_signed_out { continue; }
+                let (mode, minutes) = match policy.mode {
+                    ProcessMode::Always => (AstraCodexProcessMode::Always, None),
+                    ProcessMode::OnPress => (AstraCodexProcessMode::OnPress, None),
+                    ProcessMode::IdleTimeout(d) => (AstraCodexProcessMode::IdleTimeout, Some((d.as_secs() / 60) as u32)),
+                };
+                row.policies.push(Retention { owner, mode, minutes, deadline_ms: policy.deadline_ms });
+            }
+        }
+        publish(Some(kind), self.processes.values().cloned().collect());
+    }
+
     fn wants_idle(&self) -> bool {
         !self.shut_down && !self.paused_until_press && !self.signed_out
             && self.policies.iter().any(|(owner, policy)|
@@ -248,6 +339,7 @@ impl Pool {
         if self.shut_down {
             return;
         }
+        if self.refill.is_none() { self.refill_reason = Some((owner, Trigger::Dictation)); }
         self.paused_until_press = false;
         self.signed_out = false;
         if owner == Owner::PostProcess { self.text_signed_out = false; }
@@ -281,6 +373,7 @@ impl Pool {
         }
         let deadline = Instant::now() + duration;
         policy.deadline = Some(deadline);
+        policy.deadline_ms = Some(chrono::Utc::now().timestamp_millis() + duration.as_millis() as i64);
         Some((policy.timer_generation, deadline))
     }
 
@@ -296,7 +389,7 @@ impl Pool {
 
     fn reserve(&mut self, kind: CliKind, reason: StartReason) -> (Reservation, Source) {
         self.policies.entry(reason.owner).or_default().reset_timer();
-        self.next_id += 1;
+        self.next_id = next_instance();
         let (id, source) = if let Some((id, worker)) = self.idle.take() {
             (id, Source::Idle(worker))
         } else if let Some(refill) = self.refill.take() {
@@ -304,6 +397,7 @@ impl Pool {
         } else {
             (self.next_id, Source::Cold)
         };
+        self.phase(id, ActivityState::Starting);
         self.active.insert(id, Active { reason, drain: self.paused_until_press });
         (Reservation { kind, id, generation: self.exe_generation }, source)
     }
@@ -332,6 +426,31 @@ impl Pool {
             }
         }
         true
+    }
+
+    fn stop_snapshot(&mut self, kind: CliKind, targets: &[(CliKind, u64)])
+        -> (Option<(u64, Worker)>, Option<Pending<Worker>>)
+    {
+        let selected = |id| targets.contains(&(kind, id));
+        // A new reservation may have arrived after the snapshot. Its press
+        // already rearmed retention, so only drain the captured workers.
+        let newer = self.active.keys().any(|id| !selected(*id))
+            || self.idle.as_ref().is_some_and(|w| !selected(w.0))
+            || self.refill.as_ref().is_some_and(|r| !selected(r.id));
+        for &(_, id) in targets.iter().filter(|(k, _)| *k == kind) {
+            if self.one_shots.contains(&id) {
+                self.phase(id, ActivityState::Stopping);
+            } else if self.processes.contains_key(&id) {
+                if newer {
+                    if let Some(active) = self.active.get_mut(&id) { active.drain = true; }
+                } else {
+                    self.stop(Some(id));
+                }
+            }
+        }
+        let idle = self.idle.take_if(|w| selected(w.0));
+        let refill = self.refill.take_if(|r| selected(r.id));
+        (idle, refill)
     }
 
     fn retire(&mut self) -> (Option<(u64, Worker)>, Option<Pending<Worker>>) {
@@ -379,14 +498,38 @@ pub(crate) fn text_auth_restored() {
     reconcile(CliKind::Codex, None);
 }
 
-pub(crate) fn configure(kind: CliKind, owner: Owner, mode: ProcessMode, enabled: bool, _trigger: Trigger) {
-    state(kind, |p| p.configure(owner, mode, enabled));
+pub(crate) fn configure(kind: CliKind, owner: Owner, mode: ProcessMode, enabled: bool, trigger: Trigger) {
+    state(kind, |p| {
+        p.configure(owner, mode, enabled);
+        if enabled && p.refill.is_none() { p.refill_reason = Some((owner, trigger)); }
+    });
     reconcile(kind, Some(owner));
 }
 
-#[allow(dead_code)]
+pub(crate) fn stop_instances(targets: &[(CliKind, u64)]) {
+    let mut pools = POOLS.lock().unwrap_or_else(|e| e.into_inner());
+    let mut retired = Vec::new();
+    for (&kind, pool) in pools.iter_mut() {
+        retired.push(pool.stop_snapshot(kind, targets));
+        pool.publish_activity(kind);
+    }
+    drop(pools);
+    drop(retired);
+}
+
 pub(crate) fn stop_temporary(kind: CliKind, instance: Option<u64>) -> bool {
-    let retired = state(kind, |p| p.stop(instance).then(|| p.retire()));
+    let retired = state(kind, |p| {
+        if let Some(id) = instance.filter(|id| p.one_shots.contains(id)) {
+            p.phase(id, ActivityState::Stopping);
+            return Some((None, None));
+        }
+        if instance.is_some_and(|id| !p.processes.contains_key(&id)) {
+            #[cfg(test)]
+            if p.fake { return p.stop(instance).then(|| p.retire()); }
+            return None;
+        }
+        p.stop(instance).then(|| p.retire())
+    });
     retired.is_some()
 }
 
@@ -421,7 +564,7 @@ fn reconcile(kind: CliKind, released: Option<Owner>) {
         let launch = if kind == CliKind::Codex && p.wants_idle() && !p.refill_failed
             && p.idle.is_none() && p.refill.is_none() && p.active.is_empty() && p.pending.is_empty()
         {
-            p.next_id += 1;
+            p.next_id = next_instance();
             let (pending, tx) = Pending::new(p.next_id);
             let launch = (pending.id, p.exe_generation, pending.cancel.clone(), tx);
             p.refill = Some(pending);
@@ -490,7 +633,7 @@ async fn start(
         // The dead idle child's exit or Stop must not target its replacement.
         state(kind, |p| {
             let active = p.active.remove(&id).expect("reserved idle process");
-            p.next_id += 1;
+            p.next_id = next_instance();
             slot.id = p.next_id;
             p.active.insert(slot.id, active);
             slot.id
@@ -498,15 +641,9 @@ async fn start(
     } else {
         id
     };
-    let mut session = Session::start(&exe).await?;
+    let mut session = Session::start(&exe, Some(id)).await?;
     session.audio_checked = audio;
-    let worker = Worker::Codex(session);
-    let exited = worker.exited();
-    tauri::async_runtime::spawn(async move {
-        exited.cancelled().await;
-        drop(state(kind, |p| p.exit(id)));
-    });
-    Ok(worker)
+    Ok(Worker::Codex(session))
 }
 
 async fn prepare(mut reservation: Reservation, source: Source, spec: SessionSpec) -> Result<Lease> {
@@ -537,6 +674,7 @@ async fn prepare(mut reservation: Reservation, source: Source, spec: SessionSpec
         }
     }
     let session_id = if spec.deferred { None } else { Some(worker.start_thread(&spec).await?) };
+    state(spec.kind, |p| p.phase(reservation.id, ActivityState::Ready));
     Ok(Lease { prepared: Prepared { worker, session_id, spec }, reservation })
 }
 
@@ -626,7 +764,11 @@ pub(crate) async fn acquire(
     tokio::select! {
         biased;
         _ = cancel.cancelled() => bail!("Codex request cancelled"),
-        result = checkout(key, spec, reason) => result,
+        result = checkout(key, spec, reason) => {
+            let lease = result?;
+            state(lease.reservation.kind, |p| p.phase(lease.reservation.id, ActivityState::Busy));
+            Ok(lease)
+        },
     }
 }
 
@@ -674,7 +816,10 @@ async fn checkout(key: Option<WarmKey>, spec: SessionSpec, reason: StartReason) 
 
 pub(crate) async fn recycle(mut lease: Lease) {
     let Reservation { kind, id, generation } = lease.reservation;
-    if !state(kind, |p| p.accepts(id, generation)) {
+    if !state(kind, |p| {
+        p.phase(id, ActivityState::Releasing);
+        p.accepts(id, generation)
+    }) {
         return;
     }
     let Some(thread) = lease.prepared.session_id.take() else { return };
@@ -708,6 +853,50 @@ mod tests {
     use ProcessMode::{Always, IdleTimeout, OnPress};
 
     const KIND: CliKind = CliKind::Codex;
+
+    #[test]
+    fn background_activity_shared_worker_keeps_origin_and_drains_on_stop() {
+        let mut p = Pool::default();
+        p.configure(Astra, Always, true);
+        p.configure(PostProcess, Always, true);
+        p.active.insert(7, Active { reason: reason(PostProcess), drain: false });
+        p.processes.insert(7, Activity {
+            id: "cli:7".into(), kind: Some(KIND), state: ActivityState::Busy,
+            started_ms: 10, started_by: Some(Astra), trigger: Trigger::AppStart,
+            active_owner: None, profile: None, pid: Some(42), ram_bytes: None, policies: vec![],
+        });
+        p.publish_activity(KIND);
+        assert_eq!(p.processes.len(), 1);
+        assert_eq!(p.processes[&7].policies.len(), 2);
+        assert_eq!(p.processes[&7].active_owner, Some(PostProcess));
+        assert_eq!(p.processes[&7].started_by, Some(Astra));
+        assert!(!p.stop(Some(6)));
+        assert!(p.stop(Some(7)));
+        p.press(Astra);
+        p.publish_activity(KIND);
+        assert!(p.processes[&7].state == ActivityState::Stopping);
+        assert!(!p.accepts(7, 0));
+    }
+
+    #[test]
+    fn background_activity_stop_all_excludes_new_workers_and_stale_ids() {
+        let mut p = Pool::default();
+        p.configure(Astra, Always, true);
+        for id in [1, 2] {
+            p.processes.insert(id, Activity {
+                id: format!("cli:{id}"), kind: Some(KIND), state: ActivityState::Busy,
+                started_ms: 10, started_by: Some(Astra), trigger: Trigger::Dictation,
+                active_owner: None, profile: None, pid: None, ram_bytes: None, policies: vec![],
+            });
+        }
+        p.active.insert(1, Active { reason: reason(Astra), drain: false });
+        p.idle = Some((2, Worker::Fake(CancellationToken::new(), 0)));
+        assert!(p.stop_snapshot(KIND, &[(KIND, 1), (KIND, 3)]).0.is_none());
+        assert!(p.active[&1].drain);
+        assert!(p.wants_idle());
+        assert_eq!(p.stop_snapshot(KIND, &[(KIND, 1), (KIND, 2)]).0.unwrap().0, 2);
+        assert!(p.paused_until_press);
+    }
 
     fn reason(owner: Owner) -> StartReason {
         StartReason { owner, trigger: Trigger::Dictation, profile: Some("example".into()) }

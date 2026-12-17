@@ -6,6 +6,8 @@ use crate::audio_toolkit::{
     },
     AudioCaptureSource, AudioRecorder, CaptureInterruption, SileroVad, StreamFrameCallback, VoiceActivityDetector,
 };
+use crate::background_activity::{publish, Activity, ActivityState};
+use crate::managers::subscription_cli::pool::Trigger;
 use crate::helpers::clamshell;
 use crate::settings::{
     get_settings, resolve_live_sound_provider, write_settings, AppSettings, LiveSoundCaptureSource,
@@ -755,6 +757,7 @@ pub struct AudioRecordingManager {
     /// `set_state()`, which keeps `recording_active` in sync.
     state: Arc<Mutex<RecordingState>>,
     mode: Arc<Mutex<MicrophoneMode>>,
+    mic: Arc<Mutex<MicRetention>>,
     app_handle: tauri::AppHandle,
 
     recorder: Arc<Mutex<Option<AudioRecorder>>>,
@@ -779,7 +782,71 @@ pub struct AudioRecordingManager {
     cached_device: Arc<Mutex<Option<(ActiveRecorderSelection, cpal::Device)>>>,
 }
 
+#[derive(Default)]
+struct MicRetention {
+    generation: u64,
+    paused: bool,
+    close_after_capture: bool,
+    stream: Option<Activity>,
+}
+
+impl MicRetention {
+    fn stop(&mut self, generation: u64, busy: bool) -> bool {
+        if self.generation != generation || self.stream.is_none() || self.paused {
+            return false;
+        }
+        self.paused = true;
+        self.close_after_capture = busy;
+        true
+    }
+
+    fn allow_open(&mut self, source: AudioCaptureSource, trigger: Trigger) -> bool {
+        if source != AudioCaptureSource::Microphone { return true; }
+        if trigger == Trigger::Dictation { self.paused = false; }
+        !self.paused
+    }
+
+    fn publish(&self, always: bool, busy: bool) {
+        let row = self.stream.clone().filter(|_| always).map(|mut row| {
+            row.state = if self.paused { ActivityState::Stopping }
+                else if busy { ActivityState::Busy } else { ActivityState::Ready };
+            row
+        });
+        publish(None, row.into_iter().collect());
+    }
+
+    fn closed(&mut self, generation: u64) {
+        if self.generation == generation {
+            self.stream = None;
+            publish(None, vec![]);
+        }
+    }
+}
+
 impl AudioRecordingManager {
+    fn publish_mic(&self) {
+        let always = matches!(*self.mode.lock().unwrap(), MicrophoneMode::AlwaysOn);
+        self.mic.lock().unwrap().publish(always, self.is_recording());
+    }
+
+    fn forget_mic(&self) {
+        let mut mic = self.mic.lock().unwrap();
+        let generation = mic.generation;
+        mic.closed(generation);
+    }
+
+    pub(crate) fn stop_always_on_temporarily(&self, generation: u64) -> bool {
+        let state = self.state.lock().unwrap();
+        let busy = !matches!(*state, RecordingState::Idle);
+        if !matches!(*self.mode.lock().unwrap(), MicrophoneMode::AlwaysOn)
+            || !self.mic.lock().unwrap().stop(generation, busy) {
+            return false;
+        }
+        self.publish_mic();
+        if !busy { self.stop_microphone_stream(); }
+        true
+    }
+
     /* ---------- construction ------------------------------------------------ */
 
     pub fn new(app: &tauri::AppHandle) -> Result<Self, anyhow::Error> {
@@ -793,6 +860,7 @@ impl AudioRecordingManager {
         let manager = Self {
             state: Arc::new(Mutex::new(RecordingState::Idle)),
             mode: Arc::new(Mutex::new(mode.clone())),
+            mic: Default::default(),
             app_handle: app.clone(),
 
             recorder: Arc::new(Mutex::new(None)),
@@ -813,7 +881,7 @@ impl AudioRecordingManager {
         // Always-on? Open immediately, but keep startup usable if capture is
         // unavailable. Recording start retries and surfaces its own errors.
         if matches!(mode, MicrophoneMode::AlwaysOn) {
-            if let Err(e) = manager.start_microphone_stream() {
+            if let Err(e) = manager.open_startup_microphone() {
                 warn!(
                     "Failed to open always-on microphone stream at startup ({e}); will retry on the next recording start"
                 );
@@ -1088,18 +1156,14 @@ impl AudioRecordingManager {
         paused_guard.clear();
     }
 
-    pub fn start_microphone_stream(&self) -> Result<(), anyhow::Error> {
-        self.start_stream_for_binding(None)
-    }
-
-    pub fn start_stream_for_binding(&self, binding_id: Option<&str>) -> Result<(), anyhow::Error> {
+    fn open_startup_microphone(&self) -> Result<(), anyhow::Error> {
         let state = self.state.lock().unwrap();
         if !matches!(*state, RecordingState::Idle) {
             return Ok(());
         }
         let settings = get_settings(&self.app_handle);
-        let selection = self.resolve_selection_for_binding(&settings, binding_id);
-        self.start_stream_for_selection(selection, &settings)
+        let selection = self.resolve_selection_for_binding(&settings, None);
+        self.open_selection(selection, &settings, Trigger::AppStart)
     }
 
     /// UI device refresh may reconcile a warm default microphone, but must
@@ -1117,7 +1181,7 @@ impl AudioRecordingManager {
         if self.active_selection.lock().unwrap().as_ref() != Some(&selection) {
             return Ok(());
         }
-        let reopened = self.ensure_stream_for_selection(selection, &settings)?;
+        let reopened = self.ensure_stream_for_selection(selection, &settings, Trigger::SettingsChange)?;
         if reopened && matches!(*self.mode.lock().unwrap(), MicrophoneMode::OnDemand) {
             if self.should_use_lazy_stream_close() {
                 self.schedule_lazy_close();
@@ -1240,8 +1304,12 @@ impl AudioRecordingManager {
         selection: ActiveRecorderSelection,
         settings: &AppSettings,
     ) -> Result<(), anyhow::Error> {
+        self.open_selection(selection, settings, Trigger::SettingsChange)
+    }
+
+    fn open_selection(&self, selection: ActiveRecorderSelection, settings: &AppSettings, trigger: Trigger) -> Result<(), anyhow::Error> {
         self.close_generation.fetch_add(1, Ordering::SeqCst);
-        self.ensure_stream_for_selection(selection, settings).map(|_| ())
+        self.ensure_stream_for_selection(selection, settings, trigger).map(|_| ())
     }
 
     /// Returns whether a stream was opened, preserving idle-close ownership
@@ -1250,7 +1318,9 @@ impl AudioRecordingManager {
         &self,
         mut selection: ActiveRecorderSelection,
         settings: &AppSettings,
+        trigger: Trigger,
     ) -> Result<bool, anyhow::Error> {
+        if !self.mic.lock().unwrap().allow_open(selection.source, trigger) { return Ok(false); }
         let is_open = *self.is_open.lock().unwrap();
         let active_selection = self.active_selection.lock().unwrap().clone();
         if is_open && active_selection.as_ref() == Some(&selection) {
@@ -1303,6 +1373,7 @@ impl AudioRecordingManager {
             *self.active_selection.lock().unwrap() = None;
             self.resume_media_if_paused();
             self.invalidate_device_cache();
+            self.forget_mic();
             // Fall through and open a fresh stream.
         } else if is_open {
             self.stop_microphone_stream();
@@ -1362,7 +1433,29 @@ impl AudioRecordingManager {
                     .map_err(|e| anyhow::anyhow!("Failed to open recorder: {}", e))?;
             }
         }
+        if selection.source == AudioCaptureSource::Microphone {
+            if let Some(rec) = recorder_opt.as_ref().filter(|rec| !rec.needs_reopen()) {
+                let ended = rec.stream_ended();
+                let mut mic = self.mic.lock().unwrap();
+                mic.generation += 1;
+                let generation = mic.generation;
+                if !ended.is_cancelled() {
+                    mic.stream = Some(Activity {
+                        id: format!("mic:{generation}"), state: ActivityState::Ready, kind: None,
+                        started_ms: chrono::Utc::now().timestamp_millis(), trigger,
+                        started_by: None, active_owner: None, profile: None, policies: vec![],
+                        pid: None, ram_bytes: None,
+                    });
+                    let retention = self.mic.clone();
+                    tauri::async_runtime::spawn(async move {
+                        ended.cancelled().await;
+                        retention.lock().unwrap().closed(generation);
+                    });
+                }
+            }
+        }
         drop(recorder_opt);
+        self.publish_mic();
 
         if resolution.unavailable_selected_microphone.is_some() {
             selection.device_name = None;
@@ -1414,6 +1507,7 @@ impl AudioRecordingManager {
             let _ = rec.close();
         }
 
+        self.forget_mic();
         *open_flag = false;
         *self.active_selection.lock().unwrap() = None;
         debug!("Audio capture stream stopped");
@@ -1434,6 +1528,10 @@ impl AudioRecordingManager {
                 }
             }
             (MicrophoneMode::OnDemand, MicrophoneMode::AlwaysOn) => {
+                let mut mic = self.mic.lock().unwrap();
+                mic.paused = false;
+                mic.close_after_capture = false;
+                drop(mic);
                 // Keep the current capture (including loopback) intact. The
                 // next idle/start transition can apply a pending device change.
                 if matches!(*state, RecordingState::Idle) {
@@ -1446,6 +1544,7 @@ impl AudioRecordingManager {
         }
 
         *self.mode.lock().unwrap() = new_mode;
+        self.publish_mic();
         Ok(())
     }
 
@@ -1462,6 +1561,7 @@ impl AudioRecordingManager {
             ),
             Ordering::SeqCst,
         );
+        self.publish_mic();
     }
 
     pub fn try_start_recording_detailed(
@@ -1496,7 +1596,7 @@ impl AudioRecordingManager {
                 self.set_stream_frame_callback(callback);
             }
             // Ensure the correct capture source is open for this binding.
-            if let Err(e) = self.start_stream_for_selection(selection.clone(), &settings) {
+            if let Err(e) = self.open_selection(selection.clone(), &settings, Trigger::Dictation) {
                 let message = e.to_string();
                 error!("Failed to open audio capture stream: {}", message);
                 return Err(StartRecordingError::StreamOpenFailed {
@@ -1901,7 +2001,10 @@ impl AudioRecordingManager {
         self.clear_stream_frame_callback();
         *self.is_recording.lock().unwrap() = false;
         let on_demand = matches!(*self.mode.lock().unwrap(), MicrophoneMode::OnDemand);
-        if on_demand {
+        let deferred = std::mem::take(&mut self.mic.lock().unwrap().close_after_capture);
+        if deferred {
+            self.stop_microphone_stream();
+        } else if on_demand {
             if self.should_use_lazy_stream_close() {
                 self.schedule_lazy_close();
             } else {
@@ -1972,5 +2075,34 @@ impl AudioRecordingManager {
         if let Some(rec) = self.recorder.lock().unwrap().as_ref() {
             rec.set_stream_frame_callback(None);
         }
+    }
+}
+
+#[cfg(test)]
+mod mic_retention_tests {
+    use super::*;
+
+    #[test]
+    fn deferred_close_survives_device_changes_and_loopback_until_next_press() {
+        let mut mic = MicRetention {
+            generation: 2,
+            stream: Some(Activity {
+                id: "mic:2".into(), kind: None, state: ActivityState::Busy,
+                started_ms: 0, trigger: Trigger::AppStart, started_by: None, active_owner: None,
+                profile: None, policies: vec![], pid: None, ram_bytes: None,
+            }),
+            ..Default::default()
+        };
+        mic.closed(1);
+        assert!(!mic.stop(1, true));
+        assert!(mic.stop(2, true));
+        assert!(mic.close_after_capture && mic.stream.is_some());
+        mic.closed(2);
+        assert!(mic.stream.is_none());
+        assert!(!mic.allow_open(AudioCaptureSource::Microphone, Trigger::SettingsChange));
+        assert!(mic.allow_open(AudioCaptureSource::SystemOutputLoopback, Trigger::Dictation));
+        assert!(mic.paused);
+        assert!(mic.allow_open(AudioCaptureSource::Microphone, Trigger::Dictation));
+        assert!(!mic.paused);
     }
 }
