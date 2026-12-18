@@ -57,6 +57,7 @@ export const CliStatusPanel = ({ kind, surface, path, draft, change }: {
   };
 
   return <div className="space-y-2 text-sm">
+    {kind === "antigravity" && <p>{t("userMessageOnly")}</p>}
     <label className="block">{t("path")}
       <input className="mt-1 w-full rounded border border-mid-gray/40 bg-transparent p-2"
         placeholder={t("auto")} value={draft} onChange={event => change(event.target.value)} />

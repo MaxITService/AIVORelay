@@ -4240,6 +4240,7 @@
     },
     "postProcessing": {
       "cli": {
+        "userMessageOnly": "Antigravity receives instructions and input as separate parts of one user message. Instructions have no system-level priority.",
         "experimental": "Experimental",
         "openProvider": "Open post-processing provider",
         "openAstra": "Shared executable · Open Astra settings",

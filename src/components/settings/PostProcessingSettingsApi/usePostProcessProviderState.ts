@@ -1,4 +1,4 @@
-import { cliModels } from "@/lib/subscriptionCli";
+import { useProviderModels } from "@/lib/subscriptionCli";
 import { useTranslation } from "react-i18next";
 import { useCallback, useMemo, useState } from "react";
 import { useSettings } from "../../../hooks/useSettings";
@@ -187,8 +187,9 @@ export const usePostProcessProviderState = (): PostProcessProviderState => {
     void fetchPostProcessModels(selectedProviderId);
   }, [fetchPostProcessModels, isAppleProvider, selectedProviderId]);
 
-  const availableModelsRaw = selectedProviderId.startsWith("cli_")
-    ? cliModels(selectedProviderId, providers) : postProcessModelOptions[selectedProviderId] || [];
+  const availableModelsRaw = useProviderModels(
+    selectedProviderId, providers, postProcessModelOptions, fetchPostProcessModels,
+  );
 
   const modelOptions = useMemo<ModelOption[]>(() => {
     const seen = new Set<string>();

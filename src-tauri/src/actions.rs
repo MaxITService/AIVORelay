@@ -6719,6 +6719,9 @@ fn spawn_sliding_lm_request(app: AppHandle, request: SlidingLmRequest) {
 }
 
 async fn run_sliding_lm_request(app: AppHandle, request: SlidingLmRequest) -> Result<(), String> {
+    // The first preview pass can claim the warm-up reserved for this recording.
+    // Otherwise it waits for final processing to release the same CLI worker.
+    let recording = session_manager::recording_operation_id(&app, &request.binding_id);
     if !is_local_preview_auto_flush_current(&request.binding_id, request.generation) {
         return Ok(());
     }
@@ -6784,7 +6787,7 @@ async fn run_sliding_lm_request(app: AppHandle, request: SlidingLmRequest) -> Re
 
     let completion = CompletionRequest {
         provider, model, system: None, user: prompt, reasoning: reasoning_config,
-        feature: LlmFeature::PostProcessing, recording: None, profile: request.profile_id.clone(),
+        feature: LlmFeature::PostProcessing, recording, profile: request.profile_id.clone(),
         stream: false, cancel: llm_dispatch::admit(&app),
     };
     let stale = async {

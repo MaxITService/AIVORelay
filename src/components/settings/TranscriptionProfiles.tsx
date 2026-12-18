@@ -1,4 +1,4 @@
-import { cliModels } from "@/lib/subscriptionCli";
+import { useProviderModels } from "@/lib/subscriptionCli";
 import React, { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Plus, Trash2, ChevronDown, ChevronUp, Globe, Check, RefreshCw, Pencil } from "lucide-react";
@@ -588,11 +588,11 @@ export const TranscriptionProfiles: React.FC = () => {
   // LLM Post-Processing configuration
   const currentLlmProviderId = settings?.post_process_provider_id || "";
 
-  const llmModelOptions = useMemo<ModelOption[]>(() => {
-    const models = currentLlmProviderId.startsWith("cli_")
-      ? cliModels(currentLlmProviderId, settings?.post_process_providers) : postProcessModelOptions[currentLlmProviderId] || [];
-    return models.map((m) => ({ value: m, label: m }));
-  }, [postProcessModelOptions, currentLlmProviderId, settings?.post_process_providers]);
+  const providerModels = useProviderModels(
+    currentLlmProviderId, settings?.post_process_providers, postProcessModelOptions, fetchPostProcessModels,
+  );
+  const llmModelOptions = useMemo<ModelOption[]>(() =>
+    providerModels.map((m) => ({ value: m, label: m })), [providerModels]);
   const llmModelSortKey = `profile-llm-models:${currentLlmProviderId}`;
 
   const globalLlmModel =

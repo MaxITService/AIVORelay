@@ -1,4 +1,48 @@
 mod acp;
+#[cfg(test)]
+mod paid_antigravity;
+
+// Only an explicit single-test invocation may use the local subscription or
+// configure the global process pool. A blanket --ignored run is insufficient.
+#[cfg(test)]
+fn single_live_test(args: &[&str], name: &str) -> bool {
+    args.contains(&"--exact") && args.contains(&"--ignored")
+        && args.iter().copied().filter(|arg| !arg.starts_with('-')).eq([name])
+}
+
+#[cfg(test)]
+fn require_live_test(name: &str) {
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    assert!(single_live_test(&args.iter().map(String::as_str).collect::<Vec<_>>(), name),
+        "Run this live test alone: ./test-local.ps1 -LibOnly -Exact -Filter @('{name}','--ignored','--nocapture')");
+}
+
+#[test]
+fn live_tests_require_a_single_explicit_selection() {
+    let name = "module::live";
+    assert!(single_live_test(&["--exact", name, "--ignored", "--nocapture"], name));
+    for args in [&["--ignored"][..], &["--include-ignored", name], &["--ignored", name],
+        &["--ignored", "--exact", "other"], &["--ignored", "--exact", name, "other"]] {
+        assert!(!single_live_test(args, name));
+    }
+}
+
+#[cfg(test)]
+fn live_sink() -> tokio::sync::mpsc::Sender<Option<String>> {
+    // Even non-streaming requests send a heartbeat for each protocol event.
+    let (tx, mut rx) = tokio::sync::mpsc::channel(32);
+    tokio::spawn(async move { while rx.recv().await.is_some() {} });
+    tx
+}
+
+#[tokio::test]
+async fn nonstreaming_live_sink_drains_beyond_capacity() {
+    let tx = live_sink();
+    tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        for _ in 0..100 { tx.send(None).await.unwrap(); }
+    }).await.unwrap();
+}
+
 pub(crate) mod catalog;
 pub(crate) mod child;
 pub(crate) mod codex;
@@ -53,13 +97,7 @@ pub(crate) fn configure(s: &AppSettings) {
     for (kind, options) in [(CliKind::Codex, &s.post_process_cli.codex), (CliKind::Claude, &s.post_process_cli.claude),
         (CliKind::Antigravity, &s.post_process_cli.antigravity)] {
         if !changed || !catalog::released(kind) { continue; }
-        use crate::settings::AstraCodexProcessMode as Mode;
-        let mode = match options.process_mode {
-            Mode::OnPress => pool::ProcessMode::OnPress,
-            Mode::Always => pool::ProcessMode::Always,
-            Mode::IdleTimeout => pool::ProcessMode::IdleTimeout(std::time::Duration::from_secs(
-                options.idle_timeout_minutes.clamp(1, 240) as u64 * 60)),
-        };
+        let mode = pool::ProcessMode::from_settings(Some(options.process_mode), options.idle_timeout_minutes);
         pool::cancel_kind(kind, pool::Owner::PostProcess);
         pool::configure(kind, pool::Owner::PostProcess, mode,
             status::selected(s, CliSurface::PostProcessing, kind).is_ok(),

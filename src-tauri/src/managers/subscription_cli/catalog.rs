@@ -43,8 +43,8 @@ pub fn kind(id: &str) -> Option<CliKind> {
     KINDS.into_iter().find(|&k| descriptor(k).id == id)
 }
 
-pub fn released(_k: CliKind) -> bool {
-    false
+pub fn released(k: CliKind) -> bool {
+    matches!(k, CliKind::Codex | CliKind::Claude | CliKind::Antigravity)
 }
 
 fn policy(released: bool, requires_opt_in: bool, enabled: bool) -> bool {
@@ -192,7 +192,24 @@ mod tests {
     }
 
     #[test]
-    fn forged_descriptors_and_hidden_selection() {
+    fn experimental_providers_follow_edition_opt_in_without_changing_selection() {
+        for enabled in [false, true] {
+            let mut s = get_default_settings();
+            s.beta_cli_post_processing_enabled = enabled;
+            let original = s.post_process_provider_id.clone();
+            inject_allowed(&mut s);
+            assert_eq!(s.post_process_provider_id, original);
+            let visible = enabled || !distribution::cli_requires_opt_in();
+            for kind in KINDS {
+                let id = &descriptor(kind).id;
+                assert_eq!(s.post_process_providers.iter().filter(|p| p.id == *id).count(), usize::from(visible));
+                assert_eq!(checked_kind(&s, id).is_ok(), visible);
+            }
+        }
+    }
+
+    #[test]
+    fn forged_descriptors_are_replaced_by_builtin_entries_only() {
         let mut s = get_default_settings();
         s.beta_cli_post_processing_enabled = true;
         for id in ["cli_unknown", "cli_codex", "cli_claude", "cli_antigravity"] {
@@ -202,13 +219,16 @@ mod tests {
             assert!(crate::url_security::canonical_llm_provider_base_url(&forged).is_err());
             s.post_process_providers.push(forged);
             s.post_process_provider_id = id.into();
-            assert!(checked_kind(&s, id).is_err());
+            assert_eq!(checked_kind(&s, id).ok().flatten(), kind(id));
+            assert!(require_api(id).is_err());
             assert!(s.post_process_provider_mut(id).is_none());
             assert_eq!(s.active_post_process_provider().map(|p| p.base_url.as_str()), kind(id).map(|_| ""));
             assert!(sanitize(&mut s));
             inject_allowed(&mut s);
             assert_eq!(s.post_process_provider_id, id);
-            assert!(!s.post_process_providers.iter().any(|p| reserved(&p.id)));
+            let entries: Vec<_> = s.post_process_providers.iter().filter(|p| reserved(&p.id)).collect();
+            assert_eq!(entries.len(), KINDS.len());
+            assert!(entries.iter().all(|p| kind(&p.id).is_some() && p.base_url.is_empty()));
         }
     }
 

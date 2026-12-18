@@ -18,6 +18,7 @@ struct Rpc<R, W> {
     writer: W,
     next: u64,
     can_close: bool,
+    model: Option<String>,
     active: Option<(String, tempfile::TempDir)>,
 }
 
@@ -40,6 +41,16 @@ impl Session {
     pub async fn start(exe: &Path) -> Result<Self, CliError> {
         // Sandbox and session/close establish neither tool isolation nor non-persistence.
         if !catalog::released(KIND) { return Err(CliError::Disabled); }
+        Self::launch(exe).await
+    }
+
+    #[cfg(test)]
+    pub(super) async fn start_live() -> Result<Self, CliError> {
+        let exe = super::status::live_preflight(KIND).await?;
+        Self::start(&exe.path).await
+    }
+
+    async fn launch(exe: &Path) -> Result<Self, CliError> {
         let resolved = super::resolved(KIND)?;
         if resolved.path != exe { return Err(CliError::Unsafe); }
         let identity = resolved.identity()?;
@@ -51,6 +62,8 @@ impl Session {
         checked(rpc.initialize().await)?;
         Ok(Self { child, identity, rpc })
     }
+
+    pub(super) fn model(&self) -> Option<String> { self.rpc.model.clone() }
 
     pub fn compatible(&self) -> bool {
         self.child.is_alive() && super::resolved(KIND)
@@ -76,20 +89,36 @@ impl Session {
     }
 }
 
+// ACP selects contain either flat values or one level of groups (T3 Code runtimeModel.ts).
+fn lists_model(items: &[Value], model: &str) -> bool {
+    let flat = |values: &[Value]| values.iter().all(|v| v["value"].is_string() && v.get("options").is_none());
+    if flat(items) { return items.iter().any(|v| v["value"] == model); }
+    let mut found = false;
+    for group in items {
+        let Some(values) = group["options"].as_array() else { return false; };
+        if group.get("value").is_some() || !group["group"].is_string() || !group["name"].is_string()
+            || !flat(values) { return false; }
+        found |= values.iter().any(|v| v["value"] == model);
+    }
+    found
+}
+
 fn selector<'a>(result: &'a Value, model: &str) -> Result<&'a Value, CliError> {
     result["configOptions"].as_array().into_iter().flatten().find(|opt| {
         opt["category"] == "model" && opt["type"] == "select"
             && opt["id"].as_str().is_some_and(|id| !id.is_empty())
-            && opt["options"].as_array().is_some_and(|items| items.iter().any(|v| v["value"] == model))
+            && opt["options"].as_array().is_some_and(|items| lists_model(items, model))
     }).ok_or(CliError::Unsafe)
 }
 
 impl<R: AsyncBufRead + Unpin, W: AsyncWrite + Unpin> Rpc<R, W> {
     fn new(reader: R, writer: W) -> Self {
-        Self { reader, writer, next: 0, can_close: false, active: None }
+        Self { reader, writer, next: 0, can_close: false, model: None, active: None }
     }
 
     async fn call(&mut self, method: &str, params: Value, mut turn: Option<&mut Turn<'_>>) -> Result<Value, CliError> {
+        #[cfg(test)]
+        eprintln!("ACP RPC {method}");
         self.next += 1;
         let request = json!({"jsonrpc":"2.0","id":self.next,"method":method,"params":params});
         child::write_frame(&mut self.writer, request.to_string().as_bytes()).await?;
@@ -126,11 +155,21 @@ impl<R: AsyncBufRead + Unpin, W: AsyncWrite + Unpin> Rpc<R, W> {
             }
             if frame["id"] != self.next { return Err(CliError::Protocol); }
             if let Some(error) = frame.get("error") {
+                let message = error["message"].as_str().unwrap_or_default();
                 return Err(match error["code"].as_i64() {
                     Some(-32000 | 401) => CliError::FoundNotSignedIn,
-                    Some(429) => CliError::RateLimited,
-                    _ => crate::llm_dispatch::limit_kind(error["message"].as_str().unwrap_or_default())
-                        .unwrap_or(CliError::Protocol),
+                    // Google status formats from pingdotgg/t3code@5ad3975, AntigravityTurnOutcome.ts (MIT).
+                    _ if message.contains("RESOURCE_EXHAUSTED (code 429): Individual quota reached") =>
+                        CliError::QuotaExceeded,
+                    code => crate::llm_dispatch::limit_kind(message).unwrap_or_else(|| {
+                        if code == Some(429) || message.contains("RESOURCE_EXHAUSTED (code 429):")
+                            || message.contains(", Status: RESOURCE_EXHAUSTED")
+                        {
+                            CliError::RateLimited
+                        } else {
+                            CliError::Protocol
+                        }
+                    }),
                 });
             }
             if !frame["result"].is_object() { return Err(CliError::Protocol); }
@@ -155,12 +194,22 @@ impl<R: AsyncBufRead + Unpin, W: AsyncWrite + Unpin> Rpc<R, W> {
         let result = self.call("session/new", json!({"cwd":path,"mcpServers":[]}), None).await?;
         let id = result["sessionId"].as_str().filter(|s| !s.trim().is_empty()).ok_or(CliError::Protocol)?;
         if model != "default" {
-            let key = &selector(&result, model)?["id"];
-            let ack = self.call("session/set_config_option",
-                json!({"sessionId":id,"configId":key,"value":model}), None).await?;
-            let selected = selector(&ack, model)?;
-            if selected["id"] != *key || selected["currentValue"] != model { return Err(CliError::Unsafe); }
+            let option = selector(&result, model)?;
+            if option["currentValue"] != model {
+                let key = &option["id"];
+                let ack = self.call("session/set_config_option",
+                    json!({"sessionId":id,"configId":key,"value":model}), None).await?;
+                let selected = selector(&ack, model)?;
+                if selected["id"] != *key || selected["currentValue"] != model { return Err(CliError::Unsafe); }
+            }
         }
+        self.model = if model == "default" {
+            result["configOptions"].as_array().into_iter().flatten().find_map(|opt| {
+                let current = opt["currentValue"].as_str()?;
+                if selector(&result, current).ok()? != opt { return None; }
+                catalog::model_id(current).ok().map(str::to_owned)
+            })
+        } else { Some(model.into()) };
         self.active = Some((id.into(), cwd));
         Ok(id.into())
     }
@@ -169,8 +218,13 @@ impl<R: AsyncBufRead + Unpin, W: AsyncWrite + Unpin> Rpc<R, W> {
         tx: &mpsc::Sender<Option<String>>,
     ) -> Result<(String, Option<Instant>, bool), CliError> {
         if !self.active.as_ref().is_some_and(|(active, _)| active == id) { return Err(CliError::Unsafe); }
-        let blocks: Vec<_> = system.filter(|s| !s.trim().is_empty()).into_iter().chain([user])
-            .map(|text| json!({"type":"text","text":text})).collect();
+        // ACP session/prompt is a user message. Labels identify the two
+        // blocks for the model but cannot confer system-role priority.
+        let blocks = match system.filter(|s| !s.trim().is_empty()) {
+            Some(s) => json!([{"type":"text","text":format!("Instructions:\n{s}\n\n")},
+                {"type":"text","text":format!("Input text:\n{user}")}]),
+            None => json!([{"type":"text","text":user}]),
+        };
         let mut turn = Turn { id, tx, stream, answer: String::new(), first: None };
         let result = self.call("session/prompt", json!({"sessionId":id,"prompt":blocks}), Some(&mut turn)).await?;
         let truncated = match result["stopReason"].as_str() {
@@ -189,6 +243,7 @@ impl<R: AsyncBufRead + Unpin, W: AsyncWrite + Unpin> Rpc<R, W> {
         }
         self.call("session/close", json!({"sessionId":id}), None).await?;
         self.active = None;
+        self.model = None;
         Ok(())
     }
 }
@@ -217,8 +272,22 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn blocked_before_discovery_and_missing_capabilities_fail_closed() {
-        assert!(matches!(Session::start(Path::new("unused")).await, Err(CliError::Disabled)));
+    async fn google_limits_are_classified_only_on_error_responses() {
+        for (code, message, expected) in [
+            (-32603, "RESOURCE_EXHAUSTED (code 429): Individual quota reached", CliError::QuotaExceeded),
+            (-32603, "RESOURCE_EXHAUSTED (code 429): Retry later", CliError::RateLimited),
+            (-32603, "Error 429, Message: Retry later, Status: RESOURCE_EXHAUSTED", CliError::RateLimited),
+            (429, "Quota exhausted", CliError::QuotaExceeded),
+            (401, "HTTP 429", CliError::FoundNotSignedIn),
+            (-32603, "Error 500, Message: Failed, Status: INTERNAL", CliError::Protocol),
+        ] {
+            let mut rpc = fixture(vec![json!({"jsonrpc":"2.0","id":1,"error":{"code":code,"message":message}})]);
+            assert_eq!(rpc.initialize().await, Err(expected));
+        }
+    }
+
+    #[tokio::test]
+    async fn missing_capabilities_fail_closed() {
         let mut rpc = fixture(vec![response(1, json!({"protocolVersion":1}))]);
         assert_eq!(rpc.initialize().await, Err(CliError::Protocol));
         let root = tempfile::tempdir().unwrap();
@@ -229,12 +298,47 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn grouped_models_skip_only_an_exact_listed_match() {
+        let root = tempfile::tempdir().unwrap();
+        let mut option = json!({"id":"model","type":"select","category":"model","currentValue":"chosen",
+            "options":[{"group":"g","name":"Group","options":[{"value":"chosen","name":"Chosen"}]}]});
+        let new = |opt: &Value| response(1, json!({"sessionId":"a","configOptions":[opt]}));
+        let mut rpc = fixture(vec![new(&option)]);
+        assert_eq!(rpc.prepare(root.path(), "chosen").await.unwrap(), "a");
+        assert_eq!(sent(&rpc.writer).len(), 1);
+
+        let mut rpc = fixture(vec![new(&option)]);
+        rpc.prepare(root.path(), "default").await.unwrap();
+        assert_eq!(rpc.model.as_deref(), Some("chosen"));
+        assert_eq!(sent(&rpc.writer).len(), 1);
+
+        option["currentValue"] = json!("chosen ");
+        let ack = response(2, json!({"configOptions":[option]}));
+        let mut rpc = fixture(vec![new(&option), ack]);
+        assert_eq!(rpc.prepare(root.path(), "chosen").await, Err(CliError::Unsafe));
+        assert_eq!(sent(&rpc.writer)[1]["method"], "session/set_config_option");
+        assert!(rpc.active.is_none());
+
+        option["currentValue"] = json!("missing");
+        let mut rpc = fixture(vec![new(&option)]);
+        assert_eq!(rpc.prepare(root.path(), "missing").await, Err(CliError::Unsafe));
+        assert_eq!(sent(&rpc.writer).len(), 1);
+
+        option["options"].as_array_mut().unwrap().push(json!({"value":"missing"}));
+        let mut rpc = fixture(vec![new(&option)]);
+        assert_eq!(rpc.prepare(root.path(), "missing").await, Err(CliError::Unsafe));
+        assert!(rpc.active.is_none());
+    }
+
+    #[tokio::test]
     async fn model_selection_ordered_prompt_and_fresh_session_after_close() {
         let options = json!([{"id":"selector","category":"model","type":"select",
-            "options":[{"value":"chosen"}],"currentValue":"chosen"}]);
+            "options":[{"value":"other"},{"value":"chosen"}],"currentValue":"chosen"}]);
+        let mut initial = options.clone();
+        initial[0]["currentValue"] = json!("other");
         let mut rpc = fixture(vec![
             response(1, json!({"protocolVersion":1,"agentCapabilities":{"sessionCapabilities":{"close":{}}}})),
-            response(2, json!({"sessionId":"a","configOptions":options})),
+            response(2, json!({"sessionId":"a","configOptions":initial})),
             response(3, json!({"configOptions":options})), chunk("a"),
             response(4, json!({"stopReason":"end_turn"})), response(5, json!({})),
             response(6, json!({"sessionId":"b"})), chunk("a"),
@@ -250,6 +354,7 @@ mod tests {
         rpc.close(&id).await.unwrap();
         let second = rpc.prepare(root.path(), "default").await.unwrap();
         assert_eq!(second, "b");
+        assert_eq!(rpc.model, None);
         assert_eq!(rpc.run_text(&second, None, "next", true, &tx).await, Err(CliError::Unsafe));
         assert!(rx.try_recv().is_err());
         let requests = sent(&rpc.writer);
@@ -257,7 +362,7 @@ mod tests {
         assert_eq!(requests[1]["params"]["mcpServers"], json!([]));
         assert_eq!(requests[2]["method"], "session/set_config_option");
         assert_eq!(requests[2]["params"], json!({"sessionId":"a","configId":"selector","value":"chosen"}));
-        assert_eq!(requests[3]["params"]["prompt"], json!([{"type":"text","text":"sys"},{"type":"text","text":"user"}]));
+        assert_eq!(requests[3]["params"]["prompt"], json!([{"type":"text","text":"Instructions:\nsys\n\n"},{"type":"text","text":"Input text:\nuser"}]));
         assert_eq!(requests[4]["method"], "session/close");
         assert_eq!(requests[5]["method"], "session/new");
         let old = Path::new(requests[1]["params"]["cwd"].as_str().unwrap());

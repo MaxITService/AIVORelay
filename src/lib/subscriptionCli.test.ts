@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
-import { apiRows, cliModels, probeSequence, validFallback } from "./subscriptionCli";
+import { apiRows, projectedCli, probeSequence, validFallback } from "./subscriptionCli";
 
 test("only projected CLI choices expose models", () => {
-  expect(cliModels("cli_codex", [])).toEqual([]);
-  expect(cliModels("cli_other", [{ id: "cli_other" }])).toEqual([]);
-  expect(cliModels("cli_codex", [{ id: "cli_codex" }])).toEqual(["default"]);
+  expect(projectedCli("cli_codex", [])).toBe(false);
+  expect(projectedCli("cli_other", [{ id: "cli_other" }])).toBe(false);
+  expect(projectedCli("cli_codex", [{ id: "cli_codex" }])).toBe(true);
 });
 
 test("recheck and cleanup invalidate earlier status", () => {
