@@ -963,6 +963,10 @@ mod paid_codex;
 mod paid_claude;
 
 #[cfg(test)]
+#[path = "paid_dispatch.rs"]
+mod paid_dispatch;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use Owner::{Astra, PostProcess};
