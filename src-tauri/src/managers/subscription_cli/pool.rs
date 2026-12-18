@@ -83,6 +83,17 @@ pub(crate) enum ProcessMode {
     Always,
 }
 
+impl ProcessMode {
+    pub(crate) fn from_settings(mode: Option<AstraCodexProcessMode>, minutes: u32) -> Self {
+        match mode {
+            Some(AstraCodexProcessMode::Always) => Self::Always,
+            Some(AstraCodexProcessMode::IdleTimeout) => Self::IdleTimeout(Duration::from_secs(
+                u64::from(crate::settings::clamp_astra_codex_idle_timeout_minutes(minutes)) * 60)),
+            _ => Self::OnPress,
+        }
+    }
+}
+
 #[derive(Default)]
 struct Policy {
     enabled: bool,
@@ -236,17 +247,18 @@ pub(crate) struct Lease {
 impl Lease {
     pub async fn run_acp(&mut self, system: Option<&str>, user: &str, stream: bool,
         tx: &tokio::sync::mpsc::Sender<Option<String>>,
-    ) -> Result<(String, Option<std::time::Instant>, bool), super::catalog::CliError> {
+    ) -> Result<(String, Option<std::time::Instant>, bool, Option<String>), super::catalog::CliError> {
         let Worker::Antigravity(session) = &mut self.prepared.worker else {
             return Err(super::catalog::CliError::Unsafe);
         };
         let id = self.prepared.session_id.as_deref().ok_or(super::catalog::CliError::Unsafe)?;
-        session.run_text(id, system, user, stream, tx).await
+        let (text, first, truncated) = session.run_text(id, system, user, stream, tx).await?;
+        Ok((text, first, truncated, session.model()))
     }
 
     pub async fn run_claude(self, system: Option<&str>, user: &str, stream: bool,
         tx: &tokio::sync::mpsc::Sender<Option<String>>,
-    ) -> Result<(String, Option<std::time::Instant>, bool), super::catalog::CliError> {
+    ) -> Result<(String, Option<std::time::Instant>, bool, Option<String>), super::catalog::CliError> {
         let Worker::Claude(session) = self.prepared.worker else {
             return Err(super::catalog::CliError::Unsafe);
         };
@@ -659,7 +671,12 @@ async fn start(
     });
     login?;
     let id = if let Some((mut worker, slot)) = idle {
-        if worker.compatible() && !matches!(&worker, Worker::Claude(s) if model != Some(s.model.as_str())) {
+        let suitable = match &worker {
+            Worker::Claude(s) => model == Some(s.model.as_str()),
+            Worker::Codex(s) => audio || s.supports_text(),
+            _ => true,
+        };
+        if suitable && worker.compatible() {
             return Ok(worker);
         }
         // The dead idle child's exit or Stop must not target its replacement.
@@ -685,7 +702,13 @@ async fn start(
         spawned(kind, Some(id), session.pid(), session.exited());
         return Ok(Worker::Claude(session));
     }
-    let mut session = Session::start(&exe, Some(id)).await?;
+    // Audio can reuse a running text worker. A new Astra process must start
+    // independently of the text-only flags, even when both features are on.
+    let mut session = if audio {
+        Session::start(&exe, Some(id)).await?
+    } else {
+        Session::start_text(&exe, id).await?
+    };
     session.audio_checked = audio;
     Ok(Worker::Codex(session))
 }
@@ -699,7 +722,7 @@ async fn prepare(mut reservation: Reservation, source: Source, spec: SessionSpec
                 // A refill begun solely for text did not run Astra's sign-in check.
                 check_login_with(&codex_path()?).await?;
             }
-            if spec.kind == CliKind::Claude {
+            if spec.kind == CliKind::Claude || (spec.text && matches!(&worker, Worker::Codex(s) if !s.supports_text())) {
                 start(spec.kind, spec.exe_generation, id, Some(&spec.model), Some((worker, &mut reservation))).await?
             } else {
                 worker
@@ -913,6 +936,31 @@ pub(crate) async fn recycle(mut lease: Lease) {
     }
 }
 
+
+// Pending.id is a reservation generation, not the process ID when reusing an idle worker.
+#[cfg(test)]
+async fn live_ready_worker(kind: CliKind, key: WarmKey) -> u64 {
+    tokio::time::timeout(WARMUP_TIMEOUT, async {
+        loop {
+            let worker = state(kind, |p| {
+                p.pending.get(&key)?;
+                let (&id, _) = p.active.iter().find(|(_, a)| a.reason.owner == key.owner)?;
+                Some((id, p.processes.get(&id).is_some_and(|row| row.state == ActivityState::Ready)))
+            });
+            let (id, ready) = worker.expect("prestart reservation failed");
+            if ready { return id; }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    }).await.expect("prestart timeout")
+}
+
+#[cfg(test)]
+#[path = "paid_codex.rs"]
+mod paid_codex;
+
+#[cfg(test)]
+#[path = "paid_claude.rs"]
+mod paid_claude;
 
 #[cfg(test)]
 mod tests {
@@ -1151,6 +1199,17 @@ mod tests {
         assert_eq!(other.reservation.id, id);
         assert_eq!(other.prepared.spec.instructions, "dynamic");
         assert_eq!(other.prepared.session_id.as_deref(), Some("2"));
+        recycle(other).await;
+        // Sliding LM claims the recording's warm-up before the final pass.
+        let preview = SessionSpec::text(KIND, "default".into(), None, false);
+        begin(text_key(42), preview.clone(), reason(PostProcess));
+        let first = tokio::time::timeout(Duration::from_secs(1), acquire(
+            Some(text_key(42)), preview.clone(), reason(PostProcess), CancellationToken::new(),
+        )).await.unwrap().unwrap();
+        assert_eq!(first.reservation.id, id);
+        recycle(first).await;
+        let other = acquire(Some(text_key(42)), preview, reason(PostProcess), CancellationToken::new()).await.unwrap();
+        assert_eq!(other.reservation.id, id);
         state(KIND, |p| p.shut_down = true);
         recycle(other).await;
         begin(key(Astra), spec("late"), reason(Astra));

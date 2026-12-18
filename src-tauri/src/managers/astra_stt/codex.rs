@@ -1,6 +1,4 @@
 use anyhow::{bail, Result};
-use serde_json::{json, Value};
-use crate::url_security::ASTRA_MODEL;
 use crate::managers::subscription_cli::codex::{check_login_with, Session};
 pub(crate) use crate::managers::subscription_cli::codex::{check_login, codex_path};
 
@@ -34,48 +32,18 @@ pub(super) async fn transcribe(
     result
 }
 
-/// `serviceTierForTurn` applies to this turn only, so a warm thread prepared
-/// before the user changed Fast mode still follows the current setting.
-pub(crate) fn turn_start_params(thread_id: &str, audio_path: &str, effort: &str, fast: bool) -> Value {
-    let mut params = json!({
-        "threadId": thread_id,
-        "input": [
-            { "type": "text", "text": "Transcribe the audio verbatim." },
-            { "type": "localAudio", "path": audio_path },
-        ],
-        "effort": effort,
-    });
-    if fast {
-        params["serviceTierForTurn"] = json!("priority");
-    }
-    params
-}
-
-pub(crate) fn thread_start_params(prompt: &str) -> Value {
-    json!({
-        "model": ASTRA_MODEL,
-        "ephemeral": true,
-        "baseInstructions": prompt,
-        "approvalPolicy": "never",
-        "sandbox": "read-only",
-        "environments": [],
-        "config": {
-            "web_search": "disabled",
-            "project_doc_max_bytes": 0,
-        },
-        "useSearchMcp": false,
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::{json, Value};
+    use crate::url_security::ASTRA_MODEL;
+    use crate::managers::subscription_cli::codex::{thread_start_params, turn_start_params};
     use tokio::io::{AsyncBufReadExt, BufReader};
     use crate::managers::subscription_cli::codex::{is_for_thread, is_retry_notice, read_turn_result};
 
     #[test]
     fn thread_is_ephemeral_with_the_exact_prompt_and_no_tools() {
-        let params = thread_start_params("Only this prompt.");
+        let params = thread_start_params(Some(ASTRA_MODEL), "Only this prompt.");
         assert_eq!(params["baseInstructions"], "Only this prompt.");
         assert_eq!(params["model"], ASTRA_MODEL);
         assert_eq!(params["ephemeral"], true);
@@ -91,6 +59,7 @@ mod tests {
         let on = turn_start_params("t1", "a.wav", "low", true);
         assert_eq!(on["serviceTierForTurn"], "priority");
         assert_eq!(on["effort"], "low");
+        assert_eq!(on["input"][1], json!({"type":"localAudio","path":"a.wav"}));
         let off = turn_start_params("t1", "a.wav", "low", false);
         assert!(off.get("serviceTierForTurn").is_none());
         assert!(off.get("serviceTier").is_none());

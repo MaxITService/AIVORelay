@@ -91,16 +91,7 @@ const MAX_ERROR_BODY_BYTES: usize = 64 * 1024;
 
 /// The pool's process mode for the saved settings.
 pub(crate) fn codex_process_mode(settings: &crate::settings::AppSettings) -> CodexProcessMode {
-    use crate::settings::AstraCodexProcessMode as Mode;
-    match settings.astra_codex_process_mode {
-        Some(Mode::Always) => CodexProcessMode::Always,
-        Some(Mode::IdleTimeout) => CodexProcessMode::IdleTimeout(Duration::from_secs(
-            u64::from(crate::settings::clamp_astra_codex_idle_timeout_minutes(
-                settings.astra_codex_idle_timeout_minutes,
-            )) * 60,
-        )),
-        Some(Mode::OnPress) | None => CodexProcessMode::OnPress,
-    }
+    CodexProcessMode::from_settings(settings.astra_codex_process_mode, settings.astra_codex_idle_timeout_minutes)
 }
 
 const REASONING_EFFORTS: &[&str] = &["low", "medium", "high", "xhigh"];

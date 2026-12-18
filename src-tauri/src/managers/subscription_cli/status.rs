@@ -111,7 +111,7 @@ fn requirements(kind: CliKind) -> ([u32; 3], &'static [(Args, Args)]) {
                 "--print", "--input-format", "--output-format", "--verbose",
                 "--include-partial-messages", "--no-session-persistence", "--tools",
                 "--strict-mcp-config", "--safe-mode", "--restricted", "--disable-slash-commands",
-                "--no-chrome", "--permission-mode", "--permission-prompts",
+                "--no-chrome", "--settings", "--permission-mode", "--permission-prompts",
                 "--system-prompt-snapshot", "--prompt-suggestions", "--model",
             ]),
             (&["auth", "status", "--help"], &["--json"]),
@@ -222,6 +222,20 @@ async fn probe(runner: &impl Runner, exe: &ResolvedExe, kind: CliKind, surface: 
     ProbeResult { report, text_supported }
 }
 
+// Live tests have no GUI selection. Probe the discovered native executable with
+// the same environment, version checks and login parser used by the status UI.
+#[cfg(test)]
+pub(super) async fn live_preflight(kind: CliKind) -> Result<ResolvedExe, CliError> {
+    let exe = super::resolved(kind)?;
+    let identity = exe.identity()?;
+    let result = probe(&super::child::StatusRunner, &exe, kind, CliSurface::PostProcessing).await;
+    eprintln!("{kind:?} source={:?} version={:?} status={:?}", exe.source,
+        result.report.version, result.report.status);
+    if let Some(reason) = result.report.reason { return Err(reason); }
+    if super::resolved(kind)?.identity()? != identity { return Err(CliError::Unsafe); }
+    Ok(exe)
+}
+
 pub(crate) fn selected(s: &AppSettings, surface: CliSurface, kind: CliKind) -> Result<Option<&Path>, CliError> {
     let allowed = match surface {
         CliSurface::PostProcessing => catalog::kind(&s.post_process_provider_id) == Some(kind)
@@ -272,6 +286,17 @@ pub struct Checks {
 }
 
 impl Checks {
+    // Reuse the short-lived sign-in check, never the binary-only capability cache.
+    pub(crate) async fn require_text_login(
+        &self, settings: impl FnOnce() -> AppSettings, kind: CliKind, runner: &impl Runner,
+    ) -> Result<(), CliError> {
+        let report = self.check(settings, CliSurface::PostProcessing, kind, false, runner).await?;
+        if report.status != CliStatus::Ready {
+            return Err(report.reason.unwrap_or(CliError::Protocol));
+        }
+        Ok(())
+    }
+
     #[allow(dead_code)]
     pub async fn text_capabilities(
         &self, kind: CliKind, exe: &ResolvedExe, runner: &impl Runner,
@@ -407,25 +432,71 @@ mod tests {
     }
 
     #[derive(Default)]
-    struct Fake {
+    struct Fake<'a> {
         calls: AtomicUsize,
         version: Option<&'static str>,
-        help: Option<&'static str>,
+        help: Option<&'a str>,
         delays: [u64; 4],
     }
 
-    impl Runner for Fake {
+    impl Runner for Fake<'_> {
         async fn run(&self, _: &Path, args: Args) -> Result<Output, CliError> {
             let n = self.calls.fetch_add(1, Ordering::SeqCst);
             tokio::time::sleep(Duration::from_secs(self.delays[n % 4])).await;
             Ok(match args {
                 ["--version"] => output(0, self.version.unwrap_or("codex-cli 0.178.0"), "private"),
+                ["--help"] => output(0, self.help.unwrap(), ""),
+                ["auth", "status", "--help"] => output(0, "--json", ""),
+                ["auth", "status", "--json"] => output(0, r#"{"loggedIn":true,"authMethod":"api_key"}"#, ""),
+                ["help", "acp"] => output(0, self.help.unwrap(), ""),
+                ["help", "login"] => output(0, "--status", ""),
+                ["login", "--status"] => output(1, "", ""),
                 ["app-server", "--help"] => output(0, self.help.unwrap_or("-c, --config --stdio"), ""),
                 ["login", "--help"] => output(0, "status", ""),
                 ["login", "status"] => output(0, "", "Logged in using ChatGPT private"),
                 _ => panic!("unexpected args"),
             })
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn supported_binary_alone_does_not_authorize_text() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("fake.exe");
+        std::fs::write(&path, b"fake").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        for (kind, id, version) in [(Claude, "cli_claude", "2.1.351"), (Antigravity, "cli_antigravity", "1.6.0")] {
+            let checks = Checks::default();
+            let mut s = get_default_settings();
+            s.post_process_provider_id = id.into();
+            s.beta_cli_post_processing_enabled = true;
+            s.post_process_cli.claude.path = Some(path.to_string_lossy().into_owned());
+            s.post_process_cli.antigravity.path = s.post_process_cli.claude.path.clone();
+            let help = requirements(kind).1[0].1.join(" ");
+            let fake = Fake { version: Some(version), help: Some(&help), ..Fake::default() };
+            for _ in 0..2 {
+                assert_eq!(checks.require_text_login(|| s.clone(), kind, &fake).await, Err(CliError::FoundNotSignedIn));
+            }
+            assert_eq!(fake.calls.load(Ordering::SeqCst), 4);
+            assert!(checks.supported.lock().unwrap().contains_key(&kind));
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn claude_requires_inline_settings_support() {
+        let flags = requirements(Claude).1[0].1;
+        let without_settings = flags.iter().copied().filter(|flag| *flag != "--settings")
+            .collect::<Vec<_>>().join(" ");
+        let fake = Fake { version: Some("2.1.351"), help: Some(&without_settings), ..Fake::default() };
+        assert_eq!(capabilities(&fake, Path::new("fake"), Claude, PostProcessing, &mut None).await,
+            Err(CliError::VersionTooOld));
+        let help = flags.join(" ");
+        let supported = Fake { help: Some(&help), ..fake };
+        assert_eq!(capabilities(&supported, Path::new("fake"), Claude, PostProcessing, &mut None).await, Ok(()));
     }
 
     #[tokio::test(start_paused = true)]
@@ -495,7 +566,9 @@ mod tests {
         s.remote_stt.provider_preset = "codex".into();
         s.post_process_cli.codex.path = Some(path.to_string_lossy().into_owned());
         s.post_process_provider_id = "cli_codex".into();
-        for (surface, kind) in [(Astra, Claude), (PostProcessing, Codex), (PostProcessing, Claude)] {
+        s.beta_cli_post_processing_enabled = true;
+        assert_eq!(selected(&s, PostProcessing, Codex).unwrap(), Some(path.as_path()));
+        for (surface, kind) in [(Astra, Claude), (PostProcessing, Antigravity), (PostProcessing, Claude)] {
             assert_eq!(checks.check(|| s.clone(), surface, kind, false, &fake).await.unwrap_err(), CliError::Disabled);
         }
         let check = |force| checks.check(|| s.clone(), Astra, Codex, force, &fake);

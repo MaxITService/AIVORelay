@@ -3,7 +3,7 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use super::child::{self, OwnedChild, Purpose, StatusRunner};
 use super::status::Runner;
-use super::{catalog::{self, CliError}, pool::SessionSpec};
+use super::{catalog::CliError, pool::SessionSpec};
 use crate::settings::CliKind;
 use tokio::sync::mpsc;
 
@@ -16,12 +16,14 @@ impl std::fmt::Display for TextError {
 
 impl std::error::Error for TextError {}
 
-// Candidate for codex-cli 0.178.0. Activate only after effective isolation is verified.
+// Only workers eligible for text processing require the extra app-server flags.
 fn launch_args(hardened: bool) -> Vec<std::ffi::OsString> {
     let mut args = vec!["app-server".into()];
     if hardened {
         args.push("--stdio".into());
-        for setting in ["features.shell_tool=false", "features.hooks=false", "features.multi_agent=false",
+        // Override both names for hooks and apps, as in T3 Code's CodexTextGeneration.ts.
+        for setting in ["features.shell_tool=false", "features.codex_hooks=false", "features.hooks=false",
+            "features.multi_agent=false", "features.connectors=false", "features.apps=false",
             "features.plugins=false", "apps._default.enabled=false", "mcp_servers={}", r#"history.persistence="none""#] {
             args.extend(["-c".into(), setting.into()]);
         }
@@ -29,7 +31,6 @@ fn launch_args(hardened: bool) -> Vec<std::ffi::OsString> {
     args
 }
 
-use crate::managers::astra_stt::codex::{thread_start_params, turn_start_params};
 use std::time::Duration;
 use tempfile::TempDir;
 use tokio::io::{AsyncBufRead, BufReader};
@@ -91,6 +92,7 @@ pub(crate) struct Session {
     pub(crate) executable: PathBuf,
     identity: Option<super::discovery::Identity>,
     authorized: bool,
+    pub(crate) thread_model: Option<String>,
     pub(super) audio_checked: bool,
     child: OwnedChild,
     stdin: ChildStdin,
@@ -102,7 +104,18 @@ pub(crate) struct Session {
 impl Session {
     /// Spawns the app-server and completes `initialize`.
     pub(crate) async fn start(exe: &Path, instance: Option<u64>) -> Result<Self> {
-        let hardened = catalog::released(CliKind::Codex);
+        Self::launch(exe, instance, false).await
+    }
+
+    pub(super) async fn start_text(exe: &Path, instance: u64) -> Result<Self> {
+        Self::launch(exe, Some(instance), true).await
+    }
+
+    pub(super) fn supports_text(&self) -> bool {
+        self.identity.is_some()
+    }
+
+    async fn launch(exe: &Path, instance: Option<u64>, hardened: bool) -> Result<Self> {
         let identity = if hardened {
             let resolved = super::resolved_codex().map_err(TextError)?;
             if resolved.path != exe { return Err(TextError(CliError::Unsafe).into()); }
@@ -117,6 +130,7 @@ impl Session {
         let mut session = Self {
             executable: exe.to_owned(),
             identity, authorized: false, audio_checked: false,
+            thread_model: None,
             child,
             stdin,
             reader: BufReader::new(stdout),
@@ -147,7 +161,7 @@ impl Session {
     }
 
     pub(super) async fn authorize_text(&mut self) -> Result<()> {
-        if self.identity.is_none() || !self.same_binary() { return Err(TextError(CliError::Unsafe).into()); }
+        if !self.supports_text() || !self.same_binary() { return Err(TextError(CliError::Unsafe).into()); }
         if !self.authorized {
             let exe = super::resolved_codex().map_err(TextError)?;
             super::CHECKS.text_capabilities(CliKind::Codex, &exe, &StatusRunner).await.map_err(TextError)?;
@@ -164,6 +178,7 @@ impl Session {
     pub(super) async fn start_text_thread(&mut self, spec: &SessionSpec) -> Result<String> {
         if !self.authorized { return Err(TextError(CliError::Unsafe).into()); }
         let result = self.call("thread/start", text_thread(&spec.model, &spec.instructions)).await?;
+        self.thread_model = confirmed_model(&spec.model, &result).map_err(TextError)?;
         result.pointer("/thread/id").and_then(Value::as_str).filter(|s| !s.is_empty())
             .map(str::to_owned).ok_or_else(|| TextError(CliError::Protocol).into())
     }
@@ -190,7 +205,7 @@ impl Session {
 
     /// Starts a new ephemeral thread with `prompt` as its base instructions.
     pub(crate) async fn start_thread(&mut self, prompt: &str) -> Result<String> {
-        let thread = self.call("thread/start", thread_start_params(prompt)).await?;
+        let thread = self.call("thread/start", thread_start_params(Some(crate::url_security::ASTRA_MODEL), prompt)).await?;
         thread
             .pointer("/thread/id")
             .and_then(Value::as_str)
@@ -260,6 +275,8 @@ impl Session {
     async fn call(&mut self, method: &str, params: Value) -> Result<Value> {
         let id = self.next_id;
         self.next_id += 1;
+        #[cfg(test)]
+        eprintln!("Codex RPC {method}");
         rpc_call(&mut self.stdin, &mut self.reader, id, method, params).await
     }
 }
@@ -499,14 +516,51 @@ fn truncate_chars(input: &str, max_chars: usize) -> String {
     }
 }
 
-fn text_thread(model: &str, instructions: &str) -> Value {
-    let mut params = thread_start_params(instructions);
-    params["dynamicTools"] = json!([]);
-    if model == "default" {
-        params.as_object_mut().unwrap().remove("model");
-    } else {
-        params["model"] = json!(model);
+/// `serviceTierForTurn` applies to this turn only, so a warm thread prepared
+/// before the user changed Fast mode still follows the current setting.
+pub(crate) fn turn_start_params(thread_id: &str, audio_path: &str, effort: &str, fast: bool) -> Value {
+    let mut params = json!({
+        "threadId": thread_id,
+        "input": [
+            { "type": "text", "text": "Transcribe the audio verbatim." },
+            { "type": "localAudio", "path": audio_path },
+        ],
+        "effort": effort,
+    });
+    if fast {
+        params["serviceTierForTurn"] = json!("priority");
     }
+    params
+}
+
+pub(crate) fn thread_start_params(model: Option<&str>, prompt: &str) -> Value {
+    let mut params = json!({
+        "ephemeral": true,
+        "baseInstructions": prompt,
+        "approvalPolicy": "never",
+        "sandbox": "read-only",
+        "environments": [],
+        "config": {
+            "web_search": "disabled",
+            "project_doc_max_bytes": 0,
+        },
+        "useSearchMcp": false,
+    });
+    if let Some(model) = model { params["model"] = json!(model); }
+    params
+}
+
+fn confirmed_model(requested: &str, result: &Value) -> Result<Option<String>, CliError> {
+    let actual = result["model"].as_str().and_then(|id| super::catalog::model_id(id).ok());
+    if requested != "default" && actual != Some(requested) {
+        return Err(CliError::Unsafe);
+    }
+    Ok(actual.map(str::to_owned))
+}
+
+fn text_thread(model: &str, instructions: &str) -> Value {
+    let mut params = thread_start_params((model != "default").then_some(model), instructions);
+    params["dynamicTools"] = json!([]);
     params
 }
 
@@ -537,7 +591,15 @@ fn text_error(value: &Value) -> CliError {
         super::pool::text_auth_failed(crate::settings::CliKind::Codex);
         return CliError::FoundNotSignedIn;
     }
-    crate::llm_dispatch::limit_kind(&message).unwrap_or(CliError::Protocol)
+    if let Some(limit) = crate::llm_dispatch::limit_kind(&message) { return limit; }
+    // App-server error variants observed in pingdotgg/t3code@5ad3975, CodexAdapter.ts (MIT).
+    let info = &value["codexErrorInfo"];
+    if info == "rateLimitExceeded" || info.get("rateLimitExceeded").is_some()
+        || info["responseTooManyFailedAttempts"]["httpStatusCode"] == 429
+    {
+        return CliError::RateLimited;
+    }
+    CliError::Protocol
 }
 
 #[derive(Default)]
@@ -648,6 +710,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn structured_limits_require_a_limit_code_or_exhausted_429() {
+        for info in [json!("rateLimitExceeded"), json!({"rateLimitExceeded":{}}),
+            json!({"responseTooManyFailedAttempts":{"httpStatusCode":429}})] {
+            assert_eq!(text_error(&json!({"codexErrorInfo":info})), CliError::RateLimited);
+        }
+        assert_eq!(text_error(&json!({"codexErrorInfo":"usageLimitExceeded"})), CliError::QuotaExceeded);
+        let failed = json!({"codexErrorInfo":{"responseTooManyFailedAttempts":{"httpStatusCode":503}}});
+        assert_eq!(text_error(&failed), CliError::Protocol);
+    }
+
+    #[test]
+    fn thread_model_precedes_turn() {
+        let reply = json!({"model":"chosen"});
+        assert_eq!(confirmed_model("chosen", &reply).unwrap().as_deref(), Some("chosen"));
+        assert_eq!(confirmed_model("default", &reply).unwrap().as_deref(), Some("chosen"));
+        assert_eq!(confirmed_model("default", &Value::Null), Ok(None));
+        assert_eq!(confirmed_model("other", &reply), Err(CliError::Unsafe));
+        assert_eq!(confirmed_model("chosen", &Value::Null), Err(CliError::Unsafe));
+    }
+
+    #[test]
     fn text_contract() {
         let p = text_thread("default", "instructions");
         assert!(p.get("model").is_none());
@@ -656,7 +739,12 @@ mod tests {
         assert_eq!(text_thread("custom", "prompt")["model"], "custom");
         assert_eq!(text_turn("t", "abc"), json!({"threadId":"t","input":[{"type":"text","text":"abc"}]}));
         assert!(launch_args(true).contains(&r#"history.persistence="none""#.into()));
-        assert_eq!(launch_args(false).len(), 1);
+        let hardened = launch_args(true);
+        for key in ["codex_hooks", "hooks", "connectors", "apps", "plugins"] {
+            let setting = std::ffi::OsString::from(format!("features.{key}=false"));
+            assert!(hardened.windows(2).any(|pair| pair[0] == "-c" && pair[1] == setting));
+        }
+        assert_eq!(launch_args(false), vec![std::ffi::OsString::from("app-server")]);
     }
 
     async fn fixture(lines: &[Value]) -> Result<String, CliError> {

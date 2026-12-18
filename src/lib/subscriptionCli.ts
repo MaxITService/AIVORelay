@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { AppSettings } from "@/bindings";
 import { create } from "zustand";
@@ -31,10 +32,19 @@ export const cliKind = (id: string): CliKind | undefined => {
   if (id === "cli_claude") return "claude";
   if (id === "cli_antigravity") return "antigravity";
 };
-export const cliModels = (id: string, rows?: { id: string }[]) =>
-  cliKind(id) && rows?.some(row => row.id === id)
-    ? id === "cli_claude" ? ["default", "sonnet", "opus"] : ["default"]
-    : [];
+export const projectedCli = (id: string, rows?: { id: string }[]) =>
+  !!cliKind(id) && !!rows?.some(row => row.id === id);
+
+export function useProviderModels(id: string, rows: { id: string }[] | undefined,
+  options: Record<string, string[]>, fetchModels: (id: string) => Promise<string[]>) {
+  const available = projectedCli(id, rows);
+  const models = options[id];
+  useEffect(() => {
+    // For projected CLI providers this command only reads the local Rust catalog.
+    if (available && !models) void fetchModels(id);
+  }, [available, id, models, fetchModels]);
+  return id.startsWith("cli_") && !available ? [] : models || [];
+}
 
 export const apiRows = (rows: { id: string; label: string; base_url: string }[]) =>
   rows.filter(row => ["openai", "zai", "openrouter", "anthropic", "groq", "cerebras", "custom"].includes(row.id)

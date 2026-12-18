@@ -244,7 +244,7 @@ type Frame = Option<String>;
 async fn run_cli(app: AppHandle, req: Arc<Request>, ready: bool, pieces: tokio::sync::mpsc::Sender<Frame>)
     -> Result<Answer, CliError>
 {
-    use crate::managers::subscription_cli::{pool, codex::TextError, status};
+    use crate::managers::subscription_cli::{child::StatusRunner, pool, codex::TextError, status, CHECKS};
     let kind = catalog::kind(&req.provider.id).ok_or(CliError::Disabled)?;
     let check = || {
         if req.cancel.is_cancelled() { return Err(CliError::Cancelled); }
@@ -257,8 +257,17 @@ async fn run_cli(app: AppHandle, req: Arc<Request>, ready: bool, pieces: tokio::
     let mut lease = pool::acquire(req.recording.map(pool::text_key), spec, reason, req.cancel.clone()).await
         .map_err(|e| e.downcast_ref::<TextError>().map_or(CliError::Protocol, |e| e.0))?;
     check()?;
+    // Codex checks account/read on its own worker. Check the other CLIs even
+    // when the user has never opened the status panel or the worker was warm.
+    if kind != CliKind::Codex {
+        if let Err(err) = CHECKS.require_text_login(|| get_settings(&app), kind, &StatusRunner).await {
+            if err == CliError::FoundNotSignedIn { pool::text_auth_failed(kind); }
+            return Err(err);
+        }
+        check()?;
+    }
     pieces.send(None).await.map_err(|_| CliError::Cancelled)?;
-    let (content, first_token_at, truncated) = if kind == CliKind::Claude {
+    let (content, first_token_at, truncated, actual) = if kind == CliKind::Claude {
         lease.run_claude(req.system.as_deref(), &req.user, req.stream, &pieces).await?
     } else if kind == CliKind::Antigravity {
         let answer = lease.run_acp(req.system.as_deref(), &req.user, req.stream, &pieces).await?;
@@ -267,10 +276,11 @@ async fn run_cli(app: AppHandle, req: Arc<Request>, ready: bool, pieces: tokio::
     } else {
         let (session, thread) = lease.text().map_err(|_| CliError::Unsafe)?;
         let (content, first) = session.run_text(thread, &req.user, ready, req.stream, &pieces).await?;
+        let model = session.thread_model.clone();
         pool::recycle(lease).await;
-        (content, first, false)
+        (content, first, false, model)
     };
-    Ok(Answer { route: Route::new(req.provider.clone(), req.model.clone()), content: Some(content),
+    Ok(Answer { route: Route::new(req.provider.clone(), actual.unwrap_or_else(|| req.model.clone())), content: Some(content),
         streamed: req.stream, first_token_at, truncated, effective_reasoning: None })
 }
 
@@ -423,12 +433,13 @@ mod tests {
     }
 
     #[test]
-    fn disabled_inherited_providers_never_resolve_an_http_key() {
+    fn inherited_cli_routes_never_resolve_an_http_key() {
         let mut s = get_default_settings();
+        s.beta_cli_post_processing_enabled = true;
         s.post_process_provider_id = "cli_codex".into();
         for feature in [LlmFeature::PostProcessing, LlmFeature::AiReplace, LlmFeature::VoiceCommand] {
             let config = s.resolve_llm_config(feature, |_| panic!("credential read")).unwrap();
-            assert!(catalog::checked_kind(&s, &config.provider_id).is_err());
+            assert_eq!(catalog::checked_kind(&s, &config.provider_id), Ok(Some(CliKind::Codex)));
         }
     }
 
