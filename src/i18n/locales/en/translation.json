@@ -751,13 +751,13 @@
       }
     },
     "whatsNew": {
-      "since": "Since version 1.0.61",
+      "since": "Since version 1.0.62",
       "title": "What's New",
       "description": "Highlights added since the previous release:",
       "items": {
-        "historyPostProcessing": "History now shows what LLM post-processing did with each transcription: click the icon next to an entry to see the prompt and model. Failed and interrupted answers are clearly marked, including where an answer stopped.",
-        "astraLonger": "GPT Astra now accepts recordings up to 19.5 minutes. If you use it with your ChatGPT sign-in, you can turn on a backup API key: when Codex fails, the recording is sent again with your OpenAI or OpenRouter key.",
-        "chinese": "The app is now available in Simplified Chinese."
+        "subscriptionProviders": "Try text post-processing with your Codex, Claude Code or Antigravity subscription. Install the command-line tool and sign in first.",
+        "astraProcess": "Choose when GPT Astra starts Codex and how long it stays ready between recordings.",
+        "historyLimits": "History marks answers cut short by the model’s output limit and shows when a backup API handled the request."
       }
     },
     "aboutLinkPrefix": "Version, updates, licenses, and project information:"

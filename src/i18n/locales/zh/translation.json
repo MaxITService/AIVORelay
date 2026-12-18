@@ -751,13 +751,13 @@
       }
     },
     "whatsNew": {
-      "since": "自 1.0.61 版本以来",
+      "since": "自 1.0.62 版本以来",
       "title": "更新亮点",
       "description": "自上一版本以来新增的主要功能：",
       "items": {
-        "historyPostProcessing": "历史记录现在会显示 LLM 后处理对每条转录做了什么：点击条目旁的图标即可查看提示词和模型。失败和中断的回复会被明确标出，并显示回复在何处中断。",
-        "astraLonger": "GPT Astra 现在支持最长 19.5 分钟的录音。如果您通过 ChatGPT 登录使用，可以开启备用 API 密钥：Codex 失败时，会使用您的 OpenAI 或 OpenRouter 密钥再次发送录音。",
-        "chinese": "应用现已支持简体中文。"
+        "subscriptionProviders": "试用 Codex、Claude Code 或 Antigravity 订阅进行文本后处理。请先安装对应的命令行工具并登录。",
+        "astraProcess": "您可以选择 GPT Astra 何时启动 Codex，以及在两次录音之间保持就绪的时长。",
+        "historyLimits": "历史记录会标明因模型输出长度限制而截断的回答，并显示何时使用了备用 API。"
       }
     },
     "aboutLinkPrefix": "版本、更新、许可证及项目信息："
