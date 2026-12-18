@@ -187,11 +187,27 @@ fn prepare_fallback(
     Some(api)
 }
 
-async fn credential(s: &AppSettings, route: &mut Route, feature: LlmFeature) -> Result<String, Failure> {
+pub(crate) trait DispatchSettings: Clone + Send + Sync + 'static {
+    fn current(&self) -> AppSettings;
+    fn key(settings: &AppSettings, feature: LlmFeature, provider: &PostProcessProvider) -> String;
+
+    #[cfg(test)]
+    fn acquired(&self, _: &crate::managers::subscription_cli::pool::Lease, _: &CancellationToken) {}
+}
+
+impl DispatchSettings for AppHandle {
+    fn current(&self) -> AppSettings { get_settings(self) }
+
+    fn key(settings: &AppSettings, feature: LlmFeature, provider: &PostProcessProvider) -> String {
+        settings.api_llm_config(feature, provider).map(|c| c.api_key).unwrap_or_default()
+    }
+}
+
+async fn credential<S: DispatchSettings>(s: &AppSettings, route: &mut Route, feature: LlmFeature) -> Result<String, Failure> {
     let settings = s.clone();
     let provider = route.provider.clone();
     let (key, name) = tauri::async_runtime::spawn_blocking(move || {
-        let key = settings.api_llm_config(feature, &provider).map(|c| c.api_key).unwrap_or_default();
+        let key = S::key(&settings, feature, &provider);
         let name = crate::managers::remote_stt_keys::request_key_name(&key);
         (key, name)
     }).await.map_err(|_| route.fail(CliError::ApiFailed, None))?;
@@ -241,14 +257,14 @@ async fn http(req: &Request, route: &Route, key: String, sink: &mut (dyn Sink + 
 // frame resets inactivity. Neither frames nor retries renew the hard deadline.
 type Frame = Option<String>;
 
-async fn run_cli(app: AppHandle, req: Arc<Request>, ready: bool, pieces: tokio::sync::mpsc::Sender<Frame>)
+async fn run_cli(app: impl DispatchSettings, req: Arc<Request>, ready: bool, pieces: tokio::sync::mpsc::Sender<Frame>)
     -> Result<Answer, CliError>
 {
     use crate::managers::subscription_cli::{child::StatusRunner, pool, codex::TextError, status, CHECKS};
     let kind = catalog::kind(&req.provider.id).ok_or(CliError::Disabled)?;
     let check = || {
         if req.cancel.is_cancelled() { return Err(CliError::Cancelled); }
-        status::selected(&get_settings(&app), status::CliSurface::PostProcessing, kind).map(|_| ())
+        status::selected(&app.current(), status::CliSurface::PostProcessing, kind).map(|_| ())
     };
     check()?;
     let spec = pool::SessionSpec::text(kind, req.model.trim().into(), req.system.clone(), false);
@@ -256,11 +272,13 @@ async fn run_cli(app: AppHandle, req: Arc<Request>, ready: bool, pieces: tokio::
         profile: req.profile.clone() };
     let mut lease = pool::acquire(req.recording.map(pool::text_key), spec, reason, req.cancel.clone()).await
         .map_err(|e| e.downcast_ref::<TextError>().map_or(CliError::Protocol, |e| e.0))?;
+    #[cfg(test)]
+    app.acquired(&lease, &req.cancel);
     check()?;
     // Codex checks account/read on its own worker. Check the other CLIs even
     // when the user has never opened the status panel or the worker was warm.
     if kind != CliKind::Codex {
-        if let Err(err) = CHECKS.require_text_login(|| get_settings(&app), kind, &StatusRunner).await {
+        if let Err(err) = CHECKS.require_text_login(|| app.current(), kind, &StatusRunner).await {
             if err == CliError::FoundNotSignedIn { pool::text_auth_failed(kind); }
             return Err(err);
         }
@@ -306,12 +324,12 @@ async fn drain(mut rx: tokio::sync::mpsc::Receiver<Frame>, cancel: &Cancellation
     }
 }
 
-async fn dispatch(app: &AppHandle, s: &AppSettings, req: Arc<Request>, mut route: Route,
+async fn dispatch<S: DispatchSettings>(app: &S, s: &AppSettings, req: Arc<Request>, mut route: Route,
     sink: &mut (dyn Sink + Send)) -> Result<Answer, Failure>
 {
     let kind = catalog::checked_kind(s, &route.provider.id).map_err(|_| route.fail(CliError::Disabled, None))?;
     let Some(k) = kind else {
-        let key = credential(s, &mut route, req.feature).await?;
+        let key = credential::<S>(s, &mut route, req.feature).await?;
         if req.feature == LlmFeature::AiReplace && key.trim().is_empty() && route.provider.id != "custom" {
             return Err(route.fail(CliError::ApiFailed, Some(format!("No API key configured for provider '{}'", route.provider.label))));
         }
@@ -323,11 +341,11 @@ async fn dispatch(app: &AppHandle, s: &AppSettings, req: Arc<Request>, mut route
     let prepare_by = start + Duration::from_secs(60);
     let mut fallback = None;
     if let Some(mut api) = resolve_fallback(s, k) {
-        if let Ok(Ok(key)) = tokio::time::timeout_at(prepare_by, credential(s, &mut api, LlmFeature::PostProcessing)).await {
+        if let Ok(Ok(key)) = tokio::time::timeout_at(prepare_by, credential::<S>(s, &mut api, LlmFeature::PostProcessing)).await {
             if ready(&api.provider, &key) { fallback = Some((api, key)); }
         }
     }
-    if !catalog::allowed(&get_settings(app), k) { return Err(route.fail(CliError::Disabled, None)); }
+    if !catalog::allowed(&app.current(), k) { return Err(route.fail(CliError::Disabled, None)); }
     if req.cancel.is_cancelled() { return Err(route.fail(CliError::Cancelled, None)); }
     let attempt = async {
         if tokio::time::Instant::now() >= prepare_by { return Err(CliError::Timeout); }
@@ -342,7 +360,7 @@ async fn dispatch(app: &AppHandle, s: &AppSettings, req: Arc<Request>, mut route
         Err(code) => code,
     };
     let Some((api, key)) = fallback else { return Err(route.fail(code, None)); };
-    let current = get_settings(app);
+    let current = app.current();
     if catalog::kind(&current.post_process_provider_id) != Some(k) || !catalog::allowed(&current, k) { return Err(route.fail(CliError::Disabled, None)); }
     let api = prepare_fallback(&current, k, api, code, &req.cancel, sink)
         .ok_or_else(|| route.fail(code, None))?;
@@ -350,7 +368,7 @@ async fn dispatch(app: &AppHandle, s: &AppSettings, req: Arc<Request>, mut route
         .unwrap_or_else(|_| Err(api.fail(CliError::Timeout, None)))
 }
 
-pub async fn complete(app: &AppHandle, s: &AppSettings, req: Request,
+pub(crate) async fn complete(app: &impl DispatchSettings, s: &AppSettings, req: Request,
     sink: &mut (dyn Sink + Send)) -> Result<Answer, Failure>
 {
     let route = Route::new(req.provider.clone(), req.model.clone());
