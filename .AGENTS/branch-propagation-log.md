@@ -13,6 +13,7 @@ Rules:
 
 | Propagation Date | Target Branch | Main SHA | Main Message | Branch SHA | Branch Message | Issues |
 | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-18 | `release/microsoft-store` | `48cfd3cd2` | chore: bump version to 1.0.63 | `b44b53647` | chore: bump version to 1.0.63 | Astra/history already through 92d2c2c8b. CLI and activity 02e9d1e55..9af13cc87 to cb94d86cd..785cb2f46. Store lock updated independently. Main release notes excluded. |
 | 2026-12-16 | `release/microsoft-store` | `d9464a932` | chore: bump version to 1.0.62 | `f181e8e80` | chore: bump version to 1.0.62 | a452f34f7 -> b208e917b (CLI doc conflict skipped, then CLI-SPEECH-TO-TEXT.md synced to main in f2de8a5b0 by user approval); bump with release-notes/main.md excluded. Source identical to main. No Store-side build/tests. |
 | 2026-12-16 | `release/microsoft-store` | `b1231ac8b` | docs: restore the Chinese README under docs/zh-CN and link it from README | `3868f2f08` | i18n(zh): use the polite 您 form consistently | 9 ordered picks f3adcdf25..289550aef -> fa59b6ba2..3868f2f08; CI 469a074ef, README/zh README docs and CLI doc hunk excluded. Clean picks; source identical to main. No Store-side build/tests. |
 | 2026-12-15 | `release/microsoft-store` | `e8cde474b` | feat(notes): add experimental voice Notes, off by default | `fde12b535` | feat(notes): add experimental voice Notes, off by default | 15 ordered picks 58c196eb4..e8cde474b -> 4649099cf..fde12b535; docs 3ec9e481e and code-notes.md hunk excluded. Clean picks otherwise; source identical to main; Cargo.lock untouched. No Store-side build/tests. |
@@ -22,7 +23,6 @@ Rules:
 | 2026-11-25 | `release/microsoft-store` | `a177a84cb` | feat(benchmark): make reference text easy to find and set from results | `8f59911d5` | feat(benchmark): make reference text easy to find and set from results | Ten ordered picks. TESTING and README changes excluded. Shared source matched after updating What's New for 1.0.57. |
 | 2026-11-24 | `release/microsoft-store` | `931baa9c5` | chore(bindings): remove the retired macOS permission reset command | `7599805cf` | chore(bindings): remove the retired macOS permission reset command | Independently generated bindings matched byte for byte. Both branches passed 433 frontend tests and TypeScript. |
 | 2026-11-24 | `release/microsoft-store` | `4c76b3dd4` | fix(macos): request onboarding permissions without resetting them | `4066f1ea6` | fix(macos): request onboarding permissions without resetting them | Four ordered picks. Both branches passed 1,439 Rust tests (28 ignored), 433 frontend tests, TypeScript and release translation checks. macOS prompts unverified. |
-| 2026-11-23 | `release/microsoft-store` | `d5f756277` | test(stt): add paid Reson8 Rumble-2 checks for live, interim, replay, recording and file | `fae3057ae` | test(stt): add paid Reson8 Rumble-2 checks for live, interim, replay, recording and file | 24 ordered picks c5a4ce9fa..d5f756277 -> 669474ff6..fae3057ae; source identical to main except Store What's New; docs f2962637e/1ba238653 and TESTING/CLI-TTS/code-notes hunks excluded; main tests passed, no Store-side build/tests |
 
 Entry template:
 

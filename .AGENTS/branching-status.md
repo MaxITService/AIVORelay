@@ -6,8 +6,9 @@ Before starting a new `main` -> branch sync, verify the target branch directly w
 
 ## release/microsoft-store
 
-Last synced commit from `main` is `8c709bb74` — chore: bump version to 1.0.59.
+Last synced commit from `main` is `48cfd3cd2` — chore: bump version to 1.0.63.
 
+Current alignment (2026-12-18): main 48cfd3cd2 maps to Store b44b53647. Shared application sources match. Store packaging retained. Release builds pending.
 Current alignment (2026-12-16): main d9464a932 (chore: bump version to 1.0.62) maps to Store f181e8e80. Picks: Astra 19.5-minute limit and Codex-to-API fallback (b208e917b), CLI-SPEECH-TO-TEXT.md brought to main state (f2de8a5b0), 1.0.62 bump (release-notes/main.md excluded). Application source identical to main. No Store-side build or tests.
 Current alignment (2026-12-16): main b1231ac8b (docs: restore the Chinese README under docs/zh-CN and link it from README) maps to Store 3868f2f08. 9 picks: zh localization (#22), History post-processing details/failed/interrupted states, Astra file 10-minute limit, Soniox v5 notice tense, zh/cs translation fixes. 1.0.61 bump and Astra README already on Store; CI 469a074ef (main-only release workflows), README/zh README commits and the CLI-SPEECH-TO-TEXT.md hunk of 62adb1164 excluded. Application source identical to main; Cargo.lock untouched. No Store-side build or tests.
 Current alignment (2026-12-02): main 8c709bb74 (chore: bump version to 1.0.59) maps to Store 78917a085. 4 runtime commits f509d2a9e..9672deaf7 picked cleanly in order (OpenAI tts-1 default voice, Benchmark Gemini mode/boost display, Gemini Live repeated-text fix); 5c50c9591 was already present. Application source identical to main. No Store-side build or tests.
