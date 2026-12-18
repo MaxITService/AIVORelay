@@ -1,6 +1,6 @@
 [package]
 name = "aivorelay"
-version = "1.0.62"
+version = "1.0.63"
 description = "A sophisticated AI voice relay application"
 authors = ["Maxim Fomin", "MaxITService"]
 edition = "2021"
