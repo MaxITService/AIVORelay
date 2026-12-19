@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { SttDetails } from "../remote-stt/SttDetails";
 import { useTranslation } from "react-i18next";
 import { open } from "@tauri-apps/plugin-dialog";
 import { type } from "@tauri-apps/plugin-os";
@@ -56,8 +57,14 @@ export const CliStatusPanel = ({ kind, surface, path, draft, change }: {
     } catch { setFailed(true); }
   };
 
+  const details = (<>
+      {report?.path && <p>{t("resolvedPath")} · {report.path} {report.source && t(`source.${report.source}`)}</p>}
+      {report?.version && <p>{t("version")} · {report.version}</p>}
+  </>);
+  const { t: translate } = useTranslation();
   return <div className="space-y-2 text-sm">
     {kind === "antigravity" && <p>{t("userMessageOnly")}</p>}
+    <SttDetails inline={surface !== "astra"} label={translate("settings.advanced.remoteStt.sections.cli")}>
     <label className="block">{t("path")}
       <input className="mt-1 w-full rounded border border-mid-gray/40 bg-transparent p-2"
         placeholder={t("auto")} value={draft} onChange={event => change(event.target.value)} />
@@ -67,10 +74,11 @@ export const CliStatusPanel = ({ kind, surface, path, draft, change }: {
       <button type="button" className="underline" disabled={checking || draft.trim() !== (path ?? "")}
         onClick={() => void probe(true)}>{t("recheck")}</button>
     </div>
+      {surface === "astra" && details}
+    </SttDetails>
     <div role="status" className="select-text break-all">
       {checking ? t("checking") : report ? t(`status.${report.status}`) : t("unchecked")}
-      {report?.path && <p>{t("resolvedPath")} · {report.path} {report.source && t(`source.${report.source}`)}</p>}
-      {report?.version && <p>{t("version")} · {report.version}</p>}
+      {surface !== "astra" && details}
     </div>
     {report?.status !== "ready" && <div className="space-y-1 select-text break-words text-xs">
       <code>{hints.install}</code>
