@@ -1,3 +1,4 @@
+import { AppLanguageSelector } from "../settings/AppLanguageSelector";
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { type } from "@tauri-apps/plugin-os";
@@ -417,6 +418,7 @@ const Onboarding: React.FC<OnboardingProps> = ({
             width={220}
             className="drop-shadow-[0_0_20px_rgba(255,107,157,0.4)]"
           />
+          {mode === "select" && <AppLanguageSelector grouped />}
           {getSubtitle() && (
             <p className="text-[#a0a0a0] max-w-md font-medium mx-auto text-center">
               {getSubtitle()}

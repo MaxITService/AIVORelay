@@ -1,3 +1,4 @@
+import { t as uiText } from "i18next";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -1870,9 +1871,9 @@ export const TextReplacementSettings: React.FC = () => {
                 )}
               </p>
               <ul className="space-y-1 text-[#b8b8b8] mb-3">
-                <li>• <strong>{t("audioProcessing.fillerWords", "Filler words:")}</strong> uh, um, uhm, umm, ah, eh, hmm, hm, mmm</li>
+                <li>• <strong>{t("audioProcessing.fillerWords", "Filler words:")}</strong> {uiText("uiText.uh_um_uhm_umm_ah_e9cb256")}</li>
                 <li>• <strong>{t("audioProcessing.hallucinations", "Hallucinations:")}</strong> [AUDIO], (pause), {"<tag>...</tag>"}</li>
-                <li>• <strong>{t("audioProcessing.stutters", "Stutters:")}</strong> "w wh wh wh why" → "wh why"</li>
+                <li>• <strong>{t("audioProcessing.stutters", "Stutters:")}</strong> {uiText("uiText.w_wh_wh_wh_why_d77d653")}</li>
               </ul>
 
               <h4 className="font-medium text-[#f5f5f5] mt-4 mb-2">

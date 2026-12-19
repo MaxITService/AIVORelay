@@ -1,3 +1,4 @@
+import { t as uiText } from "i18next";
 import React, { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
@@ -6,8 +7,8 @@ import { Dropdown, type DropdownOption } from "../../ui/Dropdown";
 import type { LogLevel } from "../../../bindings";
 
 const DEV_CONSOLE_LOG_LEVEL_OPTIONS: DropdownOption[] = [
-  { value: "error", label: "Error" },
-  { value: "warn", label: "Warn" },
+  { value: "error", get label() { return uiText("uiText.Error_7f2f6a1"); } },
+  { value: "warn", get label() { return uiText("uiText.Warn_3009d55"); } },
   { value: "info", label: "Info" },
   { value: "debug", label: "Debug" },
   { value: "trace", label: "Trace" },

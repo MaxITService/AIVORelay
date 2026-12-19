@@ -149,6 +149,9 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
   const languageLabel = useMemo(() => {
     if (spokenAuto) return spokenAutoLabel;
     if (!isGeminiProvider) {
+      if (profile.language === "auto") return t("settings.general.language.auto");
+      if (profile.language === "os_input") return t("settings.general.language.followOsInput");
+      if (i18n.language === "de") return getLocalizedLanguageLabel(profile.language, "de");
       return (
         LANGUAGES.find(option => option.value === profile.language)?.label ??
         RESON8_ADDITIONAL_LANGUAGE_OPTIONS.find(option => option.value === profile.language)?.label ??

@@ -1,3 +1,4 @@
+import { t as uiText } from "i18next";
 import React, {
   useCallback,
   useEffect,
@@ -221,7 +222,7 @@ export const SettingContainer: React.FC<SettingContainerProps> = ({
           setShowTooltip(false);
         }
       }}
-      aria-label="More information"
+      aria-label={uiText("uiText.More_information_f925f9b")}
       aria-expanded={showTooltip}
       aria-controls={showTooltip ? tooltipId : undefined}
       aria-describedby={showTooltip ? tooltipId : undefined}
