@@ -4036,6 +4036,7 @@
           "npm": "npm",
           "pnpm": "pnpm",
           "bun": "Bun",
+          "vs_code": "VS Code",
           "vendor": "Стандартная папка установки"
         },
         "status": {

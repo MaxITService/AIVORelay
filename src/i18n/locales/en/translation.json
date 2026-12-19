@@ -4302,6 +4302,7 @@
           "npm": "npm",
           "pnpm": "pnpm",
           "bun": "Bun",
+          "vs_code": "VS Code",
           "vendor": "Default installation folder"
         },
         "status": {

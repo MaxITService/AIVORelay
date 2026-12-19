@@ -21,7 +21,7 @@ export type Report = {
   kind: CliKind;
   status: "not_found" | "found_not_runnable" | "found_not_signed_in" | "version_too_old" | "ready";
   path: string | null;
-  source: "manual" | "path" | "npm" | "pnpm" | "bun" | "vendor" | null;
+  source: "manual" | "path" | "npm" | "pnpm" | "bun" | "vendor" | "vs_code" | null;
   version: string | null;
   reason: string | null;
 };

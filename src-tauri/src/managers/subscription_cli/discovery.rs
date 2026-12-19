@@ -14,6 +14,7 @@ pub enum CliSource {
     Pnpm,
     Bun,
     Vendor,
+    VsCode,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -58,6 +59,38 @@ fn directories(env: impl Fn(&str) -> Option<PathBuf>) -> Vec<(CliSource, PathBuf
     add(Vendor, env("LOCALAPPDATA"), "agy/bin");
     #[cfg(unix)]
     dirs.extend([Vendor; 2].into_iter().zip(["/opt/homebrew/bin".into(), "/usr/local/bin".into()]));
+    dirs
+}
+
+#[cfg(windows)]
+fn vscode_dirs(home: &Path) -> Vec<(CliSource, PathBuf)> {
+    let (suffix, bin) = if cfg!(target_arch = "aarch64") {
+        ("-win32-arm64", "bin/windows-aarch64")
+    } else {
+        ("-win32-x64", "bin/windows-x86_64")
+    };
+    let mut versions = Vec::new();
+    for entry in fs::read_dir(home.join(".vscode/extensions")).into_iter().flatten().flatten() {
+        let file = entry.file_name();
+        let Some(version) = file.to_str().and_then(|s| s.strip_prefix("openai.chatgpt-"))
+            .and_then(|s| s.strip_suffix(suffix)).and_then(|s| semver::Version::parse(s).ok())
+        else { continue };
+        versions.push((version, entry.path().join(bin)));
+    }
+    versions.sort_unstable_by(|a, b| b.cmp(a));
+    versions.into_iter().map(|(_, dir)| (CliSource::VsCode, dir)).collect()
+}
+
+fn search_dirs(_kind: CliKind) -> Vec<(CliSource, PathBuf)> {
+    let dirs = directories(|key| std::env::var_os(key).map(PathBuf::from));
+    #[cfg(windows)]
+    let mut dirs = dirs;
+    #[cfg(windows)]
+    if _kind == CliKind::Codex {
+        if let Some(home) = std::env::var_os("USERPROFILE") {
+            dirs.extend(vscode_dirs(Path::new(&home)));
+        }
+    }
     dirs
 }
 
@@ -128,7 +161,7 @@ fn candidate(kind: CliKind, path: &Path) -> Result<PathBuf, CliError> {
 }
 
 pub fn resolve(kind: CliKind, manual: Option<&Path>) -> Result<ResolvedExe, CliError> {
-    resolve_in(kind, manual, || directories(|key| std::env::var_os(key).map(PathBuf::from)))
+    resolve_in(kind, manual, || search_dirs(kind))
 }
 
 fn resolve_in(
@@ -142,9 +175,41 @@ fn resolve_in(
         }
         return candidate(kind, path).map(|path| ResolvedExe { path, source: CliSource::Manual });
     }
+    let mut first = None;
+    visit(kind, search(), |exe| {
+        first = Some(exe);
+        true
+    })?;
+    first.ok_or(CliError::NotFound)
+}
+
+pub fn installations(kind: CliKind) -> Vec<String> {
+    let mut paths = Vec::new();
+    let mut seen = HashSet::new();
+    let _ = visit(kind, search_dirs(kind), |exe| {
+        if seen.insert(exe.path.clone()) {
+            paths.push(display_path(&exe.path));
+        }
+        false
+    });
+    paths
+}
+
+pub fn display_path(path: &Path) -> String {
+    let value = path.to_string_lossy();
+    #[cfg(windows)]
+    if let Some(local) = value.strip_prefix(r"\\?\").filter(|p| p.as_bytes().get(1) == Some(&b':')) {
+        return local.to_owned();
+    }
+    value.into_owned()
+}
+
+fn visit(kind: CliKind, dirs: Vec<(CliSource, PathBuf)>, mut accept: impl FnMut(ResolvedExe) -> bool)
+    -> Result<(), CliError>
+{
     let mut seen = HashSet::new();
     let mut failure = CliError::NotFound;
-    for (source, dir) in search() {
+    for (source, dir) in dirs {
         if !dir.is_absolute() {
             continue;
         }
@@ -158,17 +223,18 @@ fn resolve_in(
         #[cfg(unix)]
         let paths = [base];
         for path in paths {
+            if source == CliSource::VsCode && extension(&path, "cmd") { continue; }
             match candidate(kind, &path) {
-                Ok(path) => return Ok(ResolvedExe { path, source }),
+                Ok(path) => if accept(ResolvedExe { path, source }) { return Ok(()); },
                 Err(CliError::NotFound) => (),
                 Err(err) => failure = err,
             }
         }
         #[cfg(windows)]
-        if source == CliSource::Npm && kind == CliKind::Codex {
+        if kind == CliKind::Codex && source != CliSource::VsCode {
             for exe in npm_codex(&dir, cfg!(target_arch = "aarch64")) {
                 if let Ok(path) = native(&exe) {
-                    return Ok(ResolvedExe { path, source });
+                    if accept(ResolvedExe { path, source }) { return Ok(()); }
                 }
             }
         }
@@ -231,6 +297,24 @@ mod tests {
             fs::set_permissions(&path, fs::Permissions::from_mode(0o700)).unwrap();
         }
         path.canonicalize().unwrap()
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn vscode_prefers_latest_installed_native_version() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let arch = if cfg!(target_arch = "aarch64") { "arm64" } else { "x64" };
+        let bin = if arch == "arm64" { "windows-aarch64" } else { "windows-x86_64" };
+        let install = |v| fake(&root.join(format!(".vscode/extensions/openai.chatgpt-{v}-win32-{arch}/bin/{bin}")));
+        let auto = || resolve_in(Codex, None, || vscode_dirs(root)).unwrap().path;
+        let old = install("26.9.9");
+        assert_eq!(auto(), old);
+        let new = install("26.10.1");
+        install("unknown");
+        assert_eq!(auto(), new);
+        fs::remove_file(new).unwrap();
+        assert_eq!(auto(), old);
     }
 
     #[test]

@@ -49,7 +49,7 @@ impl CliReport {
         };
         Self {
             kind, status, reason,
-            path: exe.map(|e| e.path.to_string_lossy().into_owned()),
+            path: exe.map(|e| super::discovery::display_path(&e.path)),
             source: exe.map(|e| e.source),
             version: None,
         }
