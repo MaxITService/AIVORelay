@@ -87,13 +87,13 @@ fn route_label(route: Route) -> &'static str {
 fn failure_kind(message: &str) -> CliError {
     let lower = message.to_ascii_lowercase();
     crate::llm_dispatch::limit_kind(message).unwrap_or_else(|| {
-        if lower.contains("not runnable") || lower.contains("checking codex login") ||
+        if lower.contains("timed out") { CliError::Timeout }
+        else if lower.contains("not runnable") || lower.contains("checking codex login") ||
             lower.contains("failed to run codex") { CliError::FoundNotRunnable }
-        else if lower.contains("timed out") { CliError::Timeout }
         else if lower.contains("not signed in") || lower.contains("not logged in") ||
             lower.contains("requires a chatgpt login") { CliError::FoundNotSignedIn }
         else if lower.contains("not found") { CliError::NotFound }
-        else if lower.contains("disallowed tool") { CliError::Unsafe }
+        else if lower.contains("disallowed tool") || lower.contains("disallowed action") { CliError::Unsafe }
         else if lower.contains("retry") { CliError::RetryLimit }
         else { CliError::Protocol }
     })
@@ -334,7 +334,10 @@ async fn transcribe_inner(
                 Ok(text) => return Ok(text),
                 Err(error) => error,
             };
-            let reason = failure_kind(&codex_error.to_string());
+            let reason = codex_error
+                .downcast_ref::<super::subscription_cli::codex::TextError>()
+                .map(|error| error.0)
+                .unwrap_or_else(|| failure_kind(&codex_error.to_string()));
             let mut failed = RequestRoute::new("cli_codex", "Codex");
             failed.error = Some(reason);
             record(failed, None);
@@ -431,6 +434,11 @@ async fn transcribe_api(
     history.key_name = super::remote_stt_keys::request_key_name(&api_key);
     if let Some(reason) = fallback { history.fallback("cli_codex", reason); }
     record(history.clone(), Some((app_handle, settings)));
+    let record_failure = |code| {
+        let mut failed = history.clone();
+        failed.error = Some(code);
+        record(failed, None);
+    };
     let mut request = client.post(&url);
     if route == Route::OpenRouter {
         request = request.headers(crate::llm_client::openrouter_attribution_headers());
@@ -443,8 +451,10 @@ async fn transcribe_api(
         .await
         .map_err(|error| {
             let message = if error.is_timeout() {
+                record_failure(CliError::Timeout);
                 format!("Astra request to {label} timed out.")
             } else {
+                record_failure(CliError::ApiFailed);
                 format!("Astra request to {label} failed: {error}")
             };
             anyhow!(redact_remote_stt_api_key(&message, &api_key))
@@ -457,10 +467,10 @@ async fn transcribe_api(
             .unwrap_or_default();
         let message = parse_provider_error(&body, status);
         if let Some(code) = crate::llm_dispatch::limit_kind(&format!("{status} {}", String::from_utf8_lossy(&body))) {
-            history.error = Some(code);
-            record(history);
+            record_failure(code);
             bail!(crate::llm_dispatch::error_message(label, code));
         }
+        record_failure(CliError::ApiFailed);
         bail!(redact_remote_stt_api_key(
             &format!("{label} Astra error: {message}"),
             &api_key
@@ -469,14 +479,18 @@ async fn transcribe_api(
 
     let body = read_bounded(response, MAX_RESPONSE_BYTES)
         .await
+        .inspect_err(|_| record_failure(CliError::ApiFailed))
         .map_err(|error| anyhow!(redact_remote_stt_api_key(&error.to_string(), &api_key)))?;
     let json: Value = serde_json::from_slice(&body)
+        .inspect_err(|_| record_failure(CliError::Protocol))
         .map_err(|_| anyhow!("{label} returned an invalid Astra response."))?;
     let parsed = match route {
         Route::OpenAi => parse_openai_response(&json),
         _ => parse_openrouter_response(&json),
     };
-    parsed.map_err(|error| anyhow!(redact_remote_stt_api_key(&error.to_string(), &api_key)))
+    parsed
+        .inspect_err(|_| record_failure(CliError::ApiFailed))
+        .map_err(|error| anyhow!(redact_remote_stt_api_key(&error.to_string(), &api_key)))
 }
 
 async fn read_bounded(mut response: reqwest::Response, max_bytes: usize) -> Result<Vec<u8>> {
@@ -843,7 +857,7 @@ mod tests {
     #[tokio::test]
     async fn concurrent_astra_history_is_request_local() {
         let run = |label: &'static str| capture_history(async move {
-            record(RequestRoute::new("api", label));
+            record(RequestRoute::new("api", label), None);
             tokio::task::yield_now().await;
             history_route().unwrap().provider
         });
