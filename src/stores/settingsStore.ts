@@ -1966,10 +1966,12 @@ export const useSettingsStore = create<SettingsStore>()(
 
       setUpdating(updateKey, true);
       try {
-        await commands.changeRemoteSttModelIdSetting(modelId);
+        const result = await commands.changeRemoteSttModelIdSetting(modelId);
+        if (result.status === "error") throw new Error(result.error);
         await refreshSettings();
       } catch (error) {
         console.error("Failed to update remote STT model ID:", error);
+        throw error;
       } finally {
         setUpdating(updateKey, false);
       }

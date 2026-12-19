@@ -1515,7 +1515,13 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
       setCustomModelId(trimmed);
     }
     if (trimmed !== (remoteSettings?.model_id ?? "")) {
-      void updateRemoteSttModelId(trimmed);
+      void updateRemoteSttModelId(trimmed).catch((error) => {
+        setModelIdInput((current) => current.trim() === trimmed ? effectiveRemoteModelId : current);
+        if (remotePreset === "custom") {
+          setCustomModelId((current) => current === trimmed ? effectiveRemoteModelId : current);
+        }
+        toast.error(String(error));
+      });
     }
   };
 
@@ -1535,7 +1541,10 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
       return;
     }
     if (value !== (remoteSettings?.model_id ?? "")) {
-      void updateRemoteSttModelId(value);
+      void updateRemoteSttModelId(value).catch((error) => {
+        setModelIdInput((current) => current === value ? effectiveRemoteModelId : current);
+        toast.error(String(error));
+      });
     }
   };
 
@@ -1736,6 +1745,14 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
       );
     } finally {
       setIsUpgradingSonioxModel(false);
+    }
+  };
+
+  const selectAstraPrompt = async (promptId: string) => {
+    try {
+      await updateSetting("astra_selected_prompt_id", promptId, { throwOnError: true });
+    } catch (error) {
+      toast.error(String(error));
     }
   };
 
@@ -2433,9 +2450,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                       astraPrompts.find((p) => p.id === ASTRA_DEFAULT_PROMPT_ID)?.prompt ?? ""
                     }
                     canDelete={(promptId) => promptId !== ASTRA_DEFAULT_PROMPT_ID}
-                    onSelect={(promptId) =>
-                      updateSetting("astra_selected_prompt_id", promptId)
-                    }
+                    onSelect={selectAstraPrompt}
                     onCreate={async (name, text) => {
                       const result = await commands.addAstraPrompt(name, text);
                       if (result.status === "error") {
@@ -2443,7 +2458,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                         return false;
                       }
                       await refreshSettings();
-                      updateSetting("astra_selected_prompt_id", result.data.id);
+                      await selectAstraPrompt(result.data.id);
                       return true;
                     }}
                     onUpdate={async (promptId, name, text) => {
