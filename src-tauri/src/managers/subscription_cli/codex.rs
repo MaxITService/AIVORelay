@@ -1,5 +1,6 @@
 use anyhow::{anyhow, bail, Result};
 use serde_json::{json, Value};
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use super::child::{self, OwnedChild, Purpose, StatusRunner};
 use super::status::Runner;
@@ -247,13 +248,16 @@ impl Session {
         fast: bool,
         fallback_ready: bool,
     ) -> Result<String> {
-        self.call(
+        let id = self.next_id;
+        self.next_id += 1;
+        send_rpc_message(
+            &mut self.stdin, Some(id),
             "turn/start",
             turn_start_params(thread_id, audio_path, effort, fast),
         )
         .await?;
 
-        read_turn_result(&mut self.reader, thread_id, fallback_ready).await
+        read_turn_result(&mut self.reader, thread_id, fallback_ready, id).await
     }
 
     /// Releases a finished thread so the process keeps no transcription context.
@@ -353,18 +357,55 @@ fn reject_server_request(msg: &Value) -> Result<()> {
     Ok(())
 }
 
+// Notifications may arrive before the turn/start reply. Replay them in wire
+// order only after the caller has accepted the reply.
+async fn await_turn_start(
+    reader: &mut (impl AsyncBufRead + Unpin),
+    id: u64,
+    progress: Option<&mpsc::Sender<Option<String>>>,
+) -> Result<(Value, VecDeque<Value>), CliError> {
+    let mut early = VecDeque::new();
+    let mut buffered = 0;
+    loop {
+        let msg = if progress.is_some() {
+            child::read_frame(reader).await?
+        } else {
+            read_json_line(reader).await.map_err(|_| CliError::Protocol)?
+        };
+        check_event(&msg)?;
+        if let Some(tx) = progress {
+            tx.send(None).await.map_err(|_| CliError::Cancelled)?;
+        }
+        if msg["id"].as_u64() == Some(id) {
+            return Ok((msg, early));
+        }
+        buffered += msg.to_string().len();
+        if buffered > 4 * 1024 * 1024 || early.len() >= 4096 { return Err(CliError::Protocol); }
+        early.push_back(msg);
+    }
+}
+
 /// Reads app-server messages until the turn of `thread_id` completes. Only a
 /// completed turn returns text; every other ending is an error.
 pub(crate) async fn read_turn_result<R: AsyncBufRead + Unpin>(
     reader: &mut R,
     thread_id: &str,
     fallback_ready: bool,
+    start_id: u64,
 ) -> Result<String> {
+    let (reply, mut early) = await_turn_start(reader, start_id, None).await.map_err(TextError)?;
+    if !reply["error"].is_null() {
+        let detail = sanitize_error_value(reply.get("error"));
+        bail!("Codex RPC 'turn/start' failed: {detail}");
+    }
     let mut out = String::new();
     let mut retry_notices = 0;
     let mut phases = std::collections::HashMap::<String, AnswerPhase>::new();
     loop {
-        let msg = read_json_line(reader).await?;
+        let msg = match early.pop_front() {
+            Some(msg) => msg,
+            None => read_json_line(reader).await?,
+        };
         reject_server_request(&msg)?;
         if !is_for_thread(&msg, thread_id) {
             continue;
@@ -652,37 +693,26 @@ async fn read_text(reader: &mut (impl AsyncBufRead + Unpin), id: u64, thread: &s
     fallback: bool, stream: bool, tx: &mpsc::Sender<Option<String>>)
     -> Result<(String, Option<std::time::Instant>), CliError>
 {
-    let mut early = std::collections::VecDeque::new();
-    let mut buffered = 0;
-    let mut turn = None;
+    let (reply, mut early) = await_turn_start(reader, id, Some(tx)).await?;
+    if !reply["error"].is_null() { return Err(text_error(&reply["error"])); }
+    let turn = reply["result"]["turn"]["id"].as_str().filter(|v| !v.is_empty())
+        .ok_or(CliError::Protocol)?;
     let mut items = std::collections::HashMap::<String, Item>::new();
     let mut answer = String::new();
     let mut first = None;
     let mut retries = 0;
     let mut total = 0;
     loop {
-        let msg = if turn.is_some() && !early.is_empty() {
-            early.pop_front().unwrap()
+        let msg = if let Some(msg) = early.pop_front() {
+            msg
         } else {
             let msg = child::read_frame(reader).await?;
             check_event(&msg)?;
             tx.send(None).await.map_err(|_| CliError::Cancelled)?;
             msg
         };
-        if turn.is_none() {
-            if msg["id"].as_u64() == Some(id) {
-                if !msg["error"].is_null() { return Err(text_error(&msg["error"])); }
-                turn = Some(msg["result"]["turn"]["id"].as_str().filter(|v| !v.is_empty())
-                    .ok_or(CliError::Protocol)?.to_owned());
-            } else {
-                buffered += msg.to_string().len();
-                if buffered > 4 * 1024 * 1024 || early.len() >= 4096 { return Err(CliError::Protocol); }
-                early.push_back(msg);
-            }
-            continue;
-        }
         let p = &msg["params"];
-        if p["threadId"] != thread || p["turnId"].as_str().or_else(|| p["turn"]["id"].as_str()) != turn.as_deref() {
+        if p["threadId"] != thread || p["turnId"].as_str().or_else(|| p["turn"]["id"].as_str()) != Some(turn) {
             continue;
         }
         let method = msg["method"].as_str().ok_or(CliError::Protocol)?;

@@ -110,7 +110,24 @@ mod tests {
     }
 
     async fn turn_result(script: &str, fallback_ready: bool) -> Result<String> {
-        read_turn_result(&mut BufReader::new(script.as_bytes()), "t1", fallback_ready).await
+        let script = format!("{}\n{script}", json!({"id":1,"result":{"turn":{"id":"v"}}}));
+        read_turn_result(&mut BufReader::new(script.as_bytes()), "t1", fallback_ready, 1).await
+    }
+
+    #[tokio::test]
+    async fn early_transcript_and_completion_wait_for_start_reply() {
+        let mut messages = vec![
+            agent_message("t1", "Hello"),
+            agent_message("t2", "foreign"),
+            agent_message("t1", "world"),
+            completed("t1"),
+            json!({"id":1,"result":{"turn":{"id":"v"}}}),
+        ];
+        let script = ndjson(&messages);
+        assert_eq!(read_turn_result(&mut script.as_bytes(), "t1", false, 1).await.unwrap(), "Hello world");
+        messages[4] = json!({"id":1,"error":{"message":"failed"}});
+        let script = ndjson(&messages);
+        assert!(read_turn_result(&mut script.as_bytes(), "t1", false, 1).await.is_err());
     }
 
     #[tokio::test]
@@ -135,12 +152,13 @@ mod tests {
     #[tokio::test]
     async fn early_fallback_exit_leaves_the_rest_of_the_stream_unread() {
         let script = ndjson(&[
+            json!({"id":1,"result":{"turn":{"id":"v"}}}),
             retry_notice("t1"),
             retry_notice("t1"),
             agent_message("t1", "Recovered"),
         ]);
         let mut reader = BufReader::new(script.as_bytes());
-        assert!(read_turn_result(&mut reader, "t1", true).await.is_err());
+        assert!(read_turn_result(&mut reader, "t1", true, 1).await.is_err());
         let mut rest = String::new();
         reader.read_line(&mut rest).await.unwrap();
         assert!(rest.contains("Recovered"), "{rest}");
