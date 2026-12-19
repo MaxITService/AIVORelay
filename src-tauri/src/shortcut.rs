@@ -1556,7 +1556,7 @@ pub fn change_transcription_provider_setting(
 
     let mut settings = settings::get_settings(&app);
     settings.transcription_provider = parsed;
-    settings::write_settings(&app, settings);
+    settings::write_settings_checked(&app, settings)?;
     crate::tray::refresh_tray_menu(&app, None);
 
     if parsed == TranscriptionProvider::Local {
@@ -4397,8 +4397,7 @@ pub fn change_remote_stt_base_url_setting(app: AppHandle, base_url: String) -> R
     let normalized = validate_remote_stt_base_url(&candidate, None)?;
 
     settings.remote_stt.base_url = normalized;
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 #[tauri::command]
@@ -4427,8 +4426,7 @@ pub fn change_remote_stt_provider_preset_setting(
         settings.remote_stt.model_id = REMOTE_STT_CUSTOM_DEFAULT_MODEL.to_string();
     }
 
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 #[tauri::command]
@@ -4452,8 +4450,7 @@ pub fn change_remote_stt_allow_insecure_http_setting(
     }
 
     settings.remote_stt.allow_insecure_http = enabled;
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 #[tauri::command]
@@ -4461,8 +4458,7 @@ pub fn change_remote_stt_allow_insecure_http_setting(
 pub fn change_remote_stt_model_id_setting(app: AppHandle, model_id: String) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
     settings.remote_stt.model_id = model_id;
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 #[tauri::command]
@@ -4477,8 +4473,7 @@ pub fn change_astra_reasoning_effort_setting(app: AppHandle, effort: String) -> 
     })?;
     let mut settings = settings::get_settings(&app);
     settings.astra_reasoning_effort = normalized.to_string();
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 /// Global preference: when the Codex sign-in app-server process runs between
@@ -4492,10 +4487,9 @@ pub fn change_astra_codex_process_mode_setting(
     let mut settings = settings::get_settings(&app);
     settings.astra_codex_process_mode = Some(mode);
     settings.astra_codex_keep_alive = mode == settings::AstraCodexProcessMode::Always;
-    crate::managers::astra_stt::set_codex_process_mode(
-        crate::managers::astra_stt::codex_process_mode(&settings),
-    );
-    settings::write_settings(&app, settings);
+    let process_mode = crate::managers::astra_stt::codex_process_mode(&settings);
+    settings::write_settings_checked(&app, settings)?;
+    crate::managers::astra_stt::set_codex_process_mode(process_mode);
     Ok(())
 }
 
@@ -4507,10 +4501,9 @@ pub fn change_astra_codex_idle_timeout_setting(app: AppHandle, minutes: u32) -> 
     let mut settings = settings::get_settings(&app);
     settings.astra_codex_idle_timeout_minutes =
         settings::clamp_astra_codex_idle_timeout_minutes(minutes);
-    crate::managers::astra_stt::set_codex_process_mode(
-        crate::managers::astra_stt::codex_process_mode(&settings),
-    );
-    settings::write_settings(&app, settings);
+    let process_mode = crate::managers::astra_stt::codex_process_mode(&settings);
+    settings::write_settings_checked(&app, settings)?;
+    crate::managers::astra_stt::set_codex_process_mode(process_mode);
     Ok(())
 }
 
@@ -4520,8 +4513,7 @@ pub fn change_astra_codex_idle_timeout_setting(app: AppHandle, minutes: u32) -> 
 pub fn change_astra_fast_mode_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
     settings.astra_fast_mode = enabled;
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 /// Global preference: retry a failed Codex Astra request with a saved API key.
@@ -4556,7 +4548,7 @@ pub fn add_astra_prompt(app: AppHandle, name: String, prompt: String) -> Result<
     };
 
     settings.astra_prompts.push(new_prompt.clone());
-    settings::write_settings(&app, settings);
+    settings::write_settings_checked(&app, settings)?;
 
     Ok(new_prompt)
 }
@@ -4579,8 +4571,7 @@ pub fn update_astra_prompt(
         .ok_or_else(|| format!("Prompt with id '{}' not found", id))?;
     existing_prompt.name = name;
     existing_prompt.prompt = prompt;
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 #[tauri::command]
@@ -4601,8 +4592,7 @@ pub fn delete_astra_prompt(app: AppHandle, id: String) -> Result<(), String> {
         settings.astra_selected_prompt_id = Some(settings::ASTRA_DEFAULT_PROMPT_ID.to_string());
     }
 
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 #[tauri::command]
@@ -4615,8 +4605,7 @@ pub fn set_astra_selected_prompt(app: AppHandle, id: String) -> Result<(), Strin
     }
 
     settings.astra_selected_prompt_id = Some(id);
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 #[tauri::command]
