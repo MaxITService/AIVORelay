@@ -2154,12 +2154,20 @@ pub async fn run_llm_post_process_benchmark(
         timing.first_token_ms = completion.first_token_at
             .map(|at| at.saturating_duration_since(started).as_millis() as u64);
         timing.streamed = completion.streamed;
-        completion.content
+        (completion.content, completion.truncated)
     }).map_err(|error| error.to_string());
     timing.duration_ms = started.elapsed().as_millis() as u64;
 
     Ok(match benchmark_response {
-        Ok(Some(response_text)) => {
+        Ok((content, truncated)) => {
+            let error = if truncated {
+                Some("Incomplete benchmark result. The LLM response was truncated.".to_string())
+            } else if content.is_none() {
+                Some("LLM response had no content.".to_string())
+            } else {
+                None
+            };
+            let response_text = content.unwrap_or_default();
             let response_text = if settings.zero_width_filter_enabled {
                 response_text
                     .replace('\u{200B}', "")
@@ -2178,20 +2186,9 @@ pub async fn run_llm_post_process_benchmark(
                 system_prompt,
                 user_message,
                 response_text,
-                None,
+                error,
             )
         }
-        Ok(None) => build_llm_post_process_benchmark_result(
-            timestamp_ms,
-            provider.id,
-            provider.label,
-            model,
-            timing,
-            system_prompt,
-            user_message,
-            String::new(),
-            Some("LLM response had no content.".to_string()),
-        ),
         Err(error) => build_llm_post_process_benchmark_result(
             timestamp_ms,
             provider.id,
@@ -10138,8 +10135,9 @@ async fn ai_replace_with_llm(
         feature: LlmFeature::AiReplace, recording: Some(recording), profile: Some(settings.active_profile_id.clone()),
         stream: false, cancel: app.state::<Arc<LlmOperationTracker>>().token_for(operation_id),
     };
-    match llm_dispatch::complete(app, settings, request, &mut llm_dispatch::Collect).await.map(|a| a.content) {
-        Ok(Some(content)) => {
+    match llm_dispatch::complete(app, settings, request, &mut llm_dispatch::Collect).await {
+        Ok(answer) if answer.truncated => Err("AI Replace stopped because the LLM response was truncated.".to_string()),
+        Ok(llm_dispatch::Answer { content: Some(content), .. }) => {
             if content.trim().is_empty() {
                 return Err("LLM API response is empty".to_string());
             }
@@ -10156,7 +10154,7 @@ async fn ai_replace_with_llm(
             debug!("AI replace LLM response length: {} chars", content.len());
             Ok(content)
         }
-        Ok(None) => Err("LLM API response has no content".to_string()),
+        Ok(_) => Err("LLM API response has no content".to_string()),
         Err(e) => Err(format!("LLM request failed: {}", e)),
     }
 }
@@ -15110,8 +15108,9 @@ async fn generate_command_with_llm_with_settings(
         feature: LlmFeature::VoiceCommand, recording, profile: Some(settings.active_profile_id.clone()),
         stream: false, cancel,
     };
-    match llm_dispatch::complete(app, settings, request, &mut llm_dispatch::Collect).await.map(|a| a.content) {
-        Ok(Some(content)) => {
+    match llm_dispatch::complete(app, settings, request, &mut llm_dispatch::Collect).await {
+        Ok(answer) if answer.truncated => Err("The LLM response was truncated. The command may be incomplete.".to_string()),
+        Ok(llm_dispatch::Answer { content: Some(content), .. }) => {
             let trimmed = content.trim();
             if trimmed == "UNSAFE_REQUEST" {
                 Err("Request was deemed unsafe by the LLM".to_string())
@@ -15119,7 +15118,7 @@ async fn generate_command_with_llm_with_settings(
                 Ok(trimmed.to_string())
             }
         }
-        Ok(None) => Err("LLM returned empty response".to_string()),
+        Ok(_) => Err("LLM returned empty response".to_string()),
         Err(e) => Err(format!("LLM request failed: {}", e)),
     }
 }
