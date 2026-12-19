@@ -1736,6 +1736,7 @@
   },
   "onboarding": {
     "macPermissions": {
+      "subtitle": "Allow microphone and Accessibility access for dictation.",
       "title": "Allow access for dictation",
       "description": "Microphone access records your voice. Accessibility access lets AivoRelay use shortcuts and insert text.",
       "microphone": "Microphone",
@@ -1864,6 +1865,7 @@
       "skipWizard": "Could not skip the wizard. Please try again."
     },
     "remoteSttWizard": {
+      "baseUrlRequired": "Enter a server URL before finishing setup.",
       "title": "Configure Remote STT",
       "subtitle": "Enter your API credentials to use cloud transcription",
       "apiKeyContextChanged": "The provider or server changed after the API key was entered, so the key was not saved. Enter the key for the server now selected.",
@@ -1908,10 +1910,10 @@
       "recommendation": "Any OpenAI-compatible speech-to-text API will work. The fields below are pre-filled with Groq defaults, and the Groq website is linked below because it is easy to register a free account there, but you can use any provider you prefer.",
       "freeTier": "Create an API key on your provider's website and enter it below.",
       "sonioxInfo": "Soniox provides real-time speech-to-text with streaming support. There is no free tier. Create an API key on their website and enter it below.",
-      "sonioxRealtimeWarning": "The LLM post processing does not work with realtime API. LLM post processing settings will be ignored in this mode.",
+      "sonioxRealtimeWarning": "Inserting text as you dictate skips LLM post-processing.",
       "deepgramInfo": "Deepgram provides live WebSocket speech-to-text with Nova models, including KeepAlive / Finalize / CloseStream control messages.",
-      "deepgramRecommendation": "Create a Deepgram API key in the console and paste it below. You can fine-tune Deepgram options later in Advanced settings.",
-      "deepgramRealtimeWarning": "Deepgram live mode follows the standard live cycle and skips LLM post-processing.",
+      "deepgramRecommendation": "Create a Deepgram API key in the console and paste it below.",
+      "deepgramRealtimeWarning": "Inserting text as you dictate skips LLM post-processing.",
       "elevenlabsInfo": "ElevenLabs Scribe v3 Live (scribe_v3_live) streams interim and finalized speech over WebSocket (plus speaker diarization in Live Monitor) and uses the scribe_v3 HTTP companion for completed recordings and file transcription.",
       "elevenlabsDetails": "Uses https://api.elevenlabs.io/v1 with an isolated STT key (separate from TTS). Realtime sends Custom Words as keyterm_library; completed recordings and files send them as keyterms (up to 100 terms within ElevenLabs limits) and also apply them locally after transcription. Free-form STT prompts and English translation are not supported.",
       "elevenlabsApiKeyPlaceholder": "Enter your ElevenLabs API key",
@@ -1937,7 +1939,7 @@
       },
       "apiKey": {
         "label": "API Key",
-        "hint": "Your API key will be stored securely in Windows Credential Manager"
+        "hint": "The key is saved for this provider, including when you test the connection. Portable copies with file storage enabled save keys in plain text."
       },
       "saveApiKey": "Save API Key",
       "testConnection": "Test Connection",
@@ -1967,7 +1969,8 @@
     },
     "welcome": {
       "title": "You're all set!",
-      "modelDownloading": "Your model is downloading. You'll see the progress in the footer.",
+      "modelDownloading": "Downloading your model…",
+      "activationSkipped": "Download complete. Automatic switching was skipped. Dictation uses the current model.",
       "modelReady": "Your model is ready.",
       "providerReady": "Your provider is configured and ready to use.",
       "shortcutDescription": "Hold to record, release to transcribe. Text goes to your clipboard.",

@@ -1736,6 +1736,7 @@
   },
   "onboarding": {
     "macPermissions": {
+      "subtitle": "请允许访问麦克风和辅助功能以使用听写。",
       "title": "授予听写所需权限",
       "description": "麦克风权限用于录制您的语音，辅助功能权限可让 AivoRelay 使用快捷键并插入文字。",
       "microphone": "麦克风",
@@ -1864,6 +1865,7 @@
       "skipWizard": "无法跳过向导，请重试。"
     },
     "remoteSttWizard": {
+      "baseUrlRequired": "请先输入服务器地址再完成设置。",
       "title": "配置远程语音转文字",
       "subtitle": "输入您的 API 凭据以使用云端转录",
       "apiKeyContextChanged": "在输入 API 密钥后，服务提供商或服务器发生了变更，因此密钥未被保存。请为当前选定的服务器重新输入密钥。",
@@ -1908,10 +1910,10 @@
       "recommendation": "任何兼容 OpenAI 的语音转文字 API 均可使用。下方字段已预填 Groq 的默认配置，并附有 Groq 官网链接（便于注册免费账号），但您也可以自由使用其他服务提供商。",
       "freeTier": "请在服务提供商的网站上创建 API 密钥并在下方输入。",
       "sonioxInfo": "Soniox 提供支持流式转录的实时语音转文字服务，无免费额度。请在其网站上创建 API 密钥并在下方输入。",
-      "sonioxRealtimeWarning": "LLM 后处理不适用于实时 API，在此模式下将忽略 LLM 后处理设置。",
+      "sonioxRealtimeWarning": "边说边插入文本时会跳过 LLM 后处理。",
       "deepgramInfo": "Deepgram 使用 Nova 模型提供基于 WebSocket 的实时语音转文字服务，支持 KeepAlive / Finalize / CloseStream 控制消息。",
-      "deepgramRecommendation": "请在控制台中创建 Deepgram API 密钥并粘贴到下方。您稍后可在“高级”设置中微调 Deepgram 选项。",
-      "deepgramRealtimeWarning": "Deepgram 实时模式遵循标准实时流程，会跳过 LLM 后处理。",
+      "deepgramRecommendation": "请在控制台中创建 Deepgram API 密钥并粘贴到下方。",
+      "deepgramRealtimeWarning": "边说边插入文本时会跳过 LLM 后处理。",
       "elevenlabsInfo": "ElevenLabs Scribe v3 Live (scribe_v3_live) 通过 WebSocket 流式传输临时和最终语音转录结果（并在实时监听中支持说话人分离），同时使用配套的 scribe_v3 HTTP 接口处理已完成的录音和文件转录。",
       "elevenlabsDetails": "使用 https://api.elevenlabs.io/v1 及独立的语音转文字密钥（与文字转语音密钥分开）。实时模式会将自定义词汇作为 keyterm_library 发送；已完成录音和文件转录会将其作为 keyterms 发送（在 ElevenLabs 限制内最多 100 个词条），并在转录后于本地再次应用。不支持自由格式语音转文字提示词和英语翻译。",
       "elevenlabsApiKeyPlaceholder": "输入您的 ElevenLabs API 密钥",
@@ -1937,7 +1939,7 @@
       },
       "apiKey": {
         "label": "API 密钥",
-        "hint": "您的 API 密钥将安全存储在 Windows Credential Manager 中"
+        "hint": "密钥会为所选服务商保存，测试连接时也会保存。便携版启用文件存储后，密钥将以明文保存。"
       },
       "saveApiKey": "保存 API 密钥",
       "testConnection": "测试连接",
@@ -1967,7 +1969,8 @@
     },
     "welcome": {
       "title": "全部就绪！",
-      "modelDownloading": "模型正在下载中，您可以在底部栏查看进度。",
+      "modelDownloading": "正在下载模型…",
+      "activationSkipped": "下载完成。已跳过自动切换，听写仍使用当前模型。",
       "modelReady": "您的模型已就绪。",
       "providerReady": "您的服务提供商已配置完成，可立即使用。",
       "shortcutDescription": "按住录音，松开转录，文字将写入剪贴板。",

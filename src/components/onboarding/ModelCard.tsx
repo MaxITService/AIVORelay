@@ -76,7 +76,11 @@ const ModelCard: React.FC<ModelCardProps> = ({
               </span>
             )}
           </h3>
-          <DownloadSize sizeMb={Number(model.size_mb)} />
+          {model.is_downloaded ? (
+            <Badge variant="secondary">{t("modelSelector.modelReady")}</Badge>
+          ) : (
+            <DownloadSize sizeMb={Number(model.size_mb)} />
+          )}
           {isFeatured && (
             <Badge variant="primary">{recommendationRole === "fast"
               ? t("onboarding.modelLanguages.faster", "Faster")
