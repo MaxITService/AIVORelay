@@ -597,6 +597,9 @@ const Onboarding: React.FC<OnboardingProps> = ({
                     <p className="text-[#a0a0a0] text-sm mt-1">
                       {t("onboarding.mode.remote.description")}
                     </p>
+                    <p className="text-[#a0a0a0] text-sm mt-1">
+                      {t("onboarding.mode.remote.astraRecommendation")}
+                    </p>
                   </div>
                   {(
                     <div className="w-10 h-10 shrink-0 rounded-full bg-[#9b5de5] flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">

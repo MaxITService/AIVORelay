@@ -1757,6 +1757,7 @@
         "description": "使用已下载的模型在本机运行。"
       },
       "remote": {
+        "astraRecommendation": "Astra 是 AIVORelay 作者的首选。它可能不是最便宜的选项，但根据作者的经验，Astra 的语音识别效果优于作者试过的所有模型。",
         "title": "远程（云端语音转文字）",
         "description": "使用远程 API 进行转录。您的服务提供商可能会按用量收费。您需自行负责密钥管理和用量控制。提示：请在云端设置用量上限。",
         "windowsOnly": "目前仅支持 Windows。"
