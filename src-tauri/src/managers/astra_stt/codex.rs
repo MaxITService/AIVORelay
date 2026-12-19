@@ -147,6 +147,27 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn transcript_excludes_commentary_even_when_only_announced_at_start() {
+        let script = ndjson(&[
+            json!({"method":"item/started","params":{"threadId":"t1","item":{
+                "type":"agentMessage","id":"a","phase":"commentary"
+            }}}),
+            json!({"method":"item/completed","params":{"threadId":"t1","item":{
+                "type":"agentMessage","id":"a","text":"Checking audio"
+            }}}),
+            json!({"method":"item/completed","params":{"threadId":"t1","item":{
+                "type":"agentMessage","phase":"commentary","text":"Almost done"
+            }}}),
+            json!({"method":"item/completed","params":{"threadId":"t1","item":{
+                "type":"agentMessage","phase":"final_answer","text":"Hello"
+            }}}),
+            agent_message("t1", "world"),
+            completed("t1"),
+        ]);
+        assert_eq!(turn_result(&script, false).await.unwrap(), "Hello world");
+    }
+
+    #[tokio::test]
     async fn unrelated_events_cannot_trigger_fallback_or_pollute_transcript() {
         let script = ndjson(&[
             retry_notice("t2"),

@@ -362,6 +362,7 @@ pub(crate) async fn read_turn_result<R: AsyncBufRead + Unpin>(
 ) -> Result<String> {
     let mut out = String::new();
     let mut retry_notices = 0;
+    let mut phases = std::collections::HashMap::<String, AnswerPhase>::new();
     loop {
         let msg = read_json_line(reader).await?;
         reject_server_request(&msg)?;
@@ -377,12 +378,27 @@ pub(crate) async fn read_turn_result<R: AsyncBufRead + Unpin>(
                     bail!("Codex kept retrying after an error: {detail}");
                 }
             }
+            Some("item/started") => {
+                let item = &msg["params"]["item"];
+                if item["type"] == "agentMessage" {
+                    if let Some(id) = item["id"].as_str().filter(|id| !id.is_empty()) {
+                        if id.len() > 256 || phases.len() >= 4096 {
+                            bail!("Invalid Codex transcript item count or ID");
+                        }
+                        phases.entry(id.to_owned()).or_default().observe(item, false);
+                    }
+                }
+            }
             Some("item/completed") => {
                 let Some(item) = msg.pointer("/params/item") else {
                     continue;
                 };
                 let item_type = item.get("type").and_then(Value::as_str).unwrap_or("");
                 if item_type == "agentMessage" {
+                    let mut phase = item["id"].as_str()
+                        .and_then(|id| phases.remove(id)).unwrap_or_default();
+                    phase.observe(item, true);
+                    if phase != AnswerPhase::Final { continue; }
                     if let Some(text) = item.get("text").and_then(Value::as_str) {
                         if !text.is_empty() {
                             if !out.is_empty() {
@@ -602,12 +618,33 @@ fn text_error(value: &Value) -> CliError {
     CliError::Protocol
 }
 
+#[derive(Default, PartialEq, Eq)]
+enum AnswerPhase {
+    #[default]
+    Pending,
+    Commentary,
+    Final,
+}
+
+impl AnswerPhase {
+    fn observe(&mut self, item: &Value, completed: bool) {
+        // A completion can omit the phase announced at item/started.
+        // Older Codex versions also send unphased completed answers.
+        if item["phase"] == "commentary" {
+            *self = Self::Commentary;
+        } else if *self != Self::Commentary
+            && (item["phase"] == "final_answer" || (completed && item["phase"].is_null()))
+        {
+            *self = Self::Final;
+        }
+    }
+}
+
 #[derive(Default)]
 struct Item {
     text: String,
     sent: usize,
-    final_answer: bool,
-    commentary: bool,
+    phase: AnswerPhase,
     completed: bool,
 }
 
@@ -674,23 +711,20 @@ async fn read_text(reader: &mut (impl AsyncBufRead + Unpin), id: u64, thread: &s
                 if delta {
                     child::append_answer(&mut entry.text, p["delta"].as_str().ok_or(CliError::Protocol)?)?;
                 } else {
-                    if item["phase"] == "commentary" { entry.commentary = true; }
-                    if item["phase"] == "final_answer" { entry.final_answer = true; }
+                    entry.phase.observe(item, method == "item/completed");
                     if method == "item/completed" {
                         entry.completed = true;
                         let full = item["text"].as_str().ok_or(CliError::Protocol)?;
                         if !full.starts_with(&entry.text) { return Err(CliError::Protocol); }
                         entry.text = full.to_owned();
-                        if item["phase"].is_null() { entry.final_answer = true; }
-                        if entry.commentary {
-                            if entry.sent > 0 { return Err(CliError::Protocol); }
-                            entry.final_answer = false;
+                        if entry.phase == AnswerPhase::Commentary && entry.sent > 0 {
+                            return Err(CliError::Protocol);
                         }
                     }
                 }
                 total += entry.text.len() - before;
                 if total > 4 * 1024 * 1024 { return Err(CliError::Protocol); }
-                if !entry.commentary && entry.final_answer && entry.sent < entry.text.len() {
+                if entry.phase == AnswerPhase::Final && entry.sent < entry.text.len() {
                     let piece = &entry.text[entry.sent..];
                     child::append_answer(&mut answer, piece)?;
                     if stream {
