@@ -162,6 +162,7 @@ pub(crate) async fn transcribe(
     fast: bool,
     prompt: &str,
     codex_api_fallback: bool,
+    fallback_still_enabled: impl FnOnce() -> bool + Send,
 ) -> Result<String> {
     let route = resolve_route(settings)?;
     let effort = validate_effort(effort)?;
@@ -209,6 +210,7 @@ pub(crate) async fn transcribe(
             let mut failed = RequestRoute::new("cli_codex", "Codex");
             failed.error = Some(reason);
             record(failed);
+            let fallback = confirmed_fallback(fallback, fallback_still_enabled);
             let Some((fallback_route, fallback_settings)) = fallback else {
                 if crate::llm_dispatch::limit_kind(&codex_error.to_string()).is_some() {
                     bail!(crate::llm_dispatch::error_message("Codex", reason));
@@ -226,6 +228,14 @@ pub(crate) async fn transcribe(
             transcribe_api(client, route, settings, &wav, effort, fast, prompt, deadline, None).await
         }
     }
+}
+
+// A paid retry requires consent both when Codex starts and when it fails.
+fn confirmed_fallback(
+    candidate: Option<(Route, RemoteSttSettings)>,
+    still_enabled: impl FnOnce() -> bool,
+) -> Option<(Route, RemoteSttSettings)> {
+    candidate.filter(|_| still_enabled())
 }
 
 /// Settings for the first Astra API route with a saved key: OpenAI, then
@@ -703,6 +713,16 @@ mod tests {
         assert_eq!(a, "OpenAI");
         assert_eq!(b, "OpenRouter");
         assert!(history_route().is_none());
+    }
+
+    #[test]
+    fn paid_retry_requires_initial_and_current_consent() {
+        let original = settings("codex", ASTRA_MODEL);
+        for (initial, current) in [(true, false), (false, true), (true, true), (false, false)] {
+            let candidate = api_fallback_with(&original, initial, |_| true);
+            let retry = confirmed_fallback(candidate, || current);
+            assert_eq!(retry.is_some(), initial && current);
+        }
     }
 
     #[test]

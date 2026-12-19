@@ -4530,8 +4530,7 @@ pub fn change_astra_fast_mode_setting(app: AppHandle, enabled: bool) -> Result<(
 pub fn change_astra_codex_api_fallback_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
     settings.astra_codex_api_fallback = enabled;
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 fn validate_astra_prompt_fields(name: &str, prompt: &str) -> Result<(), String> {
