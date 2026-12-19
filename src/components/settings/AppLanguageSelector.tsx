@@ -2,7 +2,7 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import { NameSortedDropdown } from "../ui/NameSortedDropdown";
 import { SettingContainer } from "../ui/SettingContainer";
-import { SUPPORTED_LANGUAGES, type SupportedLanguageCode } from "../../i18n";
+import { selectAppLanguage, SUPPORTED_LANGUAGES, type SupportedLanguageCode } from "../../i18n";
 import { useSettings } from "@/hooks/useSettings";
 
 interface AppLanguageSelectorProps {
@@ -24,8 +24,8 @@ export const AppLanguageSelector: React.FC<AppLanguageSelectorProps> =
     }));
 
     const handleLanguageChange = (langCode: string) => {
-      i18n.changeLanguage(langCode);
-      updateSetting("app_language", langCode);
+      selectAppLanguage(langCode);
+      void updateSetting("app_language", langCode);
     };
 
     return (
@@ -43,9 +43,6 @@ export const AppLanguageSelector: React.FC<AppLanguageSelectorProps> =
           selectedValue={currentLanguage}
           onSelect={handleLanguageChange}
         />
-        <p style={{ marginTop: '0.5rem', fontSize: '0.85rem', color: 'var(--color-text-muted)', fontStyle: 'italic' }}>
-          {t("appLanguage.englishOnlyNote")}
-        </p>
       </SettingContainer>
     );
   });

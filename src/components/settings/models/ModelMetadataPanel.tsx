@@ -252,6 +252,7 @@ function normalizeLanguageCode(
 
 export function getLocalizedLanguageLabel(code: string, locale: string): string {
   if (code === "zh") {
+    if (locale.startsWith("de")) return "Chinesisch (Mandarin)";
     return locale.startsWith("ru")
       ? "Китайский (мандарин)"
       : "Chinese (Mandarin)";

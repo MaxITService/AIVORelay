@@ -1,3 +1,4 @@
+import { t as uiText } from "i18next";
 import { useState, useEffect, useRef } from "react";
 import { useSettings } from "@/hooks/useSettings";
 import { useTranslation } from "react-i18next";
@@ -37,10 +38,10 @@ Example inputs and outputs:
 
 // Execution policy options for dropdown
 const EXECUTION_POLICY_OPTIONS = [
-  { value: "default", label: "Default (system policy)" },
-  { value: "bypass", label: "Bypass (recommended)" },
-  { value: "unrestricted", label: "Unrestricted" },
-  { value: "remote_signed", label: "RemoteSigned" },
+  { value: "default", get label() { return uiText("uiText.Default_system_policy_b5a17f0"); } },
+  { value: "bypass", get label() { return uiText("uiText.Bypass_recommended_0ed921b"); } },
+  { value: "unrestricted", get label() { return uiText("uiText.Unrestricted_5c30ad5"); } },
+  { value: "remote_signed", get label() { return uiText("uiText.RemoteSigned_8d54235"); } },
 ];
 
 interface VoiceCommandCardProps {
@@ -113,7 +114,7 @@ function VoiceCommandCard({
             type="text"
             value={editName}
             onChange={(e) => setEditName(e.target.value)}
-            placeholder="Lock Computer"
+            placeholder={uiText("uiText.Lock_Computer_8532b96")}
           />
         </div>
         <div className="voice-command-field">
@@ -124,7 +125,7 @@ function VoiceCommandCard({
             type="text"
             value={editPhrase}
             onChange={(e) => setEditPhrase(e.target.value)}
-            placeholder="lock computer"
+            placeholder={uiText("uiText.lock_computer_389092e")}
           />
         </div>
         <div className="voice-command-field">
@@ -384,13 +385,13 @@ export default function VoiceCommandSettings() {
   const handleMockTest = async () => {
     if (mockInFlight.current) return;
     if (!mockInput.trim()) {
-      setMockStatus({ type: "error", message: "Please enter mock text" });
+      setMockStatus({ type: "error", get message() { return uiText("uiText.Please_enter_mock_text_5aabb3d"); } });
       return;
     }
 
     mockInFlight.current = true;
     if (mockResetTimer.current) clearTimeout(mockResetTimer.current);
-    setMockStatus({ type: "loading", message: "Processing..." });
+    setMockStatus({ type: "loading", get message() { return uiText("uiText.Processing_272bc02"); } });
 
     try {
       const result = await commands.testVoiceCommandMock(mockInput.trim());
@@ -541,7 +542,7 @@ export default function VoiceCommandSettings() {
                   onChange={(e) =>
                     updateSetting("voice_command_system_prompt", e.target.value)
                   }
-                  placeholder="You are a Windows command generator..."
+                  placeholder={uiText("uiText.You_are_a_Windows_command_5fbc427")}
                   rows={8}
                 />
                 <button
@@ -1387,7 +1388,7 @@ export default function VoiceCommandSettings() {
                 onClick={handleMockTest}
                 disabled={mockStatus?.type === "loading"}
               >
-                {mockStatus?.type === "loading" ? "Testing..." : "🧪 Test"}
+                {mockStatus?.type === "loading" ? uiText("uiText.Testing_15ccc83") : uiText("uiText.Test_7c29dc3")}
               </button>
             </div>
             {mockStatus && (
@@ -1401,4 +1402,3 @@ export default function VoiceCommandSettings() {
     </div>
   );
 }
-

@@ -1,3 +1,4 @@
+import { t as uiText } from "i18next";
 import React, {
   createContext,
   useCallback,
@@ -319,7 +320,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
         onClick={togglePlay}
         disabled={isLoading}
         className="transition-colors cursor-pointer text-text hover:text-logo-primary disabled:opacity-50"
-        aria-label={isPlaying ? "Pause" : "Play"}
+        aria-label={isPlaying ? uiText("uiText.Pause_781961b") : uiText("uiText.Play_5d12bd5")}
       >
         {isPlaying ? (
           <Pause width={20} height={20} fill="currentColor" />
