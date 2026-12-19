@@ -1,3 +1,4 @@
+import { t as uiText } from "i18next";
 import React from "react";
 import { useTranslation } from "react-i18next";
 
@@ -58,7 +59,7 @@ const ProgressBar: React.FC<ProgressBarProps> = ({
             )}
             {showSpeed && item.speed !== undefined && item.speed > 0 ? (
               // eslint-disable-next-line i18next/no-literal-string
-              <span>{item.speed.toFixed(1)} MB/s{item.remainingTime !== undefined && (
+              <span>{item.speed.toFixed(1)} {uiText("uiText.MBs_44acadb")}{item.remainingTime !== undefined && (
                 <> · {t("modelSelector.remainingTime", { time: item.remainingTime, defaultValue: "~{{time}} left" })}</>
               )}</span>
             ) : showSpeed ? (

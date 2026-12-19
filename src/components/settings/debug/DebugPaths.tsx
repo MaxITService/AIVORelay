@@ -1,3 +1,4 @@
+import { t as uiText } from "i18next";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { SettingContainer } from "../../ui/SettingContainer";
@@ -15,8 +16,8 @@ export const DebugPaths: React.FC<DebugPathsProps> = ({
 
   return (
     <SettingContainer
-      title="Debug Paths"
-      description="Display internal file paths and directories for debugging purposes"
+      title={uiText("uiText.Debug_Paths_4c6021a")}
+      description={uiText("uiText.Display_internal_file_paths_and_57421e3")}
       descriptionMode={descriptionMode}
       grouped={grouped}
     >

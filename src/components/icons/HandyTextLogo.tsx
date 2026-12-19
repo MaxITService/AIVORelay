@@ -1,3 +1,4 @@
+import { t as uiText } from "i18next";
 import { exit } from "@tauri-apps/plugin-process";
 import largeLogoUrl from "../../assets/large_logo.jpg?inline";
 
@@ -33,9 +34,9 @@ const HandyTextLogo = ({
         <span
           className="text-xs font-semibold text-orange-400 mt-1 cursor-pointer select-none hover:text-orange-300 transition-colors"
           onDoubleClick={handleDevModeDoubleClick}
-          title="Double click to exit app"
+          title={uiText("uiText.Double_click_to_exit_app_d4b77cc")}
         >
-          Dev Mode
+          {uiText("uiText.Dev_Mode_78cb84c")}
         </span>
       )}
     </div>

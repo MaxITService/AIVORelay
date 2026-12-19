@@ -1,3 +1,4 @@
+import { t as uiText } from "i18next";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { listen, emit } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -405,7 +406,7 @@ export default function CommandConfirmOverlay() {
             className={`auto-run-progress-bar ${isPaused ? "paused" : ""}`}
             style={{ width: `${progressPercent}%` }}
           />
-          {isPaused && <span className="auto-run-paused-text">Paused</span>}
+          {isPaused && <span className="auto-run-paused-text">{uiText("uiText.Paused_c7dfb6f")}</span>}
         </div>
       )}
 
@@ -423,16 +424,16 @@ export default function CommandConfirmOverlay() {
             strokeLinejoin="round"
           />
         </svg>
-        <span className="command-confirm-title">Voice Command</span>
+        <span className="command-confirm-title">{uiText("uiText.Voice_Command_c9c0599")}</span>
         <span
           className={`command-confirm-source ${payload.from_llm ? "llm" : ""}`}
         >
-          {payload.from_llm ? "AI Generated" : "Matched"}
+          {payload.from_llm ? uiText("uiText.AI_Generated_4fecdba") : uiText("uiText.Matched_1bf3ec5")}
         </span>
         <button
           className="command-confirm-close"
           onClick={handleCancel}
-          title="Close (Esc)"
+          title={uiText("uiText.Close_Esc_6ae84e4")}
         >
           <svg
             viewBox="0 0 24 24"
@@ -475,7 +476,7 @@ export default function CommandConfirmOverlay() {
           >
             <path d="M18 6L6 18M6 6l12 12" strokeLinecap="round" />
           </svg>
-          Cancel
+          {uiText("uiText.Cancel_77dfd21")}
         </button>
 
         {!isEditing && (
@@ -496,7 +497,7 @@ export default function CommandConfirmOverlay() {
                 strokeLinejoin="round"
               />
             </svg>
-            Edit
+            {uiText("uiText.Edit_5301648")}
           </button>
         )}
 
@@ -504,12 +505,12 @@ export default function CommandConfirmOverlay() {
           className={`command-confirm-btn run ${enterPressedOnce ? "enter-primed" : ""}`}
           onClick={handleRun}
           disabled={isExecuting}
-          title="Tip: Press Enter twice quickly to run (or Ctrl+Enter)"
+          title={uiText("uiText.Tip_Press_Enter_twice_quickly_3cf0237")}
         >
           <svg viewBox="0 0 24 24" fill="currentColor">
             <path d="M8 5v14l11-7z" />
           </svg>
-          {isExecuting ? "Running..." : enterPressedOnce ? "Enter ↵" : "Run"}
+          {isExecuting ? uiText("uiText.Running_126eda8") : enterPressedOnce ? uiText("uiText.Enter_0dd80b5") : uiText("uiText.Run_b1b3926")}
         </button>
       </div>
 
@@ -522,7 +523,7 @@ export default function CommandConfirmOverlay() {
             <button
               className="command-confirm-btn copy"
               onClick={handleCopyOutput}
-              title="Copy error output"
+              title={uiText("uiText.Copy_error_output_1640f55")}
             >
               <svg
                 viewBox="0 0 24 24"
@@ -556,7 +557,7 @@ export default function CommandConfirmOverlay() {
                   </>
                 )}
               </svg>
-              {copied ? "Copied!" : "Copy"}
+              {copied ? uiText("uiText.Copied_b7c3ca0") : uiText("uiText.Copy_af74f7c")}
             </button>
           )}
         </div>

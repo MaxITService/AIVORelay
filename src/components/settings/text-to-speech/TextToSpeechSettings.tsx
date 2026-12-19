@@ -1,3 +1,4 @@
+import { t as uiText } from "i18next";
 import React, {
   useCallback,
   useEffect,
@@ -946,8 +947,8 @@ const LOCAL_KOKORO_CHINESE_VOICES: SelectOption[] = [
 ].map((value) => ({ value, label: value }));
 
 const LOCAL_KOKORO_LANGUAGES: SelectOption[] = [
-  { value: "English", label: "English" },
-  { value: "Chinese", label: "Chinese" },
+  { value: "English", get label() { return uiText("uiText.English_649df08"); } },
+  { value: "Chinese", get label() { return uiText("uiText.Chinese_15dc188"); } },
 ];
 
 const SONIOX_LANGUAGE_SELECT_OPTIONS: SelectOption[] =
@@ -1871,7 +1872,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
         { id: "openrouter", label: "OpenRouter" },
         { id: "anthropic", label: "Anthropic" },
         { id: "groq", label: "Groq" },
-        { id: "custom", label: "Custom" },
+        { id: "custom", get label() { return uiText("uiText.Custom_081ae3f"); } },
       ],
     [settings],
   );
@@ -4324,14 +4325,14 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
                     <div className="mt-1 break-all text-text/55">
                       {localTtsStatus?.model_repository ??
                         (tts.provider === "local_kokoro"
-                          ? "k2-fsa/sherpa-onnx/tts-models/kokoro-int8-multi-lang-v1_1"
-                          : "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice")}
+                          ? uiText("uiText.k2fsasherpaonnxttsmodelskokoroint8multilangv1_d5e2ddc")
+                          : uiText("uiText.QwenQwen3TTS12Hz06BCustomVoice_7015cca"))}
                     </div>
                     <div className="break-all text-text/45">
                       {localTtsStatus?.model_revision ??
                         (tts.provider === "local_kokoro"
-                          ? "tts-models:a1e94694776049035c4f2c6529f003aaece993c76aae9a78995831c3c4dcafc6"
-                          : "85e237c12c027371202489a0ec509ded67b5e4b5")}
+                          ? uiText("uiText.ttsmodelsa1e94694776049035c4f2c6529f003aaece9_e347dc0")
+                          : uiText("uiText.85e237c12c027371202489a0ec509ded67b5e4b5_b400311"))}
                     </div>
                   </dd>
 

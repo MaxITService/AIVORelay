@@ -1,3 +1,4 @@
+import { t as uiText } from "i18next";
 import { useRecordingModelLoading } from "../hooks/useRecordingModelLoading";
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
@@ -1615,8 +1616,8 @@ const RecordingOverlay: React.FC = () => {
           <button
             type="button"
             className="recording-overlay-grip"
-            aria-label="Drag to move overlay"
-            title="Drag to move overlay"
+            aria-label={uiText("uiText.Drag_to_move_overlay_eedb3a3")}
+            title={uiText("uiText.Drag_to_move_overlay_eedb3a3")}
             onPointerDown={handleDragGripPointerDown}
             onPointerUp={handleDragGripPointerEnd}
             onPointerCancel={handleDragGripPointerEnd}
