@@ -172,6 +172,10 @@ fn ready(provider: &PostProcessProvider, key: &str) -> bool {
     provider.id == "custom" || !key.trim().is_empty()
 }
 
+fn fallback_key_unchanged(provider: &PostProcessProvider, initial: &str, current: &str) -> bool {
+    initial == current && ready(provider, current)
+}
+
 fn prepare_fallback(
     current: &AppSettings, k: CliKind, mut api: Route, reason: CliError,
     cancel: &CancellationToken, sink: &mut dyn Sink,
@@ -359,12 +363,22 @@ async fn dispatch<S: DispatchSettings>(app: &S, s: &AppSettings, req: Arc<Reques
         Ok(answer) => return Ok(answer),
         Err(code) => code,
     };
-    let Some((api, key)) = fallback else { return Err(route.fail(code, None)); };
+    let Some((mut api, initial_key)) = fallback else { return Err(route.fail(code, None)); };
+    if !may_retry(code, sink.committed(), req.cancel.is_cancelled()) {
+        return Err(route.fail(code, None));
+    }
+    // Never replay a request with a removed key or charge a newly selected account.
+    let retry_deadline = tokio::time::Instant::now() + Duration::from_secs(120);
+    let key = tokio::time::timeout_at(retry_deadline,
+        credential::<S>(&app.current(), &mut api, LlmFeature::PostProcessing))
+        .await.ok().and_then(Result::ok)
+        .filter(|key| fallback_key_unchanged(&api.provider, &initial_key, key))
+        .ok_or_else(|| route.fail(code, None))?;
     let current = app.current();
     if catalog::kind(&current.post_process_provider_id) != Some(k) || !catalog::allowed(&current, k) { return Err(route.fail(CliError::Disabled, None)); }
     let api = prepare_fallback(&current, k, api, code, &req.cancel, sink)
         .ok_or_else(|| route.fail(code, None))?;
-    tokio::time::timeout(Duration::from_secs(120), http(&req, &api, key, sink)).await
+    tokio::time::timeout_at(retry_deadline, http(&req, &api, key, sink)).await
         .unwrap_or_else(|_| Err(api.fail(CliError::Timeout, None)))
 }
 
@@ -413,6 +427,19 @@ mod tests {
             assert!(!may_retry(error, true, false));
             assert!(!may_retry(error, false, true));
         }
+    }
+
+    #[test]
+    fn fallback_rejects_key_removal_and_account_changes() {
+        let s = get_default_settings();
+        let api = s.post_process_provider("openai").unwrap();
+        assert!(fallback_key_unchanged(api, "original", "original"));
+        assert!(!fallback_key_unchanged(api, "original", ""));
+        assert!(!fallback_key_unchanged(api, "original", "replacement"));
+        let custom = s.post_process_provider("custom").unwrap();
+        assert!(fallback_key_unchanged(custom, "", ""));
+        assert!(!fallback_key_unchanged(custom, "original", ""));
+        assert!(!fallback_key_unchanged(custom, "", "replacement"));
     }
 
     #[test]
