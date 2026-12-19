@@ -1,5 +1,6 @@
 use anyhow::{bail, Result};
-use crate::managers::subscription_cli::codex::{check_login_with, Session};
+use crate::managers::subscription_cli::codex::{check_login_with, check_login_with_resolved, Session};
+use crate::managers::subscription_cli::discovery::ResolvedExe;
 pub(crate) use crate::managers::subscription_cli::codex::{check_login, codex_path};
 
 /// One-shot transcription: fresh app-server, one ephemeral thread, then shutdown.
@@ -28,6 +29,31 @@ pub(super) async fn transcribe(
     }
     .await;
     // Ends the process before its working directory and audio are removed.
+    session.shutdown().await;
+    result
+}
+
+/// A secondary Codex profile is deliberately run outside the shared selected
+/// profile pool. Its resolved executable and CODEX_HOME remain request-local.
+pub(super) async fn transcribe_with_profile(
+    exe: &ResolvedExe,
+    wav: &[u8],
+    prompt: &str,
+    effort: &str,
+    fast: bool,
+) -> Result<String> {
+    if wav.is_empty() {
+        bail!("Audio input is empty");
+    }
+
+    check_login_with_resolved(exe).await?;
+    let mut session = Session::start_for_profile(exe).await?;
+    let result = async {
+        let thread_id = session.start_thread(prompt).await?;
+        let audio_path = session.attach_audio(wav)?;
+        session.run_turn(&thread_id, &audio_path, effort, fast, true).await
+    }
+    .await;
     session.shutdown().await;
     result
 }

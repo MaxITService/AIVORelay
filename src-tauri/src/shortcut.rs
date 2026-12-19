@@ -4516,13 +4516,93 @@ pub fn change_astra_fast_mode_setting(app: AppHandle, enabled: bool) -> Result<(
     settings::write_settings_checked(&app, settings)
 }
 
-/// Global preference: retry a failed Codex Astra request with a saved API key.
+/// Global permission for explicitly selected Astra API fallback routes.
 #[tauri::command]
 #[specta::specta]
 pub fn change_astra_codex_api_fallback_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let _guard = settings::lock_settings_mutation("changing the Astra API fallback toggle")?;
     let mut settings = settings::get_settings(&app);
     settings.astra_codex_api_fallback = enabled;
     settings::write_settings_checked(&app, settings)
+}
+
+/// Global cooldown length for the primary Codex Astra profile.
+#[tauri::command]
+#[specta::specta]
+pub fn change_astra_codex_fallback_cooldown_setting(
+    app: AppHandle,
+    hours: u32,
+) -> Result<(), String> {
+    let _guard = settings::lock_settings_mutation("changing the Astra fallback cooldown")?;
+    let mut current = settings::get_settings(&app);
+    current.astra_codex_fallback_cooldown_hours =
+        settings::clamp_astra_fallback_cooldown_hours(hours);
+    settings::write_settings_checked(&app, current)
+}
+
+/// Stores the user-ordered, explicitly selected fallback route chain.
+#[tauri::command]
+#[specta::specta]
+pub fn change_astra_fallback_chain_setting(
+    app: AppHandle,
+    mut chain: Vec<settings::AstraFallbackStep>,
+) -> Result<(), String> {
+    let _guard = settings::lock_settings_mutation("changing the Astra fallback chain")?;
+    let mut current = settings::get_settings(&app);
+    for step in &mut chain {
+        step.cooldown_hours = settings::clamp_astra_fallback_cooldown_hours(step.cooldown_hours);
+    }
+    crate::managers::astra_stt::fallback::validate_chain(&current, &chain)?;
+    current.astra_fallback_chain = Some(chain);
+    settings::write_settings_checked(&app, current)
+}
+
+/// Returns safe route availability and remaining cooldown time for the Astra UI.
+#[tauri::command]
+#[specta::specta]
+pub fn get_astra_fallback_status(
+    app: AppHandle,
+) -> Vec<crate::managers::astra_stt::fallback::FallbackStatus> {
+    crate::managers::astra_stt::fallback_status(&app)
+}
+
+/// Available Codex profiles except the configured primary profile.
+#[tauri::command]
+#[specta::specta]
+pub fn get_astra_codex_fallback_profiles(app: AppHandle) -> Vec<String> {
+    use std::path::Path;
+
+    let settings = settings::get_settings(&app);
+    let primary = crate::managers::subscription_cli::profiles::resolve(
+        crate::settings::CliKind::Codex,
+        settings.post_process_cli.codex.profile.as_deref(),
+    )
+    .ok()
+    .flatten()
+    .map(|profile| profile.path)
+    .map(|path| path.canonicalize().unwrap_or(path))
+    .map(|path| {
+        let value = path.to_string_lossy().replace('\\', "/");
+        if cfg!(windows) { value.to_lowercase() } else { value }
+    });
+
+    crate::managers::subscription_cli::profiles::list(crate::settings::CliKind::Codex)
+        .into_iter()
+        .filter(|profile| {
+            let path = Path::new(profile);
+            let canonical = path.canonicalize().unwrap_or_else(|_| path.to_owned());
+            let value = canonical.to_string_lossy().replace('\\', "/");
+            let value = if cfg!(windows) { value.to_lowercase() } else { value };
+            primary.as_deref() != Some(value.as_str())
+        })
+        .collect()
+}
+
+/// Clears one route's cooldown so the next Astra request can try it.
+#[tauri::command]
+#[specta::specta]
+pub fn reset_astra_fallback_cooldown(app: AppHandle, step_id: String) -> Result<(), String> {
+    crate::managers::astra_stt::fallback::reset(&app, &step_id)
 }
 
 fn validate_astra_prompt_fields(name: &str, prompt: &str) -> Result<(), String> {

@@ -46,6 +46,38 @@ const MAX_ERROR_CHARS: usize = 250;
 /// retry" notices: one quick recovery is allowed, repeated failures are not.
 const RETRY_NOTICES_BEFORE_FALLBACK: u32 = 2;
 
+#[derive(Debug)]
+pub(crate) struct CodexRateLimitReset {
+    pub reason: CliError,
+    pub reset_at_ms: i64,
+    pub message: String,
+}
+
+impl std::fmt::Display for CodexRateLimitReset {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for CodexRateLimitReset {}
+
+fn codex_rate_limit_reset_ms(limits: &Value, now_seconds: i64) -> Option<i64> {
+    const MAX_RESET_AHEAD_SECONDS: i64 = 30 * 24 * 60 * 60;
+    let codex = limits.pointer("/rateLimitsByLimitId/codex")
+        .or_else(|| limits.get("rateLimits"))
+        .unwrap_or(limits);
+    [codex.get("primary"), codex.get("secondary")]
+        .into_iter()
+        .flatten()
+        .filter(|window| window.get("usedPercent").and_then(Value::as_f64).is_some_and(|used| used >= 100.0))
+        .filter_map(|window| window.get("resetsAt").and_then(Value::as_i64))
+        .filter(|reset| *reset > now_seconds && reset.saturating_sub(now_seconds) <= MAX_RESET_AHEAD_SECONDS)
+        // If both Codex windows are exhausted, the route is usable again only
+        // after the later window resets.
+        .max()
+        .map(|reset| reset.saturating_mul(1_000))
+}
+
 pub(crate) fn codex_path() -> Result<PathBuf> {
     crate::managers::subscription_cli::resolve_codex().map_err(|error| match error {
         crate::managers::subscription_cli::catalog::CliError::NotFound =>
@@ -63,6 +95,12 @@ pub(crate) async fn check_login() -> Result<()> {
 pub(crate) async fn check_login_with(exe: &Path) -> Result<()> {
     let resolved = super::resolved_codex().map_err(TextError)?;
     if resolved.path != exe { return Err(TextError(CliError::Unsafe).into()); }
+    check_login_with_resolved(&resolved).await
+}
+
+pub(crate) async fn check_login_with_resolved(
+    resolved: &super::discovery::ResolvedExe,
+) -> Result<()> {
     let output = tokio::time::timeout(LOGIN_STATUS_TIMEOUT, StatusRunner.run(&resolved, &["login", "status"]))
         .await
         .map_err(|_| anyhow!("Timed out checking Codex login status"))?
@@ -109,29 +147,49 @@ pub(crate) struct Session {
 impl Session {
     /// Spawns the app-server and completes `initialize`.
     pub(crate) async fn start(exe: &Path, instance: Option<u64>) -> Result<Self> {
-        Self::launch(exe, instance, false).await
+        let resolved = super::resolved_codex().map_err(TextError)?;
+        if resolved.path != exe { return Err(TextError(CliError::Unsafe).into()); }
+        Self::launch_resolved(&resolved, instance, false, true).await
+    }
+
+    /// Starts a profile-isolated one-shot session without joining the shared
+    /// Codex process pool or changing its configured profile.
+    pub(crate) async fn start_for_profile(
+        resolved: &super::discovery::ResolvedExe,
+    ) -> Result<Self> {
+        Self::launch_resolved(resolved, None, false, false).await
     }
 
     pub(super) async fn start_text(exe: &Path, instance: u64) -> Result<Self> {
-        Self::launch(exe, Some(instance), true).await
+        let resolved = super::resolved_codex().map_err(TextError)?;
+        if resolved.path != exe { return Err(TextError(CliError::Unsafe).into()); }
+        Self::launch_resolved(&resolved, Some(instance), true, true).await
     }
 
     pub(super) fn supports_text(&self) -> bool {
         self.hardened
     }
 
-    async fn launch(exe: &Path, instance: Option<u64>, hardened: bool) -> Result<Self> {
-        let resolved = super::resolved_codex().map_err(TextError)?;
-        if resolved.path != exe { return Err(TextError(CliError::Unsafe).into()); }
+    async fn launch_resolved(
+        resolved: &super::discovery::ResolvedExe,
+        instance: Option<u64>,
+        hardened: bool,
+        track_in_pool: bool,
+    ) -> Result<Self> {
         let identity = resolved.identity().map_err(TextError)?;
         let mut child = child::spawn_owned(&resolved, &launch_args(hardened), Purpose::Worker)
             .await.map_err(|_| anyhow!("Failed to start Codex app-server"))?;
-        let id = super::pool::spawned(crate::settings::CliKind::Codex, instance, child.pid, child.exited.clone());
+        let id = track_in_pool.then(|| super::pool::spawned(
+            crate::settings::CliKind::Codex,
+            instance,
+            child.pid,
+            child.exited.clone(),
+        ));
         let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
             bail!("Codex app-server pipes unavailable");
         };
         let mut session = Self {
-            executable: exe.to_owned(),
+            executable: resolved.path.clone(),
             identity, hardened, authorized: false, audio_checked: false,
             thread_model: None,
             child,
@@ -155,7 +213,7 @@ impl Session {
             )
             .await?;
         send_rpc_message(&mut session.stdin, None, "initialized", json!({})).await?;
-        if instance.is_none() { super::pool::one_shot_ready(id); }
+        if let Some(id) = id.filter(|_| instance.is_none()) { super::pool::one_shot_ready(id); }
         Ok(session)
     }
 
@@ -259,7 +317,26 @@ impl Session {
         )
         .await?;
 
-        read_turn_result(&mut self.reader, thread_id, fallback_ready, id).await
+        let error = match read_turn_result(&mut self.reader, thread_id, fallback_ready, id).await {
+            Ok(transcript) => return Ok(transcript),
+            Err(error) => error,
+        };
+        let error_text = error.to_string();
+        let reason = error
+            .downcast_ref::<TextError>()
+            .map(|error| error.0)
+            .or_else(|| crate::llm_dispatch::limit_kind(&error_text));
+        if matches!(reason, Some(CliError::RateLimited | CliError::QuotaExceeded)) {
+            if let Some(reset_at_ms) = self.read_codex_rate_limit_reset_ms().await {
+                return Err(CodexRateLimitReset { reason: reason.unwrap(), reset_at_ms, message: error_text }.into());
+            }
+        }
+        Err(error)
+    }
+
+    async fn read_codex_rate_limit_reset_ms(&mut self) -> Option<i64> {
+        let limits = self.call("account/rateLimits/read", json!({})).await.ok()?;
+        codex_rate_limit_reset_ms(&limits, chrono::Utc::now().timestamp())
     }
 
     /// Releases a finished thread so the process keeps no transcription context.
@@ -784,6 +861,37 @@ mod tests {
         assert_eq!(text_error(&json!({"codexErrorInfo":"usageLimitExceeded"})), CliError::QuotaExceeded);
         let failed = json!({"codexErrorInfo":{"responseTooManyFailedAttempts":{"httpStatusCode":503}}});
         assert_eq!(text_error(&failed), CliError::Protocol);
+    }
+
+    #[test]
+    fn rate_limit_reset_uses_only_a_future_exhausted_codex_window() {
+        let response = json!({
+            "rateLimitsByLimitId": {
+                "codex": {
+                    "primary": { "usedPercent": 100, "resetsAt": 1_700_100_000 },
+                    "secondary": { "usedPercent": 42, "resetsAt": 1_700_200_000 }
+                },
+                "other": { "primary": { "usedPercent": 100, "resetsAt": 1_700_100_001 } }
+            }
+        });
+        assert_eq!(codex_rate_limit_reset_ms(&response, 1_700_000_000), Some(1_700_100_000_000));
+        assert_eq!(codex_rate_limit_reset_ms(&response, 1_700_100_000), None);
+
+        let incomplete = json!({
+            "rateLimits": {
+                "primary": { "usedPercent": 99, "resetsAt": 1_700_100_000 },
+                "secondary": { "usedPercent": 99, "resetsAt": 1_700_200_000 }
+            }
+        });
+        assert_eq!(codex_rate_limit_reset_ms(&incomplete, 1_700_000_000), None);
+
+        let both_exhausted = json!({
+            "rateLimits": {
+                "primary": { "usedPercent": 100, "resetsAt": 1_700_100_000 },
+                "secondary": { "usedPercent": 100, "resetsAt": 1_700_200_000 }
+            }
+        });
+        assert_eq!(codex_rate_limit_reset_ms(&both_exhausted, 1_700_000_000), Some(1_700_200_000_000));
     }
 
     #[test]

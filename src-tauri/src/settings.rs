@@ -219,6 +219,44 @@ pub enum AstraCodexProcessMode {
 pub const ASTRA_CODEX_IDLE_TIMEOUT_MINUTES_MIN: u32 = 1;
 pub const ASTRA_CODEX_IDLE_TIMEOUT_MINUTES_MAX: u32 = 240;
 
+pub const ASTRA_FALLBACK_COOLDOWN_HOURS_MAX: u32 = 720;
+pub const ASTRA_FALLBACK_MAX_STEPS: usize = 12;
+
+fn default_astra_fallback_cooldown_hours() -> u32 {
+    5
+}
+
+pub fn clamp_astra_fallback_cooldown_hours(hours: u32) -> u32 {
+    hours.min(ASTRA_FALLBACK_COOLDOWN_HOURS_MAX)
+}
+
+/// A user-selected Astra route after the primary Codex profile.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Type)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum AstraFallbackRoute {
+    CodexProfile { profile: String },
+    OpenAi,
+    OpenRouter,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Type)]
+pub struct AstraFallbackStep {
+    pub route: AstraFallbackRoute,
+    #[serde(default = "default_astra_fallback_cooldown_hours")]
+    pub cooldown_hours: u32,
+}
+
+/// Persisted cooldown metadata contains only a route fingerprint, timestamps,
+/// and the safe CLI error category. It never contains audio, text, paths, or keys.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Type)]
+pub struct AstraFallbackCooldown {
+    pub step_id: String,
+    pub failed_at_ms: i64,
+    #[serde(default)]
+    pub reset_at_ms: Option<i64>,
+    pub reason: catalog::CliError,
+}
+
 fn default_astra_codex_idle_timeout_minutes() -> u32 {
     10
 }
@@ -4129,10 +4167,19 @@ pub struct AppSettings {
     /// (global, default off).
     #[serde(default)]
     pub astra_fast_mode: bool,
-    /// When the Codex sign-in route fails, retry once with a saved OpenAI
-    /// (then OpenRouter) API key (global, default off).
+    /// Allows explicitly selected Astra API fallback routes (global, default off).
     #[serde(default)]
     pub astra_codex_api_fallback: bool,
+    /// Ordered, explicitly selected fallback routes after the primary Codex
+    /// profile. None preserves the pre-chain API fallback selection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub astra_fallback_chain: Option<Vec<AstraFallbackStep>>,
+    /// Cooldown for the primary Codex profile and legacy API fallback route.
+    #[serde(default = "default_astra_fallback_cooldown_hours")]
+    pub astra_codex_fallback_cooldown_hours: u32,
+    /// Secret-free failure timestamps keyed by opaque route fingerprints.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub astra_fallback_cooldowns: Vec<AstraFallbackCooldown>,
     /// Independent model choice for Transcribe File. None inherits the current
     /// Speech / Mic selection until the user chooses a file-specific model.
     #[serde(default)]
@@ -6854,6 +6901,9 @@ pub fn get_default_settings() -> AppSettings {
         astra_codex_idle_timeout_minutes: default_astra_codex_idle_timeout_minutes(),
         astra_fast_mode: false,
         astra_codex_api_fallback: false,
+        astra_fallback_chain: None,
+        astra_codex_fallback_cooldown_hours: default_astra_fallback_cooldown_hours(),
+        astra_fallback_cooldowns: Vec::new(),
         file_transcription_model_selection: None,
         file_transcription_model_configs: HashMap::new(),
         file_soniox_enable_speaker_diarization: None,

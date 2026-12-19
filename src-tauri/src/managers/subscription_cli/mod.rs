@@ -120,6 +120,15 @@ pub(crate) fn resolve_codex() -> Result<PathBuf, catalog::CliError> {
     Ok(resolved_codex()?.path)
 }
 
+pub(crate) fn resolve_codex_profile(
+    options: &crate::settings::CliOptions,
+    profile: &str,
+) -> Result<discovery::ResolvedExe, catalog::CliError> {
+    let mut profile_options = options.clone();
+    profile_options.profile = Some(profile.to_owned());
+    discovery::configured(CliKind::Codex, &profile_options)
+}
+
 fn resolved_codex() -> Result<discovery::ResolvedExe, catalog::CliError> {
     resolved(CliKind::Codex)
 }

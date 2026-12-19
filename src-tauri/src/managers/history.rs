@@ -122,6 +122,8 @@ pub struct RequestRoute {
     pub fallback_to: Option<String>,
     pub fallback_reason: Option<CliError>,
     pub error: Option<CliError>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attempted_routes: Vec<String>,
 }
 
 impl RequestRoute {
@@ -129,6 +131,7 @@ impl RequestRoute {
         Self {
             route: route.into(), provider: provider.into(), key_name: None,
             fallback_from: None, fallback_to: None, fallback_reason: None, error: None,
+            attempted_routes: Vec::new(),
         }
     }
 
@@ -1682,9 +1685,10 @@ mod tests {
     fn history_reads_distinct_routes_and_snapshot_names() {
         let conn = setup_conn();
         insert_entry(&conn, 1, "hello", None);
-        let mut astra = RequestRoute::new("api", "OpenRouter");
+        let mut astra = RequestRoute::new("api_openrouter", "OpenRouter");
         astra.fallback("cli_codex", CliError::QuotaExceeded);
         astra.key_name = Some("Work".into());
+        astra.attempted_routes = vec!["cli_codex".into(), "api_openrouter".into()];
         let mut post = RequestRoute::new("api", "OpenAI");
         post.error = Some(CliError::SpendLimit);
         conn.execute("UPDATE transcription_history SET astra_route = ?1, post_process_route = ?2",
