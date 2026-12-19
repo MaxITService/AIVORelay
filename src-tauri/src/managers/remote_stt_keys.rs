@@ -1050,11 +1050,24 @@ pub fn save_named_key(
     current: &RemoteSttSettings, preset: &str, url: &str, key: &str, name: Option<&str>,
 ) -> Result<KeyLabel> {
     let _guard = lock_credential_mutations();
-    let slot = managed_slot(current, preset, url)?;
+    let slot = save_slot(current, preset, url)?;
     if matches!(slot, KeySlot::Provider { scope: "legacy", .. }) {
         bail!("Previous-version keys cannot be replaced.");
     }
     save_to_slot(&OsKeyStore, slot, key, name)
+}
+
+// Explicit fallback destinations keep ordinary provider edits bound to their original context.
+fn save_slot(current: &RemoteSttSettings, preset: &str, url: &str) -> Result<KeySlot> {
+    let scope = match preset {
+        "astra_fallback_openai" => REMOTE_STT_PRESET_OPENAI,
+        "astra_fallback_openrouter" => "openrouter",
+        _ => return managed_slot(current, preset, url),
+    };
+    if current.provider_preset != "codex" || !url.is_empty() {
+        bail!("The Astra route changed. Review the fallback destination and try again.");
+    }
+    Ok(KeySlot::Provider { scope, user: provider_user(scope) })
 }
 
 fn manage_in(
@@ -2065,6 +2078,19 @@ mod tests {
         std::fs::write(&path, "").unwrap();
         assert!(read_meta_file(&path).is_err());
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn astra_fallback_saves_only_to_explicit_api_slots_from_codex() {
+        let codex = settings("codex", "");
+        for preset in ["openai", "openrouter"] {
+            let target = format!("astra_fallback_{preset}");
+            let api = settings(preset, "");
+            assert_eq!(save_slot(&codex, &target, "").unwrap(), key_slot(&api));
+            assert!(save_slot(&api, &target, "").is_err());
+            assert!(save_slot(&codex, &target, "https://example.org").is_err());
+            assert!(save_slot(&codex, preset, "").is_err());
+        }
     }
 
     #[test]

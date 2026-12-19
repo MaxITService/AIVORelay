@@ -3802,6 +3802,12 @@
             "description": "没有听写多少分钟后停止 Codex 进程（1–240）。"
           },
           "codexApiFallback": {
+            "selected": "备用服务商：{{provider}}",
+            "missing": "未保存 API 密钥。Codex 失败时不会重试。",
+            "failed": "无法检查已保存的 API 密钥。",
+            "add": "添加密钥",
+            "shared": "直接使用该服务商进行语音识别时也会使用此密钥。",
+            "readonly": "请在默认配置中管理密钥。",
             "title": "回退到 API 密钥",
             "description": "关闭（默认）：Codex 失败时显示错误。开启：Codex 失败时，会使用您保存的 OpenAI API 密钥（如无，则使用 OpenRouter 密钥）再次发送同一段录音。API 请求会产生费用。此设置适用于所有配置方案和模型。"
           },

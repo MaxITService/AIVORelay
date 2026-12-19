@@ -72,6 +72,83 @@ import {
 const ASTRA_DEFAULT_PROMPT_ID = "astra_default_prompt";
 const REMOTE_STT_API_KEY_INPUT_ID = "remote-stt-api-key-input";
 
+const fallbackPresets = ["openai", "openrouter"] as const;
+type FallbackPreset = typeof fallbackPresets[number];
+
+function AstraFallbackKeys({ editable }: { editable: boolean }) {
+  const { t } = useTranslation();
+  const prefix = "settings.advanced.remoteStt.astra.codexApiFallback";
+  const [stored, setStored] = useState<Record<FallbackPreset, boolean>>();
+  const [editing, setEditing] = useState<FallbackPreset>();
+  const [draft, setDraft] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let disposed = false;
+    void commands.sttModelSelectionsReadiness(fallbackPresets.map(remotePreset =>
+      buildOpenAiReadinessSelection({
+        remotePreset,
+        effectiveRemoteModelId: remotePreset === "openai"
+          ? REMOTE_STT_PRESETS.codex.defaultModel
+          : REMOTE_STT_PRESETS.openrouter.defaultModel,
+      }),
+    )).then(([openai, openrouter]) => {
+      if (!disposed) setStored({ openai: openai.ready, openrouter: openrouter.ready });
+    }).catch(() => { if (!disposed) setFailed(true); });
+    return () => { disposed = true; };
+  }, []);
+
+  const reset = () => { setEditing(undefined); setDraft(""); };
+  const save = async () => {
+    if (!editable || !editing || !stored || !draft.trim() || saving) return;
+    setSaving(true);
+    try {
+      const result = await commands.remoteSttSetApiKey(
+        draft.trim(), `astra_fallback_${editing}`, "", null,
+      );
+      if (result.status === "error") throw new Error(result.error);
+      setStored({ ...stored, [editing]: true });
+      reset();
+    } catch (error) {
+      toast.error(String(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const selected = fallbackPresets.find(preset => stored?.[preset]);
+  return (
+    <div className="mx-4 mb-3 space-y-2 rounded-lg border border-mid-gray/30 p-3 text-sm">
+      <p className={selected ? "font-medium" : "text-amber-500"}>
+        {failed ? t(prefix + ".failed") : !stored ? "…" : selected
+          ? t(prefix + ".selected", { provider: REMOTE_STT_PRESETS[selected].label })
+          : t(prefix + ".missing")}
+      </p>
+      {stored && fallbackPresets.map(preset => (
+        <div key={preset} className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span>{REMOTE_STT_PRESETS[preset].label} · {t(stored[preset]
+              ? "settings.advanced.remoteStt.apiKey.statusStored"
+              : "settings.advanced.remoteStt.apiKey.statusMissing")}</span>
+            {editable && !editing && (
+              <Button size="sm" variant="secondary" onClick={() => setEditing(preset)}>
+                {stored[preset] ? t("settings.advanced.remoteStt.apiKey.replace") : t(prefix + ".add")}
+              </Button>
+            )}
+          </div>
+          {editable && editing === preset && (
+            <ApiKeyEditor value={draft} onChange={setDraft} loading={saving}
+              placeholder={t("settings.advanced.remoteStt.astra.route." + preset)}
+              onSave={save} onCancel={reset} showCancel hint={t(prefix + ".shared")} />
+          )}
+        </div>
+      ))}
+      {!editable && <p className="text-xs text-text/70">{t(prefix + ".readonly")}</p>}
+    </div>
+  );
+}
+
 interface RemoteSttSettingsProps {
   descriptionMode?: "inline" | "tooltip";
   grouped?: boolean;
@@ -2316,6 +2393,11 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                   descriptionMode={descriptionMode}
                   grouped={grouped}
                 />
+              )}
+
+              {isCodexPreset && astraCodexApiFallback && (
+                <AstraFallbackKeys key={credentialContextKey}
+                  editable={canEditCredentials && remoteContext.globalRemotePreset === "codex"} />
               )}
 
               {currentRemoteInterface.startsWith("astra_") && (

@@ -3802,6 +3802,12 @@
             "description": "Minutes without dictation before the Codex process stops (1–240)."
           },
           "codexApiFallback": {
+            "selected": "Fallback provider: {{provider}}",
+            "missing": "No API key saved. If Codex fails, the recording won’t be retried.",
+            "failed": "Couldn’t check the saved API keys.",
+            "add": "Add key",
+            "shared": "This key is also used for direct speech-to-text requests to this provider.",
+            "readonly": "Manage keys in the Default profile.",
             "title": "Fall back to API key",
             "description": "Off (default): if Codex fails, the error is shown. On: if Codex fails, the same recording is sent once more with your saved OpenAI API key (or OpenRouter key if there is no OpenAI key). API requests are billed. Applies to all profiles and models."
           },
