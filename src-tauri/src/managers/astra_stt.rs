@@ -283,8 +283,11 @@ async fn transcribe_api(
     history.key_name = super::remote_stt_keys::request_key_name(&api_key);
     if let Some(reason) = fallback { history.fallback("cli_codex", reason); }
     record(history.clone());
-    let response = client
-        .post(&url)
+    let mut request = client.post(&url);
+    if route == Route::OpenRouter {
+        request = request.headers(crate::llm_client::openrouter_attribution_headers());
+    }
+    let response = request
         .bearer_auth(&api_key)
         .timeout(deadline)
         .json(&body)

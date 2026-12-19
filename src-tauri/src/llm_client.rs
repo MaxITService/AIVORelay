@@ -600,6 +600,16 @@ fn is_openrouter_provider(provider: &PostProcessProvider) -> bool {
         || (provider.id == "custom" && is_openrouter_base_url(&provider.base_url))
 }
 
+pub(crate) fn openrouter_attribution_headers() -> HeaderMap {
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        "http-referer",
+        HeaderValue::from_static("https://github.com/MaxITService/AIVORelay"),
+    );
+    headers.insert("x-openrouter-title", HeaderValue::from_static("AivoRelay"));
+    headers
+}
+
 /// Build headers for API requests based on provider type
 fn build_headers(provider: &PostProcessProvider, api_key: &str) -> Result<HeaderMap, String> {
     let mut headers = HeaderMap::new();
@@ -613,11 +623,7 @@ fn build_headers(provider: &PostProcessProvider, api_key: &str) -> Result<Header
 
     // OpenRouter app attribution headers (scoped strictly to OpenRouter)
     if is_openrouter_provider(provider) {
-        headers.insert(
-            "http-referer",
-            HeaderValue::from_static("https://github.com/MaxITService/AIVORelay"),
-        );
-        headers.insert("x-openrouter-title", HeaderValue::from_static("AivoRelay"));
+        headers.extend(openrouter_attribution_headers());
     }
 
     // Provider-specific auth headers
