@@ -5,6 +5,8 @@ GitHub Actions prepends this Markdown above GitHub-generated release notes.
 
 [Download for Windows](https://github.com/MaxITService/AIVORelay/releases/download/v1.0.63/00_AivoRelay_1.0.63_x64_en-US.msi)
 
+For Windows security and Smart App Control information, see [Windows security](https://github.com/MaxITService/AIVORelay/blob/main/docs/windows-security.md).
+
 ### What's new
 
 - **Experimental subscription support** lets you process text with Codex, Claude Code or Antigravity. Install the command-line tool and sign in first. Store users can turn this on in Experimental Features.
