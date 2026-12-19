@@ -1,5 +1,5 @@
 use crate::managers::subscription_cli::{
-    catalog, child::StatusRunner, status::{selected, CliReport, CliSurface}, CHECKS,
+    catalog, discovery, profiles, child::StatusRunner, status::{selected, CliReport, CliSurface}, CHECKS,
 };
 use crate::settings::{get_settings, write_settings_checked, AppSettings, CliKind, CliOptions};
 use tauri::AppHandle;
@@ -55,6 +55,16 @@ pub fn set_astra_codex_path(app: AppHandle, path: Option<String>, profile: Optio
     settings.post_process_cli.codex.path = path_option(path)?;
     settings.post_process_cli.codex.profile = path_option(profile)?;
     save(&app, settings)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn discover_subscription_cli(
+    app: AppHandle, surface: CliSurface, kind: CliKind,
+) -> Result<(Vec<String>, Vec<String>), String> {
+    selected(&get_settings(&app), surface, kind).map_err(|_| "disabled")?;
+    tokio::task::spawn_blocking(move || (discovery::installations(kind), profiles::list(kind)))
+        .await.map_err(|_| "cancelled".to_owned())
 }
 
 #[tauri::command]

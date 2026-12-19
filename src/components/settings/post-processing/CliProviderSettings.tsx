@@ -47,7 +47,7 @@ const Editor = ({ kind, state, saved }: Props & { saved: CliOptions }) => {
     setBusy(true);
     setFailed(false);
     try {
-      await saveOptions(kind, { ...draft, path: draft.path?.trim() || null,
+      await saveOptions(kind, { ...draft, path: draft.path?.trim() || null, profile: draft.profile?.trim() || null,
         idle_timeout_minutes: idle ? Number(minutes) : saved.idle_timeout_minutes,
         api_fallback: choice && { ...choice, model: choice.model.trim() } });
       await refreshSettings();
@@ -60,7 +60,8 @@ const Editor = ({ kind, state, saved }: Props & { saved: CliOptions }) => {
       options={state.modelOptions.map(m => m.value === "default" ? { ...m, label: c("defaultModel") } : m)}
       onSelect={state.handleModelSelect} onCreate={state.handleModelCreate} onBlur={() => {}} className="w-full" />
     <CliStatusPanel kind={kind} surface="post_processing" path={saved.path} draft={draft.path ?? ""}
-      change={path => setDraft({ ...draft, path })} />
+      change={path => setDraft({ ...draft, path })} profile={saved.profile ?? null}
+      folder={draft.profile ?? ""} changeFolder={profile => setDraft({ ...draft, profile })} />
     {kind === "codex" && settings?.remote_stt?.provider_preset === "codex" &&
       <button type="button" className="underline" onClick={() => openCliSettings("models")}>{c("openAstra")}</button>}
     <CliProcessMode mode={draft.process_mode} minutes={minutes} onMinutes={setMinutes}

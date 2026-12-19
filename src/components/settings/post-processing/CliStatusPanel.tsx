@@ -5,7 +5,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { type } from "@tauri-apps/plugin-os";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useSettings } from "@/hooks/useSettings";
-import { checkCli, cliSettings, installHints, probeSequence, reportKey, saveAstraPath,
+import { checkCli, cliSettings, discoverCli, installHints, probeSequence, reportKey, saveAstraPath,
   useCliReports, type CliKind, type Surface } from "@/lib/subscriptionCli";
 import { navigateToSettingsAnchor } from "@/lib/anchorNavigation";
 import { useNavigationStore } from "@/stores/navigationStore";
@@ -17,14 +17,17 @@ export const openCliSettings = (section: "debug" | "postprocessing" | "models") 
       models: "settings-astra-codex-mode" }[section],
   });
 
-export const CliStatusPanel = ({ kind, surface, path, draft, change }: {
+export const CliStatusPanel = ({ kind, surface, path, draft, change, profile, folder, changeFolder }: {
+  profile: string | null; folder: string; changeFolder: (folder: string) => void;
   kind: CliKind; surface: Surface; path: string | null; draft: string; change: (path: string) => void;
 }) => {
   const { t } = useTranslation(undefined, { keyPrefix: "settings.postProcessing.cli" });
   const windows = type() === "windows";
   const hints = installHints(windows)[kind];
   const next = useMemo(probeSequence, []);
-  const key = reportKey(kind, surface, path);
+  const key = reportKey(kind, surface, path, profile);
+  const [choices, setChoices] = useState<[string[], string[]]>([[], []]);
+  const pending = draft.trim() !== (path ?? "") || folder.trim() !== (profile ?? "");
   const report = useCliReports(state => state[key]);
   const [checking, setChecking] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -35,6 +38,11 @@ export const CliStatusPanel = ({ kind, surface, path, draft, change }: {
     setFailed(false);
     useCliReports.setState({ [key]: undefined });
     try {
+      if (kind !== "antigravity") {
+        void discoverCli(kind, surface).then(items => {
+          if (current()) setChoices(items);
+        }).catch(() => { if (current()) setFailed(true); });
+      }
       const result = await checkCli(kind, surface, force);
       if (current()) useCliReports.setState({ [key]: result });
     } catch (error) {
@@ -49,15 +57,33 @@ export const CliStatusPanel = ({ kind, surface, path, draft, change }: {
     return () => { next(); };
   }, [probe, next]);
 
-  const browse = async () => {
+  const browse = async (directory: boolean) => {
     try {
-      const selected = await open({ multiple: false, directory: false,
-        filters: windows ? [{ name: "CLI", extensions: ["exe", "cmd"] }] : undefined });
-      if (selected) change(selected);
+      const selected = await open({ multiple: false, directory,
+        filters: windows && !directory ? [{ name: "CLI", extensions: ["exe", "cmd"] }] : undefined });
+      if (selected) (directory ? changeFolder : change)(selected);
     } catch { setFailed(true); }
   };
 
+  const caption = (item: string) => {
+    const extension = item.match(/[/\\]openai\.chatgpt-([^/\\]+)[/\\]/i);
+    if (extension) return `VS Code ${extension[1]} · ${item}`;
+    if (/[/\\]node_modules[/\\]@openai[/\\]/i.test(item)) return `npm · ${item}`;
+    return item;
+  };
+
+  const picker = (value: string, paths: string[], update: (path: string) => void, label: string) =>
+    <label className="block min-w-0">{label}
+      <select className="mt-1 w-full rounded border border-mid-gray/40 bg-background p-2"
+        value={value} title={value || paths[0]} onChange={event => update(event.target.value)}>
+        <option value="">{t("auto")}{paths[0] && ` · ${caption(paths[0])}`}</option>
+        {value && !paths.includes(value) && <option value={value}>{value}</option>}
+        {paths.map(item => <option key={item} value={item}>{caption(item)}</option>)}
+      </select>
+    </label>;
+
   const details = (<>
+      {report?.profile && <p>{t("profile")} · {report.profile}</p>}
       {report?.path && <p>{t("resolvedPath")} · {report.path} {report.source && t(`source.${report.source}`)}</p>}
       {report?.version && <p>{t("version")} · {report.version}</p>}
   </>);
@@ -65,22 +91,27 @@ export const CliStatusPanel = ({ kind, surface, path, draft, change }: {
   return <div className="space-y-2 text-sm">
     {kind === "antigravity" && <p>{t("userMessageOnly")}</p>}
     <SttDetails inline={surface !== "astra"} label={translate("settings.advanced.remoteStt.sections.cli")}>
+    {kind !== "antigravity" && picker(draft, choices[0], change, t("installation"))}
     <label className="block">{t("path")}
       <input className="mt-1 w-full rounded border border-mid-gray/40 bg-transparent p-2"
         placeholder={t("auto")} value={draft} onChange={event => change(event.target.value)} />
     </label>
+    {kind !== "antigravity" && picker(folder, choices[1], changeFolder, t("profile"))}
     <div className="flex flex-wrap gap-4">
-      <button type="button" className="underline" onClick={browse}>{t("browse")}</button>
-      <button type="button" className="underline" disabled={checking || draft.trim() !== (path ?? "")}
+      <button type="button" className="underline" onClick={() => void browse(false)}>{t("browse")}</button>
+      {kind !== "antigravity" && <button type="button" className="underline"
+        onClick={() => void browse(true)}>{t("browseProfile")}</button>}
+      <button type="button" className="underline" disabled={checking || pending}
         onClick={() => void probe(true)}>{t("recheck")}</button>
     </div>
-      {surface === "astra" && details}
+      {surface === "astra" && !pending && details}
     </SttDetails>
     <div role="status" className="select-text break-all">
-      {checking ? t("checking") : report ? t(`status.${report.status}`) : t("unchecked")}
-      {surface !== "astra" && details}
+      {pending ? t("pending") : report?.reason === "profile_unavailable" ? t("profileUnavailable")
+        : checking ? t("checking") : report ? t(`status.${report.status}`) : t("unchecked")}
+      {surface !== "astra" && !pending && details}
     </div>
-    {report?.status !== "ready" && <div className="space-y-1 select-text break-words text-xs">
+    {!checking && !pending && report?.reason !== "profile_unavailable" && report?.status !== "ready" && <div className="space-y-1 select-text break-words text-xs">
       <code>{hints.install}</code>
       <div className="flex gap-4">
         <button type="button" className="underline" onClick={() => void navigator.clipboard.writeText(hints.install).catch(() => setFailed(true))}>{t("copyInstall")}</button>
@@ -95,7 +126,11 @@ export const CliStatusPanel = ({ kind, surface, path, draft, change }: {
 export const AstraCliSettings = () => {
   const { settings, refreshSettings } = useSettings();
   const { t } = useTranslation(undefined, { keyPrefix: "settings.postProcessing.cli" });
-  const path = cliSettings(settings)?.post_process_cli?.codex.path ?? null;
+  const codex = cliSettings(settings)?.post_process_cli?.codex;
+  const path = codex?.path ?? null;
+  const profile = codex?.profile ?? null;
+  const [folder, setFolder] = useState(profile ?? "");
+  useEffect(() => setFolder(profile ?? ""), [profile]);
   const [draft, setDraft] = useState(path ?? "");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -104,13 +139,14 @@ export const AstraCliSettings = () => {
     setBusy(true);
     setFailed(false);
     try {
-      await saveAstraPath(draft.trim() || null);
+      await saveAstraPath(draft.trim() || null, folder.trim() || null);
       await refreshSettings();
     } catch { setFailed(true); } finally { setBusy(false); }
   };
   return <fieldset disabled={busy} className="space-y-3">
-    <CliStatusPanel kind="codex" surface="astra" path={path} draft={draft} change={setDraft} />
-    <button type="button" className="underline" disabled={draft.trim() === (path ?? "")} onClick={save}>{t("save")}</button>
+    <CliStatusPanel kind="codex" surface="astra" path={path} draft={draft} change={setDraft}
+      profile={profile} folder={folder} changeFolder={setFolder} />
+    <button type="button" className="underline" disabled={draft.trim() === (path ?? "") && folder.trim() === (profile ?? "")} onClick={save}>{t("save")}</button>
     {failed && <p role="alert">{t("saveFailed")}</p>}
     {settings?.post_process_providers?.some(p => p.id === "cli_codex") &&
       <button type="button" className="ml-4 underline" onClick={() => openCliSettings("postprocessing")}>{t("openProvider")}</button>}

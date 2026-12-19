@@ -1609,6 +1609,7 @@ pub fn run(cli_args: CliArgs) {
         commands::subscription_cli::change_beta_cli_post_processing_enabled_setting,
         commands::subscription_cli::set_post_process_cli_options,
         commands::subscription_cli::set_astra_codex_path,
+        commands::subscription_cli::discover_subscription_cli,
         commands::subscription_cli::check_subscription_cli,
         shortcut::set_post_process_provider,
         shortcut::fetch_post_process_models,

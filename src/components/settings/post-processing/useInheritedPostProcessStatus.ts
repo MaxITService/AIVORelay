@@ -81,8 +81,8 @@ export const useInheritedPostProcessStatus =
     }, [isAppleProvider, localApiKey, providerId]);
 
     const kind = cliKind(providerId);
-    const path = kind ? cliSettings(settings)?.post_process_cli?.[kind].path ?? null : null;
-    const report = useCliReports(state => kind ? state[reportKey(kind, "post_processing", path)] : undefined);
+    const cli = kind ? cliSettings(settings)?.post_process_cli?.[kind] : null;
+    const report = useCliReports(state => kind ? state[reportKey(kind, "post_processing", cli?.path ?? null, cli?.profile ?? null)] : undefined);
     const hasApiKey =
       isAppleProvider ||
       Boolean(localApiKey) ||
@@ -100,7 +100,8 @@ export const useInheritedPostProcessStatus =
       ? t("settings.postProcessing.cli.unavailable")
       : kind
       ? [details, t("settings.postProcessing.cli.experimental"), report
-          ? t("settings.postProcessing.cli.status." + report.status)
+          ? t(report.reason === "profile_unavailable" ? "settings.postProcessing.cli.profileUnavailable"
+            : "settings.postProcessing.cli.status." + report.status)
           : t("settings.postProcessing.cli.unchecked")].join(" · ")
       : isReady
       ? details

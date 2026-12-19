@@ -9,6 +9,7 @@ export type Mode = "on_press" | "idle_timeout" | "always";
 export type Fallback = { provider_id: string; model: string };
 export type CliOptions = {
   path: string | null;
+  profile: string | null;
   process_mode: Mode;
   idle_timeout_minutes: number;
   api_fallback: Fallback | null;
@@ -21,6 +22,7 @@ export type Report = {
   kind: CliKind;
   status: "not_found" | "found_not_runnable" | "found_not_signed_in" | "version_too_old" | "ready";
   path: string | null;
+  profile: string | null;
   source: "manual" | "path" | "npm" | "pnpm" | "bun" | "vendor" | "vs_code" | null;
   version: string | null;
   reason: string | null;
@@ -57,13 +59,16 @@ export const validFallback = (choice: Fallback | null, rows: { id: string }[]) =
 export const requiresOptIn = () => invoke<boolean>("cli_requires_opt_in");
 export const saveOptions = (kind: CliKind, options: CliOptions) =>
   invoke<void>("set_post_process_cli_options", { kind, options });
-export const saveAstraPath = (path: string | null) => invoke<void>("set_astra_codex_path", { path });
+export const saveAstraPath = (path: string | null, profile: string | null) =>
+  invoke<void>("set_astra_codex_path", { path, profile });
+export const discoverCli = (kind: CliKind, surface: Surface) =>
+  invoke<[string[], string[]]>("discover_subscription_cli", { kind, surface });
 export const checkCli = (kind: CliKind, surface: Surface, force: boolean) =>
   invoke<Report>("check_subscription_cli", { kind, surface, force });
 
 export const useCliReports = create<Record<string, Report | undefined>>(() => ({}));
-export const reportKey = (kind: CliKind, surface: Surface, path: string | null) =>
-  JSON.stringify([kind, surface, path]);
+export const reportKey = (kind: CliKind, surface: Surface, path: string | null, profile: string | null) =>
+  JSON.stringify([kind, surface, path, profile]);
 export function probeSequence() {
   let seq = 0;
   return () => {
