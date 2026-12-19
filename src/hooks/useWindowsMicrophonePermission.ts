@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { type } from "@tauri-apps/plugin-os";
 import { commands } from "@/bindings";
@@ -32,14 +32,6 @@ export const useWindowsMicrophonePermission = () => {
       isWindows ? "checking" : "granted",
     );
   const [openError, setOpenError] = useState<string | null>(null);
-  const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  const stopPolling = useCallback(() => {
-    if (pollingRef.current) {
-      clearInterval(pollingRef.current);
-      pollingRef.current = null;
-    }
-  }, []);
 
   const checkPermission = useCallback(async (): Promise<boolean> => {
     if (!isWindows) {
@@ -50,9 +42,6 @@ export const useWindowsMicrophonePermission = () => {
       const status = await commands.getWindowsMicrophonePermissionStatus();
       const granted = !status.supported || status.overall_access !== "denied";
 
-      if (granted) {
-        stopPolling();
-      }
       setPermissionState((current) =>
         granted ? "granted" : current === "waiting" ? "waiting" : "needed",
       );
@@ -62,38 +51,35 @@ export const useWindowsMicrophonePermission = () => {
         "Failed to check Windows microphone permissions:",
         checkError,
       );
-      stopPolling();
       setPermissionState("granted");
       return true;
     }
-  }, [isWindows, stopPolling]);
+  }, [isWindows]);
 
-  const startPolling = useCallback(() => {
-    if (pollingRef.current) {
-      return;
-    }
-
-    pollingRef.current = setInterval(() => {
+  // An Open Settings request can finish after the user has left the wizard.
+  useEffect(() => {
+    if (!isWindows || permissionState !== "waiting") return;
+    const timer = setInterval(() => {
       void checkPermission();
     }, POLL_INTERVAL_MS);
-  }, [checkPermission]);
+    return () => clearInterval(timer);
+  }, [checkPermission, isWindows, permissionState]);
 
   const openSettings = useCallback(async () => {
     setOpenError(null);
 
-    const result = await commands.openMicrophonePrivacySettings();
-    if (result.status === "error") {
+    try {
+      const result = await commands.openMicrophonePrivacySettings();
+      if (result.status === "error") throw result.error;
+      setPermissionState("waiting");
+    } catch (error) {
       console.error(
         "Failed to open Windows microphone privacy settings:",
-        result.error,
+        error,
       );
-      setOpenError(result.error);
-      return;
+      setOpenError(String(error));
     }
-
-    setPermissionState("waiting");
-    startPolling();
-  }, [startPolling]);
+  }, []);
 
   useEffect(() => {
     if (!isWindows) {
@@ -119,9 +105,8 @@ export const useWindowsMicrophonePermission = () => {
     return () => {
       window.removeEventListener("focus", handleFocus);
       unlisten.then((dispose) => dispose());
-      stopPolling();
     };
-  }, [checkPermission, isWindows, stopPolling]);
+  }, [checkPermission, isWindows]);
 
   return {
     permissionState,

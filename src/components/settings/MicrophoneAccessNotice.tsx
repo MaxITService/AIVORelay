@@ -36,12 +36,13 @@ export const MicrophoneAccessNotice: React.FC = () => {
           )}
         </div>
       </div>
-      {permissionState === "waiting" ? (
-        <div className="flex shrink-0 items-center gap-2 text-xs text-[#a0a0a0]">
-          <Loader2 className="h-4 w-4 animate-spin text-amber-200" />
-          {t("onboarding.permissions.waiting")}
-        </div>
-      ) : (
+      <div className="flex flex-col items-center gap-2">
+        {permissionState === "waiting" && (
+          <div className="flex items-center gap-2 text-xs text-[#a0a0a0]">
+            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-amber-200" />
+            {t("onboarding.permissions.waiting")}
+          </div>
+        )}
         <button
           className="shrink-0 rounded-lg bg-[#ff4d8d] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#ff3377]"
           onClick={() => void openSettings()}
@@ -49,7 +50,7 @@ export const MicrophoneAccessNotice: React.FC = () => {
         >
           {t("onboarding.permissions.openSettings")}
         </button>
-      )}
+      </div>
     </div>
   );
 };
