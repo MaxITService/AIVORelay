@@ -982,6 +982,7 @@ pub struct ChatCompletionResult {
 }
 
 /// Send a chat completion with Extended Thinking / Reasoning support
+#[cfg(test)]
 pub async fn send_chat_completion_with_reasoning(
     provider: &PostProcessProvider,
     api_key: String,
