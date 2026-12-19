@@ -110,6 +110,7 @@ function AstraFallbackKeys({ editable }: { editable: boolean }) {
       );
       if (result.status === "error") throw new Error(result.error);
       setStored({ ...stored, [editing]: true });
+      window.dispatchEvent(new Event("astra-fallback-key-change"));
       reset();
     } catch (error) {
       toast.error(String(error));
@@ -149,6 +150,350 @@ function AstraFallbackKeys({ editable }: { editable: boolean }) {
       </SttDetails>
       {!editable && <p className="text-xs text-text/70">{t(prefix + ".readonly")}</p>}
     </div>
+  );
+}
+
+type AstraFallbackRouteValue =
+  | { type: "codex_profile"; profile: string }
+  | { type: "open_ai" }
+  | { type: "open_router" };
+
+type AstraFallbackStepValue = {
+  route: AstraFallbackRouteValue;
+  cooldown_hours: number;
+};
+
+type AstraFallbackStatusValue = {
+  step_id: string;
+  kind: "primary_codex" | "codex_profile" | "open_ai" | "open_router";
+  available: boolean;
+  remaining_ms: number | null;
+  reason: string | null;
+};
+
+const MAX_ASTRA_FALLBACK_ROUTES = 12;
+
+const normalizeFallbackProfile = (profile: string) => {
+  const normalized = profile.trim().replace(/\\/g, "/").replace(/\/+$/, "");
+  return navigator.platform.toLowerCase().includes("win")
+    ? normalized.toLowerCase()
+    : normalized;
+};
+
+const fallbackRouteKey = (route: AstraFallbackRouteValue) =>
+  route.type === "codex_profile"
+    ? `codex_profile:${normalizeFallbackProfile(route.profile)}`
+    : route.type;
+
+const fallbackRouteLabel = (route: AstraFallbackRouteValue, t: (key: string) => string) => {
+  if (route.type === "codex_profile") {
+    const segments = route.profile.replace(/[\\/]+$/, "").split(/[\\/]/);
+    const profileName = segments[segments.length - 1] || route.profile;
+    return `${t("settings.advanced.remoteStt.astra.fallbackRules.codexProfile")} · ${profileName}`;
+  }
+  return t(`settings.advanced.remoteStt.astra.fallbackRules.${route.type}`);
+};
+
+const clampFallbackHours = (value: string, fallback = 5) => {
+  if (!value.trim()) return fallback;
+  const parsed = Number(value);
+  return Number.isFinite(parsed)
+    ? Math.max(0, Math.min(720, Math.trunc(parsed)))
+    : fallback;
+};
+
+const formatFallbackRemaining = (milliseconds: number) => {
+  const totalSeconds = Math.ceil(milliseconds / 1_000);
+  const days = Math.floor(totalSeconds / 86_400);
+  const hours = Math.floor((totalSeconds % 86_400) / 3_600);
+  const minutes = Math.floor((totalSeconds % 3_600) / 60);
+  const seconds = totalSeconds % 60;
+  const clock = [hours, minutes, seconds].map(value => String(value).padStart(2, "0")).join(":");
+  return days > 0 ? `${days}d ${clock}` : clock;
+};
+
+function AstraFallbackRules() {
+  const { t } = useTranslation();
+  const { settings, refreshSettings, updateSetting } = useSettings();
+  const prefix = "settings.advanced.remoteStt.astra.fallbackRules";
+  const settingsValue = settings as any;
+  const primaryProfileSelection = settingsValue?.post_process_cli?.codex?.profile ?? null;
+  const primaryCliPath = settingsValue?.post_process_cli?.codex?.path ?? null;
+  const explicitChain = Array.isArray(settingsValue?.astra_fallback_chain)
+    ? settingsValue.astra_fallback_chain as AstraFallbackStepValue[]
+    : null;
+  const apiFallbackEnabled = settingsValue?.astra_codex_api_fallback ?? false;
+  const globalCooldownHours = Number(settingsValue?.astra_codex_fallback_cooldown_hours ?? 5);
+  const [apiKeys, setApiKeys] = useState<Record<FallbackPreset, boolean>>();
+  const [apiKeysCheckFailed, setApiKeysCheckFailed] = useState(false);
+  const [profiles, setProfiles] = useState<string[]>([]);
+  const [profilesReady, setProfilesReady] = useState(false);
+  const [statuses, setStatuses] = useState<AstraFallbackStatusValue[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [primaryHoursDraft, setPrimaryHoursDraft] = useState(String(globalCooldownHours));
+  const [stepHoursDrafts, setStepHoursDrafts] = useState<Record<string, string>>({});
+
+  const refreshApiKeys = async () => {
+    try {
+      const [openai, openrouter] = await commands.sttModelSelectionsReadiness(
+        fallbackPresets.map(remotePreset => buildOpenAiReadinessSelection({
+          remotePreset,
+          effectiveRemoteModelId: remotePreset === "openai"
+            ? REMOTE_STT_PRESETS.codex.defaultModel
+            : REMOTE_STT_PRESETS.openrouter.defaultModel,
+        })),
+      );
+      setApiKeys({ openai: openai.ready, openrouter: openrouter.ready });
+      setApiKeysCheckFailed(false);
+    } catch {
+      setApiKeys(undefined);
+      setApiKeysCheckFailed(true);
+    }
+  };
+
+  useEffect(() => {
+    void refreshApiKeys();
+    const refresh = () => { void refreshApiKeys(); };
+    window.addEventListener("astra-fallback-key-change", refresh);
+    return () => window.removeEventListener("astra-fallback-key-change", refresh);
+  }, []);
+
+  useEffect(() => {
+    let disposed = false;
+    setProfilesReady(false);
+    void invoke<string[]>("get_astra_codex_fallback_profiles").then(value => {
+      if (!disposed) setProfiles(value);
+    }).catch(() => {
+      if (!disposed) setProfiles([]);
+    }).finally(() => {
+      if (!disposed) setProfilesReady(true);
+    });
+    return () => { disposed = true; };
+  }, [primaryProfileSelection, primaryCliPath]);
+
+  useEffect(() => {
+    let disposed = false;
+    const refresh = () => {
+      void invoke<AstraFallbackStatusValue[]>("get_astra_fallback_status").then(value => {
+        if (!disposed) setStatuses(value);
+      }).catch(() => {
+        if (!disposed) setStatuses([]);
+      });
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 1_000);
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  useEffect(() => setPrimaryHoursDraft(String(globalCooldownHours)), [globalCooldownHours]);
+
+  const legacyPreset = apiFallbackEnabled
+    ? fallbackPresets.find(preset => apiKeys?.[preset])
+    : undefined;
+  const visibleChain = explicitChain ?? (legacyPreset
+    ? [{
+      route: { type: legacyPreset === "openai" ? "open_ai" : "open_router" } as AstraFallbackRouteValue,
+      cooldown_hours: globalCooldownHours,
+    }]
+    : []);
+  const usedRoutes = new Set(visibleChain.map(step => fallbackRouteKey(step.route)));
+  const availableProfiles = profiles.filter(profile => !usedRoutes.has(fallbackRouteKey({
+    type: "codex_profile",
+    profile,
+  })));
+  const chainReady = Boolean(settings)
+    && profilesReady
+    && (explicitChain !== null || !apiFallbackEnabled || apiKeys !== undefined);
+  const chainAtLimit = visibleChain.length >= MAX_ASTRA_FALLBACK_ROUTES;
+
+  const saveChain = async (chain: AstraFallbackStepValue[]) => {
+    if (saving || !chainReady) return;
+    setSaving(true);
+    try {
+      await invoke("change_astra_fallback_chain_setting", { chain });
+      await refreshSettings();
+      setStepHoursDrafts({});
+    } catch (error) {
+      setStepHoursDrafts({});
+      toast.error(String(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const savePrimaryCooldown = async () => {
+    const hours = clampFallbackHours(primaryHoursDraft, globalCooldownHours);
+    setPrimaryHoursDraft(String(hours));
+    if (hours === globalCooldownHours) return;
+    try {
+      await updateSetting(
+        "astra_codex_fallback_cooldown_hours" as any,
+        hours as any,
+        { throwOnError: true },
+      );
+    } catch (error) {
+      toast.error(String(error));
+      setPrimaryHoursDraft(String(globalCooldownHours));
+    }
+  };
+
+  const addRoute = (choice: string) => {
+    if (chainAtLimit) return;
+    if (choice.startsWith("profile:")) {
+      const profile = availableProfiles[Number(choice.slice("profile:".length))];
+      if (!profile) return;
+      const step: AstraFallbackStepValue = {
+        route: { type: "codex_profile", profile },
+        cooldown_hours: 5,
+      };
+      const firstApi = visibleChain.findIndex(entry => entry.route.type === "open_ai" || entry.route.type === "open_router");
+      const next = [...visibleChain];
+      next.splice(firstApi < 0 ? next.length : firstApi, 0, step);
+      void saveChain(next);
+    } else if (choice === "open_ai" || choice === "open_router") {
+      const route: AstraFallbackRouteValue = choice === "open_ai"
+        ? { type: "open_ai" }
+        : { type: "open_router" };
+      if (!usedRoutes.has(fallbackRouteKey(route))) {
+        void saveChain([...visibleChain, { route, cooldown_hours: 5 }]);
+      }
+    }
+  };
+
+  const updateStepHours = (index: number, step: AstraFallbackStepValue, value: string) => {
+    const key = fallbackRouteKey(step.route);
+    const hours = clampFallbackHours(value, step.cooldown_hours);
+    setStepHoursDrafts(current => ({ ...current, [key]: String(hours) }));
+    if (hours !== step.cooldown_hours) {
+      void saveChain(visibleChain.map((entry, currentIndex) => currentIndex === index
+        ? { ...entry, cooldown_hours: hours }
+        : entry));
+    }
+  };
+
+  const resetCooldown = async (status: AstraFallbackStatusValue) => {
+    try {
+      await invoke("reset_astra_fallback_cooldown", { stepId: status.step_id });
+      const latest = await invoke<AstraFallbackStatusValue[]>("get_astra_fallback_status");
+      setStatuses(latest);
+    } catch (error) {
+      toast.error(String(error));
+    }
+  };
+
+  const statusSummary = (status: AstraFallbackStatusValue | undefined) => {
+    if (!status) return t(prefix + ".checking");
+    const remaining = status.remaining_ms ?? 0;
+    if (!status.available) {
+      return remaining > 0
+        ? `${t(prefix + ".unavailable")} · ${t(prefix + ".remaining", { time: formatFallbackRemaining(remaining) })}`
+        : t(prefix + ".unavailable");
+    }
+    if (remaining > 0) {
+      return t(prefix + ".remaining", { time: formatFallbackRemaining(remaining) });
+    }
+    return t(prefix + ".available");
+  };
+  const primaryStatus = statuses[0];
+
+  return (
+    <SttDetails label={t(prefix + ".title")}>
+      <div className="mx-4 mb-3 space-y-3 rounded-lg border border-mid-gray/30 p-3 text-sm">
+        <p className="text-xs text-text/70">{t(prefix + ".description")}</p>
+        {apiKeysCheckFailed && (
+          <p role="status" className="flex flex-wrap items-center gap-2 text-xs text-amber-500">
+            {t(prefix + ".keyCheckFailed")}
+            <Button size="sm" variant="ghost" onClick={() => void refreshApiKeys()}>
+              {t(prefix + ".retry")}
+            </Button>
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-2">
+            <span>{t(prefix + ".primaryCooldown")}</span>
+            <Input type="number" min={0} max={720} step={1} className="w-24"
+              value={primaryHoursDraft} onChange={event => setPrimaryHoursDraft(event.target.value)}
+              onBlur={() => void savePrimaryCooldown()} />
+          </label>
+          <span className="text-xs text-text/70">{statusSummary(primaryStatus)}</span>
+          {(primaryStatus?.remaining_ms ?? 0) > 0 && (
+            <Button size="sm" variant="ghost" onClick={() => primaryStatus && void resetCooldown(primaryStatus)}>
+              {t(prefix + ".tryNow")}
+            </Button>
+          )}
+        </div>
+
+        <ol className="space-y-2">
+          <li className="flex flex-wrap items-center gap-2 rounded-md bg-mid-gray/5 px-2 py-2">
+            <span className="font-medium">1. {t(prefix + ".primary")}</span>
+            <span className="text-xs text-text/70">{statusSummary(statuses[0])}</span>
+          </li>
+          {visibleChain.map((step, index) => {
+            const routeStatus = statuses[index + 1];
+            const routeKey = fallbackRouteKey(step.route);
+            const hours = stepHoursDrafts[routeKey] ?? String(step.cooldown_hours);
+            return (
+              <li key={routeKey} className="flex flex-wrap items-center gap-2 rounded-md bg-mid-gray/5 px-2 py-2">
+                <span className="min-w-36 flex-1 font-medium" title={step.route.type === "codex_profile" ? step.route.profile : undefined}>
+                  {index + 2}. {fallbackRouteLabel(step.route, key => String(t(key)))}
+                </span>
+                <span className="text-xs text-text/70">{statusSummary(routeStatus)}</span>
+                {(routeStatus?.remaining_ms ?? 0) > 0 && (
+                  <Button size="sm" variant="ghost" disabled={saving}
+                    onClick={() => routeStatus && void resetCooldown(routeStatus)}>
+                    {t(prefix + ".tryNow")}
+                  </Button>
+                )}
+                <label className="flex items-center gap-1 text-xs">
+                  <span>{t(prefix + ".cooldownHours")}</span>
+                  <Input type="number" min={0} max={720} step={1} className="w-20"
+                    disabled={saving || !chainReady} value={hours}
+                    onChange={event => setStepHoursDrafts(current => ({ ...current, [routeKey]: event.target.value }))}
+                    onBlur={event => updateStepHours(index, step, event.target.value)} />
+                </label>
+                <Button size="sm" variant="ghost" disabled={saving || index === 0}
+                  aria-label={t(prefix + ".moveUp")}
+                  onClick={() => void saveChain(visibleChain.map((entry, currentIndex) =>
+                    currentIndex === index - 1 ? visibleChain[index] : currentIndex === index ? visibleChain[index - 1] : entry))}>
+                  ↑
+                </Button>
+                <Button size="sm" variant="ghost" disabled={saving || index === visibleChain.length - 1}
+                  aria-label={t(prefix + ".moveDown")}
+                  onClick={() => void saveChain(visibleChain.map((entry, currentIndex) =>
+                    currentIndex === index ? visibleChain[index + 1] : currentIndex === index + 1 ? visibleChain[index] : entry))}>
+                  ↓
+                </Button>
+                <Button size="sm" variant="ghost" disabled={saving}
+                  aria-label={t(prefix + ".remove")}
+                  onClick={() => void saveChain(visibleChain.filter((_, currentIndex) => currentIndex !== index))}>
+                  ×
+                </Button>
+              </li>
+            );
+          })}
+        </ol>
+
+        <label className="block max-w-xl">
+          <span className="sr-only">{t(prefix + ".add")}</span>
+          <select className="w-full rounded border border-mid-gray/40 bg-background p-2 text-sm"
+            disabled={saving || !chainReady || chainAtLimit} value="" onChange={event => addRoute(event.target.value)}>
+            <option value="">{chainAtLimit ? t(prefix + ".limitReached") : chainReady ? t(prefix + ".add") : t(prefix + ".checking")}</option>
+            {availableProfiles.map((profile, index) => {
+              const segments = profile.replace(/[\\/]+$/, "").split(/[\\/]/);
+              const profileName = segments[segments.length - 1] || profile;
+              return <option key={profile} value={`profile:${index}`} title={profile}>
+                {t(prefix + ".codexProfile")} · {profileName}
+              </option>;
+            })}
+            {!usedRoutes.has("open_ai") && <option value="open_ai">{t(prefix + ".open_ai")}</option>}
+            {!usedRoutes.has("open_router") && <option value="open_router">{t(prefix + ".open_router")}</option>}
+          </select>
+        </label>
+      </div>
+    </SttDetails>
   );
 }
 
@@ -2401,7 +2746,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                   )}
                   description={t(
                     "settings.advanced.remoteStt.astra.codexApiFallback.description",
-                    "Off (default): if Codex fails, the error is shown. On: if Codex fails, the same recording is sent once more with your saved OpenAI API key (or OpenRouter key if there is no OpenAI key). API requests are billed. Applies to all profiles and models.",
+                    "Enables explicitly selected API routes in Fallback routing rules. A selected API route may process recordings while Codex is paused, which can incur API charges.",
                   )}
                   checked={astraCodexApiFallback}
                   onChange={(enabled) =>
@@ -2416,6 +2761,8 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                   grouped={grouped}
                 />
               )}
+
+              {currentRemoteInterface === "astra_codex" && <AstraFallbackRules />}
 
               {isCodexPreset && astraCodexApiFallback && (
                 <AstraFallbackKeys key={credentialContextKey}
