@@ -6485,6 +6485,14 @@ fn common_prefix_char_count(a: &[char], b: &[char]) -> usize {
         .count()
 }
 
+fn sliding_lm_replacement(content: Option<String>, truncated: bool) -> Result<String, String> {
+    // A replacement overwrites the entire editable tail, even for a partial answer.
+    if truncated {
+        return Err("Sliding LM response reached the output limit; keeping the original text.".to_string());
+    }
+    content.ok_or_else(|| "LLM response had no content.".to_string())
+}
+
 fn sanitize_sliding_lm_response(response: String, request: &SlidingLmRequest) -> Option<String> {
     let mut text = response
         .replace('\u{200B}', "")
@@ -6800,8 +6808,8 @@ async fn run_sliding_lm_request(app: AppHandle, request: SlidingLmRequest) -> Re
         biased;
         _ = stale => return Ok(()),
         result = llm_dispatch::complete(&app, settings, completion, &mut sink) => result,
-    }.map_err(|error| error.to_string())?.content
-    .ok_or_else(|| "LLM response had no content.".to_string())?;
+    }.map_err(|error| error.to_string())?;
+    let response = sliding_lm_replacement(response.content, response.truncated)?;
 
     let corrected_tail = sanitize_sliding_lm_response(response, &request)
         .ok_or_else(|| "LLM response was empty or too large.".to_string())?;
@@ -6964,6 +6972,14 @@ mod local_preview_text_tests {
             filter_local_preview_flush_text("", "Thanks for watching."),
             ""
         );
+    }
+
+    #[test]
+    fn sliding_lm_rejects_partial_replacements_even_with_nonempty_text() {
+        let text = Some("First sentence.".to_string());
+        assert!(sliding_lm_replacement(text.clone(), true).is_err());
+        assert!(sliding_lm_replacement(None, false).is_err());
+        assert_eq!(sliding_lm_replacement(text, false).unwrap(), "First sentence.");
     }
 
     #[test]
