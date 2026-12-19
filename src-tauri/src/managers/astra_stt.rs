@@ -37,8 +37,51 @@ pub(crate) fn history_route() -> Option<RequestRoute> {
     HISTORY.try_with(|slot| slot.borrow().clone()).ok().flatten()
 }
 
-fn record(route: RequestRoute) {
+fn record(
+    route: RequestRoute,
+    debug_context: Option<(&AppHandle, &RemoteSttSettings)>,
+) {
+    let debug_line = if route.error.is_none() {
+        Some(if route.fallback_to.is_some() {
+            format!("Astra fallback route selected: {}.", route.provider)
+        } else {
+            format!("Astra route selected: {}.", route.provider)
+        })
+    } else {
+        None
+    };
     let _ = HISTORY.try_with(|slot| slot.replace(Some(route)));
+    if let (Some((app_handle, settings)), Some(line)) = (debug_context, debug_line) {
+        super::remote_stt::record_astra_remote_stt_debug(app_handle, settings, line, false);
+    }
+}
+
+fn safe_error_code(error: CliError) -> &'static str {
+    match error {
+        CliError::Disabled => "disabled",
+        CliError::NotFound => "not_found",
+        CliError::FoundNotRunnable => "not_runnable",
+        CliError::FoundNotSignedIn => "not_signed_in",
+        CliError::VersionTooOld => "version_too_old",
+        CliError::Timeout => "timeout",
+        CliError::RateLimited => "rate_limited",
+        CliError::QuotaExceeded => "quota_exceeded",
+        CliError::SpendLimit => "spend_limit",
+        CliError::RetryLimit => "retry_limit",
+        CliError::Empty => "empty",
+        CliError::Protocol => "protocol",
+        CliError::Unsafe => "unsafe",
+        CliError::Cancelled => "cancelled",
+        CliError::ApiFailed => "api_failed",
+    }
+}
+
+fn route_label(route: Route) -> &'static str {
+    match route {
+        Route::Codex => "Codex",
+        Route::OpenAi => "OpenAI",
+        Route::OpenRouter => "OpenRouter",
+    }
 }
 
 fn failure_kind(message: &str) -> CliError {
@@ -66,7 +109,8 @@ use crate::url_security::{
 use anyhow::{anyhow, bail, Result};
 use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
 use serde_json::{json, Value};
-use std::time::Duration;
+use std::time::{Duration, Instant};
+use tauri::AppHandle;
 
 const PRESET_CODEX: &str = "codex";
 const PRESET_OPENROUTER: &str = "openrouter";
@@ -156,6 +200,75 @@ fn request_timeout(sample_count: usize) -> Duration {
 
 pub(crate) async fn transcribe(
     client: &reqwest::Client,
+    app_handle: &AppHandle,
+    settings: &RemoteSttSettings,
+    audio_samples: &[f32],
+    effort: &str,
+    fast: bool,
+    prompt: &str,
+    codex_api_fallback: bool,
+    fallback_still_enabled: impl FnOnce() -> bool + Send,
+) -> Result<String> {
+    let started = Instant::now();
+    super::remote_stt::record_astra_remote_stt_debug(
+        app_handle,
+        settings,
+        "Astra transcription started.".to_string(),
+        false,
+    );
+    let result = transcribe_inner(
+        client,
+        app_handle,
+        settings,
+        audio_samples,
+        effort,
+        fast,
+        prompt,
+        codex_api_fallback,
+        fallback_still_enabled,
+    )
+    .await;
+    match &result {
+        Ok(_) => super::remote_stt::record_astra_remote_stt_debug(
+            app_handle,
+            settings,
+            format!(
+                "Astra transcription succeeded (elapsed: {} ms).",
+                started.elapsed().as_millis()
+            ),
+            false,
+        ),
+        Err(error) => {
+            let history = history_route();
+            let route = resolve_route(settings).ok();
+            let code = history
+                .as_ref()
+                .and_then(|route| route.error)
+                .unwrap_or_else(|| failure_kind(&error.to_string()));
+            let provider = history
+                .as_ref()
+                .map(|route| route.provider.as_str())
+                .or_else(|| route.map(route_label))
+                .unwrap_or("Astra");
+            super::remote_stt::record_astra_remote_stt_debug(
+                app_handle,
+                settings,
+                format!(
+                    "Astra {provider} transcription failed (code: {}; elapsed: {} ms).",
+                    safe_error_code(code),
+                    started.elapsed().as_millis()
+                ),
+                true,
+            );
+        }
+    }
+    result
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn transcribe_inner(
+    client: &reqwest::Client,
+    app_handle: &AppHandle,
     settings: &RemoteSttSettings,
     audio_samples: &[f32],
     effort: &str,
@@ -174,10 +287,25 @@ pub(crate) async fn transcribe(
     let wav = encode_wav_bytes(audio_samples)
         .map_err(|error| anyhow!("Failed to encode audio for Astra: {error}"))?;
     let deadline = request_timeout(audio_samples.len());
+    super::remote_stt::record_astra_remote_stt_debug(
+        app_handle,
+        settings,
+        format!(
+            "Astra request settings (route: {}; thinking: {}; fast: {}; audio: {:.1}s).",
+            route_label(route),
+            effort,
+            if fast { "on" } else { "off" },
+            audio_samples.len() as f64 / SAMPLE_RATE as f64,
+        ),
+        false,
+    );
 
     match route {
         Route::Codex => {
-            record(RequestRoute::new("cli_codex", "Codex"));
+            record(
+                RequestRoute::new("cli_codex", "Codex"),
+                Some((app_handle, settings)),
+            );
             let fallback = api_fallback_with(settings, codex_api_fallback, |candidate| {
                 get_remote_stt_api_key_for_request(candidate).is_ok()
             });
@@ -209,7 +337,7 @@ pub(crate) async fn transcribe(
             let reason = failure_kind(&codex_error.to_string());
             let mut failed = RequestRoute::new("cli_codex", "Codex");
             failed.error = Some(reason);
-            record(failed);
+            record(failed, None);
             let fallback = confirmed_fallback(fallback, fallback_still_enabled);
             let Some((fallback_route, fallback_settings)) = fallback else {
                 if crate::llm_dispatch::limit_kind(&codex_error.to_string()).is_some() {
@@ -217,15 +345,24 @@ pub(crate) async fn transcribe(
                 }
                 return Err(codex_error);
             };
-            log::warn!("Astra through Codex failed ({codex_error}); retrying with the saved API key.");
-            transcribe_api(client, fallback_route, &fallback_settings, &wav, effort, fast, prompt, deadline, Some(reason))
+            super::remote_stt::record_astra_remote_stt_debug(
+                app_handle,
+                settings,
+                format!("Astra Codex route failed (code: {}).", safe_error_code(reason)),
+                true,
+            );
+            log::warn!(
+                "Astra through Codex failed (code: {}); retrying with the saved API key.",
+                safe_error_code(reason)
+            );
+            transcribe_api(client, app_handle, fallback_route, &fallback_settings, &wav, effort, fast, prompt, deadline, Some(reason))
                 .await
                 .map_err(|api_error| {
                     anyhow!("{}; API fallback failed: {api_error}", crate::llm_dispatch::error_message("Codex", reason))
                 })
         }
         Route::OpenAi | Route::OpenRouter => {
-            transcribe_api(client, route, settings, &wav, effort, fast, prompt, deadline, None).await
+            transcribe_api(client, app_handle, route, settings, &wav, effort, fast, prompt, deadline, None).await
         }
     }
 }
@@ -267,6 +404,7 @@ fn api_fallback_with(
 #[allow(clippy::too_many_arguments)]
 async fn transcribe_api(
     client: &reqwest::Client,
+    app_handle: &AppHandle,
     route: Route,
     settings: &RemoteSttSettings,
     wav: &[u8],
@@ -292,7 +430,7 @@ async fn transcribe_api(
     let mut history = RequestRoute::new("api", label);
     history.key_name = super::remote_stt_keys::request_key_name(&api_key);
     if let Some(reason) = fallback { history.fallback("cli_codex", reason); }
-    record(history.clone());
+    record(history.clone(), Some((app_handle, settings)));
     let mut request = client.post(&url);
     if route == Route::OpenRouter {
         request = request.headers(crate::llm_client::openrouter_attribution_headers());
