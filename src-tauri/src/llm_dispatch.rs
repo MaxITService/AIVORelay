@@ -82,6 +82,7 @@ pub fn error_message(provider: &str, code: CliError) -> String {
     let message = match code {
         Disabled => "provider disabled",
         NotFound => "CLI not found",
+        ProfileUnavailable => "CLI profile unavailable",
         FoundNotRunnable => "CLI cannot run",
         FoundNotSignedIn => "sign in to the CLI",
         VersionTooOld => "update the CLI",

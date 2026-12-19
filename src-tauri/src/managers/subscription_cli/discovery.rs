@@ -1,4 +1,5 @@
 use super::catalog::CliError;
+use super::profiles::{self, Profile};
 use crate::settings::CliKind;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -19,6 +20,7 @@ pub enum CliSource {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ResolvedExe {
+    pub profile: Option<Profile>,
     pub path: PathBuf,
     pub source: CliSource,
 }
@@ -160,6 +162,12 @@ fn candidate(kind: CliKind, path: &Path) -> Result<PathBuf, CliError> {
     Err(CliError::FoundNotRunnable)
 }
 
+pub fn configured(kind: CliKind, options: &crate::settings::CliOptions) -> Result<ResolvedExe, CliError> {
+    let mut exe = resolve(kind, options.path.as_deref().map(Path::new))?;
+    exe.profile = profiles::resolve(kind, options.profile.as_deref())?;
+    Ok(exe)
+}
+
 pub fn resolve(kind: CliKind, manual: Option<&Path>) -> Result<ResolvedExe, CliError> {
     resolve_in(kind, manual, || search_dirs(kind))
 }
@@ -173,7 +181,7 @@ fn resolve_in(
         if !path.is_absolute() {
             return Err(CliError::FoundNotRunnable);
         }
-        return candidate(kind, path).map(|path| ResolvedExe { path, source: CliSource::Manual });
+        return candidate(kind, path).map(|path| ResolvedExe { profile: None, path, source: CliSource::Manual });
     }
     let mut first = None;
     visit(kind, search(), |exe| {
@@ -225,7 +233,7 @@ fn visit(kind: CliKind, dirs: Vec<(CliSource, PathBuf)>, mut accept: impl FnMut(
         for path in paths {
             if source == CliSource::VsCode && extension(&path, "cmd") { continue; }
             match candidate(kind, &path) {
-                Ok(path) => if accept(ResolvedExe { path, source }) { return Ok(()); },
+                Ok(path) => if accept(ResolvedExe { profile: None, path, source }) { return Ok(()); },
                 Err(CliError::NotFound) => (),
                 Err(err) => failure = err,
             }
@@ -234,7 +242,7 @@ fn visit(kind: CliKind, dirs: Vec<(CliSource, PathBuf)>, mut accept: impl FnMut(
         if kind == CliKind::Codex && source != CliSource::VsCode {
             for exe in npm_codex(&dir, cfg!(target_arch = "aarch64")) {
                 if let Ok(path) = native(&exe) {
-                    if accept(ResolvedExe { path, source }) { return Ok(()); }
+                    if accept(ResolvedExe { profile: None, path, source }) { return Ok(()); }
                 }
             }
         }
@@ -244,6 +252,7 @@ fn visit(kind: CliKind, dirs: Vec<(CliSource, PathBuf)>, mut accept: impl FnMut(
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Identity {
+    profile: Option<Profile>,
     path: PathBuf,
     file_id: (u64, u64),
     size: u64,
@@ -274,6 +283,7 @@ impl ResolvedExe {
                 (u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow))
         };
         Ok(Identity {
+            profile: self.profile.clone(),
             path: self.path.clone(),
             file_id,
             size: meta.len(),

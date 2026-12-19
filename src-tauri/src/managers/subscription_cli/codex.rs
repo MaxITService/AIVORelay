@@ -50,6 +50,7 @@ pub(crate) fn codex_path() -> Result<PathBuf> {
     crate::managers::subscription_cli::resolve_codex().map_err(|error| match error {
         crate::managers::subscription_cli::catalog::CliError::NotFound =>
             anyhow!("Codex CLI was not found. Install @openai/codex and sign in with ChatGPT."),
+        CliError::ProfileUnavailable => anyhow!("Codex profile unavailable. Check the selected folder."),
         _ => anyhow!("Codex CLI is not runnable. Check the selected executable."),
     })
 }
@@ -60,7 +61,9 @@ pub(crate) async fn check_login() -> Result<()> {
 }
 
 pub(crate) async fn check_login_with(exe: &Path) -> Result<()> {
-    let output = tokio::time::timeout(LOGIN_STATUS_TIMEOUT, StatusRunner.run(exe, &["login", "status"]))
+    let resolved = super::resolved_codex().map_err(TextError)?;
+    if resolved.path != exe { return Err(TextError(CliError::Unsafe).into()); }
+    let output = tokio::time::timeout(LOGIN_STATUS_TIMEOUT, StatusRunner.run(&resolved, &["login", "status"]))
         .await
         .map_err(|_| anyhow!("Timed out checking Codex login status"))?
         .map_err(|_| anyhow!("Failed to run Codex login status"))?;
@@ -91,7 +94,8 @@ pub(crate) async fn check_login_with(exe: &Path) -> Result<()> {
 /// through process exit, including when a request is dropped.
 pub(crate) struct Session {
     pub(crate) executable: PathBuf,
-    identity: Option<super::discovery::Identity>,
+    identity: super::discovery::Identity,
+    hardened: bool,
     authorized: bool,
     pub(crate) thread_model: Option<String>,
     pub(super) audio_checked: bool,
@@ -113,16 +117,14 @@ impl Session {
     }
 
     pub(super) fn supports_text(&self) -> bool {
-        self.identity.is_some()
+        self.hardened
     }
 
     async fn launch(exe: &Path, instance: Option<u64>, hardened: bool) -> Result<Self> {
-        let identity = if hardened {
-            let resolved = super::resolved_codex().map_err(TextError)?;
-            if resolved.path != exe { return Err(TextError(CliError::Unsafe).into()); }
-            Some(resolved.identity().map_err(TextError)?)
-        } else { None };
-        let mut child = child::spawn_owned(exe, &launch_args(hardened), Purpose::Worker)
+        let resolved = super::resolved_codex().map_err(TextError)?;
+        if resolved.path != exe { return Err(TextError(CliError::Unsafe).into()); }
+        let identity = resolved.identity().map_err(TextError)?;
+        let mut child = child::spawn_owned(&resolved, &launch_args(hardened), Purpose::Worker)
             .await.map_err(|_| anyhow!("Failed to start Codex app-server"))?;
         let id = super::pool::spawned(crate::settings::CliKind::Codex, instance, child.pid, child.exited.clone());
         let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
@@ -130,7 +132,7 @@ impl Session {
         };
         let mut session = Self {
             executable: exe.to_owned(),
-            identity, authorized: false, audio_checked: false,
+            identity, hardened, authorized: false, audio_checked: false,
             thread_model: None,
             child,
             stdin,
@@ -158,7 +160,7 @@ impl Session {
     }
 
     pub(super) fn same_binary(&self) -> bool {
-        self.identity.as_ref().is_none_or(|id| super::resolved_codex().and_then(|e| e.identity()).as_ref() == Ok(id))
+        super::resolved_codex().and_then(|e| e.identity()).as_ref() == Ok(&self.identity)
     }
 
     pub(super) async fn authorize_text(&mut self) -> Result<()> {

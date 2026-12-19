@@ -32,6 +32,7 @@ pub fn set_post_process_cli_options(app: AppHandle, kind: CliKind, mut options: 
     let mut settings = get_settings(&app);
     selected(&settings, CliSurface::PostProcessing, kind).map_err(|_| "disabled")?;
     options.path = path_option(options.path)?;
+    options.profile = if kind == CliKind::Antigravity { None } else { path_option(options.profile)? };
     if let Some(api) = &options.api_fallback {
         catalog::require_api(&api.provider_id)?;
         catalog::model_id(&api.model)?;
@@ -48,10 +49,11 @@ pub fn set_post_process_cli_options(app: AppHandle, kind: CliKind, mut options: 
 
 #[tauri::command]
 #[specta::specta]
-pub fn set_astra_codex_path(app: AppHandle, path: Option<String>) -> Result<(), String> {
+pub fn set_astra_codex_path(app: AppHandle, path: Option<String>, profile: Option<String>) -> Result<(), String> {
     let mut settings = get_settings(&app);
     selected(&settings, CliSurface::Astra, CliKind::Codex).map_err(|_| "disabled")?;
     settings.post_process_cli.codex.path = path_option(path)?;
+    settings.post_process_cli.codex.profile = path_option(profile)?;
     save(&app, settings)
 }
 

@@ -2753,6 +2753,7 @@ pub enum CliKind {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
 #[serde(default)]
 pub struct CliOptions {
+    pub profile: Option<String>,
     pub path: Option<String>,
     pub process_mode: AstraCodexProcessMode,
     pub idle_timeout_minutes: u32,
@@ -2763,6 +2764,7 @@ impl Default for CliOptions {
     fn default() -> Self {
         Self {
             path: None,
+            profile: None,
             process_mode: AstraCodexProcessMode::OnPress,
             idle_timeout_minutes: default_astra_codex_idle_timeout_minutes(),
             api_fallback: None,

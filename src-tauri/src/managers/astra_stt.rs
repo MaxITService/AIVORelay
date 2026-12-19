@@ -60,6 +60,7 @@ fn safe_error_code(error: CliError) -> &'static str {
     match error {
         CliError::Disabled => "disabled",
         CliError::NotFound => "not_found",
+        CliError::ProfileUnavailable => "profile_unavailable",
         CliError::FoundNotRunnable => "not_runnable",
         CliError::FoundNotSignedIn => "not_signed_in",
         CliError::VersionTooOld => "version_too_old",
@@ -87,7 +88,8 @@ fn route_label(route: Route) -> &'static str {
 fn failure_kind(message: &str) -> CliError {
     let lower = message.to_ascii_lowercase();
     crate::llm_dispatch::limit_kind(message).unwrap_or_else(|| {
-        if lower.contains("timed out") { CliError::Timeout }
+        if lower.contains("codex profile unavailable") { CliError::ProfileUnavailable }
+        else if lower.contains("timed out") { CliError::Timeout }
         else if lower.contains("not runnable") || lower.contains("checking codex login") ||
             lower.contains("failed to run codex") { CliError::FoundNotRunnable }
         else if lower.contains("not signed in") || lower.contains("not logged in") ||
