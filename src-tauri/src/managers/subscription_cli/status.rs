@@ -80,21 +80,13 @@ async fn run(runner: &impl Runner, exe: &Path, args: Args, seconds: u64) -> Resu
     Ok(output)
 }
 
-fn version(output: &Output) -> Result<[u32; 3], CliError> {
+fn version(output: &Output) -> Result<semver::Version, CliError> {
     if output.code != Some(0) {
         return Err(CliError::FoundNotRunnable);
     }
     for word in output.stdout.split_whitespace().chain(output.stderr.split_whitespace()) {
-        let mut fields = word.strip_prefix('v').unwrap_or(word).split('.');
-        let mut number = || {
-            let field = fields.next()?;
-            if !field.bytes().all(|b| b.is_ascii_digit()) {
-                return None;
-            }
-            field.parse::<u32>().ok()
-        };
-        if let (Some(a), Some(b), Some(c), None) = (number(), number(), number(), fields.next()) {
-            return Ok([a, b, c]);
+        if let Ok(parsed) = semver::Version::parse(word.strip_prefix('v').unwrap_or(word)) {
+            return Ok(parsed);
         }
     }
     Err(CliError::Protocol)
@@ -128,13 +120,13 @@ async fn capabilities(
     parsed: &mut Option<String>,
 ) -> Result<(), CliError> {
     let numbers = version(&run(runner, exe, &["--version"], 5).await?)?;
-    let [a, b, c] = numbers;
-    *parsed = Some(format!("{a}.{b}.{c}"));
+    *parsed = Some(numbers.to_string());
     if surface == CliSurface::Astra {
         return Ok(());
     }
     let (floor, checks) = requirements(kind);
-    if numbers < floor {
+    let [a, b, c] = floor;
+    if numbers.cmp_precedence(&semver::Version::new(a.into(), b.into(), c.into())).is_lt() {
         return Err(CliError::VersionTooOld);
     }
     for &(args, flags) in checks {
@@ -504,6 +496,9 @@ mod tests {
         let exe = ResolvedExe { path: "fake".into(), source: CliSource::Manual };
         for (fake, expected, calls) in [
             (Fake::default(), None, 4),
+            (Fake { version: Some("codex-cli 0.179.0-alpha.5.1+build"), ..Fake::default() }, None, 4),
+            (Fake { version: Some("v0.178.0+build"), ..Fake::default() }, None, 4),
+            (Fake { version: Some("0.178.0-alpha.5.1+build"), ..Fake::default() }, Some(CliError::VersionTooOld), 1),
             (Fake { version: Some("0.177.99"), ..Fake::default() }, Some(CliError::VersionTooOld), 1),
             (Fake { version: Some("0.178"), ..Fake::default() }, Some(CliError::Protocol), 1),
             (Fake { help: Some("-c --stdio-other"), ..Fake::default() }, Some(CliError::VersionTooOld), 2),

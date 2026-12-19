@@ -143,6 +143,7 @@ dependencies = [
  "rustfft",
  "rustls",
  "screenshots",
+ "semver",
  "serde",
  "serde_json",
  "serde_path_to_error",
