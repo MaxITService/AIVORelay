@@ -925,6 +925,25 @@ async changeTypingToolSetting(tool: string) : Promise<Result<null, string>> {
     else return { status: "error", error: e  as any };
 }
 },
+async getBackgroundActivity() : Promise<ActivitySnapshot> {
+    return await TAURI_INVOKE("get_background_activity");
+},
+async stopBackgroundActivity(id: string) : Promise<Result<ActivitySnapshot, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("stop_background_activity", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async stopAllBackgroundClis() : Promise<Result<ActivitySnapshot, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("stop_all_background_clis") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async getActiveNotices() : Promise<NoticeSnapshot> {
     return await TAURI_INVOKE("get_active_notices");
 },
@@ -1776,6 +1795,41 @@ async changePostProcessApiKeySetting(providerId: string, apiKey: string) : Promi
 async changePostProcessModelSetting(providerId: string, model: string) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_post_process_model_setting", { providerId, model }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async cliRequiresOptIn() : Promise<boolean> {
+    return await TAURI_INVOKE("cli_requires_opt_in");
+},
+async changeBetaCliPostProcessingEnabledSetting(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_beta_cli_post_processing_enabled_setting", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async setPostProcessCliOptions(kind: CliKind, options: CliOptions) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_post_process_cli_options", { kind, options }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async setAstraCodexPath(path: string | null) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_astra_codex_path", { path }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async checkSubscriptionCli(surface: CliSurface, kind: CliKind, force: boolean) : Promise<Result<CliReport, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("check_subscription_cli", { surface, kind, force }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -5054,6 +5108,9 @@ async isLaptop() : Promise<Result<boolean, string>> {
 /** user-defined types **/
 
 export type ActiveTtsBatchSnapshot = { progress: TtsBatchProgress; scan: TtsBatchScanResult; files: TtsBatchFileResult[] }
+export type Activity = { id: string; kind: CliKind | null; state: ActivityState; trigger: Trigger; started_ms: number; started_by: Owner | null; profile: string | null; active_owner: Owner | null; policies: Retention[]; pid: number | null; ram_bytes: number | null }
+export type ActivitySnapshot = { revision: number; items: Activity[] }
+export type ActivityState = "starting" | "ready" | "busy" | "releasing" | "idle" | "stopping"
 export type AddTranscriptionProfilePayload = { name: string; language: string; spokenLanguages?: string[]; languageDetection?: LanguageDetectionMode; languageDetectionWindowSecs?: number; translateToEnglish: boolean; automaticAppRules?: string[] | null; systemPrompt: string; sttPromptOverrideEnabled?: boolean; astraPromptMode?: AstraPromptMode; astraPromptId?: string | null; astraCustomPrompt?: string; sttModelSelectionOverride?: SttModelSelection | null; pushToTalk: boolean; autoShortcutActivation?: boolean; previewOutputOnlyEnabled?: boolean; sonioxLanguageHintsStrict?: boolean | null; geminiLanguageCodeOverride?: string | null; geminiCustomVocabularyOverride?: string[] | null; includeInCycle: boolean | null; llmSettings: ProfileLlmSettings | null; sonioxContextGeneralJson: string | null; sonioxContextText: string | null; sonioxContextTerms: string[] | null; chineseScript?: ChineseScript | null; outputSettings?: ProfileOutputSettings }
 export type AppSettings = { bindings: Partial<{ [key in string]: ShortcutBinding }>; push_to_talk: boolean; auto_shortcut_activation?: boolean; preview_output_only_enabled?: boolean; audio_feedback: boolean; result_ready_audio_feedback?: boolean; audio_feedback_volume?: number; sound_theme?: SoundTheme; start_hidden?: boolean; first_start_wizard_skipped?: boolean; never_launch_webview?: boolean; show_speech_only_mode_in_tray?: boolean; autostart_enabled?: boolean; autostart_as_admin_enabled?: boolean;
 /**
@@ -5233,7 +5290,7 @@ convert_lf_to_crlf?: boolean; clipboard_handling?: ClipboardHandling; clipboard_
 /**
  * Insert the streamed LLM answer live into the target window while it is generated.
  */
-post_process_live_stream_insert?: boolean; post_process_provider_id?: string; post_process_providers?: PostProcessProvider[]; post_process_api_keys?: SecretMap; post_process_models?: Partial<{ [key in string]: string }>; post_process_prompts?: LLMPrompt[]; post_process_selected_prompt_id?: string | null; post_process_benchmark_collapsed?: boolean; post_process_benchmark_system_prompt?: string; post_process_benchmark_user_message?: string; post_process_benchmark_log?: LlmPostProcessBenchmarkResult[];
+post_process_live_stream_insert?: boolean; beta_cli_post_processing_enabled?: boolean; post_process_cli?: CliSettings; post_process_provider_id?: string; post_process_providers?: PostProcessProvider[]; post_process_api_keys?: SecretMap; post_process_models?: Partial<{ [key in string]: string }>; post_process_prompts?: LLMPrompt[]; post_process_selected_prompt_id?: string | null; post_process_benchmark_collapsed?: boolean; post_process_benchmark_system_prompt?: string; post_process_benchmark_user_message?: string; post_process_benchmark_log?: LlmPostProcessBenchmarkResult[];
 /**
  * When true, the benchmark uses the currently selected post-processing prompt as the system
  * prompt instead of the separate custom benchmark system prompt field.
@@ -5679,6 +5736,15 @@ recordingStarting: boolean }
 export type BindingResponse = { success: boolean; binding: ShortcutBinding | null; error: string | null }
 export type BundledExtensionExportResult = { exportPath: string; extensionId: string; configuredOrigin: string; generatedPassword: string; reusedExistingId: boolean; replacedExistingExport: boolean }
 export type ChineseScript = "as_transcribed" | "simplified" | "traditional" | "traditional_tw" | "traditional_hk"
+export type CliApiFallback = { provider_id: string; model: string }
+export type CliError = "disabled" | "not_found" | "found_not_runnable" | "found_not_signed_in" | "version_too_old" | "timeout" | "rate_limited" | "quota_exceeded" | "spend_limit" | "retry_limit" | "empty" | "protocol" | "unsafe" | "cancelled" | "api_failed"
+export type CliKind = "codex" | "claude" | "antigravity"
+export type CliOptions = { path: string | null; process_mode: AstraCodexProcessMode; idle_timeout_minutes: number; api_fallback: CliApiFallback | null }
+export type CliReport = { kind: CliKind; status: CliStatus; path: string | null; source: CliSource | null; version: string | null; reason: CliError | null }
+export type CliSettings = { codex: CliOptions; claude: CliOptions; antigravity: CliOptions }
+export type CliSource = "manual" | "path" | "npm" | "pnpm" | "bun" | "vendor"
+export type CliStatus = "not_found" | "found_not_runnable" | "found_not_signed_in" | "version_too_old" | "ready"
+export type CliSurface = "post_processing" | "astra"
 export type ClipboardHandling =
 /**
  * Do nothing after pasting: the transcript stays in the clipboard and
@@ -5832,7 +5898,7 @@ ai_response: string | null; language: string | null; language_source: string | n
 /**
  * Set when LLM post-processing failed or was interrupted; `None` on older rows.
  */
-post_process_status: PostProcessHistoryStatus | null }
+post_process_status: PostProcessHistoryStatus | null; post_process_route?: RequestRoute | null; astra_route?: RequestRoute | null }
 export type KeyLabel = { number: number; name: string }
 export type LLMPrompt = { id: string; name: string; prompt: string }
 export type LanguageDetectionConfig = { spoken_languages: string[]; mode: LanguageDetectionMode; window_secs: number }
@@ -6002,6 +6068,7 @@ export type OutputFormat =
 "vtt"
 export type OutputWhitespaceMode = "preserve" | "remove_if_present" | "add_if_missing"
 export type OverlayPosition = "none" | "top" | "top_left" | "top_right" | "bottom" | "bottom_left" | "bottom_right"
+export type Owner = "astra" | "post_process"
 export type PaginatedHistory = { entries: HistoryEntry[]; has_more: boolean }
 export type PasteMethod = "ctrl_v" | "direct" | "none" | "shift_insert" | "ctrl_shift_v" |
 /**
@@ -6147,6 +6214,8 @@ export type RemoteSttSettings = { base_url: string; provider_preset?: string; al
  * This is intentionally opt-in and disabled by default.
  */
 unsafe_log_secrets?: boolean }
+export type RequestRoute = { route: string; provider: string; key_name: string | null; fallback_from: string | null; fallback_to: string | null; fallback_reason: CliError | null; error: CliError | null }
+export type Retention = { owner: Owner; mode: AstraCodexProcessMode; minutes: number | null; deadline_ms: number | null }
 export type SaveNoteResult = { saved_in_app: boolean; file_name: string | null; file_path: string | null; copy_id: number }
 export type SavedNoteCopy = { id: number; note_id: string; created_at_ms: number; title: string; format: NoteFormat; is_internal: boolean; folder_path: string | null; file_name: string | null; file_path: string | null; unavailable: boolean; unreadable_error: string | null }
 export type ScreenshotCaptureMethod = "external_program" | "native"
@@ -6406,6 +6475,7 @@ soniox_context_text?: string;
  */
 soniox_context_terms?: string[] }
 export type TranscriptionProvider = "local" | "remote_openai_compatible" | "remote_soniox" | "remote_deepgram"
+export type Trigger = "app_start" | "settings_change" | "dictation" | "on_demand"
 export type TtsBatchFilePlan = { inputPath: string; relativePath: string; outputPath: string; sourceCharacters: number; scanError: string | null }
 export type TtsBatchFileResult = { index: number; inputPath: string; relativePath: string; outputPath: string; status: TtsBatchFileStatus; error: string | null; warning: string | null; operationId: string | null; resumedChunks: number }
 export type TtsBatchFileStatus = "queued" | "processing" | "completed" | "skipped" | "failed"
