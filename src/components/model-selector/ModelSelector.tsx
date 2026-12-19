@@ -41,8 +41,6 @@ interface ModelDownloadFailedEvent {
 type ModelStatus =
   | "ready"
   | "loading"
-  | "downloading"
-  | "extracting"
   | "error"
   | "unloaded"
   | "none";
@@ -188,7 +186,6 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
           newMap.set(progress.model_id, progress);
           return newMap;
         });
-        setModelStatus("downloading");
       },
     );
 
@@ -273,7 +270,12 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
         });
         // The detector downloads beside a model; its end says nothing about the model.
         if (modelId === LANGUAGE_DETECTOR_ID) return;
-        setModelStatus("unloaded");
+        // A cancelled extraction emits only model-download-cancelled.
+        setExtractingModels((prev) => {
+          const next = new Set(prev);
+          next.delete(modelId);
+          return next;
+        });
         loadModels(); // Refresh models list to show "Download" button again
       },
     );
@@ -283,8 +285,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
       "model-extraction-started",
       (event) => {
         const modelId = event.payload;
-        setExtractingModels((prev) => new Set(prev.add(modelId)));
-        setModelStatus("extracting");
+        setExtractingModels((prev) => new Set(prev).add(modelId));
       },
     );
 
@@ -597,12 +598,6 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
               modelName: getTranslatedModelName(currentModel, t),
             })
           : t("modelSelector.loadingGeneric");
-      case "extracting":
-        return currentModel
-          ? t("modelSelector.extracting", {
-              modelName: getTranslatedModelName(currentModel, t),
-            })
-          : t("modelSelector.extractingGeneric");
       case "error":
         return modelError || t("modelSelector.modelError");
       case "unloaded":
@@ -688,6 +683,11 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
     setModelError(null);
   };
 
+  // Transfer events do not change which model is loaded. Keep its status
+  // when auto-activation is skipped, including during an active recording.
+  const transferStatus = extractingModels.size > 0
+    ? "extracting"
+    : modelDownloadProgress.size > 0 ? "downloading" : null;
   const allDownloadProgress = new Map(modelDownloadProgress);
   if (detectorDownload.status?.progress) {
     allDownloadProgress.set(LANGUAGE_DETECTOR_ID, detectorDownload.status.progress);
@@ -699,11 +699,9 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
       <div className="relative" ref={dropdownRef}>
         <ModelStatusButton
           status={
-            modelStatus === "error"
-              ? "error"
-              : isRemoteProvider
-                ? "ready"
-                : displayModelStatus
+            isRemoteProvider
+              ? modelStatus === "error" ? "error" : "ready"
+              : transferStatus ?? displayModelStatus
           }
           displayText={getModelDisplayText()}
           nativeStreaming={currentModelSupportsNativeStreaming}
