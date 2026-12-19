@@ -3688,6 +3688,19 @@
         "windowsOnly": "Remote transcription is currently Windows-only."
       },
       "remoteStt": {
+        "sections": {
+          "keys": "API key management",
+          "process": "Codex process settings",
+          "connection": "Connection details",
+          "info": "How transcription works",
+          "advanced": "Advanced settings",
+          "keywords": "Keywords",
+          "prompt": "Edit prompt instructions",
+          "help": "Help and reset",
+          "debug": "Diagnostics and log",
+          "recording": "Diagnostics · logging enabled ({{mode}})",
+          "cli": "CLI path and version"
+        },
         "providerPreset": {
           "title": "Remote Provider Preset",
           "description": "Use locked HTTPS presets for Groq or OpenAI. Switch to Custom only when you need a self-hosted or non-standard endpoint.",

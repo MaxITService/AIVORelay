@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { SttDetails } from "./SttDetails";
 import { useTranslation } from "react-i18next";
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
@@ -125,6 +126,7 @@ function AstraFallbackKeys({ editable }: { editable: boolean }) {
           ? t(prefix + ".selected", { provider: REMOTE_STT_PRESETS[selected].label })
           : t(prefix + ".missing")}
       </p>
+      <SttDetails label={t("settings.advanced.remoteStt.sections.keys")}>
       {stored && fallbackPresets.map(preset => (
         <div key={preset} className="space-y-2">
           <div className="flex items-center justify-between gap-2">
@@ -144,6 +146,7 @@ function AstraFallbackKeys({ editable }: { editable: boolean }) {
           )}
         </div>
       ))}
+      </SttDetails>
       {!editable && <p className="text-xs text-text/70">{t(prefix + ".readonly")}</p>}
     </div>
   );
@@ -2360,6 +2363,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
               )}
 
               {currentRemoteInterface === "astra_codex" && (
+                <SttDetails label={t("settings.advanced.remoteStt.sections.process")}>
                 <CliProcessMode
                   astra grouped={grouped} descriptionMode={descriptionMode}
                   mode={astraCodexProcessMode} minutes={astraCodexIdleTimeoutInput}
@@ -2369,6 +2373,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                   onMinutes={setAstraCodexIdleTimeoutInput}
                   onBlur={handleAstraCodexIdleTimeoutBlur}
                 />
+                </SttDetails>
               )}
 
               {currentRemoteInterface === "astra_codex" && (
@@ -2403,6 +2408,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
               {currentRemoteInterface.startsWith("astra_") && (
                 <div id="settings-astra-prompt" tabIndex={-1}>
                   <PromptEditor
+                    collapseInstructions
                     title={t("settings.advanced.remoteStt.astra.prompt.title", "Astra system prompt")}
                     description={t(
                       "settings.advanced.remoteStt.astra.prompt.description",
@@ -2455,6 +2461,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
               )}
 
               {!isCodexPreset && (
+              <SttDetails label={t("settings.advanced.remoteStt.baseUrl.title")} inline={remotePreset === "custom"}>
               <SettingContainer
                 title={t("settings.advanced.remoteStt.baseUrl.title")}
                 description={t("settings.advanced.remoteStt.baseUrl.description")}
@@ -2481,6 +2488,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                   disabled={!canEditCustomEndpoint}
                 />
               </SettingContainer>
+              </SttDetails>
               )}
 
               {isProfileScoped &&
@@ -2536,6 +2544,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                       <p className="font-semibold text-red-300">
                         Experimental direct Google connection · use at your own risk
                       </p>
+                      <SttDetails label={t("settings.advanced.remoteStt.sections.connection")}>
                       <p className="mt-1">
                         AivoRelay has not yet verified this route against a paid
                         Google account. Google now offers Spend Caps, but
@@ -2569,12 +2578,22 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                           Google Spend Cap setup and limitations
                         </a>
                       </div>
+                      </SttDetails>
                     </div>
                   ) : (
                     <div className="mx-4 rounded-lg border border-emerald-400/25 bg-emerald-400/5 p-3 text-xs text-text/80">
                       <p className="font-medium text-emerald-200">
                         Recommended for testing
                       </p>
+                      <p className="mt-2 text-amber-100">
+                        Privacy: Hobby and Trial Pro teams are opted in to
+                        Vercel's optional AI model training program by default.
+                        Before sending speech, open Team Settings → Data
+                        Preferences and turn off “Improve models with my data” if
+                        you do not want your content used or shared for model
+                        improvement.
+                      </p>
+                      <SttDetails label={t("settings.advanced.remoteStt.sections.connection")}>
                       <p className="mt-1">
                         Vercel is the gateway, not the model provider. It forwards
                         these requests and Gemini-specific options to Google's
@@ -2586,14 +2605,6 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                         crosses a quota may still finish; later requests are
                         rejected. Keep automatic top-ups and BYOK fallback off if
                         you want the test bounded by that balance and quota.
-                      </p>
-                      <p className="mt-2 text-amber-100">
-                        Privacy: Hobby and Trial Pro teams are opted in to
-                        Vercel's optional AI model training program by default.
-                        Before sending speech, open Team Settings → Data
-                        Preferences and turn off “Improve models with my data” if
-                        you do not want your content used or shared for model
-                        improvement.
                       </p>
                       <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
                         <a
@@ -2613,9 +2624,11 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                           Vercel data-training defaults
                         </a>
                       </div>
+                      </SttDetails>
                     </div>
                   )}
 
+                  <SttDetails label={t("settings.advanced.remoteStt.sections.info")}>
                   <div className="mx-4 rounded-lg border border-amber-300/20 bg-amber-300/5 p-3 text-xs text-text/75">
                     {currentRemoteInterface === "gemini_live" ? (
                       <>
@@ -2659,6 +2672,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                       </>
                     )}
                   </div>
+                  </SttDetails>
                   <SettingContainer
                     title={t("settings.gemini.dictationMode.title", "Dictation transcription mode")}
                     description={t("settings.gemini.dictationMode.description", "Used by ordinary Transcribe shortcuts. Transcribe File keeps its own mode.")}
@@ -2682,6 +2696,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                   </SettingContainer>
                   {currentRemoteInterface === "gemini_live" && (
                     <>
+                      <SttDetails label={t("settings.advanced.remoteStt.sections.advanced")}>
                       <GeminiEarlyFinalizationSettings />
                       <SettingContainer
                         title={t("settings.gemini.liveMode.initialTitle", "Initial mode for AivoRelay Live Monitor")}
@@ -2701,6 +2716,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                           className="w-full"
                         />
                       </SettingContainer>
+                      </SttDetails>
                       <div className="mx-4 rounded-lg border border-amber-400/35 bg-amber-400/10 p-3 text-xs text-amber-100">
                         {t(
                           "settings.gemini.liveLimitWarning",
@@ -2717,6 +2733,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                   <p className="font-medium text-emerald-200">
                     Reson8 · rumble-2
                   </p>
+                  <SttDetails label={t("settings.advanced.remoteStt.sections.info")}>
                   <p className="mt-1">
                     {t(
                       "modelSelector.remoteApiRows.reson8.description",
@@ -2730,6 +2747,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                     configured; free-form STT prompts, translation, and SRT/VTT
                     subtitle timestamps are not supported.
                   </p>
+                  </SttDetails>
                 </div>
               )}
 
@@ -2768,6 +2786,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                       )}
                     </div>
                   )}
+                  <SttDetails label={t("settings.advanced.remoteStt.sections.advanced")}>
                   <ToggleSwitch
                     label={t(
                       "settings.advanced.remoteStt.elevenlabs.noVerbatim.title",
@@ -2819,6 +2838,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                     descriptionMode={descriptionMode}
                     grouped={grouped}
                   />
+                  </SttDetails>
                   <ToggleSwitch
                     id="settings-elevenlabs-zero-retention"
                     label={t(
@@ -2838,6 +2858,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                     descriptionMode="inline"
                     grouped={grouped}
                   />
+                  <SttDetails label={t("settings.advanced.remoteStt.sections.info")}>
                   <div className="mx-4 rounded-lg border border-cyan-400/25 bg-cyan-400/5 p-3 text-xs text-text/80">
                     <p className="font-medium text-cyan-200">
                       {t(
@@ -2871,6 +2892,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                       </a>
                     </p>
                   </div>
+                  </SttDetails>
                 </>
               )}
 
@@ -2905,6 +2927,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                       grouped={grouped}
                       layout="stacked"
                     >
+                      <SttDetails label={t("settings.advanced.remoteStt.sections.keywords")}>
                       <Textarea
                         value={openAiRealtimeWhisperKeywordsInput}
                         onChange={(event) =>
@@ -2942,6 +2965,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                           }
                         }}
                       />
+                      </SttDetails>
                       {invalidOpenAiRealtimeKeywords.length > 0 && (
                         <p className="mt-2 text-xs text-red-300">
                           ⚠️ Invalid lines will be removed when you leave this
@@ -2967,6 +2991,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                     />
                   </SettingContainer>
 
+                  <SttDetails label={t("settings.advanced.remoteStt.sections.advanced")}>
                   <ToggleSwitch
                     checked={openAiRealtimeWhisperFlattenEnabled}
                     onChange={(enabled) =>
@@ -3017,10 +3042,12 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                       </a>
                     </p>
                   </div>
+                  </SttDetails>
                 </>
               )}
 
               {currentRemoteInterface === "openai_transcribe" && (
+                <SttDetails label={t("settings.advanced.remoteStt.sections.info")}>
                 <div className="mx-4 rounded-lg border border-emerald-400/20 bg-emerald-400/5 p-3 text-xs text-text/80">
                   <p className="font-medium text-text">
                     Uses the file transcription API.
@@ -3042,6 +3069,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                     </a>
                   </p>
                 </div>
+                </SttDetails>
               )}
 
               {showOpenAiRealtimeNotes && (
@@ -3125,6 +3153,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                             </Button>
                           </div>
                         </div>
+                        <SttDetails label={t("settings.advanced.remoteStt.sections.prompt")}>
                         <Textarea
                           value={realtimeAgentPromptDraft}
                           onChange={(event) =>
@@ -3140,6 +3169,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                           disabled={isSavingRealtimeAgentPrompt}
                           onOpen={setRealtimeAgentPromptDraft}
                         />
+                        </SttDetails>
                         {!realtimeAgentPromptDraft.trim() && (
                           <div className="mt-2 rounded-md border border-amber-400/40 bg-amber-400/10 p-2 text-[11px] text-amber-100">
                             Empty prompt means "use the built-in default".
@@ -3247,6 +3277,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                           interface and stores the OpenAI key.
                         </p>
                       </div>
+                      <SttDetails label={t("settings.advanced.remoteStt.sections.info")}>
                       <p className="mt-1">
                         This mode uses the active transcription profile's
                         language as the output target and its Translate to
@@ -3259,6 +3290,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                         language setting. Auto follows the current OS input
                         language for this model only.
                       </p>
+                      </SttDetails>
                       <details className="mt-2">
                         <summary className="cursor-pointer text-blue-300">
                           What this mode actually does
@@ -3371,6 +3403,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
               <div className="p-3 bg-yellow-500/10 border border-yellow-500/30 rounded-lg text-sm text-yellow-400 mx-4 mt-2">
                 {t("onboarding.remoteSttWizard.sonioxRealtimeWarning")}
               </div>
+              <SttDetails label={t("settings.advanced.remoteStt.sections.help")}>
               <TellMeMore
                 title={t("settings.advanced.soniox.tellMeMore.title")}
               >
@@ -3420,6 +3453,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                   </ul>
                 </TellMeMore>
               </div>
+              </SttDetails>
 
               <SettingContainer
                 title={t("settings.advanced.soniox.model.title")}
@@ -3532,6 +3566,26 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                 </div>
               )}
 
+              <ToggleSwitch
+                label={t("settings.advanced.soniox.live.title")}
+                description={t("settings.advanced.soniox.live.description")}
+                checked={sonioxLiveEnabled}
+                onChange={(enabled) =>
+                  void updateSetting("soniox_live_enabled" as any, enabled as any)
+                }
+                isUpdating={isUpdating("soniox_live_enabled")}
+                disabled={!sonioxRealtimeControlsEnabled}
+                descriptionMode={descriptionMode}
+                grouped={grouped}
+              />
+
+              {!sonioxRealtimeControlsEnabled && (
+                <p className="text-xs text-text/60">
+                  {t("settings.advanced.soniox.live.realtimeOnly")}
+                </p>
+              )}
+
+              <SttDetails label={t("settings.advanced.remoteStt.sections.advanced")}>
               <SettingContainer
                 title={t("settings.advanced.soniox.timeout.title")}
                 description={t("settings.advanced.soniox.timeout.description")}
@@ -3572,19 +3626,6 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                   </ul>
                 </TellMeMore>
               </div>
-
-              <ToggleSwitch
-                label={t("settings.advanced.soniox.live.title")}
-                description={t("settings.advanced.soniox.live.description")}
-                checked={sonioxLiveEnabled}
-                onChange={(enabled) =>
-                  void updateSetting("soniox_live_enabled" as any, enabled as any)
-                }
-                isUpdating={isUpdating("soniox_live_enabled")}
-                disabled={!sonioxRealtimeControlsEnabled}
-                descriptionMode={descriptionMode}
-                grouped={grouped}
-              />
 
               <ToggleSwitch
                 label={t("settings.advanced.soniox.optimizeDeliveryPreconnect.title")}
@@ -3642,12 +3683,6 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                   </div>
                 </TellMeMore>
               </div>
-
-              {!sonioxRealtimeControlsEnabled && (
-                <p className="text-xs text-text/60">
-                  {t("settings.advanced.soniox.live.realtimeOnly")}
-                </p>
-              )}
 
               <ToggleSwitch
                 label={t("settings.advanced.soniox.profileLanguageHintOnly.title")}
@@ -3943,6 +3978,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                 descriptionMode={descriptionMode}
                 grouped={grouped}
               />
+              </SttDetails>
 
             </>
           )}
@@ -3953,6 +3989,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                 {t("settings.advanced.deepgram.banner")}
               </div>
 
+              <SttDetails label={t("settings.advanced.remoteStt.sections.help")}>
               <TellMeMore title={t("settings.advanced.deepgram.tellMeMore.title")}>
                 <div className="space-y-3">
                   <p>
@@ -4110,6 +4147,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                   </ul>
                 </TellMeMore>
               </div>
+              </SttDetails>
 
               <SettingContainer
                 title={t("settings.advanced.deepgram.model.title")}
@@ -4125,6 +4163,19 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                 />
               </SettingContainer>
 
+              <ToggleSwitch
+                label={t("settings.advanced.deepgram.live.title")}
+                description={t("settings.advanced.deepgram.live.description")}
+                checked={deepgramLiveEnabled}
+                onChange={(enabled) =>
+                  void updateSetting("deepgram_live_enabled" as any, enabled as any)
+                }
+                isUpdating={isUpdating("deepgram_live_enabled")}
+                descriptionMode={descriptionMode}
+                grouped={grouped}
+              />
+
+              <SttDetails label={t("settings.advanced.remoteStt.sections.advanced")}>
               <SettingContainer
                 title={t("settings.advanced.deepgram.timeout.title")}
                 description={t("settings.advanced.deepgram.timeout.description")}
@@ -4163,18 +4214,6 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                   </ul>
                 </TellMeMore>
               </div>
-
-              <ToggleSwitch
-                label={t("settings.advanced.deepgram.live.title")}
-                description={t("settings.advanced.deepgram.live.description")}
-                checked={deepgramLiveEnabled}
-                onChange={(enabled) =>
-                  void updateSetting("deepgram_live_enabled" as any, enabled as any)
-                }
-                isUpdating={isUpdating("deepgram_live_enabled")}
-                descriptionMode={descriptionMode}
-                grouped={grouped}
-              />
 
               <div className="px-4 pt-3">
                 <TellMeMore
@@ -4358,6 +4397,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                 descriptionMode={descriptionMode}
                 grouped={grouped}
               />
+              </SttDetails>
             </>
           )}
 
@@ -4442,6 +4482,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                 onConfirm={() => { if (removing) void changeKey(removing, null); }}
               />
               {canEditCredentials && !isSonioxProvider && !isDeepgramProvider && oldKeys.length > 0 && (
+                <SttDetails label={t("settings.advanced.remoteStt.sections.keys")}>
                 <div className="space-y-1 rounded-md border border-mid-gray/30 p-3">
                   {oldKeys.map((row) => {
                     const offer = hasApiKey
@@ -4475,6 +4516,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                     );
                   })}
                 </div>
+                </SttDetails>
               )}
               {canEditCredentials && hasApiKey && !isEditingKey && activeKey && (
                 <div className="space-y-1">
@@ -4635,7 +4677,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
           )}
 
           {showOpenAiFields && (
-            <>
+            <SttDetails label={debugCapture ? t("settings.advanced.remoteStt.sections.recording", { mode: t("settings.advanced.remoteStt.debug.mode.options." + debugMode) }) : t("settings.advanced.remoteStt.sections.debug")}>
               <ToggleSwitch
                 checked={debugCapture}
                 onChange={(enabled) => updateRemoteSttDebugCapture(enabled)}
@@ -4705,7 +4747,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                   </div>
                 </div>
               </SettingContainer>
-            </>
+            </SttDetails>
           )}
         </>
       )}

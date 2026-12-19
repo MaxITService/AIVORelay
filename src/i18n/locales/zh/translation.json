@@ -3688,6 +3688,19 @@
         "windowsOnly": "远程转录目前仅支持 Windows。"
       },
       "remoteStt": {
+        "sections": {
+          "keys": "管理 API 密钥",
+          "process": "Codex 进程设置",
+          "connection": "连接详情",
+          "info": "语音识别原理",
+          "advanced": "高级设置",
+          "keywords": "关键词",
+          "prompt": "编辑提示词内容",
+          "help": "帮助与重置",
+          "debug": "诊断和日志",
+          "recording": "诊断 · 已启用日志记录（{{mode}}）",
+          "cli": "CLI 路径和版本"
+        },
         "providerPreset": {
           "title": "远程服务提供商预设",
           "description": "为 Groq 或 OpenAI 使用锁定的 HTTPS 预设。仅在需要自托管或非标准端点时才切换到自定义。",
