@@ -473,16 +473,16 @@ impl Pool {
         -> (Option<(u64, Worker)>, Option<Pending<Worker>>)
     {
         let selected = |id| targets.contains(&(kind, id));
-        // A new reservation may have arrived after the snapshot. Its press
-        // already rearmed retention, so only drain the captured workers.
-        let newer = self.active.keys().any(|id| !selected(*id))
+        // Preserve other workers, including reservations made after the snapshot.
+        // Already draining workers must not rearm the pool after the last stop.
+        let keep_running = self.active.iter().any(|(id, active)| !active.drain && !selected(*id))
             || self.idle.as_ref().is_some_and(|w| !selected(w.0))
             || self.refill.as_ref().is_some_and(|r| !selected(r.id));
         for &(_, id) in targets.iter().filter(|(k, _)| *k == kind) {
             if self.one_shots.contains(&id) {
                 self.phase(id, ActivityState::Stopping);
             } else if self.processes.contains_key(&id) {
-                if newer {
+                if keep_running {
                     if let Some(active) = self.active.get_mut(&id) { active.drain = true; }
                 } else {
                     self.stop(Some(id));
@@ -556,22 +556,6 @@ pub(crate) fn stop_instances(targets: &[(CliKind, u64)]) {
     }
     drop(pools);
     drop(retired);
-}
-
-pub(crate) fn stop_temporary(kind: CliKind, instance: Option<u64>) -> bool {
-    let retired = state(kind, |p| {
-        if let Some(id) = instance.filter(|id| p.one_shots.contains(id)) {
-            p.phase(id, ActivityState::Stopping);
-            return Some((None, None));
-        }
-        if instance.is_some_and(|id| !p.processes.contains_key(&id)) {
-            #[cfg(test)]
-            if p.fake { return p.stop(instance).then(|| p.retire()); }
-            return None;
-        }
-        p.stop(instance).then(|| p.retire())
-    });
-    retired.is_some()
 }
 
 pub(crate) fn invalidate_codex_path() {
@@ -998,17 +982,19 @@ mod tests {
         assert!(!p.accepts(7, 0));
     }
 
+    fn register_test_worker(p: &mut Pool, id: u64) {
+        p.processes.insert(id, Activity {
+            id: format!("cli:{id}"), kind: Some(KIND), state: ActivityState::Busy,
+            started_ms: 10, started_by: Some(Astra), trigger: Trigger::Dictation,
+            active_owner: None, profile: None, pid: None, ram_bytes: None, policies: vec![],
+        });
+    }
+
     #[test]
     fn background_activity_stop_all_excludes_new_workers_and_stale_ids() {
         let mut p = Pool::default();
         p.configure(Astra, Always, true);
-        for id in [1, 2] {
-            p.processes.insert(id, Activity {
-                id: format!("cli:{id}"), kind: Some(KIND), state: ActivityState::Busy,
-                started_ms: 10, started_by: Some(Astra), trigger: Trigger::Dictation,
-                active_owner: None, profile: None, pid: None, ram_bytes: None, policies: vec![],
-            });
-        }
+        for id in [1, 2] { register_test_worker(&mut p, id); }
         p.active.insert(1, Active { reason: reason(Astra), drain: false });
         p.idle = Some((2, Worker::Fake(CancellationToken::new(), 0)));
         assert!(p.stop_snapshot(KIND, &[(KIND, 1), (KIND, 3)]).0.is_none());
@@ -1016,6 +1002,43 @@ mod tests {
         assert!(p.wants_idle());
         assert_eq!(p.stop_snapshot(KIND, &[(KIND, 1), (KIND, 2)]).0.unwrap().0, 2);
         assert!(p.paused_until_press);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn single_stop_preserves_other_idle_worker_and_timer_until_last_stop() {
+        let mut p = Pool::default();
+        p.configure(PostProcess, IdleTimeout(Duration::from_secs(60)), true);
+        p.press(PostProcess);
+        let (_, deadline) = p.timer(PostProcess).unwrap();
+        for id in [1, 2] { register_test_worker(&mut p, id); }
+        p.active.insert(1, Active { reason: reason(Astra), drain: false });
+        p.idle = Some((2, Worker::Fake(CancellationToken::new(), 0)));
+        assert!(p.stop_snapshot(KIND, &[(KIND, 1)]).0.is_none());
+        assert!(p.active[&1].drain && p.wants_idle());
+        assert_eq!(p.policies[&PostProcess].deadline, Some(deadline));
+        assert_eq!(p.stop_snapshot(KIND, &[(KIND, 2)]).0.unwrap().0, 2);
+        assert!(p.paused_until_press);
+    }
+
+    #[test]
+    fn stopping_busy_workers_individually_pauses_only_after_the_last_one() {
+        let mut p = Pool::default();
+        p.configure(PostProcess, Always, true);
+        for (id, owner) in [(1, Astra), (2, PostProcess)] {
+            register_test_worker(&mut p, id);
+            p.active.insert(id, Active { reason: reason(owner), drain: false });
+        }
+        drop(p.stop_snapshot(KIND, &[(KIND, 1)]));
+        assert!(!p.accepts(1, 0));
+        assert!(p.accepts(2, 0));
+        drop(p.stop_snapshot(KIND, &[(KIND, 2)]));
+        assert!(p.paused_until_press && p.active[&2].drain);
+    }
+
+    fn stop_test_worker(id: u64) {
+        state(KIND, |p| register_test_worker(p, id));
+        stop_instances(&[(KIND, id)]);
+        assert!(state(KIND, |p| p.active[&id].drain));
     }
 
     fn reason(owner: Owner) -> StartReason {
@@ -1159,12 +1182,12 @@ mod tests {
         let next = claim(PostProcess, "c").await;
         assert_eq!(next.reservation.id, warm);
         assert_eq!(next.prepared.session_id.as_deref(), Some("2"));
-        assert!(stop_temporary(KIND, Some(warm)));
+        stop_test_worker(warm);
         begin(key(Astra), spec("new"), reason(Astra));
         recycle(next).await;
         assert!(state(KIND, |p| p.idle.is_none()));
         let id = state(KIND, |p| *p.active.keys().next().unwrap());
-        assert!(stop_temporary(KIND, Some(id)));
+        stop_test_worker(id);
         let warming = claim(Astra, "new").await;
         assert_eq!(warming.reservation.id, id);
         recycle(warming).await;
@@ -1189,7 +1212,7 @@ mod tests {
             _ = &mut recycling => panic!("expected pending unsubscribe"),
             _ = std::future::ready(()) => {}
         }
-        assert!(stop_temporary(KIND, Some(100)));
+        stop_test_worker(100);
         begin(key(PostProcess), spec("other"), reason(PostProcess));
         recycling.await;
         assert!(state(KIND, |p| p.idle.is_none() && !p.paused_until_press));
