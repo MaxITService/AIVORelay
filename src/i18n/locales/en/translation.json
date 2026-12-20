@@ -1039,6 +1039,7 @@
       "help": "Uses voices installed in Windows; no model or API key is needed. AivoRelay does not redistribute voices. Usage rights depend on the installed voice and its provider terms."
     },
     "edge": {
+      "unavailable": "Edge TTS is temporarily unavailable. We’re waiting for a library update.",
       "experimentalWarning": "Unofficial integration: AivoRelay connects directly to Microsoft Edge's online Read Aloud service through a native Rust client. It does not use an official public Microsoft API, and availability may change without notice. No Python, browser, helper, or API key is required."
     },
     "voice": {

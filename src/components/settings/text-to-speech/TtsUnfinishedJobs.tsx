@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/Button";
 import { SettingsGroup } from "@/components/ui/SettingsGroup";
 import { Tooltip } from "@/components/ui/Tooltip";
+import { isTtsProviderUnavailable } from "@/lib/tts/ttsAvailability";
 
 type JobStatus =
   | "planned"
@@ -241,6 +242,7 @@ export const TtsUnfinishedJobs: React.FC<TtsUnfinishedJobsProps> = ({
   }, [refresh, updateOperationId]);
 
   const resumeJob = async (job: TtsFileJob) => {
+    if (isTtsProviderUnavailable(job.provider)) return;
     pendingResumeJobIdRef.current = job.jobId;
     activeJobIdRef.current = job.jobId;
     setActiveJobId(job.jobId);
@@ -387,6 +389,7 @@ export const TtsUnfinishedJobs: React.FC<TtsUnfinishedJobsProps> = ({
         </div>
       )}
       {jobs.map((job) => {
+        const resumeBlocked = isTtsProviderUnavailable(job.provider);
         const active = activeJobId === job.jobId || isInFlight(job);
         const hasActiveJob = activeJobId !== null || jobs.some(isInFlight);
         const controlsBusy =
@@ -488,6 +491,11 @@ export const TtsUnfinishedJobs: React.FC<TtsUnfinishedJobsProps> = ({
                     style={{ width: `${Math.min(100, percent)}%` }}
                   />
                 </div>
+                {resumeBlocked && !active && job.status !== "completed" && (
+                  <p className="mt-2 text-xs text-amber-100">
+                    {t("textToSpeech.edge.unavailable")}
+                  </p>
+                )}
                 {job.lastError && !active && (
                   <div className="mt-2 flex items-start gap-1.5 text-xs text-red-300">
                     <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -523,7 +531,7 @@ export const TtsUnfinishedJobs: React.FC<TtsUnfinishedJobsProps> = ({
                     }
                   >
                     <Button
-                      disabled={hasActiveJob || controlsBusy}
+                      disabled={resumeBlocked || hasActiveJob || controlsBusy}
                       onClick={() => void resumeJob(job)}
                     >
                       <Play className="mr-2 inline h-4 w-4" />

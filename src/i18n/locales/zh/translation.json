@@ -1039,6 +1039,7 @@
       "help": "使用 Windows 系统中已安装的音色，无需模型或 API 密钥。AivoRelay 不会重新分发音色。使用权限取决于已安装音色及其提供方的条款。"
     },
     "edge": {
+      "unavailable": "Edge TTS 暂时不可用。正在等待依赖库更新。",
       "experimentalWarning": "非官方集成：AivoRelay 通过原生 Rust 客户端直接连接 Microsoft Edge 的在线“大声朗读”服务。此功能未使用微软官方公开 API，服务可用性可能随时变更且恕不另行通知。无需 Python、浏览器、辅助程序或 API 密钥。"
     },
     "voice": {

@@ -10,6 +10,7 @@ import { SettingsGroup } from "@/components/ui/SettingsGroup";
 import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { AIVORELAY_TTS_GUIDE_URL } from "@/lib/tts/ttsProviderMetadata";
+import { isTtsProviderUnavailable } from "@/lib/tts/ttsAvailability";
 import { CommittedNumberInput } from "./CommittedNumberInput";
 import { TtsHelpDisclosure } from "./TtsHelpDisclosure";
 
@@ -32,6 +33,7 @@ export const TtsFolderAutomation: React.FC<TtsFolderAutomationProps> = ({
 }) => {
   const { t } = useTranslation();
   const enabled = Boolean(tts?.watch_folder_enabled ?? false);
+  const providerUnavailable = isTtsProviderUnavailable(tts.provider);
   const recursive = Boolean(tts?.watch_recursive ?? false);
   const inputDirectory = String(tts?.watch_input_directory ?? "");
   const outputDirectory = String(tts?.watch_output_directory ?? "");
@@ -104,7 +106,9 @@ export const TtsFolderAutomation: React.FC<TtsFolderAutomationProps> = ({
       <ToggleSwitch
         grouped
         checked={enabled}
-        disabled={!inputDirectory || !outputDirectory}
+        disabled={
+          providerUnavailable ? !enabled : !inputDirectory || !outputDirectory
+        }
         onChange={(nextEnabled) =>
           void updateTts(
             { watch_folder_enabled: nextEnabled },
@@ -113,13 +117,18 @@ export const TtsFolderAutomation: React.FC<TtsFolderAutomationProps> = ({
         }
         isUpdating={savingField === "watch_folder_enabled"}
         label={t("textToSpeech.folder.enable")}
-        description={t("textToSpeech.folder.enableDescription")}
+        description={
+          providerUnavailable
+            ? t("textToSpeech.edge.unavailable")
+            : t("textToSpeech.folder.enableDescription")
+        }
         descriptionMode="inline"
       />
 
       <ToggleSwitch
         grouped
         checked={recursive}
+        disabled={enabled && providerUnavailable}
         onChange={(nextRecursive) =>
           void updateTts({ watch_recursive: nextRecursive }, "watch_recursive")
         }
@@ -152,7 +161,7 @@ export const TtsFolderAutomation: React.FC<TtsFolderAutomationProps> = ({
           >
             <Button
               variant="secondary"
-              disabled={savingField !== null}
+              disabled={savingField !== null || (enabled && providerUnavailable)}
               onClick={() => void chooseDirectory("watch_input_directory")}
             >
               <FolderOpen className="mr-2 inline h-4 w-4" />
@@ -185,7 +194,7 @@ export const TtsFolderAutomation: React.FC<TtsFolderAutomationProps> = ({
           >
             <Button
               variant="secondary"
-              disabled={savingField !== null}
+              disabled={savingField !== null || (enabled && providerUnavailable)}
               onClick={() => void chooseDirectory("watch_output_directory")}
             >
               <FolderOpen className="mr-2 inline h-4 w-4" />

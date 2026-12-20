@@ -29,6 +29,7 @@ const initialSingle = single.getState();
 let backend: (command: string, args: any) => Promise<any>;
 let progressHandler: (event: { payload: BatchProgress }) => void;
 let rejectListener = false;
+let savedTts: Record<string, unknown>;
 let calls: Array<{ command: string; args: any }>;
 const bitrates = { mp3Bitrate: 128, opusBitrate: 64 };
 
@@ -112,6 +113,7 @@ beforeEach(() => {
   });
   calls = [];
   rejectListener = false;
+  savedTts = { provider: "windows" };
   backend = async (command, args) => {
     if (command === "get_file_transcription_recording_state") return { blocksFileTranscription: false };
     if (command === "transcribe_audio_file") return { text: "transcript", saved_file_path: `${args.filePath}.txt` };
@@ -126,6 +128,7 @@ beforeEach(() => {
         transformCallback: (handler: typeof progressHandler) => { progressHandler = handler; return 1; },
         invoke: async (command: string, args: any) => {
           calls.push({ command, args });
+          if (command === "get_app_settings") return { tts: savedTts };
           if (command === "plugin:event|listen") {
             if (rejectListener) throw new Error("Listener unavailable");
             return 1;
@@ -162,6 +165,37 @@ describe("TTS batch queue", () => {
     rejectListener = false;
     await tts.getState().resume();
     expect(tts.getState().queue).toHaveLength(0);
+  });
+
+  test("Edge pauses file synthesis without losing work or blocking a different file provider", async () => {
+    const models = ["edge", "windows"].map((provider) => ({
+      model_key: provider, config: { provider },
+    }));
+    savedTts = { provider: "windows", file_synthesis: { active_model_key: "edge", models } };
+    await tts.getState().beginFromScan(scan(plan("one")), bitrates);
+    await tts.getState().resume();
+    expect(batchScans()).toHaveLength(0);
+    expect(tts.getState().queue).toHaveLength(1);
+    expect(tts.getState().running).toBe(false);
+
+    savedTts = { provider: "edge", file_synthesis: { active_model_key: "windows", models } };
+    await tts.getState().resume();
+    expect(batchScans()).toHaveLength(1);
+    expect(tts.getState().queue).toHaveLength(0);
+  });
+
+  test("automatic continuation checks the saved provider again before the next batch", async () => {
+    backend = async (command, args) => {
+      if (command !== "convert_tts_batch") return;
+      if (batchScans().length === 1) {
+        tts.getState().enqueue(scan(plan("two")));
+        savedTts = { provider: "edge" };
+      }
+      return summary(args);
+    };
+    await tts.getState().beginFromScan(scan(plan("one")), bitrates);
+    expect(batchScans()).toHaveLength(1);
+    expect(tts.getState().queue.map((file) => file.relativePath)).toEqual(["two.txt"]);
   });
 
   test("appended work retains earlier failures in the final summary", async () => {

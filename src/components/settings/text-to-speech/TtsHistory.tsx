@@ -29,6 +29,7 @@ import { Tooltip } from "@/components/ui/Tooltip";
 import { SettingContainer } from "@/components/ui/SettingContainer";
 import { SettingsGroup } from "@/components/ui/SettingsGroup";
 import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
+import { isTtsProviderUnavailable } from "@/lib/tts/ttsAvailability";
 import {
   AIVORELAY_TTS_GUIDE_URL,
   type TtsProvider,
@@ -761,11 +762,12 @@ export const TtsHistory: React.FC<TtsHistoryProps> = ({
   };
 
   const regenerateEntry = async (entry: TtsHistoryEntry) => {
+    const provider = tts.provider ?? entry.provider;
+    if (isTtsProviderUnavailable(provider)) return;
     setActionMessage(null);
     setBusyEntryId(entry.id);
     try {
       await flushPendingSettingsWrites();
-      const provider = tts.provider ?? entry.provider;
       const model = modelForProvider(tts, provider);
       const voice = voiceForProvider(tts, provider);
       const normalizedModel = model?.trim() ?? "";
@@ -1115,6 +1117,9 @@ export const TtsHistory: React.FC<TtsHistoryProps> = ({
                       const isPlaying = activeEntryId === entry.id;
                       const isLoaded = loadedEntryId === entry.id;
                       const isBusy = busyEntryId === entry.id;
+                      const regenerationBlocked = isTtsProviderUnavailable(
+                        tts.provider ?? entry.provider,
+                      );
                       const timestamp = new Date(
                         normalizedTimestamp(entry.timestamp),
                       );
@@ -1317,15 +1322,17 @@ export const TtsHistory: React.FC<TtsHistoryProps> = ({
                             </ActionTooltip>
                             <ActionTooltip
                               content={
-                                isBusy
-                                  ? t("textToSpeech.history.actionInProgress")
-                                  : null
+                                regenerationBlocked
+                                  ? t("textToSpeech.edge.unavailable")
+                                  : isBusy
+                                    ? t("textToSpeech.history.actionInProgress")
+                                    : null
                               }
                             >
                               <Button
                                 variant="secondary"
                                 size="sm"
-                                disabled={isBusy}
+                                disabled={isBusy || regenerationBlocked}
                                 onClick={() =>
                                   setConfirmation({
                                     kind: "regenerate",

@@ -65,6 +65,11 @@ import { Tooltip } from "@/components/ui/Tooltip";
 import { sessionToast as toast } from "@/lib/sessionToast";
 import type { OSType } from "@/lib/utils/keyboard";
 import {
+  isSavedTtsProviderUnavailable,
+  isTtsProviderUnavailable,
+  ttsSelectionOption,
+} from "@/lib/tts/ttsAvailability";
+import {
   AIVORELAY_TTS_GUIDE_URL,
   CARTESIA_MODEL_OPTIONS,
   DEEPGRAM_FLUX_DEFAULT_MODEL,
@@ -1975,10 +1980,13 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
     !tts.openai_model.trim() ||
     tts.openai_model.trim().startsWith("gpt-4o-mini-tts");
   const voiceResources = TTS_PROVIDER_DOCUMENTATION[tts.provider];
+  const providerUnavailable = isTtsProviderUnavailable(tts.provider);
+  const unavailableMessage = t("textToSpeech.edge.unavailable");
   const providerSelectOptions = useMemo<SelectOption[]>(
     () =>
       TTS_PROVIDER_OPTIONS.map((option) => ({
         ...option,
+        ...ttsSelectionOption(option.value, option.label, unavailableMessage),
         group:
           option.group === "Cloud"
             ? t("textToSpeech.providerGroups.cloud")
@@ -1988,10 +1996,10 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
                 ? t("textToSpeech.providerGroups.onDevice")
                 : t("textToSpeech.providerGroups.system"),
       })),
-    [t],
+    [t, unavailableMessage],
   );
   const providerLabel =
-    providerSelectOptions.find((option) => option.value === tts.provider)
+    TTS_PROVIDER_OPTIONS.find((option) => option.value === tts.provider)
       ?.label ?? tts.provider;
   const providerHelpLinks = [
     {
@@ -2225,6 +2233,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
 
   const refreshVoiceCatalog = useCallback(async () => {
     const provider = ttsRef.current.provider;
+    if (isTtsProviderUnavailable(provider)) return false;
     const murfModel = provider === "murf" ? ttsRef.current.murf_model : null;
     const openaiModel =
       provider === "openai" ? ttsRef.current.openai_model : null;
@@ -2281,7 +2290,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
     setVoiceCatalogError(null);
     setVoiceCatalogBusy(false);
     if (
-      tts.provider === "edge" ||
+      (tts.provider === "edge" && !providerUnavailable) ||
       tts.provider === "openai" ||
       ([
         "soniox",
@@ -2298,6 +2307,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
   }, [
     hasEffectiveKey,
     keyStatusLoaded,
+    providerUnavailable,
     refreshVoiceCatalog,
     tts.murf_model,
     tts.openai_model,
@@ -2431,6 +2441,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
 
   const applyGalleryVoice = useCallback(
     async (entry: TtsVoiceGalleryEntry) => {
+      if (isTtsProviderUnavailable(entry.provider)) return;
       if (pendingSettingsWritesRef.current !== 0) return;
       setGalleryApplyingId(entry.id);
       setGalleryAppliedId(null);
@@ -2502,6 +2513,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
   }, [updateTts]);
 
   const runVoicePreview = useCallback(async () => {
+    if (isTtsProviderUnavailable(ttsRef.current.provider)) return;
     const text = voicePreviewText.trim();
     if (!text) {
       setVoicePreviewError(t("textToSpeech.voice.previewEmpty"));
@@ -2514,6 +2526,10 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
     setVoicePreviewError(null);
     try {
       await flushPendingSettingsWrites();
+      if (await isSavedTtsProviderUnavailable("interactive")) {
+        setVoicePreviewError(t("textToSpeech.edge.unavailable"));
+        return;
+      }
       if (voicePreviewCancelRequestedRef.current) {
         return;
       }
@@ -2695,6 +2711,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
   }, [t]);
 
   const chooseProvider = async (provider: TtsProvider) => {
+    if (isTtsProviderUnavailable(provider)) return;
     await updateTts({ provider }, "provider");
   };
 
@@ -3017,6 +3034,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
       setSettingsError(t("textToSpeech.synthesisPresets.missing"));
       return;
     }
+    if (isTtsProviderUnavailable(preset.config.provider)) return;
     setSynthesisPresetName(preset.name);
     const scopeKey = scopeSettingsKey(mode);
     const config = synthesisPresetConfigForMode(tts, preset, mode);
@@ -3232,6 +3250,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
   };
 
   const convertFile = async () => {
+    if (isTtsProviderUnavailable(ttsRef.current.provider)) return;
     if (!inputPath || !outputPath || !inspection) return;
     setConversionBusy(true);
     setConversionError(null);
@@ -3242,6 +3261,10 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
     conversionBusyRef.current = true;
     try {
       await flushPendingSettingsWrites();
+      if (await isSavedTtsProviderUnavailable("file")) {
+        setConversionError(unavailableMessage);
+        return;
+      }
       const result = await invoke<{
         jobId: string;
         conversion: {
@@ -3514,7 +3537,11 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
               description={t("textToSpeech.actions.readClipboardDescription")}
               descriptionMode="inline"
             >
-              <HandyShortcut shortcutId="read_clipboard" grouped />
+              <HandyShortcut
+                shortcutId="read_clipboard"
+                grouped
+                disabled={providerUnavailable}
+              />
             </SettingContainer>
             <SettingContainer
               grouped
@@ -3523,7 +3550,11 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
               description={t("textToSpeech.actions.readSelectionDescription")}
               descriptionMode="inline"
             >
-              <HandyShortcut shortcutId="read_selection_tts" grouped />
+              <HandyShortcut
+                shortcutId="read_selection_tts"
+                grouped
+                disabled={providerUnavailable}
+              />
             </SettingContainer>
             <SettingContainer
               grouped
@@ -3539,7 +3570,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
               <HandyShortcut
                 shortcutId="read_selection_direct_tts"
                 grouped
-                disabled={osKind !== "windows"}
+                disabled={providerUnavailable || osKind !== "windows"}
               />
             </SettingContainer>
           </SettingsGroup>
@@ -3578,6 +3609,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
             <ToggleSwitch
               grouped
               checked={tts.enabled}
+              disabled={providerUnavailable && !tts.enabled}
               onChange={(enabled) => void updateTts({ enabled }, "enabled")}
               isUpdating={savingField === "enabled"}
               label={t("textToSpeech.enable.label")}
@@ -3712,6 +3744,15 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
               </div>
             )}
           </SettingsGroup>
+        )}
+
+        {providerUnavailable && (
+          <div
+            role="status"
+            className="rounded-lg bg-amber-400/10 px-6 py-4 text-sm text-amber-100"
+          >
+            {unavailableMessage}
+          </div>
         )}
 
         <TtsVoiceGallery
@@ -4037,19 +4078,23 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
               <div className="flex flex-wrap items-center gap-3 px-6 py-4">
                 <ActionTooltip
                   content={
-                    conversionBusy
-                      ? t("textToSpeech.conversion.alreadyRunning")
-                      : !inputPath
-                        ? t("textToSpeech.conversion.chooseInputFirst")
-                        : inspecting || !inspection
-                          ? t("textToSpeech.conversion.waitForInspection")
-                          : !outputPath
-                            ? t("textToSpeech.conversion.chooseOutputFirst")
-                            : null
+                    providerUnavailable
+                      ? unavailableMessage
+                      : conversionBusy
+                        ? t("textToSpeech.conversion.alreadyRunning")
+                        : !inputPath
+                          ? t("textToSpeech.conversion.chooseInputFirst")
+                          : inspecting || !inspection
+                            ? t("textToSpeech.conversion.waitForInspection")
+                            : !outputPath
+                              ? t("textToSpeech.conversion.chooseOutputFirst")
+                              : null
                   }
                 >
                   <Button
-                    disabled={!inspection || !outputPath || conversionBusy}
+                    disabled={
+                      providerUnavailable || !inspection || !outputPath || conversionBusy
+                    }
                     onClick={() => void convertFile()}
                   >
                     {conversionBusy && (
@@ -4167,7 +4212,11 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
                   },
                   ...tts.synthesis_presets.map((preset) => ({
                     value: preset.id,
-                    label: preset.name,
+                    ...ttsSelectionOption(
+                      preset.config.provider,
+                      preset.name,
+                      unavailableMessage,
+                    ),
                   })),
                 ]}
                 onChange={(value) => void loadSynthesisPreset(value ?? "")}
@@ -4799,7 +4848,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
                 maxLength={
                   tts.provider === "soniox" ? SONIOX_TTS_FIELD_MAX_LENGTH : 256
                 }
-                disabled={savingField !== null}
+                disabled={providerUnavailable || savingField !== null}
                 busy={voiceCatalogBusy}
                 refreshLabel={t("textToSpeech.voice.refresh")}
                 sourceLabel={
@@ -4811,7 +4860,9 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
                 }
                 warning={
                   tts.provider === "edge"
-                    ? t("textToSpeech.edge.experimentalWarning")
+                    ? providerUnavailable
+                      ? unavailableMessage
+                      : t("textToSpeech.edge.experimentalWarning")
                     : tts.provider === "openai"
                       ? t("textToSpeech.voice.openAiCatalogWarning")
                       : tts.provider === "soniox" &&
@@ -4823,7 +4874,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
                 }
                 error={voiceCatalogError}
                 onRefresh={
-                  tts.provider === "openai"
+                  providerUnavailable || tts.provider === "openai"
                     ? undefined
                     : () => void refreshVoiceCatalog()
                 }
@@ -5498,7 +5549,8 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
                   variant="secondary"
                   disabled={
                     voicePreviewStopping ||
-                    (!voicePreviewBusy && !voicePreviewText.trim())
+                    (!voicePreviewBusy &&
+                      (providerUnavailable || !voicePreviewText.trim()))
                   }
                   onClick={() =>
                     void (voicePreviewBusy
@@ -5530,7 +5582,9 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
                   id="tts-voice-preview-note"
                   className="min-w-64 flex-1 text-xs leading-relaxed text-text/60"
                 >
-                  {t("textToSpeech.voice.previewCostDisclosure")}
+                  {providerUnavailable
+                    ? unavailableMessage
+                    : t("textToSpeech.voice.previewCostDisclosure")}
                 </p>
               </div>
               {voicePreviewError && (
@@ -5937,6 +5991,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
       {mode === "files" && (
         <>
           <TtsBatchConversion
+            providerUnavailable={providerUnavailable}
             outputFormat={outputFormat}
             mp3Bitrate={mp3Bitrate}
             opusBitrate={opusBitrate}

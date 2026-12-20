@@ -5,6 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 import { type as osType } from "@tauri-apps/plugin-os";
 import { outputPathKey, pathKey, uniqueOutputPath, newQueueId } from "@/lib/batchQueueUtils";
 import { safeLocalStorage } from "@/lib/safeStorage";
+import { isSavedTtsProviderUnavailable } from "@/lib/tts/ttsAvailability";
 
 // Input paths are case-sensitive except on Windows (see pathKey).
 const inputPathKey = (path: string) => pathKey(path, osType() === "windows");
@@ -282,7 +283,10 @@ export const useTtsBatchQueueStore = create<TtsBatchQueueState>()(
           set({ running: true, stopping: false, summary: null, error: null });
           // Events must reach the store before the first batch starts.
           await ensureTtsBatchListener();
-          for (;;) {
+          while (get().queue.length > 0) {
+            // Each scan root (including automatic continuation) uses the
+            // current file provider. Leave waiting files intact if blocked.
+            if (await isSavedTtsProviderUnavailable("file")) break;
             const state = get();
             const meta = state.meta;
             if (state.stopping || !meta || state.queue.length === 0) break;
