@@ -7556,7 +7556,33 @@ fn normalize_legacy_aliases(candidate: &mut Value) -> bool {
     );
     changed |= normalize_legacy_recording_overlay_settings(candidate);
     changed |= normalize_legacy_clipboard_history(candidate);
+    changed |= normalize_legacy_astra_codex_process_mode(candidate);
     changed
+}
+
+fn normalize_legacy_astra_codex_process_mode(candidate: &mut Value) -> bool {
+    let Some(object) = candidate.as_object_mut() else {
+        return false;
+    };
+    let missing_or_null = matches!(
+        object.get("astra_codex_process_mode"),
+        None | Some(Value::Null)
+    );
+    if !missing_or_null {
+        return false;
+    }
+    let Some(keep_alive) = object
+        .get("astra_codex_keep_alive")
+        .and_then(Value::as_bool)
+    else {
+        return false;
+    };
+    let mode = if keep_alive { "always" } else { "on_press" };
+    object.insert(
+        "astra_codex_process_mode".to_string(),
+        Value::String(mode.to_string()),
+    );
+    true
 }
 
 fn normalize_legacy_whisper_gpu_device(candidate: &mut Value) -> bool {
@@ -10937,5 +10963,28 @@ mod tests {
         assert!(WHISPER_CHUNK_MAX_SECS_RANGE.contains(&39));
         assert!(WHISPER_CHUNK_MAX_SECS_RANGE.contains(&40));
         assert!(!WHISPER_CHUNK_MAX_SECS_RANGE.contains(&41));
+    }
+
+    #[test]
+    fn legacy_astra_codex_keep_alive_migrates_to_always_process_mode() {
+        let legacy = serde_json::json!({
+            "astra_codex_keep_alive": true
+        });
+        let (migrated, repaired) = deserialize_settings_value_with_repair(&legacy);
+        assert!(repaired);
+        assert_eq!(
+            migrated.astra_codex_process_mode,
+            Some(AstraCodexProcessMode::Always)
+        );
+
+        let explicit = serde_json::json!({
+            "astra_codex_keep_alive": true,
+            "astra_codex_process_mode": "idle_timeout"
+        });
+        let (preserved, _) = deserialize_settings_value_with_repair(&explicit);
+        assert_eq!(
+            preserved.astra_codex_process_mode,
+            Some(AstraCodexProcessMode::IdleTimeout)
+        );
     }
 }

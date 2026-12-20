@@ -2373,9 +2373,26 @@ pub fn update_tts_settings(
     if watcher_configuration_changed {
         let manager = app.state::<Arc<TtsManager>>().inner().clone();
         if let Err(error) = manager.sync_folder_watcher() {
-            let guard = crate::settings::lock_settings_mutation("restoring TTS shortcuts")?;
-            crate::shortcut::commit_tts_settings(&app, &get_settings(&app), &previous)?;
-            drop(guard);
+            let mut rollback_error: Option<String> = None;
+            match crate::settings::lock_settings_mutation("restoring TTS shortcuts") {
+                Ok(guard) => {
+                    if let Err(commit_err) =
+                        crate::shortcut::commit_tts_settings(&app, &get_settings(&app), &previous)
+                    {
+                        log::warn!(
+                            "Failed to restore previous TTS settings after folder watcher error: {commit_err}"
+                        );
+                        rollback_error = Some(commit_err);
+                    }
+                    drop(guard);
+                }
+                Err(lock_err) => {
+                    log::warn!(
+                        "Failed to acquire settings lock while restoring TTS settings: {lock_err}"
+                    );
+                    rollback_error = Some(lock_err);
+                }
+            }
             if listen_queue_changed {
                 let (rollback_operation_id, rollback_snapshot) =
                     set_listen_queue_runtime_enabled(&app, previous.listen_queue_enabled);
@@ -2386,7 +2403,12 @@ pub fn update_tts_settings(
                 }
             }
             let _ = manager.sync_folder_watcher();
-            return Err(error.to_string());
+            return match rollback_error {
+                Some(rb) => Err(format!(
+                    "{error} (failed to restore previous settings: {rb})"
+                )),
+                None => Err(error.to_string()),
+            };
         }
     }
     if let Some(history) = app.try_state::<Arc<TtsHistoryManager>>() {

@@ -884,7 +884,10 @@ pub fn switch_active_model(app: &AppHandle, model_id: &str) -> Result<(), String
                 "restoring settings after a failed model load",
             )?;
             let mut reverted_settings = get_settings(app);
-            if reverted_settings.selected_model != model_id {
+            if reverted_settings.selected_model != model_id
+                || reverted_settings.transcription_provider
+                    != crate::settings::TranscriptionProvider::Local
+            {
                 return Ok(false);
             }
             reverted_settings.selected_model = previous_model_id;

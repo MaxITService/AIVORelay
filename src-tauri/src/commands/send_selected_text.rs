@@ -62,16 +62,23 @@ pub fn update_send_selected_text_preset(
             build_send_selected_text_binding(&preset.id, &previous_preset.name, String::new())
         });
 
-    crate::shortcut::validate_assignment(&settings, &binding_id)?;
-    if !previous_binding.current_binding.trim().is_empty() {
-        let _ = crate::shortcut::unregister_shortcut(&app, previous_binding.clone());
-    }
-
     let updated_binding = build_send_selected_text_binding(
         &preset.id,
         &preset.name,
         previous_binding.current_binding.clone(),
     );
+    if preset.enabled && !updated_binding.current_binding.trim().is_empty() {
+        let mut candidate_settings = settings.clone();
+        candidate_settings.send_selected_text.presets[index] = preset.clone();
+        candidate_settings
+            .bindings
+            .insert(binding_id.clone(), updated_binding.clone());
+        crate::shortcut::validate_assignment(&candidate_settings, &binding_id)?;
+    }
+    if previous_preset.enabled && !previous_binding.current_binding.trim().is_empty() {
+        let _ = crate::shortcut::unregister_shortcut(&app, previous_binding.clone());
+    }
+
     settings.send_selected_text.presets[index] = preset.clone();
     settings
         .bindings

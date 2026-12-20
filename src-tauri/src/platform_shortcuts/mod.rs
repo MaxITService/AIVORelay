@@ -349,6 +349,8 @@ pub(crate) fn invalidate_shared(app: &AppHandle, affected: Vec<String>) -> Resul
     coordinator.edit(affected).map(Some).ok_or_else(|| "shared_shortcut_busy".into())
 }
 
+const SUPPRESSED_GESTURE_TIMEOUT: Duration = Duration::from_secs(2);
+
 struct SharedGesture {
     press: Option<Box<SharedPress>>,
     down: QueuedInput,
@@ -371,7 +373,9 @@ impl SharedGesture {
     }
 
     // Cancel/Stop are explicit boundaries even if the OS lost the release.
-    // A session notification can also end a dispatched hold (e.g. auto-stop).
+    // A session notification can also end a dispatched hold (e.g. auto-stop),
+    // whereas a suppressed gesture stays active until key-up or its bounded
+    // timeout so OS key-repeats cannot immediately re-trigger on Idle.
     // A remembered press during Processing still needs its eventual release.
     fn should_reset(&self, command: &Command, current: &Snapshot, runtime: &RuntimeState) -> bool {
         match command {
@@ -407,7 +411,8 @@ impl SharedGesture {
 
     fn deadline(&self) -> Option<Instant> {
         if let Some(at) = self.release { return Some(at + RELEASE_GRACE); }
-        (!self.dispatched && !self.suppressed).then_some(self.down.received_at + self.down.event.hold_threshold)
+        if self.suppressed { return Some(self.down.received_at + SUPPRESSED_GESTURE_TIMEOUT); }
+        (!self.dispatched).then_some(self.down.received_at + self.down.event.hold_threshold)
     }
 
     fn edge(&self, toggle: bool, pressed: bool, at: Instant) -> QueuedInput {
@@ -524,8 +529,22 @@ pub(crate) fn install(app: &AppHandle) {
                     }
                 }
                 if let Some(g) = gesture.as_mut() {
-                    let finished = g.release.is_some_and(|at| now >= at + RELEASE_GRACE);
+                    let was_dispatched = g.dispatched;
+                    let finished = g.release.is_some_and(|at| now >= at + RELEASE_GRACE)
+                        || (g.suppressed && g.release.is_none()
+                            && now >= g.down.received_at + SUPPRESSED_GESTURE_TIMEOUT);
                     g.dispatch_due(now, |edge, hold| deliver(&app, &mut runtime, edge, false, hold));
+                    if !was_dispatched && g.dispatched && g.release.is_none()
+                        && runtime.operation.is_none() && !runtime.processing
+                        && matches!(snapshot(&app), Snapshot::Idle)
+                    {
+                        // A dispatched hold that failed to start a recording (e.g. mic
+                        // denied or blocked admission) must release its runtime/admission
+                        // state and cancel shortcut so subsequent presses are not locked out.
+                        runtime.forget_shared(&[g.down.event.binding_id.clone()]);
+                        crate::shortcut::unregister_cancel_shortcut(&app);
+                        g.suppressed = true;
+                    }
                     if finished {
                         gesture = None;
                         if !matches!(snapshot(&app), Snapshot::Recording { .. }) {
@@ -535,6 +554,14 @@ pub(crate) fn install(app: &AppHandle) {
                 }
             }
             if let Command::Shared(input, toggle, allowed, stop_operation, press) = command {
+                if gesture.as_ref().is_some_and(|g| {
+                    g.suppressed && input.event.is_pressed && g.down.event.binding_id != input.event.binding_id
+                }) {
+                    gesture = None;
+                    if !matches!(snapshot(&app), Snapshot::Recording { .. }) {
+                        crate::shortcut::unregister_cancel_shortcut(&app);
+                    }
+                }
                 if let Some(g) = gesture.as_mut() {
                     g.observe(&input);
                     continue;
@@ -1317,4 +1344,21 @@ fn shared_shortcut_boundary() {
         assert_eq!(stopped.len(), 1);
         assert!(!stopped[0].event.is_pressed);
     }
+}
+
+#[test]
+fn suppressed_shared_gesture_recovers_without_key_up() {
+    let start = Instant::now();
+    let g = SharedGesture {
+        press: None,
+        down: QueuedInput { received_at: start, event: InputEvent {
+            binding_id: "hold".into(), hotkey_string: "F8".into(), is_pressed: true,
+            mode: ShortcutActivation::PushToTalk, hold_threshold: Duration::from_millis(300), external: false,
+        }},
+        toggle: "tap".into(), release: None, dispatched: false, suppressed: true,
+    };
+    let runtime = RuntimeState::new();
+    assert_eq!(g.deadline(), Some(start + SUPPRESSED_GESTURE_TIMEOUT));
+    assert!(!g.should_reset(&Command::SessionChanged, &Snapshot::Idle, &runtime));
+    assert!(g.should_reset(&Command::Cancel, &Snapshot::Idle, &runtime));
 }
