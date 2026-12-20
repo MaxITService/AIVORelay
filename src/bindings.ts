@@ -1090,6 +1090,17 @@ async changeAstraCodexIdleTimeoutSetting(minutes: number) : Promise<Result<null,
 }
 },
 /**
+ * Global cooldown length for the primary Codex Astra profile.
+ */
+async changeAstraCodexFallbackCooldownSetting(hours: number) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_astra_codex_fallback_cooldown_setting", { hours }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Global preference: request the faster service tier on every Astra route.
  */
 async changeAstraFastModeSetting(enabled: boolean) : Promise<Result<null, string>> {
@@ -1101,11 +1112,45 @@ async changeAstraFastModeSetting(enabled: boolean) : Promise<Result<null, string
 }
 },
 /**
- * Global preference: retry a failed Codex Astra request with a saved API key.
+ * Global permission for explicitly selected Astra API fallback routes.
  */
 async changeAstraCodexApiFallbackSetting(enabled: boolean) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_astra_codex_api_fallback_setting", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Stores the user-ordered, explicitly selected fallback route chain.
+ */
+async changeAstraFallbackChainSetting(chain: AstraFallbackStep[]) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_astra_fallback_chain_setting", { chain }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Returns safe route availability and remaining cooldown time for the Astra UI.
+ */
+async getAstraFallbackStatus() : Promise<FallbackStatus[]> {
+    return await TAURI_INVOKE("get_astra_fallback_status");
+},
+/**
+ * Available Codex profiles except the configured primary profile.
+ */
+async getAstraCodexFallbackProfiles() : Promise<string[]> {
+    return await TAURI_INVOKE("get_astra_codex_fallback_profiles");
+},
+/**
+ * Clears one route's cooldown so the next Astra request can try it.
+ */
+async resetAstraFallbackCooldown(stepId: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("reset_astra_fallback_cooldown", { stepId }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -1819,9 +1864,17 @@ async setPostProcessCliOptions(kind: CliKind, options: CliOptions) : Promise<Res
     else return { status: "error", error: e  as any };
 }
 },
-async setAstraCodexPath(path: string | null) : Promise<Result<null, string>> {
+async setAstraCodexPath(path: string | null, profile: string | null) : Promise<Result<null, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("set_astra_codex_path", { path }) };
+    return { status: "ok", data: await TAURI_INVOKE("set_astra_codex_path", { path, profile }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async discoverSubscriptionCli(surface: CliSurface, kind: CliKind) : Promise<Result<[string[], string[]], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("discover_subscription_cli", { surface, kind }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -5163,10 +5216,22 @@ astra_codex_idle_timeout_minutes?: number;
  */
 astra_fast_mode?: boolean;
 /**
- * When the Codex sign-in route fails, retry once with a saved OpenAI
- * (then OpenRouter) API key (global, default off).
+ * Allows explicitly selected Astra API fallback routes (global, default off).
  */
 astra_codex_api_fallback?: boolean;
+/**
+ * Ordered, explicitly selected fallback routes after the primary Codex
+ * profile. None preserves the pre-chain API fallback selection.
+ */
+astra_fallback_chain?: AstraFallbackStep[] | null;
+/**
+ * Cooldown for the primary Codex profile and legacy API fallback route.
+ */
+astra_codex_fallback_cooldown_hours?: number;
+/**
+ * Secret-free failure timestamps keyed by opaque route fingerprints.
+ */
+astra_fallback_cooldowns: AstraFallbackCooldown[];
 /**
  * Independent model choice for Transcribe File. None inherits the current
  * Speech / Mic selection until the user chooses a file-specific model.
@@ -5700,6 +5765,16 @@ export type AstraCodexProcessMode =
  * Start with the app and keep running.
  */
 "always"
+/**
+ * Persisted cooldown metadata contains only a route fingerprint, timestamps,
+ * and the safe CLI error category. It never contains audio, text, paths, or keys.
+ */
+export type AstraFallbackCooldown = { step_id: string; failed_at_ms: number; reset_at_ms?: number | null; reason: CliError }
+/**
+ * A user-selected Astra route after the primary Codex profile.
+ */
+export type AstraFallbackRoute = { type: "codex_profile"; profile: string } | { type: "open_ai" } | { type: "open_router" }
+export type AstraFallbackStep = { route: AstraFallbackRoute; cooldown_hours?: number }
 export type AstraPromptMode = "inherit" | "preset" | "custom"
 export type AudioDevice = { index: string; name: string; is_default: boolean }
 export type AutoSubmitKey = "enter" | "ctrl_enter" | "cmd_enter"
@@ -5737,12 +5812,12 @@ export type BindingResponse = { success: boolean; binding: ShortcutBinding | nul
 export type BundledExtensionExportResult = { exportPath: string; extensionId: string; configuredOrigin: string; generatedPassword: string; reusedExistingId: boolean; replacedExistingExport: boolean }
 export type ChineseScript = "as_transcribed" | "simplified" | "traditional" | "traditional_tw" | "traditional_hk"
 export type CliApiFallback = { provider_id: string; model: string }
-export type CliError = "disabled" | "not_found" | "found_not_runnable" | "found_not_signed_in" | "version_too_old" | "timeout" | "rate_limited" | "quota_exceeded" | "spend_limit" | "retry_limit" | "empty" | "protocol" | "unsafe" | "cancelled" | "api_failed"
+export type CliError = "disabled" | "not_found" | "found_not_runnable" | "profile_unavailable" | "found_not_signed_in" | "version_too_old" | "timeout" | "rate_limited" | "quota_exceeded" | "spend_limit" | "retry_limit" | "empty" | "protocol" | "unsafe" | "cancelled" | "api_failed"
 export type CliKind = "codex" | "claude" | "antigravity"
-export type CliOptions = { path: string | null; process_mode: AstraCodexProcessMode; idle_timeout_minutes: number; api_fallback: CliApiFallback | null }
-export type CliReport = { kind: CliKind; status: CliStatus; path: string | null; source: CliSource | null; version: string | null; reason: CliError | null }
+export type CliOptions = { profile: string | null; path: string | null; process_mode: AstraCodexProcessMode; idle_timeout_minutes: number; api_fallback: CliApiFallback | null }
+export type CliReport = { kind: CliKind; status: CliStatus; path: string | null; profile: string | null; source: CliSource | null; version: string | null; reason: CliError | null }
 export type CliSettings = { codex: CliOptions; claude: CliOptions; antigravity: CliOptions }
-export type CliSource = "manual" | "path" | "npm" | "pnpm" | "bun" | "vendor"
+export type CliSource = "manual" | "path" | "npm" | "pnpm" | "bun" | "vendor" | "vs_code"
 export type CliStatus = "not_found" | "found_not_runnable" | "found_not_signed_in" | "version_too_old" | "ready"
 export type CliSurface = "post_processing" | "astra"
 export type ClipboardHandling =
@@ -5839,6 +5914,7 @@ export type ExtensionStatus =
  * Server is starting up, status unknown
  */
 "unknown"
+export type FallbackStatus = { step_id: string; kind: string; available: boolean; remaining_ms: number | null; reason: CliError | null }
 export type FileTranscriptionChunkTraceEntry = { chunkIndex: number; startSecs: number; endSecs: number; durationSecs: number; reason: string }
 export type FileTranscriptionChunkingMode = "auto" | "off" | "custom"
 /**
@@ -6214,7 +6290,7 @@ export type RemoteSttSettings = { base_url: string; provider_preset?: string; al
  * This is intentionally opt-in and disabled by default.
  */
 unsafe_log_secrets?: boolean }
-export type RequestRoute = { route: string; provider: string; key_name: string | null; fallback_from: string | null; fallback_to: string | null; fallback_reason: CliError | null; error: CliError | null }
+export type RequestRoute = { route: string; provider: string; key_name: string | null; fallback_from: string | null; fallback_to: string | null; fallback_reason: CliError | null; error: CliError | null; attempted_routes: string[] }
 export type Retention = { owner: Owner; mode: AstraCodexProcessMode; minutes: number | null; deadline_ms: number | null }
 export type SaveNoteResult = { saved_in_app: boolean; file_name: string | null; file_path: string | null; copy_id: number }
 export type SavedNoteCopy = { id: number; note_id: string; created_at_ms: number; title: string; format: NoteFormat; is_internal: boolean; folder_path: string | null; file_name: string | null; file_path: string | null; unavailable: boolean; unreadable_error: string | null }
