@@ -117,8 +117,21 @@ impl DeviceInfo {
             device_uuid: device.device_uuid.clone(),
             memory_total: device.memory_total,
             index: device.index,
-            key: device_key(&device.kind, device.device_id.as_deref(), &device.name),
+            key: device_key(
+                &device.kind,
+                device.device_id.as_deref(),
+                device.device_uuid.as_deref(),
+                &device.name,
+            ),
         }
+    }
+
+    /// Match both current stable identities and keys stored before Vulkan
+    /// UUIDs were used. This keeps existing name-based settings valid without
+    /// rewriting them.
+    pub fn matches_persisted_key(&self, key: &str) -> bool {
+        self.key == key
+            || legacy_device_key(&self.kind, self.device_id.as_deref(), &self.name) == key
     }
 
     pub fn label(&self) -> &str {
@@ -134,10 +147,32 @@ impl DeviceInfo {
     }
 }
 
-/// Persistent device identity. Uses the backend's stable `device_id` where
-/// available and its name otherwise (Metal reports no id). Must stay
-/// byte-identical to what older versions stored in settings.
-pub fn device_key(kind: &str, device_id: Option<&str>, name: &str) -> String {
+/// Persistent device identity. Keep PCI IDs byte-identical to keys stored by
+/// older versions. Vulkan UUIDs provide the next stable identity when PCI is
+/// unavailable; names remain the fallback for other devices or missing UUIDs.
+pub fn device_key(
+    kind: &str,
+    device_id: Option<&str>,
+    device_uuid: Option<&str>,
+    name: &str,
+) -> String {
+    let (identity_kind, identity) = if let Some(device_id) = device_id {
+        ("id", device_id)
+    } else if kind == "vulkan" {
+        device_uuid
+            .filter(|uuid| !uuid.is_empty())
+            .map(|uuid| ("uuid", uuid))
+            .unwrap_or(("name", name))
+    } else {
+        ("name", name)
+    };
+    serde_json::to_string(&(kind, identity_kind, identity))
+        .expect("transcribe device identity is always JSON serializable")
+}
+
+/// The previous key format, retained only for matching settings that already
+/// contain a name-based identity.
+fn legacy_device_key(kind: &str, device_id: Option<&str>, name: &str) -> String {
     let (identity_kind, identity) = match device_id {
         Some(device_id) => ("id", device_id),
         None => ("name", name),
@@ -307,12 +342,75 @@ mod tests {
     #[test]
     fn device_key_matches_legacy_format() {
         assert_eq!(
-            device_key("metal", None, "Metal"),
+            device_key("metal", None, None, "Metal"),
             r#"["metal","name","Metal"]"#
         );
         assert_eq!(
-            device_key("vulkan", Some("0000:01:00.0"), "Vulkan0"),
+            device_key("vulkan", Some("0000:01:00.0"), Some("abc"), "Vulkan0"),
             r#"["vulkan","id","0000:01:00.0"]"#
+        );
+    }
+
+    fn vulkan_device(
+        name: &str,
+        device_id: Option<&str>,
+        uuid: Option<&str>,
+        index: usize,
+    ) -> DeviceInfo {
+        DeviceInfo {
+            name: name.to_string(),
+            description: name.to_string(),
+            kind: "vulkan".to_string(),
+            device_type: DeviceType::Gpu,
+            device_id: device_id.map(str::to_string),
+            device_uuid: uuid.map(str::to_string),
+            memory_total: 0,
+            index: Some(index),
+            key: device_key("vulkan", device_id, uuid, name),
+        }
+    }
+
+    #[test]
+    fn vulkan_uuid_key_survives_device_registry_reordering() {
+        let selected = "11111111-2222-3333-4444-555555555555";
+        let other = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+        let first = vulkan_device("Vulkan0", None, Some(selected), 0);
+        let second = vulkan_device("Vulkan1", None, Some(other), 1);
+        let persisted_key = first.key.clone();
+
+        let reordered = [
+            vulkan_device("Vulkan0", None, Some(other), 0),
+            vulkan_device("Vulkan1", None, Some(selected), 1),
+        ];
+        let resolved = reordered
+            .iter()
+            .find(|device| device.matches_persisted_key(&persisted_key))
+            .unwrap();
+
+        assert_eq!(resolved.device_uuid.as_deref(), Some(selected));
+        assert_ne!(resolved.index, first.index);
+        assert_ne!(second.device_uuid, resolved.device_uuid);
+    }
+
+    #[test]
+    fn vulkan_without_uuid_keeps_name_key_and_matches_old_selection() {
+        let device = vulkan_device("Vulkan0", None, None, 0);
+        assert_eq!(device.key, r#"["vulkan","name","Vulkan0"]"#);
+        assert!(device.matches_persisted_key(r#"["vulkan","name","Vulkan0"]"#));
+    }
+
+    #[test]
+    fn vulkan_uuid_key_still_matches_existing_name_setting() {
+        let device = vulkan_device(
+            "Vulkan0",
+            None,
+            Some("11111111-2222-3333-4444-555555555555"),
+            3,
+        );
+        assert!(device.matches_persisted_key(r#"["vulkan","name","Vulkan0"]"#));
+        assert_eq!(
+            device.key,
+            r#"["vulkan","uuid","11111111-2222-3333-4444-555555555555"]"#
         );
     }
 

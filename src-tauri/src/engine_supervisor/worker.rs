@@ -292,7 +292,7 @@ fn load(
         DeviceSelector::Key(key) => {
             let found = transcribe_cpp::devices().into_iter().find(|d| {
                 let info = DeviceInfo::from_device(d);
-                info.is_gpu() && info.key == key
+                info.is_gpu() && info.matches_persisted_key(&key)
             });
             if found.is_none() {
                 warn!(

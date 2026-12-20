@@ -4088,7 +4088,7 @@ fn cached_gpu_devices() -> Vec<GpuDeviceOption> {
         .into_iter()
         .filter(is_transcribe_cpp_gpu_device)
         .map(|device| GpuDeviceOption {
-            id: transcribe_device_key(&device),
+            id: device.key,
             name: if device.description.is_empty() { device.name } else { device.description },
             total_vram_mb: (device.memory_total / (1024 * 1024)) as usize,
         })
@@ -4107,15 +4107,6 @@ fn select_transcribe_cpp_backend_for_host(
         WhisperAcceleratorSetting::Cpu => Backend::Cpu,
         WhisperAcceleratorSetting::Auto | WhisperAcceleratorSetting::Gpu => Backend::Auto,
     }
-}
-
-fn transcribe_device_key(device: &DeviceInfo) -> String {
-    let (identity_kind, identity) = match device.device_id.as_deref() {
-        Some(device_id) => ("id", device_id),
-        None => ("name", device.name.as_str()),
-    };
-    serde_json::to_string(&(device.kind.as_str(), identity_kind, identity))
-        .expect("transcribe device identity is always JSON serializable")
 }
 
 fn transcribe_device_label(device: &DeviceInfo) -> String {
