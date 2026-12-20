@@ -3,7 +3,7 @@ use crate::managers::{history::RequestRoute, llm_operation::LlmOperationTracker,
     subscription_cli::catalog::{self, CliError}};
 use crate::settings::{get_settings, AppSettings, CliKind, LlmFeature, PostProcessProvider};
 use crate::url_security::canonical_llm_provider_base_url;
-use std::{sync::Arc, time::{Duration, Instant}};
+use std::{future::Future, sync::{Arc, atomic::{AtomicBool, Ordering}}, time::{Duration, Instant}};
 use tauri::{AppHandle, Manager};
 use tokio_util::sync::CancellationToken;
 
@@ -262,7 +262,7 @@ async fn http(req: &Request, route: &Route, key: String, sink: &mut (dyn Sink + 
 // frame resets inactivity. Neither frames nor retries renew the hard deadline.
 type Frame = Option<String>;
 
-async fn run_cli(app: impl DispatchSettings, req: Arc<Request>, ready: bool, pieces: tokio::sync::mpsc::Sender<Frame>)
+async fn run_cli(app: impl DispatchSettings, req: Arc<Request>, fallback_ready: Arc<AtomicBool>, pieces: tokio::sync::mpsc::Sender<Frame>)
     -> Result<Answer, CliError>
 {
     use crate::managers::subscription_cli::{child::StatusRunner, pool, codex::TextError, status, CHECKS};
@@ -298,7 +298,7 @@ async fn run_cli(app: impl DispatchSettings, req: Arc<Request>, ready: bool, pie
         answer
     } else {
         let (session, thread) = lease.text().map_err(|_| CliError::Unsafe)?;
-        let (content, first) = session.run_text(thread, &req.user, ready, req.stream, &pieces).await?;
+        let (content, first) = session.run_text(thread, &req.user, fallback_ready.load(Ordering::Acquire), req.stream, &pieces).await?;
         let model = session.thread_model.clone();
         pool::recycle(lease).await;
         (content, first, false, model)
@@ -310,6 +310,25 @@ async fn run_cli(app: impl DispatchSettings, req: Arc<Request>, ready: bool, pie
 struct Turn(tauri::async_runtime::JoinHandle<Result<Answer, CliError>>);
 impl Drop for Turn {
     fn drop(&mut self) { self.0.abort(); }
+}
+
+struct FallbackPreparation<T>(tokio::task::JoinHandle<Option<T>>);
+impl<T> Drop for FallbackPreparation<T> {
+    fn drop(&mut self) { self.0.abort(); }
+}
+impl<T> FallbackPreparation<T> {
+    fn spawn<F>(future: F, ready: Arc<AtomicBool>) -> Self
+    where F: Future<Output = Option<T>> + Send + 'static, T: Send + 'static {
+        Self(tokio::spawn(async move {
+            let result = future.await;
+            ready.store(result.is_some(), Ordering::Release);
+            result
+        }))
+    }
+
+    async fn wait(&mut self) -> Option<T> {
+        (&mut self.0).await.ok().flatten()
+    }
 }
 
 async fn drain(mut rx: tokio::sync::mpsc::Receiver<Frame>, cancel: &CancellationToken,
@@ -344,18 +363,21 @@ async fn dispatch<S: DispatchSettings>(app: &S, s: &AppSettings, req: Arc<Reques
     let start = tokio::time::Instant::now();
     let deadline = start + Duration::from_secs(120);
     let prepare_by = start + Duration::from_secs(60);
-    let mut fallback = None;
-    if let Some(mut api) = resolve_fallback(s, k) {
-        if let Ok(Ok(key)) = tokio::time::timeout_at(prepare_by, credential::<S>(s, &mut api, LlmFeature::PostProcessing)).await {
-            if ready(&api.provider, &key) { fallback = Some((api, key)); }
-        }
-    }
+    let fallback_ready = Arc::new(AtomicBool::new(false));
+    let mut fallback = resolve_fallback(s, k).map(|mut api| {
+        let settings = s.clone();
+        FallbackPreparation::spawn(async move {
+            let key = tokio::time::timeout_at(prepare_by,
+                credential::<S>(&settings, &mut api, LlmFeature::PostProcessing)).await.ok()?.ok()?;
+            ready(&api.provider, &key).then_some((api, key))
+        }, fallback_ready.clone())
+    });
     if !catalog::allowed(&app.current(), k) { return Err(route.fail(CliError::Disabled, None)); }
     if req.cancel.is_cancelled() { return Err(route.fail(CliError::Cancelled, None)); }
     let attempt = async {
         if tokio::time::Instant::now() >= prepare_by { return Err(CliError::Timeout); }
         let (tx, rx) = tokio::sync::mpsc::channel(16);
-        let mut turn = Turn(tauri::async_runtime::spawn(run_cli(app.clone(), req.clone(), fallback.is_some(), tx)));
+        let mut turn = Turn(tauri::async_runtime::spawn(run_cli(app.clone(), req.clone(), fallback_ready.clone(), tx)));
         drain(rx, &req.cancel, sink, prepare_by).await?;
         (&mut turn.0).await.map_err(|_| CliError::Protocol)?
     };
@@ -364,10 +386,11 @@ async fn dispatch<S: DispatchSettings>(app: &S, s: &AppSettings, req: Arc<Reques
         Ok(answer) => return Ok(answer),
         Err(code) => code,
     };
-    let Some((mut api, initial_key)) = fallback else { return Err(route.fail(code, None)); };
     if !may_retry(code, sink.committed(), req.cancel.is_cancelled()) {
         return Err(route.fail(code, None));
     }
+    let Some(preparation) = fallback.as_mut() else { return Err(route.fail(code, None)); };
+    let Some((mut api, initial_key)) = preparation.wait().await else { return Err(route.fail(code, None)); };
     // Never replay a request with a removed key or charge a newly selected account.
     let retry_deadline = tokio::time::Instant::now() + Duration::from_secs(120);
     let key = tokio::time::timeout_at(retry_deadline,
@@ -507,6 +530,37 @@ mod tests {
             assert_eq!(result, Err(CliError::Timeout));
             assert_eq!(start.elapsed(), Duration::from_secs(seconds));
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn fallback_key_preparation_does_not_consume_cli_startup_time() {
+        let start = tokio::time::Instant::now();
+        let ready = Arc::new(AtomicBool::new(false));
+        let mut fallback = FallbackPreparation::spawn(async {
+            tokio::time::sleep(Duration::from_secs(60)).await;
+            Some("initial key")
+        }, ready.clone());
+
+        let (tx, rx) = tokio::sync::mpsc::channel(1);
+        let cli_started = Arc::new(AtomicBool::new(false));
+        let observed_start = cli_started.clone();
+        let cli = async move {
+            observed_start.store(true, Ordering::Release);
+            tokio::time::sleep(Duration::from_secs(59)).await;
+            tx.send(Some("primary CLI started".into())).await.unwrap();
+        };
+        let cancel = CancellationToken::new();
+        let mut sink = Collect;
+        let drain = drain(rx, &cancel, &mut sink, start + Duration::from_secs(60));
+        let (result, ()) = tokio::join!(drain, cli);
+
+        assert_eq!(result, Ok(()));
+        assert!(cli_started.load(Ordering::Acquire));
+        assert!(!ready.load(Ordering::Acquire));
+        assert_eq!(start.elapsed(), Duration::from_secs(59));
+        assert_eq!(fallback.wait().await, Some("initial key"));
+        assert!(ready.load(Ordering::Acquire));
+        assert_eq!(start.elapsed(), Duration::from_secs(60));
     }
 
     #[tokio::test]
