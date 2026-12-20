@@ -321,7 +321,17 @@
         "gpuDevice": {
           "title": "Urządzenie GPU",
           "description": "Wybierz GPU do inferencji Whisper. Auto wybiera dedykowany GPU.",
-          "auto": "Auto"
+          "auto": "Auto",
+          "identifiers": "Identyfikatory GPU",
+          "deviceId": "ID urządzenia",
+          "legacyId": "Poprzednie ID",
+          "uuid": "UUID",
+          "pciId": "PCI ID",
+          "showDetails": "Pokaż identyfikatory GPU",
+          "closeDetails": "Zamknij identyfikatory",
+          "copy": "Kopiuj: {{label}}",
+          "copied": "Skopiowano: {{label}}",
+          "copyFailed": "Nie udało się skopiować: {{label}}"
         }
       },
       "typingTool": {

@@ -321,7 +321,17 @@
         "gpuDevice": {
           "title": "GPUデバイス",
           "description": "Whisper推論に使用するGPUを選択します。自動は専用GPUを選択します。",
-          "auto": "自動"
+          "auto": "自動",
+          "identifiers": "GPU 識別情報",
+          "deviceId": "デバイス ID",
+          "legacyId": "旧 ID",
+          "uuid": "UUID",
+          "pciId": "PCI ID",
+          "showDetails": "GPU 識別情報を表示",
+          "closeDetails": "識別情報を閉じる",
+          "copy": "{{label}}をコピー",
+          "copied": "{{label}}をコピーしました",
+          "copyFailed": "{{label}}をコピーできませんでした"
         }
       },
       "typingTool": {

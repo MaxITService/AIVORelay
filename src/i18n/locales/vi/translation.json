@@ -322,7 +322,17 @@
         "gpuDevice": {
           "title": "Thiết bị GPU",
           "description": "Chọn GPU để sử dụng cho suy luận Whisper. Tự động chọn GPU chuyên dụng.",
-          "auto": "Tự động"
+          "auto": "Tự động",
+          "identifiers": "Mã định danh GPU",
+          "deviceId": "ID thiết bị",
+          "legacyId": "ID cũ",
+          "uuid": "UUID",
+          "pciId": "PCI ID",
+          "showDetails": "Hiển thị mã định danh GPU",
+          "closeDetails": "Đóng mã định danh",
+          "copy": "Sao chép {{label}}",
+          "copied": "Đã sao chép {{label}}",
+          "copyFailed": "Không thể sao chép {{label}}"
         }
       },
       "typingTool": {

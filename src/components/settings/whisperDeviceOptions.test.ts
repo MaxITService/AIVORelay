@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import type { GpuDeviceOption } from "@/bindings";
 import { displayedWhisperValue, whisperGpuOption } from "./whisperDeviceOptions";
 
 const amdUuid = "11111111-2222-3333-4444-555555555555";
@@ -56,5 +57,42 @@ describe("displayedWhisperValue", () => {
     expect(displayedWhisperValue(options, "cpu")).toBe("cpu");
     expect(displayedWhisperValue([cpu], `gpu:${amd.id}`)).toBe("cpu");
     expect(displayedWhisperValue([], `gpu:${amd.id}`)).toBeNull();
+  });
+});
+
+function gpu(overrides: Partial<GpuDeviceOption> = {}): GpuDeviceOption {
+  return {
+    id: "device-0",
+    legacy_id: "old-device-0",
+    device_uuid: null,
+    pci_id: null,
+    name: "NVIDIA GeForce RTX 4090",
+    total_vram_mb: 24576,
+    ...overrides,
+  };
+}
+
+describe("Whisper GPU dropdown options", () => {
+  it("preserves the card name and VRAM in the option label", () => {
+    const option = whisperGpuOption(gpu());
+    expect(option.label).toBe("NVIDIA GeForce RTX 4090 (24.0 GB)");
+  });
+
+  it("adds only a distinguishing compact identifier for otherwise identical cards", () => {
+    const first = gpu({ pci_id: "0000:01:00.0" });
+    const second = gpu({ id: "device-1", legacy_id: "old-device-1", pci_id: "0000:02:00.0" });
+    const choices = [
+      whisperGpuOption(first, [first, second]),
+      whisperGpuOption(second, [first, second]),
+    ];
+    expect(choices[0].label).toBe("NVIDIA GeForce RTX 4090 (24.0 GB) · PCI …01:00.0");
+    expect(choices[1].label).toBe("NVIDIA GeForce RTX 4090 (24.0 GB) · PCI …02:00.0");
+  });
+
+  it("keeps canonical and legacy values available to the existing selection matcher", () => {
+    const option = whisperGpuOption(gpu());
+    expect(option.value).toBe("gpu:device-0");
+    expect(option.legacyValue).toBe("gpu:old-device-0");
+    expect(displayedWhisperValue([option], "gpu:old-device-0")).toBe("gpu:device-0");
   });
 });

@@ -341,7 +341,17 @@
         "gpuDevice": {
           "title": "GPU Aygıtı",
           "description": "Whisper çıkarımı için hangi GPU'nun kullanılacağını seçin. Otomatik, özel GPU'yu seçer.",
-          "auto": "Otomatik"
+          "auto": "Otomatik",
+          "identifiers": "GPU tanımlayıcıları",
+          "deviceId": "Aygıt kimliği",
+          "legacyId": "Eski kimlik",
+          "uuid": "UUID",
+          "pciId": "PCI ID",
+          "showDetails": "GPU tanımlayıcılarını göster",
+          "closeDetails": "Tanımlayıcıları kapat",
+          "copy": "{{label}} kopyala",
+          "copied": "{{label}} kopyalandı",
+          "copyFailed": "{{label}} kopyalanamadı"
         }
       },
       "typingTool": {

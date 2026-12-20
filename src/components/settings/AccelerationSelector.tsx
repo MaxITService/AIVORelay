@@ -3,11 +3,13 @@ import { useTranslation } from "react-i18next";
 import { useSettings } from "../../hooks/useSettings";
 import { commands } from "@/bindings";
 import type {
+  GpuDeviceOption,
   OrtAcceleratorSetting,
   WhisperAcceleratorSetting,
 } from "@/bindings";
 import { Dropdown, type DropdownOption } from "../ui/Dropdown";
 import { SettingContainer } from "../ui/SettingContainer";
+import { GpuDeviceDetails } from "./GpuDeviceDetails";
 import {
   displayedWhisperValue,
   whisperGpuOption,
@@ -54,6 +56,7 @@ export const AccelerationSelector: FC<AccelerationSelectorProps> = ({
   const { t } = useTranslation();
   const { getSetting, updateSetting, isUpdating } = useSettings();
   const [whisperOptions, setWhisperOptions] = useState<WhisperOption[]>([]);
+  const [gpuDevices, setGpuDevices] = useState<GpuDeviceOption[]>([]);
   const [ortOptions, setOrtOptions] = useState<DropdownOption[]>([]);
 
   useEffect(() => {
@@ -67,9 +70,14 @@ export const AccelerationSelector: FC<AccelerationSelectorProps> = ({
       }
 
       if (available.whisper.includes("gpu")) {
+        setGpuDevices(available.gpu_devices);
         for (const device of available.gpu_devices) {
-          nextWhisperOptions.push(whisperGpuOption(device));
+          nextWhisperOptions.push(
+            whisperGpuOption(device, available.gpu_devices),
+          );
         }
+      } else {
+        setGpuDevices([]);
       }
 
       if (available.whisper.includes("cpu")) {
@@ -99,6 +107,12 @@ export const AccelerationSelector: FC<AccelerationSelectorProps> = ({
     currentGpuDevice as string | null,
   );
   const displayedWhisper = displayedWhisperValue(whisperOptions, currentWhisper);
+  const selectedGpuDetails =
+    currentAccelerator === "gpu" &&
+    currentGpuDevice !== null &&
+    displayedWhisper?.startsWith("gpu:")
+    ? gpuDevices.find((device) => `gpu:${device.id}` === displayedWhisper)
+    : undefined;
   const currentOrt = getSetting("ort_accelerator") ?? "auto";
 
   const handleWhisperChange = async (value: string) => {
@@ -111,7 +125,12 @@ export const AccelerationSelector: FC<AccelerationSelectorProps> = ({
     <>
       <SettingContainer
         id="settings-whisper-acceleration"
-        title={t("settings.advanced.acceleration.whisper.title")}
+        title={
+          <span className="inline-flex items-center gap-1.5">
+            {t("settings.advanced.acceleration.whisper.title")}
+            {selectedGpuDetails && <GpuDeviceDetails device={selectedGpuDetails} />}
+          </span>
+        }
         description={t("settings.advanced.acceleration.whisper.description")}
         descriptionMode={descriptionMode}
         grouped={grouped}

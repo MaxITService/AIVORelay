@@ -4283,7 +4283,17 @@
         "gpuDevice": {
           "title": "GPU 设备",
           "description": "选择用于 Whisper 推理的 GPU。自动模式会选择独立 GPU。",
-          "auto": "自动"
+          "auto": "自动",
+          "identifiers": "GPU 标识符",
+          "deviceId": "设备 ID",
+          "legacyId": "旧 ID",
+          "uuid": "UUID",
+          "pciId": "PCI ID",
+          "showDetails": "显示 GPU 标识符",
+          "closeDetails": "关闭标识符",
+          "copy": "复制{{label}}",
+          "copied": "已复制{{label}}",
+          "copyFailed": "无法复制{{label}}"
         }
       },
       "lazyStreamClose": {

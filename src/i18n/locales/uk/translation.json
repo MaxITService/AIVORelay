@@ -321,7 +321,17 @@
         "gpuDevice": {
           "title": "Пристрій GPU",
           "description": "Виберіть GPU для інференсу Whisper. Автоматично обирає виділений GPU.",
-          "auto": "Авто"
+          "auto": "Авто",
+          "identifiers": "Ідентифікатори GPU",
+          "deviceId": "ID пристрою",
+          "legacyId": "Попередній ID",
+          "uuid": "UUID",
+          "pciId": "PCI ID",
+          "showDetails": "Показати ідентифікатори GPU",
+          "closeDetails": "Закрити ідентифікатори",
+          "copy": "Копіювати {{label}}",
+          "copied": "Скопійовано: {{label}}",
+          "copyFailed": "Не вдалося скопіювати: {{label}}"
         }
       },
       "typingTool": {

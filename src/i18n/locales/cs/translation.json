@@ -321,7 +321,17 @@
         "gpuDevice": {
           "title": "GPU zařízení",
           "description": "Vyberte, který GPU použít pro Whisper. Automaticky vybere dedikovaný GPU.",
-          "auto": "Automaticky"
+          "auto": "Automaticky",
+          "identifiers": "Identifikátory GPU",
+          "deviceId": "ID zařízení",
+          "legacyId": "Starší ID",
+          "uuid": "UUID",
+          "pciId": "PCI ID",
+          "showDetails": "Zobrazit identifikátory GPU",
+          "closeDetails": "Zavřít podrobnosti",
+          "copy": "Kopírovat {{label}}",
+          "copied": "{{label}} zkopírováno",
+          "copyFailed": "Nepodařilo se zkopírovat {{label}}"
         }
       },
       "typingTool": {

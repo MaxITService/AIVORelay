@@ -4021,7 +4021,17 @@
         "gpuDevice": {
           "title": "Устройство GPU",
           "description": "Выберите GPU для инференса Whisper. Авто выбирает выделенный GPU.",
-          "auto": "Авто"
+          "auto": "Авто",
+          "identifiers": "Идентификаторы GPU",
+          "deviceId": "ID устройства",
+          "legacyId": "Прежний ID",
+          "uuid": "UUID",
+          "pciId": "PCI ID",
+          "showDetails": "Показать идентификаторы GPU",
+          "closeDetails": "Закрыть идентификаторы",
+          "copy": "Копировать {{label}}",
+          "copied": "Скопировано: {{label}}",
+          "copyFailed": "Не удалось скопировать: {{label}}"
         }
       },
       "typingTool": {
