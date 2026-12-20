@@ -28,6 +28,7 @@ pub(crate) mod provider_error;
 pub(crate) mod astra_stt;
 pub mod remote_stt;
 pub mod remote_stt_keys;
+mod realtime_audio;
 pub mod reson8_realtime;
 pub mod send_selected_text_history;
 pub mod soniox_realtime;

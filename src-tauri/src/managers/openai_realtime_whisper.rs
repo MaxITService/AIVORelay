@@ -78,18 +78,16 @@ struct SessionParams {
 
 pub struct OpenAiRealtimeWhisperManager {
     app_handle: AppHandle,
-    active_session: Mutex<Option<ActiveSession>>,
+    active_session: Mutex<super::realtime_audio::RealtimeAudio<ActiveSession>>,
     session_params: Mutex<Option<SessionParams>>,
-    pending_audio: Mutex<Vec<Vec<u8>>>,
 }
 
 impl OpenAiRealtimeWhisperManager {
     pub fn new(app_handle: &AppHandle) -> Result<Self> {
         Ok(Self {
             app_handle: app_handle.clone(),
-            active_session: Mutex::new(None),
+            active_session: Mutex::new(super::realtime_audio::RealtimeAudio::new()),
             session_params: Mutex::new(None),
-            pending_audio: Mutex::new(Vec::new()),
         })
     }
 
@@ -194,7 +192,7 @@ impl OpenAiRealtimeWhisperManager {
         }
 
         let mut active_session_guard = self.active_session.lock();
-        if active_session_guard.is_some() {
+        if active_session_guard.active.is_some() {
             return Err(anyhow!(
                 "OpenAI Realtime Whisper session is already active for this profile"
             ));
@@ -331,18 +329,8 @@ impl OpenAiRealtimeWhisperManager {
             final_text,
             join_handle,
         };
-        *active_session_guard = Some(active);
+        active_session_guard.publish(active, &session_audio_tx);
         drop(active_session_guard);
-
-        let buffered = {
-            let mut guard = self.pending_audio.lock();
-            std::mem::take(&mut *guard)
-        };
-        for chunk in buffered {
-            if session_audio_tx.try_send(chunk).is_err() {
-                break;
-            }
-        }
 
         if binding_id != crate::actions::LIVE_SOUND_TRANSCRIPTION_BINDING_ID {
             let preserve_existing_preview =
@@ -362,7 +350,7 @@ impl OpenAiRealtimeWhisperManager {
     }
 
     pub fn has_active_session(&self) -> bool {
-        self.active_session.lock().is_some()
+        self.active_session.lock().active.is_some()
     }
 
     pub async fn transcribe_flattened(
@@ -865,23 +853,8 @@ impl OpenAiRealtimeWhisperManager {
     }
 
     pub fn push_audio_frame(&self, frame_16khz_mono: Vec<f32>) {
-        let sender = self
-            .active_session
-            .lock()
-            .as_ref()
-            .map(|session| session.audio_tx.clone());
-
         let bytes = resample_16khz_f32_to_24khz_pcm16(&frame_16khz_mono);
-        let Some(sender) = sender else {
-            let mut pending = self.pending_audio.lock();
-            if pending.len() > AUDIO_QUEUE_CAPACITY {
-                let _ = pending.remove(0);
-            }
-            pending.push(bytes);
-            return;
-        };
-
-        if let Err(e) = sender.try_send(bytes) {
+        if let Err(e) = self.active_session.lock().push(bytes, AUDIO_QUEUE_CAPACITY, |session| &session.audio_tx) {
             match e {
                 mpsc::error::TrySendError::Full(_) => {
                     debug!("OpenAI Realtime Whisper audio queue is full; dropping one audio chunk");
@@ -1007,7 +980,6 @@ impl OpenAiRealtimeWhisperManager {
                 session.binding_id
             );
         }
-        self.pending_audio.lock().clear();
         hide_preview_if_needed(cancelled_binding_id.as_deref());
     }
 }
