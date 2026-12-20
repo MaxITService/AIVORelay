@@ -1,4 +1,8 @@
 {
+  "shortcutHoldThreshold": {
+    "title": "Práh podržení (ms)",
+    "description": "Minimální doba stisku, která se považuje za podržení v automatickém režimu nebo při sdílení zkratky dvěma profily. Rozsah 50–1000 ms, výchozí hodnota 300 ms."
+  },
   "modelCleanup": {
     "remaining": "Soubory zůstávají",
     "unknownSize": "Nezměřeno",
@@ -177,7 +181,7 @@
         "description": "Podržte pro nahrávání, uvolněte pro zastavení",
         "moreOptions": "Další možnosti",
         "autoLabel": "Automaticky: klepnutí / podržení",
-        "autoDescription": "Nahrávání začne okamžitě. Uvolněte do 300 ms, aby pokračovalo do dalšího stisku, nebo klávesu držte a uvolněním nahrávání zastavte."
+        "autoDescription": "Nahrávání začne okamžitě. Uvolněte do {{holdMs}} ms, aby pokračovalo do dalšího stisku, nebo klávesu držte a uvolněním nahrávání zastavte."
       }
     },
     "sound": {

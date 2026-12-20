@@ -4088,6 +4088,8 @@ pub struct AppSettings {
     pub auto_shortcut_activation: bool,
     #[serde(default)]
     pub allow_shared_profile_shortcuts: bool,
+    #[serde(default = "default_shortcut_hold_threshold_ms")]
+    pub shortcut_hold_threshold_ms: u32,
     #[serde(default)]
     pub preview_output_only_enabled: bool,
     pub audio_feedback: bool,
@@ -6163,6 +6165,10 @@ fn default_gemini_early_finalization_delay_ms() -> u32 {
     500
 }
 
+fn default_shortcut_hold_threshold_ms() -> u32 {
+    300
+}
+
 fn default_dictation_quick_tap_threshold_ms() -> u32 {
     500
 }
@@ -6876,6 +6882,7 @@ pub fn get_default_settings() -> AppSettings {
         push_to_talk: true,
         auto_shortcut_activation: false,
         allow_shared_profile_shortcuts: false,
+        shortcut_hold_threshold_ms: default_shortcut_hold_threshold_ms(),
         preview_output_only_enabled: false,
         audio_feedback: false,
         result_ready_audio_feedback: false,
@@ -8384,6 +8391,13 @@ pub fn notes_enabled(settings: &AppSettings) -> bool {
 
 fn repair_runtime_settings(settings: &mut AppSettings) -> bool {
     let mut changed = false;
+
+    // Leave room for startup in the shared shortcut's two-second audio buffer.
+    let threshold = settings.shortcut_hold_threshold_ms.clamp(50, 1000);
+    if settings.shortcut_hold_threshold_ms != threshold {
+        settings.shortcut_hold_threshold_ms = threshold;
+        changed = true;
+    }
 
     if settings.beta_notes_enabled && !crate::distribution::allows_experimental_notes() {
         settings.beta_notes_enabled = false;
@@ -10136,6 +10150,17 @@ mod tests {
         assert!(!settings.local_preview_auto_flush_enabled);
         assert_eq!(settings.local_preview_auto_flush_interval_ms, 2345);
         assert_eq!(settings.local_preview_auto_flush_overlap_ms, 321);
+    }
+
+    #[test]
+    fn shortcut_hold_threshold_defaults_to_300_and_bounds_custom_values() {
+        let mut settings = get_default_settings();
+        assert_eq!(settings.shortcut_hold_threshold_ms, 300);
+        for (value, expected) in [(0, 50), (175, 175), (1001, 1000)] {
+            settings.shortcut_hold_threshold_ms = value;
+            repair_runtime_settings(&mut settings);
+            assert_eq!(settings.shortcut_hold_threshold_ms, expected);
+        }
     }
 
     #[test]

@@ -1,4 +1,8 @@
 {
+  "shortcutHoldThreshold": {
+    "title": "Umbral de pulsación larga (ms)",
+    "description": "Tiempo mínimo para que una pulsación se considere larga en modo automático o cuando dos perfiles comparten un atajo. De 50 a 1000 ms, con 300 ms por defecto."
+  },
   "modelCleanup": {
     "remaining": "Quedan archivos",
     "unknownSize": "Sin medir",
@@ -177,7 +181,7 @@
         "description": "Mantén presionado para grabar, suelta para detener",
         "moreOptions": "Más opciones",
         "autoLabel": "Automático: pulsar / mantener",
-        "autoDescription": "La grabación comienza de inmediato. Suelta antes de 300 ms para que continúe hasta la siguiente pulsación, o mantén presionado y suelta para detenerla."
+        "autoDescription": "La grabación comienza de inmediato. Suelta antes de {{holdMs}} ms para que continúe hasta la siguiente pulsación, o mantén presionado y suelta para detenerla."
       }
     },
     "sound": {

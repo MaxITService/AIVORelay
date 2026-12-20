@@ -1,4 +1,8 @@
 {
+  "shortcutHoldThreshold": {
+    "title": "Schwelle für langes Drücken (ms)",
+    "description": "So lange muss die Taste im Automatikmodus oder bei einem gemeinsamen Tastenkürzel für zwei Profile gedrückt bleiben, damit der Druck als lang gilt. 50–1000 ms, standardmäßig 300 ms."
+  },
   "modelCleanup": {
     "remaining": "Dateien verbleiben",
     "unknownSize": "Nicht gemessen",
@@ -177,7 +181,7 @@
         "description": "Gedrückt halten zum Aufnehmen, loslassen zum Stoppen",
         "moreOptions": "Weitere Optionen",
         "autoLabel": "Automatisch: Tippen / Halten",
-        "autoDescription": "Die Aufnahme startet sofort. Innerhalb von 300 ms loslassen, damit sie bis zum nächsten Drücken weiterläuft, oder gedrückt halten und zum Stoppen loslassen."
+        "autoDescription": "Die Aufnahme startet sofort. Innerhalb von {{holdMs}} ms loslassen, damit sie bis zum nächsten Drücken weiterläuft, oder gedrückt halten und zum Stoppen loslassen."
       }
     },
     "sound": {

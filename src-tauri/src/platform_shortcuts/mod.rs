@@ -619,11 +619,14 @@ pub(crate) fn is_transcribe_binding(binding: &str) -> bool {
     binding == "transcribe" || binding.starts_with("transcribe_")
 }
 
-pub(crate) fn send_input(app: &AppHandle, binding: &str, source: &str, pressed: bool, ptt: bool, auto: bool, shared: Option<(String, &crate::settings::AppSettings, Instant)>) {
+pub(crate) fn send_input(
+    app: &AppHandle, binding: &str, source: &str, pressed: bool, ptt: bool, auto: bool,
+    hold_threshold: Duration, shared: Option<(String, &crate::settings::AppSettings, Instant)>,
+) {
     let mode = activation_mode(ptt, auto);
     let input = QueuedInput { received_at: Instant::now(), event: InputEvent {
         binding_id: binding.into(), hotkey_string: source.into(), is_pressed: pressed,
-        mode, hold_threshold: Duration::from_millis(300), external: false } };
+        mode, hold_threshold, external: false } };
     // Check arrival as well as execution: an event rejected as busy must not
     // become a fresh start just because the executor reads it after drain.
     // With the queue on, a press during processing is admitted and remembered.
@@ -1193,6 +1196,22 @@ mod tests {
     }
 
     #[test]
+    fn hold_or_toggle_uses_the_threshold_captured_on_key_down() {
+        let mode = ShortcutActivation::HoldOrToggle;
+        let base = Instant::now();
+        for elapsed in [174, 175, 176] {
+            let mut runtime = RuntimeState::new();
+            let mut press = key(true, mode, base);
+            press.event.hold_threshold = ms(175);
+            assert!(matches!(send_key(&mut runtime, press, &Snapshot::Idle, false), Some(Effect::Start { .. })));
+            // The release carries the default 300 ms, as after a settings change.
+            let at = base + ms(elapsed);
+            let effect = send_key(&mut runtime, key(false, mode, at), &recording(1), false);
+            assert_eq!(runtime.machine.check_release(effect, at), if elapsed < 175 { None } else { stop() });
+        }
+    }
+
+    #[test]
     fn hold_or_toggle_restart_measures_the_hold_from_the_original_press() {
         let mode = ShortcutActivation::HoldOrToggle;
         let base = Instant::now();
@@ -1360,21 +1379,21 @@ mod tests {
 
 #[test]
 fn shared_shortcut_boundary() {
-    for ms in [299, 300, 301] {
+    for (threshold, ms) in [175, 300].into_iter().flat_map(|t| [(t, t - 1), (t, t), (t, t + 1)]) {
         let start = Instant::now();
         let end = start + Duration::from_millis(ms);
         let mut g = SharedGesture {
             press: None,
             down: QueuedInput { received_at: start, event: InputEvent {
                 binding_id: "hold".into(), hotkey_string: "F8".into(), is_pressed: true,
-                mode: ShortcutActivation::PushToTalk, hold_threshold: Duration::from_millis(300), external: false,
+                mode: ShortcutActivation::PushToTalk, hold_threshold: Duration::from_millis(threshold), external: false,
             }},
             toggle: "tap".into(), release: Some(end), dispatched: false, suppressed: false,
         };
         if !cfg!(target_os = "windows") { assert!(g.due(end).is_empty()); }
         let edges = g.due(end + RELEASE_GRACE);
         assert_eq!(edges.len(), 2);
-        assert_eq!(edges[0].event.binding_id, if ms < 300 { "tap" } else { "hold" });
+        assert_eq!(edges[0].event.binding_id, if ms < threshold { "tap" } else { "hold" });
         assert!(!edges[1].event.is_pressed);
         g.suppressed = true;
         assert!(g.due(end + RELEASE_GRACE).is_empty());

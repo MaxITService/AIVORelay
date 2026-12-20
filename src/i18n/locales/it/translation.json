@@ -1,4 +1,8 @@
 {
+  "shortcutHoldThreshold": {
+    "title": "Soglia di pressione prolungata (ms)",
+    "description": "Durata minima di una pressione prolungata in modalità automatica o quando due profili condividono una scorciatoia. Da 50 a 1000 ms, con 300 ms come valore predefinito."
+  },
   "modelCleanup": {
     "remaining": "Restano dei file",
     "unknownSize": "Non misurato",
@@ -177,7 +181,7 @@
         "description": "Tieni premuto per parlare, rilascia per interrompere",
         "moreOptions": "Altre opzioni",
         "autoLabel": "Automatico: tocco / pressione",
-        "autoDescription": "La registrazione inizia subito. Rilascia entro 300 ms per mantenerla attiva fino alla pressione successiva, oppure tieni premuto e rilascia per interromperla."
+        "autoDescription": "La registrazione inizia subito. Rilascia entro {{holdMs}} ms per mantenerla attiva fino alla pressione successiva, oppure tieni premuto e rilascia per interromperla."
       }
     },
     "sound": {

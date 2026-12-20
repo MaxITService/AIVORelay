@@ -53,7 +53,6 @@ const MIN_DECAPITALIZE_TIMEOUT_MS: u32 = 100;
 const MAX_DECAPITALIZE_TIMEOUT_MS: u32 = 60_000;
 const MIN_DECAPITALIZE_STANDARD_POST_MONITOR_MS: u32 = 0;
 const MAX_DECAPITALIZE_STANDARD_POST_MONITOR_MS: u32 = 60_000;
-const AUTO_SHORTCUT_HOLD_THRESHOLD: std::time::Duration = std::time::Duration::from_millis(300);
 const SONIOX_LIVE_PREVIEW_MIN_OPACITY_PERCENT: u8 = 35;
 const SONIOX_LIVE_PREVIEW_MAX_OPACITY_PERCENT: u8 = 100;
 const SONIOX_LIVE_PREVIEW_MIN_INTERIM_OPACITY_PERCENT: u8 = 20;
@@ -1093,9 +1092,11 @@ fn handle_shortcut_event_inner(
         _ => false,
     };
 
+    let hold_threshold = std::time::Duration::from_millis(settings.shortcut_hold_threshold_ms.into());
     if crate::platform_shortcuts::is_transcribe_binding(binding_id) {
         crate::platform_shortcuts::send_input(app, binding_id, shortcut_string, pressed,
-            use_push_to_talk, use_auto_shortcut_activation, shared.map(|toggle| (toggle, &settings, received_at)));
+            use_push_to_talk, use_auto_shortcut_activation, hold_threshold,
+            shared.map(|toggle| (toggle, &settings, received_at)));
         return;
     }
 
@@ -1208,7 +1209,7 @@ fn handle_shortcut_event_inner(
                     // engine from receiving keyup. Do not count that delay as
                     // physical hold time or a quick tap can stop immediately.
                     let held = recording_started_at.is_some_and(|started_at| {
-                        started_at.elapsed() >= AUTO_SHORTCUT_HOLD_THRESHOLD
+                        started_at.elapsed() >= hold_threshold
                     });
                     states
                         .active_toggles
@@ -1325,6 +1326,15 @@ pub fn change_allow_shared_profile_shortcuts(app: AppHandle, enabled: bool) -> R
         return Err("shared_shortcut_disable".into());
     }
     settings.allow_shared_profile_shortcuts = enabled;
+    settings::write_settings_checked(&app, settings)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn change_shortcut_hold_threshold_ms(app: AppHandle, value_ms: u32) -> Result<(), String> {
+    let _guard = settings::lock_settings_mutation("shortcut hold threshold")?;
+    let mut settings = get_settings(&app);
+    settings.shortcut_hold_threshold_ms = value_ms;
     settings::write_settings_checked(&app, settings)
 }
 

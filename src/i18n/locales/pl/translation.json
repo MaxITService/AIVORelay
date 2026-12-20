@@ -1,4 +1,8 @@
 {
+  "shortcutHoldThreshold": {
+    "title": "Próg przytrzymania (ms)",
+    "description": "Minimalny czas przytrzymania klawisza w trybie automatycznym lub gdy dwa profile używają tego samego skrótu. Od 50 do 1000 ms, domyślnie 300 ms."
+  },
   "modelCleanup": {
     "remaining": "Pozostały pliki",
     "unknownSize": "Nie zmierzono",
@@ -177,7 +181,7 @@
         "description": "Przytrzymaj, aby nagrywać, puść, aby zatrzymać",
         "moreOptions": "Więcej opcji",
         "autoLabel": "Automatycznie: stuknięcie / przytrzymanie",
-        "autoDescription": "Nagrywanie rozpoczyna się od razu. Puść w ciągu 300 ms, aby trwało do następnego naciśnięcia, albo przytrzymaj i puść, aby je zatrzymać."
+        "autoDescription": "Nagrywanie rozpoczyna się od razu. Puść w ciągu {{holdMs}} ms, aby trwało do następnego naciśnięcia, albo przytrzymaj i puść, aby je zatrzymać."
       }
     },
     "sound": {

@@ -20,6 +20,7 @@ import { LazyStreamClose } from "./LazyStreamClose";
 import { AirPodsMode } from "./AirPodsMode";
 import { RecordingBuffer } from "./RecordingBuffer";
 import { DictationQuickTapThreshold } from "./DictationQuickTapThreshold";
+import { CommittedNumberInput } from "../text-to-speech/CommittedNumberInput";
 import { ClamshellMicrophoneSelector } from "../ClamshellMicrophoneSelector";
 import { UpdateChecksToggle } from "../UpdateChecksToggle";
 import { ToggleSwitch } from "../../ui/ToggleSwitch";
@@ -44,6 +45,7 @@ export const DebugSettings: React.FC = () => {
   const [cliOptIn, setCliOptIn] = useState(false);
   useEffect(() => { void requiresOptIn().then(setCliOptIn).catch(() => {}); }, []);
   const isLinux = type() === "linux";
+  const holdMs = settings?.shortcut_hold_threshold_ms ?? 300;
   const isWindows = type() === "windows";
 
   // Modal states
@@ -257,16 +259,35 @@ export const DebugSettings: React.FC = () => {
             <ShortcutEngineSelector />
           </>
         )}
-        <ToggleSwitch
-          checked={settings?.allow_shared_profile_shortcuts ?? false}
-          isUpdating={isUpdating("allow_shared_profile_shortcuts")}
-          onChange={(enabled) => updateSetting("allow_shared_profile_shortcuts", enabled, { throwOnError: true })
-            .catch(error => { toast.error(shortcutMessage(error, t)); })}
-          label={t("sharedShortcut.title")}
-          description={t("sharedShortcut.description")}
-          descriptionMode="inline"
-          grouped
-        />
+        <div>
+          <ToggleSwitch
+            checked={settings?.allow_shared_profile_shortcuts ?? false}
+            isUpdating={isUpdating("allow_shared_profile_shortcuts")}
+            onChange={(enabled) => updateSetting("allow_shared_profile_shortcuts", enabled, { throwOnError: true })
+              .catch(error => { toast.error(shortcutMessage(error, t)); })}
+            label={t("sharedShortcut.title")}
+            description={t("sharedShortcut.description", { holdMs })}
+            descriptionMode="inline"
+            grouped
+          />
+          <SettingContainer
+            id="settings-shortcut-hold-threshold"
+            title={t("shortcutHoldThreshold.title")}
+            description={t("shortcutHoldThreshold.description")}
+            descriptionMode="inline"
+            grouped
+          >
+            <CommittedNumberInput
+              value={holdMs}
+              min={50}
+              max={1000}
+              onCommit={(value) => updateSetting("shortcut_hold_threshold_ms", value)}
+              disabled={isUpdating("shortcut_hold_threshold_ms")}
+              aria-label={t("shortcutHoldThreshold.title")}
+              className="w-24"
+            />
+          </SettingContainer>
+        </div>
       </SettingsGroup>
 
       <SettingsGroup title={t("settings.debug.tools.title")}>

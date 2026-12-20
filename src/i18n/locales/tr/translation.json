@@ -1,4 +1,8 @@
 {
+  "shortcutHoldThreshold": {
+    "title": "Basılı tutma eşiği (ms)",
+    "description": "Otomatik modda veya iki profil aynı kısayolu kullandığında tuşun basılı tutulmuş sayılması için gereken en kısa süre. 50–1000 ms arasında, varsayılan 300 ms."
+  },
   "modelCleanup": {
     "remaining": "Dosyalar kaldı",
     "unknownSize": "Ölçülmedi",
@@ -197,7 +201,7 @@
         "description": "Kaydetmek için basılı tutun, durdurmak için bırakın",
         "moreOptions": "Daha fazla seçenek",
         "autoLabel": "Otomatik: dokunma / basılı tutma",
-        "autoDescription": "Kayıt hemen başlar. Bir sonraki basışa kadar sürmesi için 300 ms içinde bırakın ya da basılı tutup durdurmak için bırakın."
+        "autoDescription": "Kayıt hemen başlar. Bir sonraki basışa kadar sürmesi için {{holdMs}} ms içinde bırakın ya da basılı tutup durdurmak için bırakın."
       }
     },
     "sound": {

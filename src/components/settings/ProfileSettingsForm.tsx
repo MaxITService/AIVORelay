@@ -1262,7 +1262,8 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                       <div className="mt-1 text-[11px] text-mid-gray leading-snug">
                         {t(
                           "settings.general.pushToTalk.autoDescription",
-                          "Recording starts immediately. Release within 300 ms to keep recording until the next press, or keep holding and release to stop.",
+                          "Recording starts immediately. Release before {{holdMs}} ms to keep recording until the next press, or keep holding and release to stop.",
+                          { holdMs: settings?.shortcut_hold_threshold_ms ?? 300 },
                         )}
                       </div>
                     </div>

@@ -1,4 +1,8 @@
 {
+  "shortcutHoldThreshold": {
+    "title": "Limite de pressão longa (ms)",
+    "description": "Tempo mínimo para considerar um toque como pressão longa no modo automático ou quando dois perfis compartilham um atalho. De 50 a 1000 ms, com 300 ms por padrão."
+  },
   "modelCleanup": {
     "remaining": "Restam arquivos",
     "unknownSize": "Não medido",
@@ -177,7 +181,7 @@
         "description": "Segure para gravar, solte para parar",
         "moreOptions": "Mais opções",
         "autoLabel": "Automático: toque / segurar",
-        "autoDescription": "A gravação começa imediatamente. Solte em até 300 ms para continuar até o próximo toque, ou mantenha pressionado e solte para parar."
+        "autoDescription": "A gravação começa imediatamente. Solte em até {{holdMs}} ms para continuar até o próximo toque, ou mantenha pressionado e solte para parar."
       }
     },
     "sound": {

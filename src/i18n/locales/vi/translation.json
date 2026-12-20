@@ -1,4 +1,8 @@
 {
+  "shortcutHoldThreshold": {
+    "title": "Ngưỡng nhấn giữ (ms)",
+    "description": "Thời gian nhấn tối thiểu để được tính là nhấn giữ ở chế độ tự động hoặc khi hai hồ sơ dùng chung phím tắt. Từ 50 đến 1000 ms, mặc định 300 ms."
+  },
   "modelCleanup": {
     "remaining": "Vẫn còn tệp",
     "unknownSize": "Chưa đo",
@@ -178,7 +182,7 @@
         "description": "Giữ để ghi âm, thả để dừng",
         "moreOptions": "Tùy chọn khác",
         "autoLabel": "Tự động: chạm / giữ",
-        "autoDescription": "Ghi âm bắt đầu ngay. Thả trong vòng 300 ms để tiếp tục ghi đến lần nhấn tiếp theo, hoặc giữ rồi thả để dừng."
+        "autoDescription": "Ghi âm bắt đầu ngay. Thả trong vòng {{holdMs}} ms để tiếp tục ghi đến lần nhấn tiếp theo, hoặc giữ rồi thả để dừng."
       }
     },
     "sound": {
