@@ -1295,8 +1295,11 @@ const RecordingOverlay: React.FC = () => {
           recordingSessionIdRef.current = null;
         }
 
-        // Sync language from settings each time overlay is shown
-        await syncLanguageFromSettings();
+        // Shared shortcuts show the arming pulse before a session exists.
+        // The actual recording event will sync the language after selection.
+        if (nextState !== "recording" || recordingSessionIdRef.current !== null) {
+          await syncLanguageFromSettings();
+        }
         if (presentationSequence !== overlayPresentationSequenceRef.current) {
           return;
         }

@@ -2541,6 +2541,32 @@ pub fn create_recording_overlay(app_handle: &AppHandle) {
     }
 }
 
+/// Owned by a shared key press until it dispatches or is abandoned.
+pub(crate) struct PendingRecordingOverlay {
+    app: AppHandle,
+    generation: u64,
+}
+
+impl Drop for PendingRecordingOverlay {
+    fn drop(&mut self) {
+        // A real recording or an error may already own the same window.
+        plus_overlay_state::run_recording_overlay_update(&self.app, self.generation, |app| {
+            hide_recording_overlay(app);
+        });
+    }
+}
+
+pub(crate) fn show_pending_recording_overlay(app: &AppHandle) -> Option<PendingRecordingOverlay> {
+    let settings = settings::get_settings(app);
+    if !settings.recording_overlay_enabled {
+        return None;
+    }
+    let generation = plus_overlay_state::invalidate_error_overlay_auto_hide();
+    let payload = build_overlay_state_payload("recording", &settings, None, false);
+    present_recording_overlay(app, generation, payload);
+    Some(PendingRecordingOverlay { app: app.clone(), generation })
+}
+
 /// Shows the recording overlay window after applying the latest layout/state.
 pub fn show_recording_overlay(
     app_handle: &AppHandle,
@@ -2564,6 +2590,10 @@ pub fn show_recording_overlay(
         allow_active_app_lookup,
     );
     payload.recording_session_id = Some(recording_session_id);
+    present_recording_overlay(app_handle, overlay_generation, payload);
+}
+
+fn present_recording_overlay(app_handle: &AppHandle, overlay_generation: u64, payload: OverlayStatePayload) {
     plus_overlay_state::run_recording_overlay_update(
         app_handle,
         overlay_generation,

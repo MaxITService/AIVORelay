@@ -26,6 +26,7 @@ pub(crate) struct SharedPress {
     operation: u64,
     cancellation: u64,
     audio: Option<PreRoll>,
+    _overlay: Option<crate::overlay::PendingRecordingOverlay>,
 }
 
 fn route(settings: &AppSettings, binding: &str) -> SttModelSelection {
@@ -59,12 +60,14 @@ impl SharedPress {
             operation: session_manager::upcoming_operation_id(),
             cancellation: CANCELLED.load(Ordering::Acquire),
             audio: None,
+            _overlay: None,
         }
     }
 
     pub(super) fn arm(&mut self, app: &AppHandle) {
         if self.admissible() {
             self.audio = app.state::<Arc<AudioRecordingManager>>().begin_preroll(self.operation);
+            self._overlay = crate::overlay::show_pending_recording_overlay(app);
         }
     }
 
