@@ -77,10 +77,12 @@ pub async fn check_subscription_cli(
             catalog::CliError::Disabled => "disabled".to_owned(),
             _ => "cancelled".to_owned(),
         })?;
-    if force && surface == CliSurface::PostProcessing
-        && report.status == crate::managers::subscription_cli::status::CliStatus::Ready
-    {
-        crate::managers::subscription_cli::pool::text_auth_restored(kind);
+    if force && report.status == crate::managers::subscription_cli::status::CliStatus::Ready {
+        use crate::managers::subscription_cli::pool::{auth_restored, Owner};
+        auth_restored(kind, match surface {
+            CliSurface::Astra => Owner::Astra,
+            CliSurface::PostProcessing => Owner::PostProcess,
+        });
     }
     Ok(report)
 }

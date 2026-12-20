@@ -376,6 +376,14 @@ impl Pool {
         self.active.values().any(|a| a.reason.owner == owner)
     }
 
+    fn auth_restored(&mut self, owner: Owner) {
+        match owner {
+            Owner::Astra => self.signed_out = false,
+            Owner::PostProcess => self.text_signed_out = false,
+        }
+        self.refill_failed = false;
+    }
+
     fn press(&mut self, owner: Owner) {
         if self.shut_down {
             return;
@@ -531,11 +539,8 @@ pub(crate) fn text_auth_failed(kind: CliKind) {
     state(kind, |p| p.text_signed_out = true);
 }
 
-pub(crate) fn text_auth_restored(kind: CliKind) {
-    state(kind, |p| {
-        p.text_signed_out = false;
-        p.refill_failed = false;
-    });
+pub(crate) fn auth_restored(kind: CliKind, owner: Owner) {
+    state(kind, |p| p.auth_restored(owner));
     reconcile(kind, None);
 }
 
@@ -1115,6 +1120,21 @@ mod tests {
         let cancel = pending.cancel.clone();
         drop(pending);
         assert!(cancel.is_cancelled());
+    }
+
+    #[test]
+    fn astra_recheck_recovers_failed_refills_without_undoing_stop_or_text_signout() {
+        let mut p = Pool::default();
+        p.configure(Astra, Always, true);
+        p.signed_out = true;
+        p.text_signed_out = true;
+        p.refill_failed = true;
+        assert!(!p.wants_idle());
+        p.auth_restored(Astra);
+        assert!(p.wants_idle() && !p.refill_failed && p.text_signed_out);
+        assert!(p.stop(None));
+        p.auth_restored(Astra);
+        assert!(!p.wants_idle());
     }
 
     #[test]
