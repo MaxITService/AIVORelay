@@ -548,58 +548,55 @@ const PostProcessingBenchmarkComponent: React.FC = () => {
                   key={itemKey}
                   className="overflow-hidden rounded-md border border-white/[0.06] bg-[#101010]/50"
                 >
-                  <button
-                    type="button"
-                    onClick={() => toggleItem(itemKey)}
-                    className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-white/[0.03] focus:outline-none focus:ring-2 focus:ring-[#ff4d8d]/35"
-                    aria-expanded={expanded}
-                  >
-                    <span className="grid min-w-0 flex-1 gap-1 text-xs sm:grid-cols-[1.2fr_1fr_0.8fr_1.1fr_0.8fr_0.7fr] sm:items-center">
-                      <span className="truncate font-semibold text-[#f5f5f5]">
-                        {item.model || t("settings.postProcessing.benchmark.result.noModel", "No model")}
+                  <div className="flex w-full items-center gap-1 pr-4 transition-colors hover:bg-white/[0.03]">
+                    <button
+                      type="button"
+                      onClick={() => toggleItem(itemKey)}
+                      className="flex min-w-0 flex-1 items-center justify-between gap-3 py-3 pl-4 text-left focus:outline-none focus:ring-2 focus:ring-[#ff4d8d]/35"
+                      aria-expanded={expanded}
+                    >
+                      <span className="grid min-w-0 flex-1 gap-1 text-xs sm:grid-cols-[1.2fr_1fr_0.8fr_1.1fr_0.8fr_0.7fr] sm:items-center">
+                        <span className="truncate font-semibold text-[#f5f5f5]">
+                          {item.model || t("settings.postProcessing.benchmark.result.noModel", "No model")}
+                        </span>
+                        <span className="truncate text-[#d8d8d8]">
+                          {item.provider_label || item.provider_id || t("settings.postProcessing.benchmark.result.unknownProvider", "Unknown")}
+                        </span>
+                        <span className="text-[#d8d8d8]">
+                          {formatBenchmarkDuration(item.duration_ms)}
+                        </span>
+                        <span className="text-[#d8d8d8]">
+                          {formatBenchmarkFirstToken(t, item)}
+                        </span>
+                        <span className="text-[#d8d8d8]">
+                          {formatBenchmarkRate(t, item.chars_per_second)}
+                        </span>
+                        <span className={statusClass}>
+                          {item.success
+                            ? t("settings.postProcessing.benchmark.result.success", "Success")
+                            : t("settings.postProcessing.benchmark.result.error", "Error")}
+                        </span>
+                        <span className="text-[#a0a0a0] sm:col-span-6">
+                          {formatBenchmarkTimestamp(item.timestamp_ms)}
+                        </span>
                       </span>
-                      <span className="truncate text-[#d8d8d8]">
-                        {item.provider_label || item.provider_id || t("settings.postProcessing.benchmark.result.unknownProvider", "Unknown")}
-                      </span>
-                      <span className="text-[#d8d8d8]">
-                        {formatBenchmarkDuration(item.duration_ms)}
-                      </span>
-                      <span className="text-[#d8d8d8]">
-                        {formatBenchmarkFirstToken(t, item)}
-                      </span>
-                      <span className="text-[#d8d8d8]">
-                        {formatBenchmarkRate(t, item.chars_per_second)}
-                      </span>
-                      <span className={statusClass}>
-                        {item.success
-                          ? t("settings.postProcessing.benchmark.result.success", "Success")
-                          : t("settings.postProcessing.benchmark.result.error", "Error")}
-                      </span>
-                      <span className="text-[#a0a0a0] sm:col-span-6">
-                        {formatBenchmarkTimestamp(item.timestamp_ms)}
-                      </span>
-                    </span>
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void removeLogItem(index);
-                        }}
-                        className="p-1 text-[#a0a0a0] hover:text-red-400 transition-colors"
-                        title={t("settings.postProcessing.benchmark.result.deleteEntry", "Delete entry")}
-                        aria-label={t("settings.postProcessing.benchmark.result.deleteEntry", "Delete entry")}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
                       <ChevronDown
                         className={`h-4 w-4 shrink-0 text-[#a0a0a0] transition-transform ${
                           expanded ? "rotate-180" : "rotate-0"
                         }`}
                         aria-hidden="true"
                       />
-                    </div>
-                  </button>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void removeLogItem(index)}
+                      className="shrink-0 rounded p-1 text-[#a0a0a0] transition-colors hover:text-red-400 focus:outline-none focus:ring-2 focus:ring-[#ff4d8d]/35"
+                      title={t("settings.postProcessing.benchmark.result.deleteEntry", "Delete entry")}
+                      aria-label={t("settings.postProcessing.benchmark.result.deleteEntry", "Delete entry")}
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
                   <Collapse open={expanded}>{renderLogDetails(item)}</Collapse>
                 </div>
               );
