@@ -41,6 +41,7 @@ use crate::managers::provider_error::{parse_provider_error_value, redact_secrets
 
 const LOGIN_STATUS_TIMEOUT: Duration = Duration::from_secs(15);
 const THREAD_RELEASE_TIMEOUT: Duration = Duration::from_secs(5);
+const RATE_LIMIT_LOOKUP_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_ERROR_CHARS: usize = 250;
 /// With an API fallback ready, Codex is abandoned at this many "error, will
 /// retry" notices: one quick recovery is allowed, repeated failures are not.
@@ -60,6 +61,15 @@ impl std::fmt::Display for CodexRateLimitReset {
 }
 
 impl std::error::Error for CodexRateLimitReset {}
+
+// Reset metadata is optional. A stalled app-server must not consume the
+// transcription deadline or replace the original quota error with a timeout.
+async fn lookup_rate_limit_reset(
+    request: impl std::future::Future<Output = Result<Value>>,
+) -> Option<i64> {
+    let limits = tokio::time::timeout(RATE_LIMIT_LOOKUP_TIMEOUT, request).await.ok()?.ok()?;
+    codex_rate_limit_reset_ms(&limits, chrono::Utc::now().timestamp())
+}
 
 fn codex_rate_limit_reset_ms(limits: &Value, now_seconds: i64) -> Option<i64> {
     const MAX_RESET_AHEAD_SECONDS: i64 = 30 * 24 * 60 * 60;
@@ -337,16 +347,13 @@ impl Session {
             .map(|error| error.0)
             .or_else(|| crate::llm_dispatch::limit_kind(&error_text));
         if matches!(reason, Some(CliError::RateLimited | CliError::QuotaExceeded)) {
-            if let Some(reset_at_ms) = self.read_codex_rate_limit_reset_ms().await {
+            if let Some(reset_at_ms) = lookup_rate_limit_reset(
+                self.call("account/rateLimits/read", json!({})),
+            ).await {
                 return Err(CodexRateLimitReset { reason: reason.unwrap(), reset_at_ms, message: error_text }.into());
             }
         }
         Err(error)
-    }
-
-    async fn read_codex_rate_limit_reset_ms(&mut self) -> Option<i64> {
-        let limits = self.call("account/rateLimits/read", json!({})).await.ok()?;
-        codex_rate_limit_reset_ms(&limits, chrono::Utc::now().timestamp())
     }
 
     /// Releases a finished thread so the process keeps no transcription context.
@@ -871,6 +878,14 @@ async fn read_text(reader: &mut (impl AsyncBufRead + Unpin), id: u64, thread: &s
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn stalled_reset_lookup_falls_back_to_configured_cooldown() {
+        let started = tokio::time::Instant::now();
+        assert_eq!(lookup_rate_limit_reset(std::future::pending()).await, None);
+        assert_eq!(started.elapsed(), RATE_LIMIT_LOOKUP_TIMEOUT);
+        assert_eq!(lookup_rate_limit_reset(async { Err(anyhow!("unavailable")) }).await, None);
+    }
 
     #[test]
     fn login_does_not_authorize_another_profile_of_the_same_installation() {
