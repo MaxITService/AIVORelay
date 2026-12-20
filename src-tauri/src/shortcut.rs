@@ -984,6 +984,7 @@ fn handle_shortcut_event_inner(
         return;
     }
 
+    let received_at = std::time::Instant::now();
     let mut settings = get_settings(app);
     let shared = shared_toggle(&settings, binding_id).map(str::to_owned);
 
@@ -1094,7 +1095,7 @@ fn handle_shortcut_event_inner(
 
     if crate::platform_shortcuts::is_transcribe_binding(binding_id) {
         crate::platform_shortcuts::send_input(app, binding_id, shortcut_string, pressed,
-            use_push_to_talk, use_auto_shortcut_activation, shared.map(|toggle| (toggle, &settings)));
+            use_push_to_talk, use_auto_shortcut_activation, shared.map(|toggle| (toggle, &settings, received_at)));
         return;
     }
 
@@ -6752,8 +6753,12 @@ pub fn delete_transcription_profile(app: AppHandle, id: String) -> Result<(), St
     // This includes both the globally active profile AND any profile captured
     // for the current recording session (e.g., via a profile-specific shortcut)
     let state = app.state::<crate::session_manager::ManagedSessionState>();
-    let session_state =
-        crate::session_manager::lock_session_state(&state, "delete_transcription_profile");
+    let shared = partner(&settings, &format!("transcribe_{id}")).is_some();
+    let session_state = if shared {
+        state.try_lock().map_err(|_| "shared_shortcut_busy".to_string())?
+    } else {
+        crate::session_manager::lock_session_state(&state, "delete_transcription_profile")
+    };
     let profile_in_use = match &*session_state {
         crate::session_manager::SessionState::Recording {
             captured_profile_id,
@@ -6769,7 +6774,7 @@ pub fn delete_transcription_profile(app: AppHandle, id: String) -> Result<(), St
     drop(session_state); // Release lock before continuing
 
     if profile_in_use {
-        if partner(&settings, &format!("transcribe_{id}")).is_some() {
+        if shared {
             return Err("shared_shortcut_busy".into());
         }
         return Err(
@@ -8107,9 +8112,7 @@ pub fn set_shortcut_engine_setting(app: AppHandle, engine: ShortcutEngine) -> Re
             engine, old_engine
         );
 
-        if settings.allow_shared_profile_shortcuts {
-            crate::platform_shortcuts::invalidate_shared(&app, shared_ids(&settings))?;
-        }
+        let _edit = crate::platform_shortcuts::invalidate_shared(&app, shared_ids(&settings))?;
         settings.shortcut_engine = engine;
 
         // When switching to Tauri engine, clear any incompatible bindings
@@ -8249,9 +8252,7 @@ fn validate_shortcut_string(app: &AppHandle, raw: &str) -> Result<(), String> {
 pub fn suspend_all_shortcuts(app: &AppHandle) -> Result<(), String> {
     let _guard = settings::lock_settings_mutation("suspending shortcuts")?;
     let settings = get_settings(app);
-    if settings.allow_shared_profile_shortcuts {
-        crate::platform_shortcuts::invalidate_shared(app, shared_ids(&settings))?;
-    }
+    let _edit = crate::platform_shortcuts::invalidate_shared(app, shared_ids(&settings))?;
     for (id, binding) in &settings.bindings {
         if secondary(&settings, id) || id == "cancel"
             || binding.current_binding.trim().is_empty()
@@ -8320,7 +8321,9 @@ pub fn resume_all_bindings(app: AppHandle) -> Result<(), String> {
 pub fn suspend_binding(app: AppHandle, id: String) -> Result<(), String> {
     let _guard = settings::lock_settings_mutation("suspending a shortcut")?;
     let settings = get_settings(&app);
-    if partner(&settings, &id).is_some() { crate::platform_shortcuts::invalidate_shared(&app, shared_ids(&settings))?; }
+    let _edit = if partner(&settings, &id).is_some() {
+        crate::platform_shortcuts::invalidate_shared(&app, shared_ids(&settings))?
+    } else { None };
     let owner = if secondary(&settings, &id) { partner(&settings, &id).unwrap() } else { &id };
     if let Some(b) = settings.bindings.get(owner).cloned() {
         if let Err(e) = unregister_shortcut(&app, b) {
@@ -8612,10 +8615,10 @@ fn commit_bindings(app: &AppHandle, before: &settings::AppSettings, next: settin
     validate_assignment(&next, id)?;
     let partners = partner(before, id).into_iter().chain(partner(&next, id));
     let mut affected: Vec<String> = partners.map(str::to_owned).collect();
-    if !affected.is_empty() {
+    let _edit = if !affected.is_empty() {
         affected.push(id.to_owned());
-        crate::platform_shortcuts::invalidate_shared(app, affected)?;
-    }
+        crate::platform_shortcuts::invalidate_shared(app, affected)?
+    } else { None };
     let difference = |a: &settings::AppSettings, b: &settings::AppSettings| {
         a.bindings.values().filter(|x| physical(a, x) && !b.bindings.get(&x.id)
             .is_some_and(|y| y.current_binding == x.current_binding && physical(b, y)))
