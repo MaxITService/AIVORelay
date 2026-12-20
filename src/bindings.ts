@@ -1109,6 +1109,18 @@ async changeAstraCodexFallbackCooldownSetting(hours: number) : Promise<Result<nu
 }
 },
 /**
+ * Global absolute timeout for the complete Astra route chain. Zero preserves
+ * the existing per-request timeout behavior.
+ */
+async changeAstraFallbackChainTimeoutSetting(minutes: number) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_astra_fallback_chain_timeout_setting", { minutes }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Global preference: request the faster service tier on every Astra route.
  */
 async changeAstraFastModeSetting(enabled: boolean) : Promise<Result<null, string>> {
@@ -3240,6 +3252,19 @@ async remoteSttSetApiKey(apiKey: string, providerPreset: string, baseUrl: string
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Saves the Remote STT wizard's provider settings and its key under the same
+ * settings and credential locks. The credential destination is checked against
+ * the exact provider/server supplied by the wizard before anything is written.
+ */
+async remoteSttSaveWizard(providerPreset: string, baseUrl: string, modelId: string, allowInsecureHttp: boolean, apiKey: string, keyName: string | null) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("remote_stt_save_wizard", { providerPreset, baseUrl, modelId, allowInsecureHttp, apiKey, keyName }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async remoteSttKeyLabel(providerPreset: string, baseUrl: string, expected: number | null, name: string | null) : Promise<Result<KeyLabel | null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("remote_stt_key_label", { providerPreset, baseUrl, expected, name }) };
@@ -5233,6 +5258,11 @@ astra_codex_api_fallback?: boolean;
  */
 astra_fallback_chain?: AstraFallbackStep[] | null;
 /**
+ * Optional absolute timeout for the complete Astra route chain. None
+ * keeps the existing per-request timeout behavior.
+ */
+astra_fallback_chain_timeout_minutes?: number | null;
+/**
  * Cooldown for the primary Codex profile and legacy API fallback route.
  */
 astra_codex_fallback_cooldown_hours?: number;
@@ -5964,7 +5994,7 @@ export type FileTranscriptionSpeaker = { speaker_id: number; default_name: strin
 export type FileTranscriptionSpeakerNameInput = { speaker_id: number; name: string }
 export type FileTranscriptionSpeakerSession = { artifact_path: string; provider: DiarizedTranscriptProvider; speakers: FileTranscriptionSpeaker[] }
 export type GeminiTranscriptionMode = "smart" | "verbatim"
-export type GpuDeviceOption = { id: string; name: string; total_vram_mb: number }
+export type GpuDeviceOption = { id: string; legacy_id: string | null; device_uuid: string | null; pci_id: string | null; name: string; total_vram_mb: number }
 export type GpuVramStatus = { is_supported: boolean; adapter_name: string | null; used_bytes: number; budget_bytes: number; system_used_bytes: number; system_free_bytes: number; total_vram_bytes: number; updated_at_unix_ms: number; error: string | null }
 export type HistoryEntry = { id: number; file_name: string; timestamp: number; saved: boolean; title: string; transcription_text: string; post_processed_text: string | null; post_process_prompt: string | null; post_process_requested: boolean;
 /**
