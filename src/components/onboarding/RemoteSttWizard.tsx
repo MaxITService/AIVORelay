@@ -9,6 +9,7 @@ import { Input } from "../ui/Input";
 import { Select, type SelectOption } from "../ui/Select";
 import { useSettings } from "../../hooks/useSettings";
 import {
+  customSttUrlError,
   remoteSttKeyDraftContext,
   remoteSttKeyDraftMatches,
   remoteSttKeyDraftSaveArgs,
@@ -152,8 +153,12 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
   const isElevenLabs = engine === "elevenlabs";
   const savesApiKeyWithoutTest = isSoniox || isDeepgram || isElevenLabs;
   const isCustomRemotePreset = remotePreset === "custom";
-  const hasRequiredRemoteUrl =
-    isSoniox || isDeepgram || !isCustomRemotePreset || baseUrl.trim().length > 0;
+  const urlError = engine === "openai" && isCustomRemotePreset
+    ? customSttUrlError(baseUrl, allowInsecureHttp)
+    : null;
+  const canSave =
+    !skipDisabled && !showMoreProviders && apiKey.trim().length > 0 &&
+    !urlError && (isSoniox || isDeepgram || modelId.trim().length > 0);
 
   useEffect(() => {
     if (!apiKeyContext || isSoniox || isDeepgram) {
@@ -233,8 +238,7 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
     });
 
   const handleSaveAndTest = async () => {
-    if (!apiKey.trim()) return;
-    if (!isSoniox && !isDeepgram && !baseUrl.trim()) return;
+    if (!canSave || isLoading) return;
 
     setIsLoading(true);
     setIsSaving(true);
@@ -249,6 +253,7 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
           t("onboarding.remoteSttWizard.apiKeySaved", "API key saved."),
         );
       } else {
+        const keyContext = apiKeySaveArgsOrError();
         await invoke("change_remote_stt_provider_preset_setting", {
           preset: remotePreset,
         });
@@ -257,8 +262,6 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
             enabled: allowInsecureHttp,
           });
         }
-
-        const keyContext = apiKeySaveArgsOrError();
 
         if (isCustomRemotePreset) {
           await updateRemoteSttBaseUrl(baseUrl.trim());
@@ -310,16 +313,7 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
   };
 
   const handleFinish = async () => {
-    if (!hasRequiredRemoteUrl) {
-      const message = t(
-        "onboarding.remoteSttWizard.baseUrlRequired",
-        "Enter a base URL before finishing setup.",
-      );
-      setConnectionStatus("error");
-      setConnectionMessage(message);
-      toast.error(message);
-      return;
-    }
+    if (!canSave || isLoading) return;
 
     setIsSaving(true);
     setIsLoading(true);
@@ -375,10 +369,6 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
 
     onComplete();
   };
-
-  const canSave =
-    !skipDisabled && !showMoreProviders && apiKey.trim().length > 0 &&
-    hasRequiredRemoteUrl && (isSoniox || isDeepgram || modelId.trim().length > 0);
 
   return (
     <div
@@ -802,6 +792,8 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
                 <Input
                   id="wizard-base-url"
                   type="text"
+                  aria-invalid={Boolean(urlError)}
+                  aria-describedby="wizard-base-url-hint"
                   value={baseUrl}
                   onChange={(e) => {
                     const nextValue = e.target.value;
@@ -818,8 +810,8 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
                   disabled={isLoading}
                   readOnly={!isCustomRemotePreset}
                 />
-                <p className="text-xs text-mid-gray">
-                  {t("onboarding.remoteSttWizard.baseUrl.hint")}
+                <p id="wizard-base-url-hint" className={urlError ? "text-xs text-amber-300" : "text-xs text-mid-gray"}>
+                  {urlError ? t("onboarding.remoteSttWizard." + urlError) : t("onboarding.remoteSttWizard.baseUrl.hint")}
                 </p>
               </div>
 

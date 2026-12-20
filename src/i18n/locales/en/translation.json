@@ -1867,6 +1867,8 @@
     },
     "remoteSttWizard": {
       "baseUrlRequired": "Enter a server URL before finishing setup.",
+      "baseUrlInvalid": "Enter a valid server URL starting with https:// or http://.",
+      "baseUrlHttpsRequired": "Use HTTPS. For testing on a trusted local network, you can allow HTTP below.",
       "title": "Configure Remote STT",
       "subtitle": "Enter your API credentials to use cloud transcription",
       "apiKeyContextChanged": "The provider or server changed after the API key was entered, so the key was not saved. Enter the key for the server now selected.",

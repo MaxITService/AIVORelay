@@ -4,6 +4,7 @@ import { REMOTE_STT_PRESETS } from "@/lib/constants/remoteSttProviders";
 import {
   buildOpenAiReadinessSelection,
   createCredentialRequestGate,
+  customSttUrlError,
   keyReuseDialogMessage,
   type RemoteSttKeyReuseOffer,
   DEFAULT_DEEPGRAM_MODEL,
@@ -647,6 +648,18 @@ describe("remoteSttCustomOrigin", () => {
     expect(remoteSttCustomOrigin("example.com/v1")).toBe("");
     expect(remoteSttCustomOrigin("ftp://example.com")).toBe("");
   });
+});
+
+test("custom STT endpoints require a network URL and explicit non-loopback HTTP consent", () => {
+  expect(customSttUrlError("  ", false)).toBe("baseUrlRequired");
+  expect(customSttUrlError("example.org/v1", true)).toBe("baseUrlInvalid");
+  expect(customSttUrlError("ftp://example.org", true)).toBe("baseUrlInvalid");
+  expect(customSttUrlError("https://example.org", false)).toBeNull();
+  for (const host of ["localhost", "127.0.0.2", "[::1]"]) {
+    expect(customSttUrlError("http://" + host + ":8080/v1", false)).toBeNull();
+  }
+  expect(customSttUrlError("http://localhost.example.org", false)).toBe("baseUrlHttpsRequired");
+  expect(customSttUrlError("http://example.org", true)).toBeNull();
 });
 
 describe("key reuse dialog", () => {

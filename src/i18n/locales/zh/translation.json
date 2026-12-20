@@ -1867,6 +1867,8 @@
     },
     "remoteSttWizard": {
       "baseUrlRequired": "请先输入服务器地址再完成设置。",
+      "baseUrlInvalid": "请输入以 https:// 或 http:// 开头的有效服务器地址。",
+      "baseUrlHttpsRequired": "请使用 HTTPS。如需在受信任的局域网中测试，可在下方允许使用 HTTP。",
       "title": "配置远程语音转文字",
       "subtitle": "输入您的 API 凭据以使用云端转录",
       "apiKeyContextChanged": "在输入 API 密钥后，服务提供商或服务器发生了变更，因此密钥未被保存。请为当前选定的服务器重新输入密钥。",
