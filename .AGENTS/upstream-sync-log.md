@@ -17,20 +17,30 @@ Reviewed intake (2026-12-20)
 - `f33718bef7` was adapted in `5017436a2` — accept `granite_speech5_ctc`.
 - `fd9136726a` was adapted in `70dbf4970` — update transcribe-cpp to 0.6.0 and
   `@handy-computer/models` to 0.5.0. Cargo.lock was resolved locally; no
-  upstream Cargo.lock was copied. Catalog synchronization and source-policy
-  filtering were recorded in `d24788ae2`.
+  upstream Cargo.lock was copied. The package catalog is synchronized without
+  source-policy filtering in `85c76fce8`.
 - `9052b74c28` was adapted in `7eef17217` — accept `cohere_v2`.
-- The GigaAM-v4 and GigaAM Multilingual-v2 GGUF entries from the new package
-  catalog were omitted in
-  `d24788ae2` under the requested source-provenance restriction. The package
-  metadata pins Q8_0 at revision `442d9ac7b0e71f6db48ad8021600a51bf48509c8`
-  (SHA-256 `debd6179b9948beba5c60c0944285e577f732610dd50dee1233884e4b46e3e29`)
-  for GigaAM-v4, and revision
-  `900498822f139362454a97a487a9e9778ca57b01` (SHA-256
+- GigaAM v4 E2E-RNN-T and GigaAM Multilingual v2 E2E-RNN-T were restored by the
+  standard package sync in `85c76fce8`. Both package entries declare MIT and
+  identify their `handy-computer` repositories. Q8_0 is pinned at revision
+  `442d9ac7b0e71f6db48ad8021600a51bf48509c8` (255,076,352 bytes; SHA-256
+  `debd6179b9948beba5c60c0944285e577f732610dd50dee1233884e4b46e3e29`) for
+  GigaAM v4, and revision `900498822f139362454a97a487a9e9778ca57b01`
+  (827,548,800 bytes; SHA-256
   `7918692c4479aef98a73df426df7d0487919676880f5ce667d8c484413cfaf03`) for
-  GigaAM Multilingual-v2. No model files were downloaded; these hashes were
-  not verified against downloaded weights. The Rust and frontend catalogs both
-  omit these entries.
+  Multilingual v2. A separate review traced delivery through
+  `huggingface.co` to `us.aws.cdn.hf.co`; no Russian-hosted source is required.
+  No model files were downloaded, so hashes were checked against pinned package
+  metadata, not against downloaded bytes.
+- The previous mirror files for Whisper Large v3 Turbo and 12 revised Moonshine
+  Q8_0 entries have different hashes and sizes from their current package
+  metadata. The 12 Moonshine entries also changed their package license value
+  from `mit` to `other`. Current revisions, hashes, sizes and license values
+  were kept; no old-revision mirror fallback was added because it would serve
+  different content. This remains for follow-up with matching mirror content.
+- Follow-up verification: `bun run check:catalog` passed, six focused frontend
+  tests passed, and 20 Rust catalog tests passed. The focused GigaAM test checks
+  MIT declarations, repository IDs, revisions, Q8_0 sizes and SHA-256 values.
 - Skipped `8de12e54` (WASAPI fallback): already covered. Skipped `7f9626b3`
   (macOS color-mix fallback), `c271a64a` (tray-off/start-hidden), `bd77b22e`
   (release version bump), and `da0efb5e` (RPM signing) per scope.
