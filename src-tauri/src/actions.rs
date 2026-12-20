@@ -4540,7 +4540,8 @@ async fn stop_recording_for_transcribe_action(
     operation_id: u64,
     captured_profile_id: Option<&String>,
     recording_settings: &AppSettings,
-) -> Result<Option<StoppedTranscribeRecording>, String> {
+    pending_flush: Option<PendingLocalFlush>,
+) -> Result<Option<(StoppedTranscribeRecording, LocalFlushResult)>, String> {
     let rm = Arc::clone(&app.state::<Arc<AudioRecordingManager>>());
     let is_soniox_optimized_delivery =
         should_use_soniox_optimized_delivery(recording_settings, binding_id, captured_profile_id);
@@ -4565,6 +4566,21 @@ async fn stop_recording_for_transcribe_action(
         }
     };
 
+    let Some((samples, flush_result)) = stop_and_drain_local_preview(
+        async move { Ok(Some(samples)) },
+        pending_flush,
+        Duration::from_secs(20),
+    )
+    .await?
+    else {
+        return Ok(None);
+    };
+    if !session_manager::is_operation_current(app, operation_id) {
+        return Ok(None);
+    }
+
+    // The in-flight flush can retain its drained samples only after capture
+    // stops. Wait for that handoff before taking recovery audio.
     let recovered_flush_audio = LOCAL_PREVIEW_AUTO_FLUSH
         .lock()
         .ok()
@@ -4582,13 +4598,16 @@ async fn stop_recording_for_transcribe_action(
             samples.len()
         );
         app.state::<Arc<TranscriptionManager>>().cancel_stream();
-        return Ok(Some(StoppedTranscribeRecording {
-            samples,
-            recovered_flush_samples,
-            pre_saved_file_name: None,
-            post_process_requested: false,
-            quick_tap_skipped: true,
-        }));
+        return Ok(Some((
+            StoppedTranscribeRecording {
+                samples,
+                recovered_flush_samples,
+                pre_saved_file_name: None,
+                post_process_requested: false,
+                quick_tap_skipped: true,
+            },
+            flush_result,
+        )));
     }
 
     if is_transcribe_binding_id(binding_id)
@@ -4606,13 +4625,16 @@ async fn stop_recording_for_transcribe_action(
         resolve_history_post_process_requested(recording_settings, profile);
     let pre_saved_file_name = save_recording_wav_for_history(app, &samples).await;
 
-    Ok(Some(StoppedTranscribeRecording {
-        samples,
-        recovered_flush_samples,
-        pre_saved_file_name,
-        post_process_requested,
-        quick_tap_skipped: false,
-    }))
+    Ok(Some((
+        StoppedTranscribeRecording {
+            samples,
+            recovered_flush_samples,
+            pre_saved_file_name,
+            post_process_requested,
+            quick_tap_skipped: false,
+        },
+        flush_result,
+    )))
 }
 
 fn prepend_local_preview_recovery(samples: Vec<f32>, recovered: Vec<f32>) -> Vec<f32> {
@@ -7141,6 +7163,45 @@ mod local_preview_text_tests {
 
     fn processing(operation_id: u64) -> session_manager::SessionState {
         session_manager::SessionState::Processing { binding_id: "dictate".into(), operation_id }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn local_flush_recovery_audio_arriving_after_stop_is_not_lost() {
+        for expected_flush_result in [Err("transcription failed".into()), Ok(None)] {
+            let runtime = std::rc::Rc::new(std::cell::RefCell::new(
+                LocalPreviewAutoFlushRuntime::default(),
+            ));
+            let sender = runtime.borrow_mut().begin_flush("dictate", 1).unwrap();
+            let pending = runtime.borrow_mut().take_flush("dictate", 1);
+            let drain = stop_and_drain_local_preview(
+                async { Ok(Some(vec![3.0, 4.0])) },
+                pending,
+                Duration::from_secs(20),
+            );
+            tokio::pin!(drain);
+            assert!(futures::poll!(&mut drain).is_pending());
+
+            // The flush drains a pre-roll prefix before stop, then retains it
+            // after capture stops but before its error or empty result arrives.
+            runtime
+                .borrow_mut()
+                .retain_recovery_audio("dictate", 1, vec![1.0, 2.0]);
+            assert!(runtime.borrow_mut().finish_flush(
+                &processing(1),
+                "dictate",
+                1,
+                sender,
+                expected_flush_result.clone(),
+            ).is_none());
+
+            let (tail, flush_result) = drain.await.unwrap().unwrap();
+            assert_eq!(flush_result, expected_flush_result);
+            let recovered = runtime.borrow_mut().take_recovery_audio("dictate", 1);
+            assert_eq!(
+                prepend_local_preview_recovery(tail, recovered),
+                [1.0, 2.0, 3.0, 4.0],
+            );
+        }
     }
 
     #[tokio::test(start_paused = true)]
@@ -13093,10 +13154,10 @@ impl ShortcutAction for TranscribeAction {
                 recording_operation_id,
                 captured_profile_id.as_ref(),
                 &recording_settings,
-            );
-            let (mut stopped, flush_result) = match stop_and_drain_local_preview(
-                stopped, pending_flush, Duration::from_secs(20),
-            ).await {
+                pending_flush,
+            )
+            .await;
+            let (mut stopped, flush_result) = match stopped {
                 Ok(Some(result)) => result,
                 Ok(None) if !finish_guard.is_current() => return,
                 Ok(None) => {
