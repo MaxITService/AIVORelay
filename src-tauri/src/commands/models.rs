@@ -879,14 +879,38 @@ pub fn switch_active_model(app: &AppHandle, model_id: &str) -> Result<(), String
     write_settings_checked(app, updated_settings)?;
 
     if let Err(err) = transcription_manager.load_model(model_id) {
-        let mut reverted_settings = get_settings(app);
-        reverted_settings.selected_model = previous_model_id;
-        reverted_settings.transcription_provider = previous_provider;
-        reverted_settings.selected_language = previous_language;
-        reverted_settings.recent_local_models = previous_recent_models;
-        write_settings(app, reverted_settings);
+        let rollback_result: Result<bool, String> = (|| {
+            let _settings_guard = crate::settings::lock_settings_mutation(
+                "restoring settings after a failed model load",
+            )?;
+            let mut reverted_settings = get_settings(app);
+            if reverted_settings.selected_model != model_id {
+                return Ok(false);
+            }
+            reverted_settings.selected_model = previous_model_id;
+            reverted_settings.transcription_provider = previous_provider;
+            reverted_settings.selected_language = previous_language;
+            reverted_settings.recent_local_models = previous_recent_models;
+            write_settings_checked(app, reverted_settings)?;
+            Ok(true)
+        })();
+
         tray::refresh_tray_menu(app, None);
-        return Err(err.to_string());
+        return match rollback_result {
+            Ok(true) => {
+                let _ = app.emit(
+                    "model-load-failed-settings-restored",
+                    err.to_string(),
+                );
+                Err(err.to_string())
+            }
+            Ok(false) => Err(format!(
+                "{err}. Previous settings were not restored because a newer model selection is active."
+            )),
+            Err(rollback_error) => Err(format!(
+                "{err}. Failed to restore previous settings: {rollback_error}"
+            )),
+        };
     }
 
     tray::refresh_tray_menu(app, None);

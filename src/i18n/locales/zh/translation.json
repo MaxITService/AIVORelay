@@ -5602,6 +5602,7 @@
     "profileLanguageChangeFailed": "无法更改此配置方案的语言。",
     "loadDirectory": "加载目录时出错：{{error}}",
     "modelLoadFailed": "无法加载模型：{{model}}",
+    "modelLoadFailedSettingsRestored": "模型加载失败。已恢复之前的设置。",
     "modelLoadFailedUnknown": "未知模型",
     "settingsResetTitle": "设置已重置",
     "settingsResetDescription": "设置文件已损坏且无法恢复，已还原并保存默认设置。",

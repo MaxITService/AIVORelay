@@ -501,12 +501,25 @@ function App() {
               event.payload.model_name || t("errors.modelLoadFailedUnknown"),
           }),
           {
+            id: "model-load-failure",
             duration: ERROR_TOAST_DURATION_MS,
             description: event.payload.error,
             retainActive: false,
             recordHistory: false,
           },
         );
+      },
+    );
+    const unlistenModelLoadSettingsRestored = listen<string>(
+      "model-load-failed-settings-restored",
+      ({ payload }) => {
+        toast.warning(t("errors.modelLoadFailedSettingsRestored"), {
+          id: "model-load-failure",
+          duration: ERROR_TOAST_DURATION_MS,
+          description: payload,
+          retainActive: false,
+          recordHistory: false,
+        });
       },
     );
     const unlistenModelDownloadFailed = listen<{
@@ -600,6 +613,7 @@ function App() {
       unlistenOpenModelDownloads.then((unlisten) => unlisten());
       unlistenOpenElevenLabsSettings.then((unlisten) => unlisten());
       unlistenModelState.then((unlisten) => unlisten());
+      unlistenModelLoadSettingsRestored.then((unlisten) => unlisten());
       unlistenModelDownloadFailed.then((unlisten) => unlisten());
       unlistenOnDemandModelDownload.then((unlisten) => unlisten());
       unlistenModelDownloadProgress.then((unlisten) => unlisten());

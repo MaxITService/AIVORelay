@@ -5230,6 +5230,7 @@
     "profileLanguageChangeFailed": "Не удалось изменить язык этого профиля.",
     "loadDirectory": "Ошибка загрузки каталога: {{error}}.",
     "modelLoadFailed": "Не удалось загрузить модель: {{model}}",
+    "modelLoadFailedSettingsRestored": "Не удалось загрузить модель. Восстановлены предыдущие настройки.",
     "modelLoadFailedUnknown": "Неизвестная модель",
     "modelDownloadFailedUnknown": "Неизвестная модель",
     "settingsResetTitle": "Настройки сброшены",
