@@ -13,8 +13,9 @@ const AccessibilityOnboarding: React.FC<AccessibilityOnboardingProps> = ({
   onComplete,
 }) => {
   const { t } = useTranslation();
+  // App opens this Windows step only after detecting a denial.
   const { permissionState, openError, openSettings } =
-    useWindowsMicrophonePermission();
+    useWindowsMicrophonePermission(true);
   const completedRef = useRef(false);
   const onCompleteRef = useRef(onComplete);
   useEffect(() => {

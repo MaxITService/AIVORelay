@@ -2,12 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { type } from "@tauri-apps/plugin-os";
 import { commands } from "@/bindings";
+import { nextMicrophonePermission, type WindowsMicrophonePermissionState } from "@/lib/windowsMicrophonePermission";
 
-export type WindowsMicrophonePermissionState =
-  | "checking"
-  | "granted"
-  | "needed"
-  | "waiting";
+export type { WindowsMicrophonePermissionState } from "@/lib/windowsMicrophonePermission";
 
 interface RecordingErrorPayload {
   error_type: string;
@@ -25,11 +22,11 @@ const POLL_INTERVAL_MS = 1000;
  * with a permission error. On non-Windows platforms the permission is always
  * reported as granted.
  */
-export const useWindowsMicrophonePermission = () => {
+export const useWindowsMicrophonePermission = (knownDenied = false) => {
   const isWindows = type() === "windows";
   const [permissionState, setPermissionState] =
     useState<WindowsMicrophonePermissionState>(
-      isWindows ? "checking" : "granted",
+      isWindows ? (knownDenied ? "needed" : "checking") : "granted",
     );
   const [openError, setOpenError] = useState<string | null>(null);
 
@@ -40,20 +37,17 @@ export const useWindowsMicrophonePermission = () => {
 
     try {
       const status = await commands.getWindowsMicrophonePermissionStatus();
-      const granted = !status.supported || status.overall_access !== "denied";
+      const access = status.supported ? status.overall_access : "allowed";
 
-      if (granted) setOpenError(null);
-      setPermissionState((current) =>
-        granted ? "granted" : current === "waiting" ? "waiting" : "needed",
-      );
-      return granted;
+      if (access === "allowed") setOpenError(null);
+      setPermissionState((current) => nextMicrophonePermission(current, access));
+      return access === "allowed";
     } catch (checkError) {
       console.warn(
         "Failed to check Windows microphone permissions:",
         checkError,
       );
-      // Allow startup to continue, but never dismiss a known denial on a failed recheck.
-      setPermissionState((current) => current === "checking" ? "granted" : current);
+      setPermissionState((current) => nextMicrophonePermission(current, "unknown"));
       return false;
     }
   }, [isWindows]);
