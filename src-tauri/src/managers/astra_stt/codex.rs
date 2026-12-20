@@ -41,6 +41,7 @@ pub(super) async fn transcribe_with_profile(
     prompt: &str,
     effort: &str,
     fast: bool,
+    fallback_ready: bool,
 ) -> Result<String> {
     if wav.is_empty() {
         bail!("Audio input is empty");
@@ -51,7 +52,7 @@ pub(super) async fn transcribe_with_profile(
     let result = async {
         let thread_id = session.start_thread(prompt).await?;
         let audio_path = session.attach_audio(wav)?;
-        session.run_turn(&thread_id, &audio_path, effort, fast, true).await
+        session.run_turn(&thread_id, &audio_path, effort, fast, fallback_ready).await
     }
     .await;
     session.shutdown().await;
@@ -173,6 +174,32 @@ mod tests {
                 assert_eq!(result.unwrap(), "Recovered", "{notices} notices, ready={fallback_ready}");
             }
         }
+    }
+
+    #[tokio::test]
+    async fn last_profile_can_recover_when_the_only_later_route_is_disabled() {
+        use super::super::{any_usable_after, Stage, StageTarget};
+        use crate::settings::{get_default_settings, AstraFallbackRoute};
+
+        let settings = get_default_settings();
+        let stages = [
+            Stage {
+                target: StageTarget::Fallback(AstraFallbackRoute::CodexProfile { profile: "secondary".into() }),
+                step_id: "secondary".into(),
+                cooldown_hours: 0,
+            },
+            Stage {
+                target: StageTarget::Fallback(AstraFallbackRoute::OpenAi),
+                step_id: "api-openai".into(),
+                cooldown_hours: 0,
+            },
+        ];
+        let ready = any_usable_after(&stages, 0, &settings, &settings.remote_stt, false);
+        let script = ndjson(&[
+            retry_notice("t1"), retry_notice("t1"),
+            agent_message("t1", "Recovered"), completed("t1"),
+        ]);
+        assert_eq!(turn_result(&script, ready).await.unwrap(), "Recovered");
     }
 
     #[tokio::test]

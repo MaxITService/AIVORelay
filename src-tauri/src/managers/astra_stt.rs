@@ -851,7 +851,7 @@ async fn transcribe_codex_chain(
                         &current.post_process_cli.codex,
                         profile,
                     ).map_err(super::subscription_cli::codex::TextError)?;
-                    codex::transcribe_with_profile(&resolved, wav, prompt, effort, fast).await
+                    codex::transcribe_with_profile(&resolved, wav, prompt, effort, fast, fallback_ready).await
                 }
                 StageTarget::Fallback(AstraFallbackRoute::OpenAi | AstraFallbackRoute::OpenRouter) => {
                     unreachable!("API stages return through the API branch")
