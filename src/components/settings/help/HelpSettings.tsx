@@ -72,12 +72,11 @@ const SMART_HELP_ACTIONS = [
 
 // A settings search entry opens the exact setting the same way settings search does.
 const WHATS_NEW_ITEMS = [
-  { key: "help.whatsNew.items.subscriptionProviders", destination: "postprocessing", searchEntryId: "postprocess-provider" },
-  { key: "help.whatsNew.items.astraProcess", destination: "models", searchEntryId: "astra-stt" },
   { key: "help.whatsNew.items.sharedProfileShortcuts", destination: "debug", searchEntryId: "shortcut-hold-threshold" },
   { key: "help.whatsNew.items.cancelShortcut", destination: "general", searchEntryId: "cancel-shortcut" },
+  { key: "help.whatsNew.items.astraRoutes", destination: "models", searchEntryId: "astra-stt" },
   { key: "help.whatsNew.items.billingErrors", destination: "models", searchEntryId: "api-keys" },
-  { key: "help.whatsNew.items.historyLimits", destination: "history", searchEntryId: "history" },
+  { key: "help.whatsNew.items.german", destination: "about", searchEntryId: "application-language" },
 ] as const;
 
 export const HelpSettings: React.FC = () => {

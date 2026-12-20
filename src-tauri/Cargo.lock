@@ -83,7 +83,7 @@ dependencies = [
 
 [[package]]
 name = "aivorelay"
-version = "1.0.63"
+version = "1.0.64"
 dependencies = [
  "aes-gcm",
  "anyhow",
