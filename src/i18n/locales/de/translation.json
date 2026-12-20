@@ -1,4 +1,8 @@
 {
+  "shortcutActions": {
+    "clear": "Tastenkürzel entfernen",
+    "reset": "Standardtastenkürzel wiederherstellen ({{shortcut}})"
+  },
   "shortcutHoldThreshold": {
     "title": "Schwelle für langes Drücken (ms)",
     "description": "So lange muss die Taste im Automatikmodus oder bei einem gemeinsamen Tastenkürzel für zwei Profile gedrückt bleiben, damit der Druck als lang gilt. 50–1000 ms, standardmäßig 300 ms."

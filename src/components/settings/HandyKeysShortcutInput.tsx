@@ -9,7 +9,7 @@ import {
   type OSType,
 } from "../../lib/utils/keyboard";
 import { useSettings } from "../../hooks/useSettings";
-import { ResetButton } from "../ui/ResetButton";
+import { ShortcutActions } from "../ui/ShortcutActions";
 import { SettingContainer } from "../ui/SettingContainer";
 import { sessionToast as toast } from "@/lib/sessionToast";
 import { showShortcutSetErrorToast } from "../../lib/utils/shortcutEngineErrorToast";
@@ -240,7 +240,7 @@ export const HandyKeysShortcutInput: React.FC<HandyKeysShortcutInputProps> = ({
   }
 
   const binding = isDraft
-    ? { name: title ?? "", description: description ?? "", current_binding: draftBinding ?? "" }
+    ? { name: title ?? "", description: description ?? "", current_binding: draftBinding ?? "", default_binding: "" }
     : bindings[shortcutId];
   if (!binding) {
     return (
@@ -297,9 +297,15 @@ export const HandyKeysShortcutInput: React.FC<HandyKeysShortcutInputProps> = ({
               : t("settings.general.shortcut.notSet")}
           </button>
         )}
-        <ResetButton
-          onClick={() => onDraftBindingChange ? onDraftBindingChange("") : resetBinding(shortcutId).catch(error => showShortcutSetErrorToast(error, configuredShortcutEngine, t))}
-          disabled={isDraft ? !draftBinding : isUpdating(`binding_${shortcutId}`)}
+        <ShortcutActions
+          value={binding.current_binding}
+          defaultValue={binding.default_binding}
+          osType={osType}
+          disabled={disabled || isRecording || isUpdating(`binding_${shortcutId}`)}
+          onClear={() => onDraftBindingChange
+            ? onDraftBindingChange("")
+            : updateBinding(shortcutId, "").catch(error => showShortcutSetErrorToast(error, configuredShortcutEngine, t))}
+          onReset={() => resetBinding(shortcutId).catch(error => showShortcutSetErrorToast(error, configuredShortcutEngine, t))}
         />
       </div>
     </SettingContainer>

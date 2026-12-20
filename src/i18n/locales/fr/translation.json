@@ -1,4 +1,8 @@
 {
+  "shortcutActions": {
+    "clear": "Supprimer le raccourci",
+    "reset": "Rétablir le raccourci par défaut ({{shortcut}})"
+  },
   "shortcutHoldThreshold": {
     "title": "Seuil d’appui long (ms)",
     "description": "Durée minimale d’un appui long en mode automatique ou lorsque deux profils partagent un raccourci. De 50 à 1000 ms, avec 300 ms par défaut."

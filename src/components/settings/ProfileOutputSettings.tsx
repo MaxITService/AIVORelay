@@ -391,6 +391,7 @@ const ProfileOutputSettingsFieldsContent: React.FC<ProfileOutputSettingsFieldsPr
         {(selectedValue === "custom" || isCapturing) && <SettingContainer id={`profile-output-${scopeKey}-${atRecordingStart ? "start-key" : "opening-key"}`} title={t(atRecordingStart ? "profileOutput.startKeyPicker" : "profileOutput.openingKey")} description="" grouped={true} compact={true}>
           <HotkeyCapture value={key} isCapturing={isCapturing} osType={osType} disabled={disabled}
             onStartCapture={() => setCapture(true)} onCancel={() => { setCapture(false); setCustom(false); }}
+            onClear={() => { setCustom(false); void save({ [field]: "" }); }}
             onCaptured={async capturedKey => {
               if (disabled || !mountedRef.current) return;
               if (!isSupportedOutputKey(capturedKey, osType)) {
@@ -635,6 +636,7 @@ const ProfileOutputSettingsFieldsContent: React.FC<ProfileOutputSettingsFieldsPr
                 <SettingContainer id={`profile-output-${scopeKey}-cancel-key-capture`} title={t("profileOutput.cancelKeyPicker")} description="" grouped={true} compact={true}>
                   <HotkeyCapture value={cancelKey} isCapturing={cancelCapturing} osType={osType} disabled={disabled}
                     onStartCapture={() => setCancelCapturing(true)} onCancel={() => { setCancelCapturing(false); setCancelCustomRequested(false); }}
+                    onClear={() => { setCancelCustomRequested(false); void save({ cancel_key_after_early_open: "" }); }}
                     onCaptured={async key => {
                       if (disabled || !mountedRef.current) return;
                       if (!isSupportedOutputKey(key, osType)) {

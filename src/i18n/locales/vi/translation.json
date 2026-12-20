@@ -1,4 +1,8 @@
 {
+  "shortcutActions": {
+    "clear": "Xóa phím tắt",
+    "reset": "Khôi phục phím tắt mặc định ({{shortcut}})"
+  },
   "shortcutHoldThreshold": {
     "title": "Ngưỡng nhấn giữ (ms)",
     "description": "Thời gian nhấn tối thiểu để được tính là nhấn giữ ở chế độ tự động hoặc khi hai hồ sơ dùng chung phím tắt. Từ 50 đến 1000 ms, mặc định 300 ms."

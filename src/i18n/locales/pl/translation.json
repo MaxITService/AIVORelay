@@ -1,4 +1,8 @@
 {
+  "shortcutActions": {
+    "clear": "Usuń skrót",
+    "reset": "Przywróć domyślny skrót ({{shortcut}})"
+  },
   "shortcutHoldThreshold": {
     "title": "Próg przytrzymania (ms)",
     "description": "Minimalny czas przytrzymania klawisza w trybie automatycznym lub gdy dwa profile używają tego samego skrótu. Od 50 do 1000 ms, domyślnie 300 ms."

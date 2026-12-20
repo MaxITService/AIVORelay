@@ -1,4 +1,8 @@
 {
+  "shortcutActions": {
+    "clear": "Remover atalho",
+    "reset": "Restaurar atalho padrão ({{shortcut}})"
+  },
   "shortcutHoldThreshold": {
     "title": "Limite de pressão longa (ms)",
     "description": "Tempo mínimo para considerar um toque como pressão longa no modo automático ou quando dois perfis compartilham um atalho. De 50 a 1000 ms, com 300 ms por padrão."

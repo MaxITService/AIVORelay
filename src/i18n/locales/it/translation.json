@@ -1,4 +1,8 @@
 {
+  "shortcutActions": {
+    "clear": "Rimuovi scorciatoia",
+    "reset": "Ripristina scorciatoia predefinita ({{shortcut}})"
+  },
   "shortcutHoldThreshold": {
     "title": "Soglia di pressione prolungata (ms)",
     "description": "Durata minima di una pressione prolungata in modalità automatica o quando due profili condividono una scorciatoia. Da 50 a 1000 ms, con 300 ms come valore predefinito."

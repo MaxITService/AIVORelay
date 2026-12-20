@@ -1,4 +1,8 @@
 {
+  "shortcutActions": {
+    "clear": "Kısayolu kaldır",
+    "reset": "Varsayılan kısayolu geri yükle ({{shortcut}})"
+  },
   "shortcutHoldThreshold": {
     "title": "Basılı tutma eşiği (ms)",
     "description": "Otomatik modda veya iki profil aynı kısayolu kullandığında tuşun basılı tutulmuş sayılması için gereken en kısa süre. 50–1000 ms arasında, varsayılan 300 ms."

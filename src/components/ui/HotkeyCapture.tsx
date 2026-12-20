@@ -2,10 +2,11 @@ import React, { useEffect } from "react";
 import { formatKeyCombination, type OSType } from "@/lib/utils/keyboard";
 import { useKeyboardCapture } from "@/hooks/useKeyboardCapture";
 import { holdBindingSuspension } from "@/lib/bindingSuspension";
-import { ResetButton } from "./ResetButton";
+import { ShortcutActions } from "./ShortcutActions";
 
 interface HotkeyCaptureProps {
   value: string;
+  defaultValue?: string;
   isCapturing: boolean;
   onStartCapture: () => void;
   onCaptured: (hotkey: string) => void | Promise<void>;
@@ -18,6 +19,7 @@ interface HotkeyCaptureProps {
 
 export const HotkeyCapture: React.FC<HotkeyCaptureProps> = ({
   value,
+  defaultValue = "",
   isCapturing,
   onStartCapture,
   onCaptured,
@@ -65,12 +67,14 @@ export const HotkeyCapture: React.FC<HotkeyCaptureProps> = ({
           {formattedValue || placeholder}
         </button>
       )}
-      {onClear && (
-        <ResetButton
-          onClick={onClear}
-          disabled={disabled || !value}
-        />
-      )}
+      <ShortcutActions
+        value={value}
+        defaultValue={defaultValue}
+        osType={osType}
+        disabled={disabled || isCapturing}
+        onClear={onClear ?? (() => onCaptured(""))}
+        onReset={() => onCaptured(defaultValue)}
+      />
     </div>
   );
 };

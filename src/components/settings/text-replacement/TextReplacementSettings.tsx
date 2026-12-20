@@ -928,6 +928,7 @@ export const TextReplacementSettings: React.FC = () => {
                 </div>
                 <HotkeyCapture
                   value={decapitalizeAfterEditKey}
+                  defaultValue="backspace"
                   isCapturing={capturingDecapTarget === "primary"}
                   onStartCapture={() => {
                     setDecapCaptureError(null);
@@ -994,6 +995,7 @@ export const TextReplacementSettings: React.FC = () => {
                       </div>
                       <HotkeyCapture
                         value={decapitalizeAfterEditSecondaryKey}
+                        defaultValue="delete"
                         isCapturing={capturingDecapTarget === "secondary"}
                         onStartCapture={() => {
                           setDecapCaptureError(null);

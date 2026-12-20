@@ -9069,11 +9069,9 @@ pub fn change_text_replacement_decapitalize_after_edit_key_setting(
     key: String,
 ) -> Result<(), String> {
     let normalized_key = normalize_shortcut_binding(&key);
-    if normalized_key.is_empty() {
-        return Err("Monitored key cannot be empty".to_string());
+    if !normalized_key.is_empty() {
+        crate::managers::key_listener::parse_shortcut_string(&normalized_key)?;
     }
-
-    crate::managers::key_listener::parse_shortcut_string(&normalized_key)?;
 
     let mut settings = settings::get_settings(&app);
     settings.text_replacement_decapitalize_after_edit_key = normalized_key;
@@ -9100,11 +9098,9 @@ pub fn change_text_replacement_decapitalize_after_edit_secondary_key_setting(
     key: String,
 ) -> Result<(), String> {
     let normalized_key = normalize_shortcut_binding(&key);
-    if normalized_key.is_empty() {
-        return Err("Secondary monitored key cannot be empty".to_string());
+    if !normalized_key.is_empty() {
+        crate::managers::key_listener::parse_shortcut_string(&normalized_key)?;
     }
-
-    crate::managers::key_listener::parse_shortcut_string(&normalized_key)?;
 
     let mut settings = settings::get_settings(&app);
     settings.text_replacement_decapitalize_after_edit_secondary_key = normalized_key;

@@ -3625,7 +3625,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
     [],
   );
   const playHistoryFallbackUnavailable =
-    !tts.interactive_history_enabled || !interactiveHistoryHasEntries;
+    !tts.interactive_history_enabled || !interactiveHistoryHasEntries || !tts.play_pause_hotkey.trim();
   const playHistoryFallbackDescription = !tts.interactive_history_enabled
     ? t("textToSpeech.overlay.historyFallbackRequiresHistory")
     : !interactiveHistoryHasEntries
@@ -6188,19 +6188,20 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
               >
                 <HotkeyCapture
                   value={tts.play_pause_hotkey}
+                  defaultValue={DEFAULT_TTS_SETTINGS.play_pause_hotkey}
+                  disabled={savingField === "play_pause_hotkey"}
                   isCapturing={capturingHotkey === "play_pause"}
                   onStartCapture={() => setCapturingHotkey("play_pause")}
                   onCaptured={(value) => {
                     setCapturingHotkey(null);
                     void updateTts(
-                      { play_pause_hotkey: value },
+                      value
+                        ? { play_pause_hotkey: value }
+                        : { play_pause_hotkey: "", play_history_when_overlay_closed: false },
                       "play_pause_hotkey",
                     );
                   }}
                   onCancel={() => setCapturingHotkey(null)}
-                  onClear={() =>
-                    void updateTts({ play_pause_hotkey: "" }, "play_pause_hotkey")
-                  }
                   osType={hotkeyOsType}
                 />
               </SettingContainer>
@@ -6227,6 +6228,8 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
             >
               <HotkeyCapture
                 value={tts.stop_hotkey}
+                defaultValue={DEFAULT_TTS_SETTINGS.stop_hotkey}
+                disabled={savingField === "stop_hotkey"}
                 isCapturing={capturingHotkey === "stop"}
                 onStartCapture={() => setCapturingHotkey("stop")}
                 onCaptured={(value) => {
@@ -6234,9 +6237,6 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
                   void updateTts({ stop_hotkey: value }, "stop_hotkey");
                 }}
                 onCancel={() => setCapturingHotkey(null)}
-                onClear={() =>
-                  void updateTts({ stop_hotkey: "" }, "stop_hotkey")
-                }
                 osType={hotkeyOsType}
               />
             </SettingContainer>

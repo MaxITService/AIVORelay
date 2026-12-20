@@ -1,4 +1,8 @@
 {
+  "shortcutActions": {
+    "clear": "Odebrat zkratku",
+    "reset": "Obnovit výchozí zkratku ({{shortcut}})"
+  },
   "shortcutHoldThreshold": {
     "title": "Práh podržení (ms)",
     "description": "Minimální doba stisku, která se považuje za podržení v automatickém režimu nebo při sdílení zkratky dvěma profily. Rozsah 50–1000 ms, výchozí hodnota 300 ms."

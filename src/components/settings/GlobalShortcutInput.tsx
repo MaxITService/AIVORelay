@@ -8,7 +8,7 @@ import {
   type OSType,
 } from "../../lib/utils/keyboard";
 import { useKeyboardCapture } from "@/hooks/useKeyboardCapture";
-import { ResetButton } from "../ui/ResetButton";
+import { ShortcutActions } from "../ui/ShortcutActions";
 import { SettingContainer } from "../ui/SettingContainer";
 import { useSettings } from "../../hooks/useSettings";
 import { sessionToast as toast } from "@/lib/sessionToast";
@@ -235,7 +235,7 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
   }
 
   const binding = isDraft
-    ? { name: title ?? "", description: description ?? "", current_binding: draftBinding ?? "" }
+    ? { name: title ?? "", description: description ?? "", current_binding: draftBinding ?? "", default_binding: "" }
     : bindings[shortcutId];
   if (!binding) {
     return (
@@ -292,10 +292,15 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
               : t("settings.general.shortcut.notSet")}
           </button>
         )}
-        <ResetButton
-          ariaLabel={t("common.resetSetting", { setting: translatedName })}
-          onClick={() => onDraftBindingChange ? onDraftBindingChange("") : resetBinding(shortcutId).catch(error => showShortcutSetErrorToast(error, configuredShortcutEngine, t))}
-          disabled={isDraft ? !draftBinding : isUpdating(`binding_${shortcutId}`)}
+        <ShortcutActions
+          value={binding.current_binding}
+          defaultValue={binding.default_binding}
+          osType={osType}
+          disabled={disabled || editingShortcutId === shortcutId || isUpdating(`binding_${shortcutId}`)}
+          onClear={() => onDraftBindingChange
+            ? onDraftBindingChange("")
+            : updateBinding(shortcutId, "").catch(error => showShortcutSetErrorToast(error, configuredShortcutEngine, t))}
+          onReset={() => resetBinding(shortcutId).catch(error => showShortcutSetErrorToast(error, configuredShortcutEngine, t))}
         />
       </div>
     </SettingContainer>
