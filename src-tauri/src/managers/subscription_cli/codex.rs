@@ -541,6 +541,9 @@ pub(crate) async fn read_turn_result<R: AsyncBufRead + Unpin>(
                     .and_then(|t| t.get("status"))
                     .and_then(Value::as_str)
                     .unwrap_or("");
+                if interrupted(status) {
+                    return Err(TextError(CliError::Cancelled).into());
+                }
                 if status != "completed" {
                     let safe_status = sanitize_text(status);
                     let detail = sanitize_error_value(turn.and_then(|t| t.get("error")));
@@ -721,6 +724,10 @@ fn check_event(msg: &Value) -> Result<(), CliError> {
     Ok(())
 }
 
+fn interrupted(status: &str) -> bool {
+    matches!(status, "interrupted" | "cancelled" | "canceled")
+}
+
 fn text_error(value: &Value) -> CliError {
     let message = value.to_string().to_ascii_lowercase();
     if message.contains("unauthorized") || message.contains("not logged in") || message.contains("401") {
@@ -802,6 +809,9 @@ async fn read_text(reader: &mut (impl AsyncBufRead + Unpin), id: u64, thread: &s
             }
             "error" => return Err(text_error(&p["error"])),
             "turn/completed" => {
+                if interrupted(p["turn"]["status"].as_str().unwrap_or_default()) {
+                    return Err(CliError::Cancelled);
+                }
                 if p["turn"]["status"] != "completed" { return Err(text_error(&p["turn"]["error"])); }
                 if items.values().any(|i| !i.completed) { return Err(CliError::Protocol); }
                 if answer.trim().is_empty() { return Err(CliError::Empty); }
@@ -957,6 +967,20 @@ mod tests {
         assert_eq!(fixture(&lines[..6]).await, Err(CliError::Protocol));
         lines[5]["params"]["item"]["text"] = json!("conflict");
         assert_eq!(fixture(&lines).await, Err(CliError::Protocol));
+    }
+
+    #[tokio::test]
+    async fn interrupted_turns_do_not_request_paid_retries() {
+        for status in ["interrupted", "cancelled", "canceled"] {
+            let lines = [
+                event("turn/completed", json!({"turn":{"id":"v","status":status}})),
+                json!({"id":1,"result":{"turn":{"id":"v"}}}),
+            ];
+            assert_eq!(fixture(&lines).await, Err(CliError::Cancelled));
+            let script = format!("{}\n{}\n", lines[0], lines[1]);
+            let error = read_turn_result(&mut script.as_bytes(), "t", true, 1).await.unwrap_err();
+            assert_eq!(error.downcast_ref::<TextError>().unwrap().0, CliError::Cancelled);
+        }
     }
 
     #[tokio::test]
