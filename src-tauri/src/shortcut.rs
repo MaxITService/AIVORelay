@@ -8593,14 +8593,32 @@ fn profile_mode(s: &settings::AppSettings, id: &str) -> Option<bool> {
 }
 
 fn partner<'a>(s: &'a settings::AppSettings, id: &str) -> Option<&'a str> {
-    if !s.allow_shared_profile_shortcuts { return None; }
     let mode = profile_mode(s, id)?;
     let raw = &s.bindings.get(id)?.current_binding;
+    matching_partner(s, id, raw, mode)
+}
+
+fn matching_partner<'a>(s: &'a settings::AppSettings, id: &str, raw: &str, mode: bool) -> Option<&'a str> {
+    if !s.allow_shared_profile_shortcuts { return None; }
     let shape = shortcut_shape(raw)?;
     let mut matches = overlaps(s, id, raw);
     let b = matches.next()?;
     (matches.next().is_none() && profile_mode(s, &b.id) == Some(!mode)
         && shortcut_shape(&b.current_binding) == Some(shape)).then_some(b.id.as_str())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn draft_profile_shortcut_conflict(
+    app: AppHandle, binding: String, push_to_talk: bool, auto: bool,
+) -> Option<(String, String)> {
+    let s = settings::get_settings(&app);
+    // The draft has no binding ID to exclude.
+    if !auto && matching_partner(&s, "", &binding, push_to_talk).is_some() {
+        return None;
+    }
+    let other = overlaps(&s, "", &binding).min_by_key(|b| &b.id)?;
+    Some((other.id.clone(), other.name.clone()))
 }
 
 pub(crate) fn shared_toggle<'a>(s: &'a settings::AppSettings, id: &str) -> Option<&'a str> {

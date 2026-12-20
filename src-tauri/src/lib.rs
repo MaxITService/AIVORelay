@@ -1374,6 +1374,7 @@ pub fn run(cli_args: CliArgs) {
         shortcut::change_binding,
         shortcut::reset_binding,
         shortcut::change_allow_shared_profile_shortcuts,
+        shortcut::draft_profile_shortcut_conflict,
         shortcut::change_shortcut_hold_threshold_ms,
         shortcut::change_ptt_setting,
         shortcut::change_auto_shortcut_activation_setting,

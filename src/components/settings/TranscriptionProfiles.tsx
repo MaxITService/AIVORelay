@@ -505,7 +505,6 @@ export const TranscriptionProfiles: React.FC = () => {
   const [duplicateSourceName, setDuplicateSourceName] = useWindowState("profile-new-duplicate-source", draftAdditionalSettings?.sourceName ?? "");
   const [draftRevision, setDraftRevision] = useWindowState("profile-new-form-revision", 0);
   const [newFormValidationReasons, setNewFormValidationReasons] = useState<ProfileValidationReason[]>([]);
-  const newFormInvalid = newFormValidationReasons.length > 0;
   const [newFormValues, setNewFormValues] = useWindowState<Partial<ExtendedTranscriptionProfile>>("profile-new-settings-form", {});
   const profileCommitQueues = useRef(new Map<string, Promise<void>>());
   const [newAutomaticAppRules, setNewAutomaticAppRules] = useWindowState("profile-new-app-rules", "");
@@ -700,10 +699,45 @@ export const TranscriptionProfiles: React.FC = () => {
   };
 
   const newNameError = profileNameErrorMessage(getProfileNameError(newName, profiles) ?? newBackendNameError, t);
+  const shortcutRequest = useMemo(() => ({
+    binding: newShortcut,
+    pushToTalk: newProfileDraft.push_to_talk,
+    auto: newProfileDraft.auto_shortcut_activation ?? false,
+  }), [newShortcut, newProfileDraft.push_to_talk, newProfileDraft.auto_shortcut_activation]);
+  const [shortcutCheck, setShortcutCheck] = useState<{
+    request: typeof shortcutRequest;
+    snapshot: typeof settings;
+    message: string;
+  } | null>(null);
+  useEffect(() => {
+    if (!shortcutRequest.binding) {
+      setShortcutCheck(null);
+      return;
+    }
+    let active = true;
+    const finish = (message: string) => {
+      if (active) setShortcutCheck({ request: shortcutRequest, snapshot: settings, message });
+    };
+    void invoke<[string, string] | null>("draft_profile_shortcut_conflict", shortcutRequest)
+      .then(other => {
+        if (!other) return finish("");
+        const [id, name] = other;
+        const owner = id === "transcribe" ? t("settings.transcriptionProfiles.transcribeActiveProfile") : name;
+        const canShare = id === "transcribe_default" || id.startsWith("transcribe_profile_");
+        finish(t("sharedShortcut.occupied", { owner }) + (canShare ? " " + t("sharedShortcut.conflict") : ""));
+      })
+      .catch(error => finish(shortcutMessage(error, t)));
+    return () => { active = false; };
+  }, [shortcutRequest, settings, t]);
+  const shortcutPending = !!newShortcut &&
+    (shortcutCheck?.request !== shortcutRequest || shortcutCheck.snapshot !== settings);
+  const shortcutWarning = newShortcut && !shortcutPending ? shortcutCheck?.message : "";
   const createUnavailableReasons = isCreating
     ? [t("settings.transcriptionProfiles.creatingProfile", "Creating profile…")]
     : [
         ...(newNameError ? [newNameError] : []),
+        ...(shortcutPending ? [t("sharedShortcut.checking")] : []),
+        ...(shortcutWarning ? [shortcutWarning] : []),
         ...newFormValidationReasons.map(reason => {
           switch (reason) {
             case "system_prompt": return t("settings.transcriptionProfiles.shortenSystemPrompt", "Shorten the voice model prompt.");
@@ -772,8 +806,7 @@ export const TranscriptionProfiles: React.FC = () => {
   };
 
   const handleCreate = async () => {
-    if (isCreating || newNameError) return;
-    if (newFormInvalid) return;
+    if (createDisabled) return;
     const draft = newProfileDraftRef.current;
     setNewProfileError(null);
     setIsCreating(true);
@@ -1372,6 +1405,7 @@ export const TranscriptionProfiles: React.FC = () => {
             shortcut={<HandyShortcut shortcutId="transcribe_new_profile" grouped={true} disabled={isCreating}
               title={newName.trim() || t("settings.transcriptionProfiles.draft", "Draft")} description={newName.trim() || t("settings.transcriptionProfiles.draft", "Draft")}
               draftBinding={newShortcut} onDraftBindingChange={setNewShortcut} />} />
+          {shortcutWarning && <p role="alert" className="text-xs text-red-400">{shortcutWarning}</p>}
 
           {newProfileError && (
             <p className="text-xs text-red-400">{newProfileError}</p>

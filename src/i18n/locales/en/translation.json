@@ -8,6 +8,8 @@
     "description": "How long a press must last to count as a hold in Auto mode or when two profiles share a shortcut. Range 50–1000 ms, default 300 ms."
   },
   "sharedShortcut": {
+    "occupied": "This shortcut is already assigned to “{{owner}}”.",
+    "checking": "Checking shortcut…",
     "title": "Allow different profiles for tap and hold",
     "description": "Tap to toggle recording. Hold for {{holdMs}} ms to use Push-to-Talk. Audio is buffered locally from the press and kept only for a hold. A slow microphone startup can still cut off the first words. Turn Auto off for both profiles.",
     "conflict": "This shortcut overlaps another assignment. Only two profiles can share the exact same shortcut with sharing enabled, Auto off and Push-to-Talk on for just one profile.",
