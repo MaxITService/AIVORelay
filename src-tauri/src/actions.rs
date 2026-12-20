@@ -4184,18 +4184,31 @@ async fn get_transcription_or_cleanup_detailed(
 
     let rm_for_stop = Arc::clone(&rm);
     let binding_for_stop = binding_id.to_string();
-    let samples = match tauri::async_runtime::spawn_blocking(move || {
+    let stop_result = match tauri::async_runtime::spawn_blocking(move || {
         rm_for_stop.stop_recording_if_matches(&binding_for_stop, recording_operation_id)
     }).await {
-        Ok(samples) => samples,
+        Ok(result) => result,
         Err(error) => {
-            error!("Audio stop task failed for operation {}: {}", recording_operation_id, error);
-            None
+            Err(format!("Audio stop task failed: {error}"))
         }
     };
     if !session_manager::is_operation_current(app, recording_operation_id) {
         return TranscriptionFetchOutcome::Cancelled;
     }
+    let samples = match stop_result {
+        Ok(samples) => samples,
+        Err(message) => {
+            rm.clear_stream_frame_callback();
+            soniox_live_manager.cancel();
+            deepgram_live_manager.cancel();
+            openai_realtime_whisper_manager.cancel();
+            gemini_realtime_manager.cancel_if_matches(Some(recording_operation_id));
+            reson8_realtime_manager.cancel_if_matches(Some(recording_operation_id));
+            elevenlabs_realtime_manager.cancel_if_matches(Some(recording_operation_id));
+            report_audio_capture_failure(app, recording_operation_id, &message);
+            return TranscriptionFetchOutcome::ErrorOverlayShown;
+        }
+    };
     if let Some(samples) = samples {
         if should_skip_transcription_for_quick_tap(binding_id, &recording_settings, samples.len()) {
             debug!(
@@ -4493,6 +4506,11 @@ async fn save_recording_wav_for_history(app: &AppHandle, samples: &[f32]) -> Opt
     }
 }
 
+fn report_audio_capture_failure(app: &AppHandle, operation_id: u64, message: &str) {
+    error!("Audio capture failed for operation {}: {}", operation_id, message);
+    crate::plus_overlay_state::handle_transcription_error(app, message);
+}
+
 fn save_failed_transcription_entry(
     app: &AppHandle,
     file_name: String,
@@ -4517,18 +4535,19 @@ async fn stop_recording_for_transcribe_action(
     operation_id: u64,
     captured_profile_id: Option<&String>,
     recording_settings: &AppSettings,
-) -> Option<StoppedTranscribeRecording> {
+) -> Result<Option<StoppedTranscribeRecording>, String> {
     let rm = Arc::clone(&app.state::<Arc<AudioRecordingManager>>());
     let is_soniox_optimized_delivery =
         should_use_soniox_optimized_delivery(recording_settings, binding_id, captured_profile_id);
     // finish_capture_stop clears the callback before making the recorder reusable.
     let samples = rm.stop_recording_if_matches(binding_id, operation_id);
     if !session_manager::is_operation_current(app, operation_id) {
-        return None;
+        return Ok(None);
     }
     let samples = match samples {
-        Some(samples) => samples,
-        None => {
+        Err(message) => return Err(message),
+        Ok(Some(samples)) => samples,
+        Ok(None) => {
             if is_soniox_optimized_delivery {
                 rm.clear_stream_frame_callback();
                 app.state::<Arc<SonioxRealtimeManager>>().cancel();
@@ -4537,7 +4556,7 @@ async fn stop_recording_for_transcribe_action(
             debug!("No samples retrieved from recording stop");
             utils::hide_recording_overlay(app);
             change_tray_icon(app, TrayIconState::Idle);
-            return None;
+            return Ok(None);
         }
     };
 
@@ -4548,12 +4567,12 @@ async fn stop_recording_for_transcribe_action(
             samples.len()
         );
         app.state::<Arc<TranscriptionManager>>().cancel_stream();
-        return Some(StoppedTranscribeRecording {
+        return Ok(Some(StoppedTranscribeRecording {
             samples,
             pre_saved_file_name: None,
             post_process_requested: false,
             quick_tap_skipped: true,
-        });
+        }));
     }
 
     if is_transcribe_binding_id(binding_id)
@@ -4571,12 +4590,12 @@ async fn stop_recording_for_transcribe_action(
         resolve_history_post_process_requested(recording_settings, profile);
     let pre_saved_file_name = save_recording_wav_for_history(app, &samples).await;
 
-    Some(StoppedTranscribeRecording {
+    Ok(Some(StoppedTranscribeRecording {
         samples,
         pre_saved_file_name,
         post_process_requested,
         quick_tap_skipped: false,
-    })
+    }))
 }
 
 async fn transcribe_stopped_recording_for_transcribe_action(
@@ -5932,13 +5951,15 @@ impl LocalPreviewAutoFlushRuntime {
 }
 
 async fn stop_and_drain_local_preview<T>(
-    stop: impl std::future::Future<Output = Option<T>>,
+    stop: impl std::future::Future<Output = Result<Option<T>, String>>,
     pending: Option<PendingLocalFlush>,
     timeout: Duration,
-) -> Option<(T, LocalFlushResult)> {
+) -> Result<Option<(T, LocalFlushResult)>, String> {
     // Recorder flush drains its samples. Stop capture first, then commit that
     // missing prefix before transcribing the remaining tail.
-    let stopped = stop.await?;
+    let Some(stopped) = stop.await? else {
+        return Ok(None);
+    };
     let result = match pending {
         None => Ok(None),
         Some(receiver) => match tokio::time::timeout(timeout, receiver).await {
@@ -5947,7 +5968,7 @@ async fn stop_and_drain_local_preview<T>(
             Err(_) => Err("Timed out while waiting for local preview flush.".to_string()),
         },
     };
-    Some((stopped, result))
+    Ok(Some((stopped, result)))
 }
 
 fn publish_local_preview_flush(app: &AppHandle, text: &str) -> Option<(String, String)> {
@@ -7023,7 +7044,7 @@ mod local_preview_text_tests {
         let captured = std::cell::Cell::new(false);
         let stop = async {
             captured.set(true);
-            Some("the final words.")
+            Ok(Some("the final words."))
         };
         let drain = stop_and_drain_local_preview(stop, pending, Duration::from_secs(20));
         tokio::pin!(drain);
@@ -7032,7 +7053,7 @@ mod local_preview_text_tests {
         assert!(runtime.finish_flush(
             &processing(1), "dictate", 1, sender, Ok(Some("We saved".into())),
         ).is_none());
-        let (tail, prefix) = drain.await.unwrap();
+        let (tail, prefix) = drain.await.unwrap().unwrap();
         let prefix = prefix.unwrap().unwrap();
         assert_eq!(append_preview_text_with_overlap(&prefix, tail), "We saved the final words.");
         assert_eq!(append_preview_text_with_overlap(&prefix, ""), "We saved");
@@ -7048,9 +7069,9 @@ mod local_preview_text_tests {
         ).is_none());
         let pending = runtime.take_flush("dictate", 1);
         let result = stop_and_drain_local_preview(
-            async { Some("tail") }, pending, Duration::from_secs(20),
+            async { Ok(Some("tail")) }, pending, Duration::from_secs(20),
         ).await;
-        assert_eq!(result, Some(("tail", Err("failed".into()))));
+        assert_eq!(result, Ok(Some(("tail", Err("failed".into())))));
     }
 
     #[tokio::test(start_paused = true)]
@@ -7059,8 +7080,8 @@ mod local_preview_text_tests {
         let sender = runtime.begin_flush("dictate", 1).unwrap();
         let pending = runtime.take_flush("dictate", 1);
         let (tail, result) = stop_and_drain_local_preview(
-            async { Some("tail") }, pending, Duration::from_secs(20),
-        ).await.unwrap();
+            async { Ok(Some("tail")) }, pending, Duration::from_secs(20),
+        ).await.unwrap().unwrap();
         assert_eq!(tail, "tail");
         assert!(result.unwrap_err().contains("Timed out"));
         assert!(sender.is_closed());
@@ -7077,16 +7098,27 @@ mod local_preview_text_tests {
         let sender = runtime.begin_flush("dictate", 1).unwrap();
         let pending = runtime.take_flush("dictate", 1);
         assert!(stop_and_drain_local_preview(
-            async { None::<()> }, pending, Duration::from_secs(20),
-        ).await.is_none());
+            async { Ok(None::<()>) }, pending, Duration::from_secs(20),
+        ).await.unwrap().is_none());
         assert!(sender.is_closed());
 
         drop(runtime.begin_flush("dictate", 2).unwrap());
         let pending = runtime.take_flush("dictate", 2);
         let (_, result) = stop_and_drain_local_preview(
-            async { Some(()) }, pending, Duration::from_secs(20),
-        ).await.unwrap();
+            async { Ok(Some(())) }, pending, Duration::from_secs(20),
+        ).await.unwrap().unwrap();
         assert!(result.unwrap_err().contains("interrupted"));
+    }
+
+    #[tokio::test]
+    async fn local_preview_stop_capture_failure_is_propagated() {
+        let result = stop_and_drain_local_preview(
+            async { Err::<Option<()>, _>("capture failed".to_string()) },
+            None,
+            Duration::from_secs(20),
+        )
+        .await;
+        assert_eq!(result, Err("capture failed".to_string()));
     }
 
     #[test]
@@ -11484,18 +11516,33 @@ impl ShortcutAction for TranscribeAction {
                 // atomically claims the capture by operation ID before stopping.
                 let rm_for_stop = Arc::clone(&rm);
                 let binding_for_stop = binding_id.clone();
-                let samples = match tauri::async_runtime::spawn_blocking(move || {
+                let stop_result = match tauri::async_runtime::spawn_blocking(move || {
                     rm_for_stop.stop_recording_if_matches(&binding_for_stop, recording_operation_id)
                 }).await {
-                    Ok(samples) => samples,
+                    Ok(result) => result,
                     Err(error) => {
-                        error!("Audio stop task failed for operation {}: {}", recording_operation_id, error);
-                        None
+                        Err(format!("Audio stop task failed: {error}"))
                     }
                 };
-                let samples = match samples {
-                    Some(samples) => samples,
-                    None => {
+                let samples = match stop_result {
+                    Ok(Some(samples)) => samples,
+                    Err(message) => {
+                        if !finish_guard.is_current() {
+                            finish_guard.finish();
+                            return;
+                        }
+                        rm.clear_stream_frame_callback();
+                        soniox_live_manager.cancel();
+                        deepgram_live_manager.cancel();
+                        openai_realtime_whisper_manager.cancel();
+                        gemini_realtime_manager.cancel_if_matches(Some(recording_operation_id));
+                        reson8_realtime_manager.cancel_if_matches(Some(recording_operation_id));
+                        elevenlabs_realtime_manager.cancel_if_matches(Some(recording_operation_id));
+                        report_audio_capture_failure(&ah, recording_operation_id, &message);
+                        finish_guard.finish();
+                        return;
+                    }
+                    Ok(None) => {
                         if (is_gemini_live_provider
                             || is_reson8_live_provider
                             || is_elevenlabs_live_provider)
@@ -12903,9 +12950,9 @@ impl ShortcutAction for TranscribeAction {
             let (stopped, flush_result) = match stop_and_drain_local_preview(
                 stopped, pending_flush, Duration::from_secs(20),
             ).await {
-                Some(result) => result,
-                None if !finish_guard.is_current() => return,
-                None => {
+                Ok(Some(result)) => result,
+                Ok(None) if !finish_guard.is_current() => return,
+                Ok(None) => {
                     if is_soniox_optimized_delivery {
                         ah.state::<Arc<SonioxRealtimeManager>>().cancel();
                     }
@@ -12918,6 +12965,31 @@ impl ShortcutAction for TranscribeAction {
                     } else if preview_output_only_enabled && !invoked_from_preview_action {
                         close_preview_output_mode_workflow(&ah, true);
                     }
+                    finish_guard.finish();
+                    return;
+                }
+                Err(message) => {
+                    ah.state::<Arc<SonioxRealtimeManager>>().cancel();
+                    ah.state::<Arc<DeepgramRealtimeManager>>().cancel();
+                    ah.state::<Arc<OpenAiRealtimeWhisperManager>>().cancel();
+                    ah.state::<Arc<GeminiRealtimeManager>>()
+                        .cancel_if_matches(Some(recording_operation_id));
+                    ah.state::<Arc<Reson8RealtimeManager>>()
+                        .cancel_if_matches(Some(recording_operation_id));
+                    ah.state::<Arc<ElevenLabsRealtimeManager>>()
+                        .cancel_if_matches(Some(recording_operation_id));
+                    ah.state::<Arc<TranscriptionManager>>().cancel_stream();
+                    if uses_streaming_insert && !preview_output_only_enabled {
+                        end_streaming_paste_session_after_output_queue(
+                            &ah,
+                            recording_operation_id,
+                            streaming_clipboard_timeout_ms,
+                        );
+                    }
+                    if preview_output_only_enabled && !invoked_from_preview_action {
+                        close_preview_output_mode_workflow(&ah, true);
+                    }
+                    report_audio_capture_failure(&ah, recording_operation_id, &message);
                     finish_guard.finish();
                     return;
                 }
@@ -16127,18 +16199,14 @@ pub(crate) fn stop_and_transcribe_note_recording(app: &AppHandle) -> Result<(), 
         );
 
         let rm_for_stop = Arc::clone(&rm);
-        let samples = match tauri::async_runtime::spawn_blocking(move || {
+        let stop_result = match tauri::async_runtime::spawn_blocking(move || {
             rm_for_stop.stop_recording_if_matches(NOTE_RECORD_BINDING_ID, operation_id)
         })
         .await
         {
-            Ok(samples) => samples,
+            Ok(result) => result,
             Err(error) => {
-                error!(
-                    "Audio stop task failed for note recording operation {}: {}",
-                    operation_id, error
-                );
-                None
+                Err(format!("Audio stop task failed: {error}"))
             }
         };
 
@@ -16147,15 +16215,25 @@ pub(crate) fn stop_and_transcribe_note_recording(app: &AppHandle) -> Result<(), 
             return;
         }
 
-        let Some(samples) = samples else {
-            notes_manager.finish_with_error(
-                Some(operation_id),
-                "No audio captured. Check your microphone and try again.".to_string(),
-            );
-            utils::hide_recording_overlay(&ah);
-            change_tray_icon(&ah, TrayIconState::Idle);
-            finish_guard.finish();
-            return;
+        let samples = match stop_result {
+            Ok(Some(samples)) => samples,
+            Ok(None) => {
+                notes_manager.finish_with_error(
+                    Some(operation_id),
+                    "No audio captured. Check your microphone and try again.".to_string(),
+                );
+                utils::hide_recording_overlay(&ah);
+                change_tray_icon(&ah, TrayIconState::Idle);
+                finish_guard.finish();
+                return;
+            }
+            Err(message) => {
+                notes_manager.finish_with_error(Some(operation_id), message);
+                utils::hide_recording_overlay(&ah);
+                change_tray_icon(&ah, TrayIconState::Idle);
+                finish_guard.finish();
+                return;
+            }
         };
 
         let peak = samples.iter().fold(0.0_f32, |acc, &s| acc.max(s.abs()));

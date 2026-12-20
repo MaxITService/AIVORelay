@@ -24,6 +24,12 @@ use tauri::{Emitter, Manager};
 
 const STREAM_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 
+fn stop_capture_result<T>(
+    result: Result<T, Box<dyn std::error::Error>>,
+) -> Result<T, String> {
+    result.map_err(|error| format!("Audio capture failed while stopping: {error}"))
+}
+
 fn set_mute(mute: bool) {
     // Expected behavior:
     // - Windows: works on most systems using standard audio drivers.
@@ -1804,7 +1810,7 @@ impl AudioRecordingManager {
         &self,
         binding_id: &str,
         operation_id: u64,
-    ) -> Option<Vec<f32>> {
+    ) -> Result<Option<Vec<f32>>, String> {
         let cancel_generation = self.cancel_generation();
         let mut state = self.state.lock().unwrap();
 
@@ -1840,20 +1846,23 @@ impl AudioRecordingManager {
                     .is_some_and(|selection| selection.source == AudioCaptureSource::Microphone);
                 let mut input_silent = false;
                 let mut interruption = None;
+                let mut capture_error = None;
                 let samples = if let Some(rec) = self.recorder.lock().unwrap().as_ref() {
-                    match rec.stop_with_report() {
+                    match stop_capture_result(rec.stop_with_report()) {
                         Ok(report) => {
                             input_silent = report.input_silent;
                             interruption = report.interruption;
                             report.samples
                         },
-                        Err(e) => {
-                            error!("stop() failed: {e}");
+                        Err(message) => {
+                            capture_error = Some(message.clone());
+                            error!("{}", message);
                             Vec::new()
                         }
                     }
                 } else {
-                    error!("Recorder not available");
+                    capture_error = Some("Audio recorder is not available during stop.".to_string());
+                    error!("Audio recorder is not available");
                     Vec::new()
                 };
 
@@ -1867,7 +1876,10 @@ impl AudioRecordingManager {
 
                 if self.was_cancelled_since(cancel_generation) {
                     debug!("Recording stop cancelled; discarding captured samples");
-                    return None;
+                    return Ok(None);
+                }
+                if let Some(message) = capture_error {
+                    return Err(message);
                 }
 
                 if let Some(interruption) = interruption.filter(|_| is_microphone) {
@@ -1903,12 +1915,12 @@ impl AudioRecordingManager {
                 if live_audio.is_none() && s_len < WHISPER_SAMPLE_RATE && s_len > 0 {
                     let mut padded = samples;
                     padded.resize(WHISPER_SAMPLE_RATE * 5 / 4, 0.0);
-                    Some(padded)
+                    Ok(Some(padded))
                 } else {
-                    Some(samples)
+                    Ok(Some(samples))
                 }
             }
-            _ => None,
+            _ => Ok(None),
         }
     }
 
@@ -2069,6 +2081,19 @@ impl AudioRecordingManager {
 #[cfg(test)]
 mod mic_retention_tests {
     use super::*;
+
+    #[test]
+    fn stop_capture_failure_stays_distinct_from_an_empty_capture() {
+        let empty_capture: Result<Vec<f32>, Box<dyn std::error::Error>> = Ok(Vec::new());
+        assert!(stop_capture_result(empty_capture).unwrap().is_empty());
+
+        let failed_capture: Result<Vec<f32>, Box<dyn std::error::Error>> = Err(Box::new(
+            std::io::Error::new(std::io::ErrorKind::Other, "stop reply timed out"),
+        ));
+        assert!(stop_capture_result(failed_capture)
+            .unwrap_err()
+            .contains("Audio capture failed while stopping"));
+    }
 
     #[test]
     fn deferred_close_survives_device_changes_and_loopback_until_next_press() {
