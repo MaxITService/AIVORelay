@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { catalog, modelFile } from "@handy-computer/models";
+import { modelFile } from "@handy-computer/models";
+import { catalog } from "../../lib/modelCatalog";
 import { catalogModelForAvailable, recommendedModels } from "./modelRecommendations";
 
 const offered = catalog.curatedModels.filter((model) => model.role === "asr").map((model) => ({

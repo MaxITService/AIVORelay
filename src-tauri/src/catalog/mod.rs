@@ -1,11 +1,12 @@
 //! The bundled, offline model catalog.
 //!
-//! `catalog.json` is a verbatim copy of the `@handy-computer/models` package's
+//! `catalog.json` is a filtered copy of the `@handy-computer/models` package's
 //! catalog (the version pinned in `package.json`; `bun run check:catalog`
-//! keeps the two identical). It lists every model transcribe.cpp publishes,
-//! with pinned revisions, per-quant hashes and benchmark results. It is
-//! compiled into the binary so the app ships a complete model list with zero
-//! network access.
+//! checks the copy). Models whose source provenance is excluded by project
+//! policy are omitted from the app catalog. Included entries retain their
+//! pinned revisions, per-quant hashes and benchmark results. The file is
+//! compiled into the binary so the app ships its model list with zero network
+//! access.
 //!
 //! Every supported transcription model is offered for download and mirrored
 //! at the package's default quant, independently of the recommended badge.
@@ -437,6 +438,27 @@ mod tests {
     #[test]
     fn catalog_parses_and_offers_models() {
         assert!(!CATALOG.is_empty(), "bundled catalog should offer models");
+    }
+
+    #[test]
+    fn policy_excluded_gigaam_models_are_not_offered_or_downloadable() {
+        for (id, repository, filename) in [
+            (
+                "gigaam-v4-e2e-rnnt",
+                "handy-computer/gigaam-v4-e2e-rnnt-gguf",
+                "gigaam-v4-e2e-rnnt-Q8_0.gguf",
+            ),
+            (
+                "gigaam-multilingual-v2-e2e-rnnt",
+                "handy-computer/gigaam-multilingual-v2-e2e-rnnt-gguf",
+                "gigaam-multilingual-v2-e2e-rnnt-Q8_0.gguf",
+            ),
+        ] {
+            assert!(!ROOT.models.iter().any(|model| model.id == id));
+            assert!(!ROOT.results.contains_key(id));
+            assert!(CATALOG.iter().all(|model| model.repo_id != repository));
+            assert!(file_in_catalog(filename, Some(repository)).is_none());
+        }
     }
 
     #[test]
