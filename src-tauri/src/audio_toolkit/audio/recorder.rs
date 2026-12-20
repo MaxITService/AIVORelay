@@ -2305,3 +2305,72 @@ fn run_consumer(
         }
     }
 }
+
+/// Drives the real capture consumer with deterministic samples for the
+/// cross-module actions test. Kept out of non-test builds.
+#[cfg(test)]
+pub(crate) fn test_capture_shared_key_sequence() -> (Vec<f32>, Vec<f32>, Vec<f32>) {
+    let (mut producer, consumer) = RingBuffer::<f32>::new(32);
+    let transport = Arc::new(CaptureTransportState::default());
+    let stream_error = Arc::new(AtomicBool::new(false));
+    let (commands_tx, commands_rx) = mpsc::channel();
+    let (pause_done_tx, pause_done_rx) = mpsc::channel();
+    let worker_transport = Arc::clone(&transport);
+    let worker_error = Arc::clone(&stream_error);
+    let worker = std::thread::spawn(move || {
+        run_consumer(
+            16_000, None, consumer, commands_rx, None, Arc::new(Mutex::new(None)),
+            AudioCaptureSource::Microphone, Arc::new(Mutex::new(1.0)),
+            NoiseCancellationControl::default(), worker_transport, worker_error, |_| {},
+        );
+    });
+    let pause_transport = Arc::clone(&transport);
+    let pause_worker = std::thread::spawn(move || {
+        while pause_done_rx.try_recv().is_err() {
+            if pause_transport.pause_requested.load(Ordering::Acquire) {
+                pause_transport.pause_acknowledged.store(true, Ordering::Release);
+            }
+            std::thread::yield_now();
+        }
+    });
+    let flush = |commands: &mpsc::Sender<Cmd>| {
+        let (reply_tx, reply_rx) = mpsc::channel();
+        commands.send(Cmd::Flush { keep_samples: 0, min_samples: 0, reply_tx }).unwrap();
+        reply_rx.recv_timeout(Duration::from_secs(2)).unwrap()
+    };
+    let stop = |commands: &mpsc::Sender<Cmd>| {
+        let (reply_tx, reply_rx) = mpsc::channel();
+        commands.send(Cmd::Stop(reply_tx)).unwrap();
+        reply_rx.recv_timeout(Duration::from_secs(2)).unwrap().samples
+    };
+
+    commands_tx.send(Cmd::ArmPreRoll { id: 1, fresh_stream: true }).unwrap();
+    producer.push(1.0).unwrap();
+    producer.push(2.0).unwrap();
+    let (ready_tx, ready_rx) = mpsc::channel();
+    commands_tx.send(Cmd::Start(Instant::now(), ready_tx, Some(1))).unwrap();
+    ready_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    let flushed = flush(&commands_tx);
+    producer.push(3.0).unwrap();
+    producer.push(4.0).unwrap();
+    let stopped = stop(&commands_tx);
+
+    // Let the idle consumer discard old stream data before the next KeyDown.
+    producer.push(9.0).unwrap();
+    let discard_deadline = Instant::now() + Duration::from_secs(2);
+    while producer.slots() != 32 {
+        assert!(Instant::now() < discard_deadline, "idle consumer did not discard stale audio");
+        std::thread::yield_now();
+    }
+    producer.push(5.0).unwrap();
+    let (ready_tx, ready_rx) = mpsc::channel();
+    commands_tx.send(Cmd::Start(Instant::now(), ready_tx, None)).unwrap();
+    ready_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    let next = stop(&commands_tx);
+
+    commands_tx.send(Cmd::Shutdown).unwrap();
+    worker.join().unwrap();
+    pause_done_tx.send(()).unwrap();
+    pause_worker.join().unwrap();
+    (flushed, stopped, next)
+}

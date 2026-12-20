@@ -7180,6 +7180,34 @@ mod local_preview_text_tests {
         session_manager::SessionState::Processing { binding_id: "dictate".into(), operation_id }
     }
 
+    #[tokio::test]
+    async fn shared_key_preroll_failed_in_flight_flush_is_recovered_once_and_next_capture_is_clean() {
+        let (flushed, stopped, next) =
+            crate::audio_toolkit::audio::test_capture_shared_key_sequence();
+        assert_eq!(flushed, [1.0, 2.0]);
+
+        let mut runtime = LocalPreviewAutoFlushRuntime::default();
+        let sender = runtime.begin_flush("dictate", 1).unwrap();
+        runtime.retain_recovery_audio("dictate", 1, flushed);
+        let pending = runtime.take_flush("dictate", 1);
+        let drain = stop_and_drain_local_preview(
+            async move { Ok(Some(stopped)) }, pending, Duration::from_secs(20),
+        );
+        tokio::pin!(drain);
+        assert!(futures::poll!(&mut drain).is_pending());
+        assert!(runtime.finish_flush(
+            &processing(1), "dictate", 1, sender, Err("flush failed".into()),
+        ).is_none());
+
+        let (tail, flush_result) = drain.await.unwrap().unwrap();
+        assert_eq!(flush_result, Err("flush failed".into()));
+        let recovered = runtime.take_recovery_audio("dictate", 1);
+        assert_eq!(prepend_local_preview_recovery(tail.clone(), recovered.clone()), [1.0, 2.0, 3.0, 4.0]);
+        assert_eq!(runtime.take_recovery_audio("dictate", 1), Vec::<f32>::new());
+        assert_eq!(prepend_local_preview_recovery(tail, recovered), [1.0, 2.0, 3.0, 4.0]);
+        assert_eq!(next, [5.0]);
+    }
+
     #[tokio::test(start_paused = true)]
     async fn local_flush_recovery_audio_arriving_after_stop_is_not_lost() {
         for expected_flush_result in [Err("transcription failed".into()), Ok(None)] {

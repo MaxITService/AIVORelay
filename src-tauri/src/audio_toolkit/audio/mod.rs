@@ -6,6 +6,8 @@ mod headset_macos;
 mod noise_suppression;
 pub(crate) mod opus;
 mod recorder;
+#[cfg(test)]
+pub(crate) use recorder::test_capture_shared_key_sequence;
 mod resampler;
 mod utils;
 mod visualizer;
