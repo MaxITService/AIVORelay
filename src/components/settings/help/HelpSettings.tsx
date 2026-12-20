@@ -13,6 +13,11 @@ import {
 import { Button } from "../../ui/Button";
 import { AiAssistTip } from "../../shared/AiAssistTip";
 import { useNavigationStore } from "../../../stores/navigationStore";
+import { useSettings } from "../../../hooks/useSettings";
+import {
+  isNotesAvailable,
+  notesAvailability,
+} from "../../../lib/notesAvailability";
 import {
   navigateToSettingsAnchor,
   navigateToSettingsSearchTarget,
@@ -68,13 +73,21 @@ const SMART_HELP_ACTIONS = [
 // A settings search entry opens the exact setting the same way settings search does.
 const WHATS_NEW_ITEMS = [
   { key: "help.whatsNew.items.subscriptionProviders", destination: "postprocessing", searchEntryId: "postprocess-provider" },
-  { key: "help.whatsNew.items.astraProcess", destination: "models", searchEntryId: "models" },
+  { key: "help.whatsNew.items.astraProcess", destination: "models", searchEntryId: "astra-stt" },
+  { key: "help.whatsNew.items.sharedProfileShortcuts", destination: "debug", searchEntryId: "shortcut-hold-threshold" },
+  { key: "help.whatsNew.items.cancelShortcut", destination: "general", searchEntryId: "cancel-shortcut" },
+  { key: "help.whatsNew.items.billingErrors", destination: "models", searchEntryId: "api-keys" },
   { key: "help.whatsNew.items.historyLimits", destination: "history", searchEntryId: "history" },
 ] as const;
 
 export const HelpSettings: React.FC = () => {
   const { t } = useTranslation();
+  const { settings } = useSettings();
   const setSection = useNavigationStore((state) => state.setSection);
+  const [notesAvailable, setNotesAvailable] = useState(isNotesAvailable);
+  useEffect(() => {
+    void notesAvailability.then(setNotesAvailable);
+  }, []);
   const pendingHelpAnchor = useNavigationStore(
     (state) => state.pendingHelpAnchor,
   );
@@ -87,7 +100,13 @@ export const HelpSettings: React.FC = () => {
   const consumePendingHelpSearchQuery = useNavigationStore(
     (state) => state.consumePendingHelpSearchQuery,
   );
-  const visibleSections = HELP_SECTIONS;
+  const visibleSections = useMemo(
+    () =>
+      notesAvailable
+        ? HELP_SECTIONS
+        : HELP_SECTIONS.filter((section) => section.id !== "notes"),
+    [notesAvailable],
+  );
   const helpEntryByAnchor = useMemo(() => {
     const entries = new Map<string, HelpEntry>();
     for (const section of visibleSections) {
@@ -260,17 +279,34 @@ export const HelpSettings: React.FC = () => {
     [activeResultIndex, chooseSearchResult, searchQuery, searchResults],
   );
 
-  const renderDestinationButton = (entry: HelpEntry) => (
-    <Button
-      type="button"
-      variant="secondary"
-      size="sm"
-      onClick={() => setSection(entry.destination)}
-      className="shrink-0 whitespace-nowrap"
-    >
-      {t(entry.destinationLabelKey)}
-    </Button>
-  );
+  const renderDestinationButton = (entry: HelpEntry) => {
+    const needsNotesEnable =
+      entry.destination === "notes" && settings?.beta_notes_enabled !== true;
+    const labelKey = needsNotesEnable
+      ? "sidebar.debug"
+      : entry.destinationLabelKey;
+
+    return (
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        onClick={() => {
+          if (needsNotesEnable) {
+            navigateToSettingsAnchor({
+              activateSection: () => setSection("debug"),
+              targetId: "settings-beta-notes",
+            });
+            return;
+          }
+          setSection(entry.destination);
+        }}
+        className="shrink-0 whitespace-nowrap"
+      >
+        {t(labelKey)}
+      </Button>
+    );
+  };
 
   const renderSmartHelpAction = (
     action: (typeof SMART_HELP_ACTIONS)[number],

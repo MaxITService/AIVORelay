@@ -14,6 +14,10 @@ const QUICK_HELP: Partial<
     copyKey: "quickHelp.general",
     anchor: "help-transcription",
   },
+  notes: {
+    copyKey: "quickHelp.notes",
+    anchor: "help-notes",
+  },
   models: {
     copyKey: "quickHelp.models",
     anchor: "help-models",
@@ -29,6 +33,10 @@ const QUICK_HELP: Partial<
   aiReplace: {
     copyKey: "quickHelp.aiReplace",
     anchor: "help-ai-replace",
+  },
+  sendSelectedText: {
+    copyKey: "quickHelp.sendSelectedText",
+    anchor: "help-send-selected-text",
   },
   voiceCommands: {
     copyKey: "quickHelp.voiceCommands",
@@ -49,6 +57,10 @@ const QUICK_HELP: Partial<
   history: {
     copyKey: "quickHelp.history",
     anchor: "help-history",
+  },
+  benchmark: {
+    copyKey: "quickHelp.benchmark",
+    anchor: "help-benchmark",
   },
   audioProcessing: {
     copyKey: "quickHelp.audioProcessing",
