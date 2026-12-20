@@ -2,7 +2,9 @@ import React, { useState, useRef, useEffect, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { listen } from "@tauri-apps/api/event";
 import { commands, type ModelInfo, type RemoteSttSettings, type SttModelSelection } from "@/bindings";
-import { resolveRemoteApiRow, type RemoteApiRow } from "@/lib/remoteApiModels";
+import { resolveRemoteApiSelection, type RemoteApiRow } from "@/lib/remoteApiModels";
+import { sessionToast as toast } from "@/lib/sessionToast";
+import { openDefaultProfile } from "@/lib/transcriptionProfileNavigation";
 import { sttSelectionKey } from "@/lib/sttModelSelection";
 import type { ModelStateEvent } from "@/lib/types/events";
 import { getTranslatedModelName } from "../../lib/utils/modelTranslation";
@@ -617,19 +619,23 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
     try {
       invalidateModelDownloadActivationIntent();
       setShowModelDropdown(false);
-      const { preset, modelId } = resolveRemoteApiRow(
-        row,
-        remoteStt?.provider_preset,
-      );
-      if (await setActiveProfileModelSelection({
-        provider: "remote_openai_compatible",
-        model_id: modelId || (globalRemoteStt?.provider_preset === "custom"
-          ? globalRemoteStt.model_id
-          : "gpt-transcribe"),
-        provider_preset: preset,
-      })) return;
-      // Reapplying a preset resets its endpoint and model, including Custom API.
-      if (preset !== remoteStt?.provider_preset) {
+      const plan = resolveRemoteApiSelection(row, {
+        isCustomProfile: activeProfileId !== "default",
+        currentEffectivePreset: remoteStt?.provider_preset,
+        globalRemoteStt,
+      });
+      if (plan.target === "blocked") {
+        toast.info(t("modelSelector.profileRemoteCustomGuard"), {
+          action: { label: t("modelSelector.openDefaultProfile"), onClick: openDefaultProfile },
+        });
+        return;
+      }
+      if (plan.target === "profile") {
+        await setActiveProfileModelSelection(plan.selection);
+        return;
+      }
+      const { preset, modelId } = plan;
+      if (preset) {
         const result = await commands.changeRemoteSttProviderPresetSetting(preset);
         if (result.status === "error") throw new Error(result.error);
       }

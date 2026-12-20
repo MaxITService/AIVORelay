@@ -29,12 +29,8 @@ import { ModelSelectionProfileNotice } from "./ModelSelectionProfileNotice";
 import { ModelFilterBar } from "./ModelFilterBar";
 import { ModelReleaseDate } from "../../shared/ModelReleaseDate";
 import { invalidateModelDownloadActivationIntent } from "@/lib/modelDownloadActivation";
-import {
-  navigateToSettingsAnchor,
-  scrollAndFocusAnchor,
-} from "@/lib/anchorNavigation";
-import { getTranscriptionProfileAnchorId } from "@/lib/transcriptionProfileNavigation";
-import { useNavigationStore } from "@/stores/navigationStore";
+import { scrollAndFocusAnchor } from "@/lib/anchorNavigation";
+import { openDefaultProfile } from "@/lib/transcriptionProfileNavigation";
 import { languageIdentity } from "@handy-computer/models";
 import { MODEL_CAPABILITY_LANGUAGES } from "@/lib/constants/languages";
 import { readModelLanguagePreference, saveModelLanguagePreference } from "@/components/onboarding/modelLanguages";
@@ -462,15 +458,6 @@ export const ModelsSettings: React.FC = () => {
     await downloadModel(modelId);
   };
 
-  const openDefaultProfile = () => {
-    navigateToSettingsAnchor({
-      activateSection: () =>
-        useNavigationStore.getState().setSection("general"),
-      targetId: getTranscriptionProfileAnchorId("default"),
-      block: "center",
-    });
-  };
-
   const handleRemoteApiSelect = async (row: RemoteApiRow) => {
     const plan = resolveRemoteApiSelection(row, {
       isCustomProfile: Boolean(activeProfile),
@@ -491,11 +478,13 @@ export const ModelsSettings: React.FC = () => {
         return;
       }
 
-      const presetResult = await commands.changeRemoteSttProviderPresetSetting(
-        plan.preset,
-      );
-      if (presetResult.status === "error") {
-        throw new Error(presetResult.error);
+      if (plan.preset) {
+        const presetResult = await commands.changeRemoteSttProviderPresetSetting(
+          plan.preset,
+        );
+        if (presetResult.status === "error") {
+          throw new Error(presetResult.error);
+        }
       }
       if (plan.modelId) {
         await updateRemoteSttModelId(plan.modelId);
