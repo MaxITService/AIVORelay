@@ -2282,6 +2282,10 @@
   },
   "modelSelector": {
     "remainingTime": "осталось ~{{time}}",
+    "moonshineCommunityLicense": {
+      "description": "Лицензия Moonshine Community: коммерческое использование требует регистрации и разрешено при выручке до 1 млн долларов США в год. При распространении нужны указание авторства и копия лицензии.",
+      "fullText": "Полный текст лицензии"
+    },
     "remoteApiRows": {
       "groq": {
         "title": "Облачный сервис через Groq",

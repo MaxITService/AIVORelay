@@ -2002,6 +2002,10 @@
   },
   "modelSelector": {
     "remainingTime": "~{{time}} left",
+    "moonshineCommunityLicense": {
+      "description": "Moonshine Community License: commercial use requires registration and is limited to users with up to US$1M annual revenue. Redistribution requires attribution and a license copy.",
+      "fullText": "Full license text"
+    },
     "remoteApiRows": {
       "groq": {
         "title": "Remote via Groq",

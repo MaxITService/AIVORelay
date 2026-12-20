@@ -9,6 +9,7 @@ import {
 } from "../../lib/utils/modelTranslation";
 import Badge from "../ui/Badge";
 import { ModelReleaseDate } from "../shared/ModelReleaseDate";
+import { MoonshineCommunityLicenseNotice } from "../shared/MoonshineCommunityLicenseNotice";
 import { inferPrecision } from "../settings/models/ModelMetadataPanel";
 import { missingModelLanguages } from "./modelLanguages";
 import type { RecommendationRole } from "./modelRecommendations";
@@ -54,6 +55,7 @@ const ModelCard: React.FC<ModelCardProps> = ({
     : "glass-panel-subtle hover:border-[#3d3d3d] hover:shadow-[0_8px_24px_rgba(0,0,0,0.5)] hover:-translate-y-0.5 disabled:hover:border-[#282828] disabled:hover:shadow-none disabled:hover:translate-y-0";
 
   return (
+  <>
     <button
       onClick={() => onSelect(model)}
       disabled={disabled}
@@ -143,6 +145,8 @@ const ModelCard: React.FC<ModelCardProps> = ({
         </div>
       )}
     </button>
+    <MoonshineCommunityLicenseNotice model={model} className="mt-2" />
+  </>
   );
 };
 

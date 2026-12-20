@@ -2002,6 +2002,10 @@
   },
   "modelSelector": {
     "remainingTime": "约剩余 {{time}}",
+    "moonshineCommunityLicense": {
+      "description": "Moonshine Community 许可证：商业使用需注册，且年收入不超过 100 万美元。重新分发时须注明来源并附上许可证副本。",
+      "fullText": "完整许可证文本"
+    },
     "remoteApiRows": {
       "groq": {
         "title": "通过 Groq 远程转录",
