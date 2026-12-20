@@ -68,11 +68,11 @@ const ModelStatusButton: React.FC<ModelStatusButtonProps> = ({
     <button
       onClick={disabled ? undefined : onClick}
       disabled={disabled}
-      className={`flex items-center gap-2 transition-colors ${disabled ? "opacity-60 cursor-not-allowed" : "hover:text-text/80"} ${className}`}
+      className={`flex min-w-0 items-center gap-2 transition-colors ${disabled ? "opacity-60 cursor-not-allowed" : "hover:text-text/80"} ${className}`}
       title={`Model status: ${displayText}`}
     >
-      <div className={`w-2 h-2 rounded-full ${getStatusColor(status, isRemote)}`} />
-      <span className="max-w-28 truncate">{displayText}</span>
+      <div className={`w-2 h-2 shrink-0 rounded-full ${getStatusColor(status, isRemote)}`} />
+      <span className="max-w-40 sm:max-w-56 md:max-w-72 truncate">{displayText}</span>
       {nativeStreaming && (
         <span
           className="shrink-0 text-[11px] leading-none text-yellow-300 drop-shadow-[0_0_4px_rgba(250,204,21,0.35)]"
@@ -83,7 +83,7 @@ const ModelStatusButton: React.FC<ModelStatusButtonProps> = ({
         </span>
       )}
       <svg
-        className={`w-3 h-3 transition-transform ${isDropdownOpen ? "rotate-180" : ""}`}
+        className={`w-3 h-3 shrink-0 transition-transform ${isDropdownOpen ? "rotate-180" : ""}`}
         fill="none"
         stroke="currentColor"
         viewBox="0 0 24 24"

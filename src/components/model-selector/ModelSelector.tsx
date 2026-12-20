@@ -930,18 +930,18 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
   return (
     <>
       {/* Model Status and Switcher */}
-      <div className="relative flex items-center gap-2" ref={dropdownRef}>
+      <div className="relative flex min-w-0 items-center gap-2" ref={dropdownRef}>
         {isRemoteNotReady ? (
           <button
             type="button"
             onClick={handleStatusButtonClick}
-            className="flex items-center gap-2 text-amber-300 transition-colors hover:text-amber-200"
+            className="flex min-w-0 items-center gap-2 text-amber-300 transition-colors hover:text-amber-200"
             title={remoteNotReadyTooltip}
           >
             <div className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
-            <span className="max-w-28 truncate">{displayText}</span>
+            <span className="max-w-40 sm:max-w-56 md:max-w-72 truncate">{displayText}</span>
             <svg
-              className={`w-3 h-3 transition-transform ${showModelDropdown ? "rotate-180" : ""}`}
+              className={`w-3 h-3 shrink-0 transition-transform ${showModelDropdown ? "rotate-180" : ""}`}
               fill="none"
               stroke="currentColor"
               viewBox="0 0 24 24"
