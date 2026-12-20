@@ -1261,6 +1261,7 @@ fn provider_message(error: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings::AstraFallbackStep;
 
     #[test]
     fn explicit_fallback_order_is_preserved_and_duplicate_steps_run_once() {
