@@ -946,6 +946,15 @@ jobs:
             Write-Error "AivoRelay.exe not found at $exePath"
             exit 1
           }
+          if ($arch -eq "x64" -and $profile -eq "release") {
+            # The Store job checks out a different commit. Use the same limits
+            # for both editions from the workflow's commit (full checkout).
+            $checker = Join-Path $env:RUNNER_TEMP "check-windows-stack.py"
+            git show "${env:GITHUB_SHA}:scripts/check-windows-stack.py" > $checker
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+            python $checker $exePath
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
           Copy-Item $exePath $stagingDir/
 
           # portable::init() uses this marker to keep app data beside the EXE.
