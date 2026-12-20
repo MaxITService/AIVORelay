@@ -8,6 +8,11 @@ import type {
 } from "@/bindings";
 import { Dropdown, type DropdownOption } from "../ui/Dropdown";
 import { SettingContainer } from "../ui/SettingContainer";
+import {
+  displayedWhisperValue,
+  whisperGpuOption,
+  type WhisperOption,
+} from "./whisperDeviceOptions";
 
 const ORT_LABELS: Record<OrtAcceleratorSetting, string> = {
   auto: "Auto",
@@ -48,12 +53,12 @@ export const AccelerationSelector: FC<AccelerationSelectorProps> = ({
 }) => {
   const { t } = useTranslation();
   const { getSetting, updateSetting, isUpdating } = useSettings();
-  const [whisperOptions, setWhisperOptions] = useState<DropdownOption[]>([]);
+  const [whisperOptions, setWhisperOptions] = useState<WhisperOption[]>([]);
   const [ortOptions, setOrtOptions] = useState<DropdownOption[]>([]);
 
   useEffect(() => {
     commands.getAvailableAccelerators().then((available) => {
-      const nextWhisperOptions: DropdownOption[] = [];
+      const nextWhisperOptions: WhisperOption[] = [];
       if (available.whisper.includes("auto")) {
         nextWhisperOptions.push({
           value: "auto",
@@ -63,14 +68,7 @@ export const AccelerationSelector: FC<AccelerationSelectorProps> = ({
 
       if (available.whisper.includes("gpu")) {
         for (const device of available.gpu_devices) {
-          const vramLabel =
-            device.total_vram_mb >= 1024
-              ? `${(device.total_vram_mb / 1024).toFixed(1)} GB`
-              : `${device.total_vram_mb} MB`;
-          nextWhisperOptions.push({
-            value: `gpu:${device.id}`,
-            label: `${device.name} (${vramLabel})`,
-          });
+          nextWhisperOptions.push(whisperGpuOption(device));
         }
       }
 
@@ -100,11 +98,7 @@ export const AccelerationSelector: FC<AccelerationSelectorProps> = ({
     currentAccelerator as WhisperAcceleratorSetting,
     currentGpuDevice as string | null,
   );
-  const displayedWhisper = whisperOptions.some(
-    (option) => option.value === currentWhisper,
-  )
-    ? currentWhisper
-    : (whisperOptions[0]?.value ?? null);
+  const displayedWhisper = displayedWhisperValue(whisperOptions, currentWhisper);
   const currentOrt = getSetting("ort_accelerator") ?? "auto";
 
   const handleWhisperChange = async (value: string) => {

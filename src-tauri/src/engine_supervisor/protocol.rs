@@ -130,8 +130,13 @@ impl DeviceInfo {
     /// UUIDs were used. This keeps existing name-based settings valid without
     /// rewriting them.
     pub fn matches_persisted_key(&self, key: &str) -> bool {
-        self.key == key
-            || legacy_device_key(&self.kind, self.device_id.as_deref(), &self.name) == key
+        self.key == key || self.legacy_key().as_deref() == Some(key)
+    }
+
+    /// Alternate key accepted by the worker, only when it differs from the current key.
+    pub fn legacy_key(&self) -> Option<String> {
+        let legacy = legacy_device_key(&self.kind, self.device_id.as_deref(), &self.name);
+        (legacy != self.key).then_some(legacy)
     }
 
     pub fn label(&self) -> &str {

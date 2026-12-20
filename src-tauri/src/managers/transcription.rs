@@ -4021,10 +4021,25 @@ pub struct AvailableAccelerators {
 #[derive(Serialize, Clone, Debug, Type)]
 pub struct GpuDeviceOption {
     pub id: String,
+    pub legacy_id: Option<String>,
+    pub device_uuid: Option<String>,
+    pub pci_id: Option<String>,
     pub name: String,
     pub total_vram_mb: usize,
 }
 
+impl From<DeviceInfo> for GpuDeviceOption {
+    fn from(device: DeviceInfo) -> Self {
+        Self {
+            legacy_id: device.legacy_key(),
+            id: device.key,
+            device_uuid: device.device_uuid,
+            pci_id: device.device_id,
+            name: if device.description.is_empty() { device.name } else { device.description },
+            total_vram_mb: (device.memory_total / (1024 * 1024)) as usize,
+        }
+    }
+}
 
 fn transcribe_gpu_disabled_for_host() -> bool {
     crate::utils::is_windows_x64_emulated_on_arm64()
@@ -4087,11 +4102,7 @@ fn cached_gpu_devices() -> Vec<GpuDeviceOption> {
     transcribe_compute_devices()
         .into_iter()
         .filter(is_transcribe_cpp_gpu_device)
-        .map(|device| GpuDeviceOption {
-            id: device.key,
-            name: if device.description.is_empty() { device.name } else { device.description },
-            total_vram_mb: (device.memory_total / (1024 * 1024)) as usize,
-        })
+        .map(GpuDeviceOption::from)
         .collect()
 }
 
@@ -4472,6 +4483,39 @@ mod tests {
             resolve_output_language_evidence("pt", Some("pt"), &languages(&["en", "pt"]), true,),
             OutputLanguageEvidence::TranslatedToEnglish
         );
+    }
+
+    #[test]
+    fn gpu_device_options_expose_worker_keys_and_raw_hardware_ids() {
+        let uuid = "11111111-2222-3333-4444-555555555555";
+        let mut device = DeviceInfo {
+            name: "Vulkan1".to_string(),
+            description: "AMD Radeon Graphics".to_string(),
+            kind: "vulkan".to_string(),
+            device_type: transcribe_cpp::DeviceType::Igpu,
+            device_id: None,
+            device_uuid: Some(uuid.to_string()),
+            memory_total: 0,
+            index: Some(3),
+            key: format!(r#"["vulkan","uuid","{uuid}"]"#),
+        };
+        let option = GpuDeviceOption::from(device.clone());
+        assert_eq!(option.name, "AMD Radeon Graphics");
+        assert_eq!(option.id, device.key);
+        assert_eq!(option.device_uuid.as_deref(), Some(uuid));
+        assert_eq!(option.pci_id, None);
+        let old_key = r#"["vulkan","name","Vulkan1"]"#;
+        assert_eq!(option.legacy_id.as_deref(), Some(old_key));
+        assert!(device.matches_persisted_key(old_key));
+
+        device.device_id = Some("0000:01:00.0".to_string());
+        device.key = r#"["vulkan","id","0000:01:00.0"]"#.to_string();
+        assert!(!device.matches_persisted_key(old_key));
+        let pci = GpuDeviceOption::from(device);
+        assert_eq!(pci.id, r#"["vulkan","id","0000:01:00.0"]"#);
+        assert_eq!(pci.legacy_id, None);
+        assert_eq!(pci.device_uuid.as_deref(), Some(uuid));
+        assert_eq!(pci.pci_id.as_deref(), Some("0000:01:00.0"));
     }
 
     #[test]
