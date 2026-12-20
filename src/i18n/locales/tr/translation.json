@@ -44,6 +44,11 @@
     "about": "Hakkında"
   },
   "onboarding": {
+    "mode": {
+      "remote": {
+        "astraRecommendation": "İlk önerim Astra: deneyimlerime göre konuşmayı en iyi yakalayan ve en doğru yazıya döken model. Ancak en hızlı model değil ve daha pahalıya mal olabilir. Model seçerken sizin için hangisinin daha önemli olduğunu düşünün: doğruluk, hız veya fiyat."
+      }
+    },
     "subtitle": "Başlamak için bir transkripsiyon modeli seçin",
     "recommended": "Önerilen",
     "download": "İndir",

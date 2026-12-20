@@ -1764,7 +1764,7 @@
         "description": "Runs on-device using downloaded models."
       },
       "remote": {
-        "astraRecommendation": "Astra is the author's first choice for AIVORelay. It may not be the cheapest option, but in the author's experience, Astra recognizes speech better than any model they have tried.",
+        "astraRecommendation": "My top recommendation is Astra: in my experience, it picks up speech best and transcribes it most accurately. It is not the fastest and may cost more. When choosing a model, consider what matters most to you: accuracy, speed, or price.",
         "title": "Remote (Cloud STT)",
         "description": "Uses a remote API for transcription. Your provider may charge you for usage. You are responsible for key management and usage. Tip: set limits in the cloud.",
         "windowsOnly": "Windows-only for now."

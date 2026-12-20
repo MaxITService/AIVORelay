@@ -45,6 +45,11 @@
     "about": "Giới thiệu"
   },
   "onboarding": {
+    "mode": {
+      "remote": {
+        "astraRecommendation": "Astra là đề xuất hàng đầu của tôi: theo kinh nghiệm của tôi, Astra bắt lời nói tốt nhất và nhận dạng chính xác nhất. Tuy nhiên, đây không phải là lựa chọn nhanh nhất và có thể tốn kém hơn. Khi chọn mô hình, hãy cân nhắc điều gì quan trọng hơn với bạn: độ chính xác, tốc độ hay giá cả."
+      }
+    },
     "subtitle": "Để bắt đầu, hãy chọn một mô hình chuyển đổi giọng nói",
     "recommended": "Đề xuất",
     "download": "Tải xuống",

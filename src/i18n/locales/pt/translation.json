@@ -44,6 +44,11 @@
     "about": "Sobre"
   },
   "onboarding": {
+    "mode": {
+      "remote": {
+        "astraRecommendation": "Minha principal recomendação é a Astra: pela minha experiência, ela capta a fala melhor do que qualquer outro modelo e a transcreve com mais precisão. Ainda assim, não é a mais rápida e pode custar mais. Ao escolher um modelo, considere o que é mais importante para você: precisão, velocidade ou preço."
+      }
+    },
     "subtitle": "Para começar, escolha um modelo de transcrição",
     "recommended": "Recomendado",
     "download": "Baixar",

@@ -44,6 +44,11 @@
     "about": "O programie"
   },
   "onboarding": {
+    "mode": {
+      "remote": {
+        "astraRecommendation": "Moim głównym wyborem jest Astra: z mojego doświadczenia najlepiej wychwytuje mowę i najdokładniej ją rozpoznaje. Nie jest jednak najszybsza i może kosztować więcej. Wybierając model, zastanów się, co jest dla Ciebie ważniejsze: dokładność, szybkość czy cena."
+      }
+    },
     "subtitle": "Aby rozpocząć, wybierz model transkrypcji",
     "recommended": "Polecane",
     "download": "Pobierz",

@@ -44,6 +44,11 @@
     "about": "Info"
   },
   "onboarding": {
+    "mode": {
+      "remote": {
+        "astraRecommendation": "Meine wichtigste Empfehlung ist Astra: Meiner Erfahrung nach erfasst sie Sprache am besten und transkribiert sie am genauesten. Sie ist jedoch nicht die schnellste und kann teurer sein. Überlegen Sie bei der Modellwahl, was Ihnen wichtiger ist: Genauigkeit, Geschwindigkeit oder Preis."
+      }
+    },
     "subtitle": "Wähle ein Transkriptionsmodell, um loszulegen",
     "recommended": "Empfohlen",
     "download": "Herunterladen",

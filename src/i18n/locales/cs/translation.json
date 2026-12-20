@@ -44,6 +44,11 @@
     "about": "O aplikaci"
   },
   "onboarding": {
+    "mode": {
+      "remote": {
+        "astraRecommendation": "Moje hlavní doporučení je Astra: podle mých zkušeností nejlépe zachytí řeč a nejpřesněji ji rozpozná. Není ale nejrychlejší a může být dražší. Při výběru modelu zvažte, co je pro vás důležitější — přesnost, rychlost, nebo cena."
+      }
+    },
     "subtitle": "Pro začátek vyberte model pro přepis",
     "recommended": "Doporučeno",
     "download": "Stáhnout",
