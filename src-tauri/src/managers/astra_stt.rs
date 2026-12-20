@@ -114,7 +114,7 @@ use crate::url_security::{
 use anyhow::{anyhow, bail, Result};
 use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
 use serde_json::{json, Value};
-use std::time::{Duration, Instant};
+use std::{future::Future, time::{Duration, Instant}};
 use std::collections::HashSet;
 use tauri::AppHandle;
 
@@ -222,6 +222,12 @@ fn validate_duration(audio_samples: &[f32]) -> Result<()> {
 fn request_timeout(sample_count: usize) -> Duration {
     let audio_secs = sample_count.div_ceil(SAMPLE_RATE) as u64;
     Duration::from_secs(BASE_TIMEOUT_SECS + audio_secs)
+}
+
+async fn stage_timeout<T, F>(deadline: Duration, request: F)
+    -> std::result::Result<Result<T>, tokio::time::error::Elapsed>
+where F: Future<Output = Result<T>> {
+    tokio::time::timeout(deadline, request).await
 }
 
 pub(crate) async fn transcribe(
@@ -852,7 +858,7 @@ async fn transcribe_codex_chain(
                 }
             }
         };
-        let result = tokio::time::timeout(deadline, request)
+        let result = stage_timeout(deadline, request)
             .await
             .map_err(|_| anyhow!("Astra through {} timed out.", label))
             .and_then(|result| result);
@@ -1365,6 +1371,20 @@ mod tests {
         let over = vec![0.0f32; MAX_AUDIO_SECS * SAMPLE_RATE + 1];
         assert!(validate_duration(&over).is_err());
         assert_eq!(request_timeout(SAMPLE_RATE * 30), Duration::from_secs(BASE_TIMEOUT_SECS + 30));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn codex_attempts_can_each_consume_a_fresh_recording_deadline() {
+        let stage_budget = request_timeout(SAMPLE_RATE * 30);
+        let started = tokio::time::Instant::now();
+        for _ in 0..13 {
+            let result = stage_timeout(stage_budget, async {
+                tokio::time::sleep(stage_budget + Duration::from_secs(1)).await;
+                Ok::<(), anyhow::Error>(())
+            }).await;
+            assert!(result.is_err(), "one stage timed out at its own deadline");
+        }
+        assert_eq!(started.elapsed(), stage_budget * 13);
     }
 
     #[test]
