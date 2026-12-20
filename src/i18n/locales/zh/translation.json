@@ -3848,6 +3848,8 @@
             "retry": "重试",
             "primary": "主要 Codex 配置",
             "primaryCooldown": "主要 Codex 暂停时间（小时）",
+            "chainTimeoutMinutes": "整条链的超时（分钟）",
+            "chainTimeoutHelp": "设为 0 可保留当前的单路由超时。设为非零值后，整条链共用一个截止时间；过期后不会启动新路由。",
             "cooldownHours": "暂停时间（小时）",
             "codexProfile": "Codex 配置",
             "open_ai": "OpenAI API",

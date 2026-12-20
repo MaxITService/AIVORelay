@@ -221,6 +221,7 @@ pub const ASTRA_CODEX_IDLE_TIMEOUT_MINUTES_MAX: u32 = 240;
 
 pub const ASTRA_FALLBACK_COOLDOWN_HOURS_MAX: u32 = 720;
 pub const ASTRA_FALLBACK_MAX_STEPS: usize = 12;
+pub const ASTRA_FALLBACK_CHAIN_TIMEOUT_MINUTES_MAX: u32 = 720;
 
 fn default_astra_fallback_cooldown_hours() -> u32 {
     5
@@ -4176,6 +4177,10 @@ pub struct AppSettings {
     /// profile. None preserves the pre-chain API fallback selection.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub astra_fallback_chain: Option<Vec<AstraFallbackStep>>,
+    /// Optional absolute timeout for the complete Astra route chain. None
+    /// keeps the existing per-request timeout behavior.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub astra_fallback_chain_timeout_minutes: Option<u32>,
     /// Cooldown for the primary Codex profile and legacy API fallback route.
     #[serde(default = "default_astra_fallback_cooldown_hours")]
     pub astra_codex_fallback_cooldown_hours: u32,
@@ -6905,6 +6910,7 @@ pub fn get_default_settings() -> AppSettings {
         astra_fast_mode: false,
         astra_codex_api_fallback: false,
         astra_fallback_chain: None,
+        astra_fallback_chain_timeout_minutes: None,
         astra_codex_fallback_cooldown_hours: default_astra_fallback_cooldown_hours(),
         astra_fallback_cooldowns: Vec::new(),
         file_transcription_model_selection: None,

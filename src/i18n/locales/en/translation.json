@@ -3848,6 +3848,8 @@
             "retry": "Retry",
             "primary": "Primary Codex profile",
             "primaryCooldown": "Primary Codex pause (hours)",
+            "chainTimeoutMinutes": "Whole chain timeout (minutes)",
+            "chainTimeoutHelp": "0 keeps the current per-route timeout. A nonzero value is one deadline for the full chain, and routes do not start after it expires.",
             "cooldownHours": "Pause (hours)",
             "codexProfile": "Codex profile",
             "open_ai": "OpenAI API",

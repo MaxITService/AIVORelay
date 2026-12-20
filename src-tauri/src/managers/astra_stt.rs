@@ -224,10 +224,32 @@ fn request_timeout(sample_count: usize) -> Duration {
     Duration::from_secs(BASE_TIMEOUT_SECS + audio_secs)
 }
 
-async fn stage_timeout<T, F>(deadline: Duration, request: F)
+fn fallback_chain_deadline(
+    timeout_minutes: Option<u32>,
+    started: tokio::time::Instant,
+) -> Option<tokio::time::Instant> {
+    let minutes = timeout_minutes?
+        .min(crate::settings::ASTRA_FALLBACK_CHAIN_TIMEOUT_MINUTES_MAX);
+    (minutes > 0).then(|| started + Duration::from_secs(u64::from(minutes) * 60))
+}
+
+fn stage_deadline(
+    chain_deadline: Option<tokio::time::Instant>,
+    per_request_timeout: Duration,
+    now: tokio::time::Instant,
+) -> Option<tokio::time::Instant> {
+    let per_request_deadline = now + per_request_timeout;
+    match chain_deadline {
+        Some(deadline) if deadline <= now => None,
+        Some(deadline) => Some(deadline.min(per_request_deadline)),
+        None => Some(per_request_deadline),
+    }
+}
+
+async fn stage_timeout_at<T, F>(deadline: tokio::time::Instant, request: F)
     -> std::result::Result<Result<T>, tokio::time::error::Elapsed>
 where F: Future<Output = Result<T>> {
-    tokio::time::timeout(deadline, request).await
+    tokio::time::timeout_at(deadline, request).await
 }
 
 pub(crate) async fn transcribe(
@@ -351,7 +373,7 @@ async fn transcribe_inner(
         }
         Route::OpenAi | Route::OpenRouter => {
             let key = get_remote_stt_api_key_for_request(settings)?.value;
-            transcribe_api(client, app_handle, route, "api", settings, key, &wav, effort, fast, prompt, deadline, None, vec![route_label(route).into()]).await
+            transcribe_api(client, app_handle, route, "api", settings, key, &wav, effort, fast, prompt, deadline, None, None, vec![route_label(route).into()]).await
         }
     }
 }
@@ -670,9 +692,13 @@ async fn transcribe_codex_chain(
     effort: &'static str,
     fast: bool,
     prompt: &str,
-    deadline: Duration,
+    per_request_timeout: Duration,
     fallback_still_enabled: &(dyn Fn() -> bool + Sync),
 ) -> Result<String> {
+    let chain_deadline = fallback_chain_deadline(
+        initial_settings.astra_fallback_chain_timeout_minutes,
+        tokio::time::Instant::now(),
+    );
     let primary_id = fallback::primary_step_id(initial_settings);
     let mut stages = vec![Stage {
         target: StageTarget::PrimaryCodex,
@@ -701,6 +727,9 @@ async fn transcribe_codex_chain(
     let mut fallback_notice_shown = false;
 
     for (index, stage) in stages.iter().enumerate() {
+        if chain_deadline.is_some_and(|deadline| deadline <= tokio::time::Instant::now()) {
+            break;
+        }
         if !visited.insert(stage.step_id.clone()) {
             continue;
         }
@@ -766,6 +795,9 @@ async fn transcribe_codex_chain(
         );
         let label = stage_label(stage);
         let route_id = stage_history_id(stage);
+        if stage_deadline(chain_deadline, per_request_timeout, tokio::time::Instant::now()).is_none() {
+            break;
+        }
         attempted.push(stage_trace_id(stage));
 
         if matches!(&stage.target, StageTarget::Fallback(AstraFallbackRoute::OpenAi | AstraFallbackRoute::OpenRouter)) {
@@ -779,9 +811,18 @@ async fn transcribe_codex_chain(
                 attempted.pop();
                 continue;
             };
+            let Some(request_deadline) = stage_deadline(
+                chain_deadline,
+                per_request_timeout,
+                tokio::time::Instant::now(),
+            ) else {
+                attempted.pop();
+                break;
+            };
+            let api_timeout = request_deadline.saturating_duration_since(tokio::time::Instant::now());
             notify_fallback_started(app, &stage.target, &mut fallback_notice_shown);
             let origin = fallback_from.take();
-            let result = transcribe_api(
+            let result = stage_timeout_at(request_deadline, transcribe_api(
                 client,
                 app,
                 api_route,
@@ -792,10 +833,14 @@ async fn transcribe_codex_chain(
                 effort,
                 fast,
                 prompt,
-                deadline,
+                api_timeout,
+                Some(request_deadline),
                 origin,
                 attempted.clone(),
-            ).await;
+            ))
+            .await
+            .map_err(|_| anyhow!("Astra through {} timed out.", label))
+            .and_then(|result| result);
             match result {
                 Ok(text) => {
                     if fallback_notice_shown {
@@ -848,15 +893,25 @@ async fn transcribe_codex_chain(
             continue;
         }
 
+        let Some(request_deadline) = stage_deadline(
+            chain_deadline,
+            per_request_timeout,
+            tokio::time::Instant::now(),
+        ) else {
+            break;
+        };
         let mut history = RequestRoute::new(&route_id, &stage_provider(stage));
         history.attempted_routes = attempted.clone();
         if let Some(origin) = fallback_from.take() {
             history.fallback(&origin.route, origin.reason);
         }
-        record(history.clone(), Some((app, remote)));
 
         let fallback_ready = next_available;
         let request = async {
+            if request_deadline <= tokio::time::Instant::now() {
+                return Err(anyhow!("Astra through {} timed out.", label));
+            }
+            record(history.clone(), Some((app, remote)));
             match &stage.target {
                 StageTarget::PrimaryCodex => match pool::current_recording() {
                     Some(recording_id) => {
@@ -876,6 +931,9 @@ async fn transcribe_codex_chain(
                         &current.post_process_cli.codex,
                         profile,
                     ).map_err(super::subscription_cli::codex::TextError)?;
+                    if request_deadline <= tokio::time::Instant::now() {
+                        return Err(anyhow!("Astra through {} timed out.", label));
+                    }
                     notify_fallback_started(app, &stage.target, &mut fallback_notice_shown);
                     codex::transcribe_with_profile(&resolved, wav, prompt, effort, fast, fallback_ready).await
                 }
@@ -884,7 +942,7 @@ async fn transcribe_codex_chain(
                 }
             }
         };
-        let result = stage_timeout(deadline, request)
+        let result = stage_timeout_at(request_deadline, request)
             .await
             .map_err(|_| anyhow!("Astra through {} timed out.", label))
             .and_then(|result| result);
@@ -951,7 +1009,13 @@ async fn transcribe_codex_chain(
         }
     }
 
-    Err(last_error.unwrap_or_else(|| anyhow!("No available Astra fallback route remains.")))
+    Err(last_error.unwrap_or_else(|| {
+        if chain_deadline.is_some_and(|deadline| deadline <= tokio::time::Instant::now()) {
+            anyhow!("The Astra fallback chain timed out.")
+        } else {
+            anyhow!("No available Astra fallback route remains.")
+        }
+    }))
 }
 
 // A paid retry requires consent both when Codex starts and when it fails.
@@ -1044,9 +1108,13 @@ async fn transcribe_api(
     fast: bool,
     prompt: &str,
     deadline: Duration,
+    absolute_deadline: Option<tokio::time::Instant>,
     fallback: Option<FallbackOrigin>,
     attempted_routes: Vec<String>,
 ) -> Result<String> {
+    if absolute_deadline.is_some_and(|deadline| deadline <= tokio::time::Instant::now()) {
+        bail!("The Astra request timed out before it started.");
+    }
     let (url, body, label) = match route {
         Route::OpenAi => (
             format!("{REMOTE_STT_OPENAI_BASE_URL}/responses"),
@@ -1063,7 +1131,6 @@ async fn transcribe_api(
     history.key_name = super::remote_stt_keys::request_key_name(&api_key);
     history.attempted_routes = attempted_routes;
     if let Some(origin) = fallback { history.fallback(&origin.route, origin.reason); }
-    record(history.clone(), Some((app_handle, settings)));
     let record_failure = |code| {
         let mut failed = history.clone();
         failed.error = Some(code);
@@ -1073,10 +1140,16 @@ async fn transcribe_api(
     if route == Route::OpenRouter {
         request = request.headers(crate::llm_client::openrouter_attribution_headers());
     }
-    let response = request
+    let request = request
         .bearer_auth(&api_key)
         .timeout(deadline)
-        .json(&body)
+        .json(&body);
+    record(history.clone(), Some((app_handle, settings)));
+    if absolute_deadline.is_some_and(|deadline| deadline <= tokio::time::Instant::now()) {
+        record_failure(CliError::Timeout);
+        bail!("Astra request to {label} timed out before it started.");
+    }
+    let response = request
         .send()
         .await
         .map_err(|error| {
@@ -1426,13 +1499,54 @@ mod tests {
         let stage_budget = request_timeout(SAMPLE_RATE * 30);
         let started = tokio::time::Instant::now();
         for _ in 0..13 {
-            let result = stage_timeout(stage_budget, async {
+            let deadline = stage_deadline(None, stage_budget, tokio::time::Instant::now()).unwrap();
+            let result = stage_timeout_at(deadline, async {
                 tokio::time::sleep(stage_budget + Duration::from_secs(1)).await;
                 Ok::<(), anyhow::Error>(())
             }).await;
             assert!(result.is_err(), "one stage timed out at its own deadline");
         }
         assert_eq!(started.elapsed(), stage_budget * 13);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn configured_chain_deadline_is_shared_and_prevents_late_stages() {
+        let started = tokio::time::Instant::now();
+        let chain_deadline = fallback_chain_deadline(Some(2), started).unwrap();
+        let first = stage_deadline(
+            Some(chain_deadline),
+            Duration::from_secs(75),
+            tokio::time::Instant::now(),
+        ).unwrap();
+        assert_eq!(first, started + Duration::from_secs(75));
+
+        tokio::time::advance(Duration::from_secs(90)).await;
+        let second = stage_deadline(
+            Some(chain_deadline),
+            Duration::from_secs(75),
+            tokio::time::Instant::now(),
+        ).unwrap();
+        assert_eq!(second, chain_deadline);
+
+        tokio::time::advance(Duration::from_secs(30)).await;
+        assert!(stage_deadline(
+            Some(chain_deadline),
+            Duration::from_secs(75),
+            tokio::time::Instant::now(),
+        ).is_none());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn missing_or_zero_chain_timeout_keeps_per_request_deadlines() {
+        let started = tokio::time::Instant::now();
+        assert_eq!(fallback_chain_deadline(None, started), None);
+        assert_eq!(fallback_chain_deadline(Some(0), started), None);
+        tokio::time::advance(Duration::from_secs(90)).await;
+        let budget = Duration::from_secs(45);
+        assert_eq!(
+            stage_deadline(None, budget, tokio::time::Instant::now()),
+            Some(tokio::time::Instant::now() + budget),
+        );
     }
 
     #[test]

@@ -609,6 +609,8 @@ settingUpdaters.error_overlay_auto_hide_ms = (value) =>
   invoke("change_astra_codex_api_fallback_setting", { enabled: value });
 (settingUpdaters as any).astra_codex_fallback_cooldown_hours = (value: any) =>
   invoke("change_astra_codex_fallback_cooldown_setting", { hours: value });
+(settingUpdaters as any).astra_fallback_chain_timeout_minutes = (value: any) =>
+  invoke("change_astra_fallback_chain_timeout_setting", { minutes: value });
 (settingUpdaters as any).elevenlabs_stt_no_verbatim = (value: any) =>
   invoke("change_elevenlabs_stt_no_verbatim_setting", { enabled: value });
 (settingUpdaters as any).elevenlabs_stt_numbers_as_digits = (value: any) =>

@@ -4423,6 +4423,22 @@ pub fn change_astra_codex_fallback_cooldown_setting(
     settings::write_settings_checked(&app, current)
 }
 
+/// Global absolute timeout for the complete Astra route chain. Zero preserves
+/// the existing per-request timeout behavior.
+#[tauri::command]
+#[specta::specta]
+pub fn change_astra_fallback_chain_timeout_setting(
+    app: AppHandle,
+    minutes: u32,
+) -> Result<(), String> {
+    let _guard = settings::lock_settings_mutation("changing the Astra fallback chain timeout")?;
+    let mut current = settings::get_settings(&app);
+    current.astra_fallback_chain_timeout_minutes = (minutes > 0).then_some(
+        minutes.min(settings::ASTRA_FALLBACK_CHAIN_TIMEOUT_MINUTES_MAX),
+    );
+    settings::write_settings_checked(&app, current)
+}
+
 /// Stores the user-ordered, explicitly selected fallback route chain.
 #[tauri::command]
 #[specta::specta]

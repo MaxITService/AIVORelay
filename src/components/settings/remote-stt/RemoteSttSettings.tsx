@@ -224,6 +224,7 @@ function AstraFallbackRules() {
     : null;
   const apiFallbackEnabled = settingsValue?.astra_codex_api_fallback ?? false;
   const globalCooldownHours = Number(settingsValue?.astra_codex_fallback_cooldown_hours ?? 5);
+  const globalChainTimeoutMinutes = Number(settingsValue?.astra_fallback_chain_timeout_minutes ?? 0);
   const [apiKeys, setApiKeys] = useState<Record<FallbackPreset, boolean>>();
   const [apiKeysCheckFailed, setApiKeysCheckFailed] = useState(false);
   const [profiles, setProfiles] = useState<string[]>([]);
@@ -231,6 +232,7 @@ function AstraFallbackRules() {
   const [statuses, setStatuses] = useState<AstraFallbackStatusValue[]>([]);
   const [saving, setSaving] = useState(false);
   const [primaryHoursDraft, setPrimaryHoursDraft] = useState(String(globalCooldownHours));
+  const [chainTimeoutDraft, setChainTimeoutDraft] = useState(String(globalChainTimeoutMinutes));
   const [stepHoursDrafts, setStepHoursDrafts] = useState<Record<string, string>>({});
 
   const refreshApiKeys = async () => {
@@ -289,6 +291,7 @@ function AstraFallbackRules() {
   }, []);
 
   useEffect(() => setPrimaryHoursDraft(String(globalCooldownHours)), [globalCooldownHours]);
+  useEffect(() => setChainTimeoutDraft(String(globalChainTimeoutMinutes)), [globalChainTimeoutMinutes]);
 
   const visibleChain = explicitChain ?? [];
   const usedRoutes = new Set(visibleChain.map(step => fallbackRouteKey(step.route)));
@@ -327,6 +330,25 @@ function AstraFallbackRules() {
     } catch (error) {
       toast.error(String(error));
       setPrimaryHoursDraft(String(globalCooldownHours));
+    }
+  };
+
+  const saveChainTimeout = async () => {
+    const parsed = Number(chainTimeoutDraft.trim());
+    const minutes = Number.isFinite(parsed)
+      ? Math.max(0, Math.min(720, Math.trunc(parsed)))
+      : globalChainTimeoutMinutes;
+    setChainTimeoutDraft(String(minutes));
+    if (minutes === globalChainTimeoutMinutes) return;
+    try {
+      await updateSetting(
+        "astra_fallback_chain_timeout_minutes" as any,
+        minutes as any,
+        { throwOnError: true },
+      );
+    } catch (error) {
+      toast.error(String(error));
+      setChainTimeoutDraft(String(globalChainTimeoutMinutes));
     }
   };
 
@@ -414,6 +436,17 @@ function AstraFallbackRules() {
               {t(prefix + ".tryNow")}
             </Button>
           )}
+        </div>
+
+        <div className="space-y-1">
+          <label className="flex flex-wrap items-center gap-2">
+            <span>{t(prefix + ".chainTimeoutMinutes")}</span>
+            <Input type="number" min={0} max={720} step={1} className="w-24"
+              disabled={!settings} value={chainTimeoutDraft}
+              onChange={event => setChainTimeoutDraft(event.target.value)}
+              onBlur={() => void saveChainTimeout()} />
+          </label>
+          <p className="text-xs text-text/70">{t(prefix + ".chainTimeoutHelp")}</p>
         </div>
 
         <ol className="space-y-2">
