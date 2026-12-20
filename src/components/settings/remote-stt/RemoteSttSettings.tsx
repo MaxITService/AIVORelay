@@ -290,23 +290,13 @@ function AstraFallbackRules() {
 
   useEffect(() => setPrimaryHoursDraft(String(globalCooldownHours)), [globalCooldownHours]);
 
-  const legacyPreset = apiFallbackEnabled
-    ? fallbackPresets.find(preset => apiKeys?.[preset])
-    : undefined;
-  const visibleChain = explicitChain ?? (legacyPreset
-    ? [{
-      route: { type: legacyPreset === "openai" ? "open_ai" : "open_router" } as AstraFallbackRouteValue,
-      cooldown_hours: globalCooldownHours,
-    }]
-    : []);
+  const visibleChain = explicitChain ?? [];
   const usedRoutes = new Set(visibleChain.map(step => fallbackRouteKey(step.route)));
   const availableProfiles = profiles.filter(profile => !usedRoutes.has(fallbackRouteKey({
     type: "codex_profile",
     profile,
   })));
-  const chainReady = Boolean(settings)
-    && profilesReady
-    && (explicitChain !== null || !apiFallbackEnabled || apiKeys !== undefined);
+  const chainReady = Boolean(settings) && profilesReady;
   const chainAtLimit = visibleChain.length >= MAX_ASTRA_FALLBACK_ROUTES;
 
   const saveChain = async (chain: AstraFallbackStepValue[]) => {

@@ -105,7 +105,7 @@ use crate::managers::provider_error::parse_provider_error;
 use crate::managers::remote_stt::redact_remote_stt_api_key;
 use crate::managers::remote_stt_keys::get_remote_stt_api_key_for_request;
 use crate::settings::{
-    AppSettings, AstraFallbackRoute, AstraFallbackStep, RemoteSttSettings,
+    AppSettings, AstraFallbackRoute, RemoteSttSettings,
 };
 use crate::url_security::{
     ASTRA_MODEL, LLM_OPENROUTER_BASE_URL, REMOTE_STT_OPENAI_BASE_URL, REMOTE_STT_PRESET_OPENAI,
@@ -350,27 +350,8 @@ async fn transcribe_inner(
     }
 }
 
-fn configured_fallback_stages(settings: &AppSettings, remote: &RemoteSttSettings) -> Vec<Stage> {
-    let steps = if let Some(chain) = &settings.astra_fallback_chain {
-        chain.clone()
-    } else if settings.astra_codex_api_fallback {
-        let legacy = api_fallback_with(remote, true, |candidate| {
-            get_remote_stt_api_key_for_request(candidate).is_ok()
-        });
-        match legacy.map(|(route, _)| route) {
-            Some(Route::OpenAi) => vec![AstraFallbackStep {
-                route: AstraFallbackRoute::OpenAi,
-                cooldown_hours: settings.astra_codex_fallback_cooldown_hours,
-            }],
-            Some(Route::OpenRouter) => vec![AstraFallbackStep {
-                route: AstraFallbackRoute::OpenRouter,
-                cooldown_hours: settings.astra_codex_fallback_cooldown_hours,
-            }],
-            _ => Vec::new(),
-        }
-    } else {
-        Vec::new()
-    };
+fn configured_fallback_stages(settings: &AppSettings) -> Vec<Stage> {
+    let steps = settings.astra_fallback_chain.clone().unwrap_or_default();
 
     let mut seen = HashSet::new();
     let mut seen_routes: Vec<AstraFallbackRoute> = Vec::new();
@@ -536,7 +517,7 @@ pub(crate) fn fallback_status(app: &AppHandle) -> Vec<fallback::FallbackStatus> 
             settings.astra_codex_fallback_cooldown_hours,
         ),
     }];
-    stages.extend(configured_fallback_stages(&settings, remote));
+    stages.extend(configured_fallback_stages(&settings));
 
     stages
         .iter()
@@ -679,7 +660,7 @@ async fn transcribe_codex_chain(
             initial_settings.astra_codex_fallback_cooldown_hours,
         ),
     }];
-    stages.extend(configured_fallback_stages(initial_settings, remote));
+    stages.extend(configured_fallback_stages(initial_settings));
     // A replacement key may belong to a different billing account. Keep only
     // request-local fingerprints and never use a key added during this chain.
     if initial_settings.astra_codex_api_fallback {
@@ -1289,18 +1270,18 @@ mod tests {
             AstraFallbackStep { route: AstraFallbackRoute::OpenAi, cooldown_hours: 0 },
             AstraFallbackStep { route: AstraFallbackRoute::OpenRouter, cooldown_hours: 2 },
         ]);
-        let stages = configured_fallback_stages(&app_settings, &settings("codex", ASTRA_MODEL));
+        let stages = configured_fallback_stages(&app_settings);
         let kinds = stages.iter().map(stage_kind).collect::<Vec<_>>();
         assert_eq!(kinds, ["open_router", "open_ai"]);
         assert_eq!(stages[0].cooldown_hours, 5);
     }
 
     #[test]
-    fn legacy_api_route_is_not_created_when_disabled() {
+    fn missing_fallback_chain_never_creates_an_implicit_api_route() {
         let mut app_settings = crate::settings::get_default_settings();
         app_settings.astra_fallback_chain = None;
-        app_settings.astra_codex_api_fallback = false;
-        assert!(configured_fallback_stages(&app_settings, &settings("codex", ASTRA_MODEL)).is_empty());
+        app_settings.astra_codex_api_fallback = true;
+        assert!(configured_fallback_stages(&app_settings).is_empty());
     }
 
     #[test]
