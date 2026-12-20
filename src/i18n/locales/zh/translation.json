@@ -1,4 +1,8 @@
 {
+  "shortcutActions": {
+    "clear": "清除快捷键",
+    "reset": "恢复默认快捷键 ({{shortcut}})"
+  },
   "shortcutHoldThreshold": {
     "title": "长按阈值（毫秒）",
     "description": "在自动模式下或两个配置共用快捷键时，按住按键达到此时长即视为长按。范围为 50–1000 毫秒，默认 300 毫秒。"
@@ -5559,6 +5563,65 @@
     }
   },
   "footer": {
+    "background": {
+      "label": "后台",
+      "title": "后台活动",
+      "count": "后台活动 ({{count}})",
+      "tooltip": "点击停止会等待当前任务完成并保留您的设置。下次听写需要时会自动重新启动该资源。停止全部 CLI 不会关闭麦克风。",
+      "microphone": "常开麦克风",
+      "astra": "Astra（语音转文字）",
+      "postProcessing": "LLM 后处理",
+      "profile": "配置方案 {{profile}}",
+      "since": "开始于 {{time}}",
+      "process": "PID {{pid}}",
+      "ram": "{{size}} MiB 内存",
+      "idleRemaining": "空闲 {{time}} 后自动停止",
+      "never": "不会自动停止",
+      "afterWork": "当前任务完成后自动停止",
+      "afterIdle": "当前任务完成后开始空闲倒计时",
+      "stop": "停止",
+      "stopCliTooltip": "会等待当前任务完成，关闭 {{name}} 后台进程并保留您的设置。下次听写需要时会自动重新启动（首次启动可能稍慢）。",
+      "stopMicTooltip": "立即关闭后台麦克风音频流，同时保留“常开麦克风”设置。下次听写时会重新打开麦克风。",
+      "stopAllClis": "停止全部 CLI",
+      "stopAllHint": "仅会停止 CLI 进程。麦克风和本地模型将继续保持活跃。",
+      "stopFailed": "无法停止后台活动",
+      "keepRunningLabel": "运行策略：",
+      "openSettings": "设置",
+      "close": "关闭",
+      "capture": "后台麦克风音频流已打开",
+      "current": "当前正在使用：{{owner}}",
+      "state": {
+        "starting": "启动中",
+        "ready": "就绪",
+        "busy": "运行中",
+        "releasing": "清理中",
+        "idle": "空闲",
+        "stopping": "停止中"
+      },
+      "started": {
+        "app_start": "在应用启动时启动",
+        "settings_change": "在更改设置时启动",
+        "dictation": "在听写时启动",
+        "on_demand": "按需启动"
+      },
+      "startedBy": {
+        "app_start": "由 {{owner}} 在应用启动时启动",
+        "settings_change": "由 {{owner}} 在更改设置时启动",
+        "dictation": "由 {{owner}} 在听写时启动",
+        "on_demand": "由 {{owner}} 按需启动"
+      },
+      "trigger": {
+        "app_start": "应用启动",
+        "settings_change": "更改设置",
+        "dictation": "听写",
+        "on_demand": "按需"
+      },
+      "mode": {
+        "on_press": "仅在需要时启动，用完即停",
+        "idle_timeout": "使用后保持就绪 {{minutes}} 分钟",
+        "always": "持续在后台运行，直到手动停止"
+      }
+    },
     "downloadingModel": "正在下载 {{model}}...",
     "checkingUpdates": "检查更新中...",
     "updateAvailable": "有可用更新：{{version}}",

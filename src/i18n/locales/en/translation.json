@@ -1,4 +1,8 @@
 {
+  "shortcutActions": {
+    "clear": "Clear shortcut",
+    "reset": "Restore default shortcut ({{shortcut}})"
+  },
   "shortcutHoldThreshold": {
     "title": "Hold threshold (ms)",
     "description": "How long a press must last to count as a hold in Auto mode or when two profiles share a shortcut. Range 50–1000 ms, default 300 ms."
@@ -5776,24 +5780,27 @@
       "count": "Background activity ({{count}})",
       "tooltip": "Stop lets current work finish and keeps your settings. The next eligible dictation starts the resource again. Stop all CLIs leaves the microphone on.",
       "microphone": "Always-on microphone",
-      "astra": "Astra",
-      "postProcessing": "Post-processing",
+      "astra": "Astra (speech-to-text)",
+      "postProcessing": "LLM Post-processing",
       "profile": "Profile {{profile}}",
       "since": "Since {{time}}",
-      "process": "Process {{pid}}",
+      "process": "PID {{pid}}",
       "ram": "{{size}} MiB RAM",
-      "idleRemaining": "Stops in {{time}} if idle",
-      "never": "No automatic stop",
-      "afterWork": "Stops after current work",
-      "afterIdle": "Idle timer starts after work finishes",
+      "idleRemaining": "Auto-stops in {{time}} if unused",
+      "never": "Won't stop automatically",
+      "afterWork": "Stops automatically after current task finishes",
+      "afterIdle": "Idle countdown starts after current task finishes",
       "stop": "Stop",
+      "stopCliTooltip": "Lets any current task finish, closes the {{name}} background process, and keeps your settings. The next dictation that needs it will start it again (the first start may take a moment).",
+      "stopMicTooltip": "Closes the background microphone stream now while keeping Always-On Microphone enabled in settings. Your next dictation will reopen the microphone.",
       "stopAllClis": "Stop all CLIs",
       "stopAllHint": "Only CLI processes will stop. Microphone and local models stay active.",
       "stopFailed": "Could not stop background activity",
-      "openSettings": "Open settings",
+      "keepRunningLabel": "Keep running:",
+      "openSettings": "Settings",
       "close": "Close",
-      "capture": "Microphone stream open",
-      "current": "In use by {{owner}}",
+      "capture": "Microphone stream is open in the background",
+      "current": "Currently used by {{owner}}",
       "state": {
         "starting": "Starting",
         "ready": "Ready",
@@ -5802,6 +5809,18 @@
         "idle": "Idle",
         "stopping": "Stopping"
       },
+      "started": {
+        "app_start": "Started at app startup",
+        "settings_change": "Started when settings changed",
+        "dictation": "Started during dictation",
+        "on_demand": "Started on demand"
+      },
+      "startedBy": {
+        "app_start": "Started by {{owner}} at app startup",
+        "settings_change": "Started by {{owner}} when settings changed",
+        "dictation": "Started by {{owner}} during dictation",
+        "on_demand": "Started by {{owner}} on demand"
+      },
       "trigger": {
         "app_start": "App startup",
         "settings_change": "Settings changed",
@@ -5809,9 +5828,9 @@
         "on_demand": "On demand"
       },
       "mode": {
-        "on_press": "On press",
-        "idle_timeout": "Until idle for {{minutes}} min",
-        "always": "Always"
+        "on_press": "starts only when needed, stops after use",
+        "idle_timeout": "stays ready for {{minutes}} min after use",
+        "always": "stays running until stopped"
       }
     },
     "downloadingModel": "Downloading {{model}}...",
