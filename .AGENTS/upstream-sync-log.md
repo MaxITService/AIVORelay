@@ -6,6 +6,40 @@ Small rolling log of upstream commits integrated into `main`.
 This file is maintained from `main` only.
 Non-`main` branches must not carry or update independent copies.
 
+Reviewed intake (2026-12-20)
+
+- Safe review cursor `da0efb5e43` — fix: sign RPM packages for RPM 6 / Fedora 45
+  (#2624). Reviewed the nine ordinary commits after `ac669351b6`; there are no
+  merge commits in the corridor.
+- `81acb85ccc` was adapted in `cc047e5dd` — log the bound physical GPU UUID
+  through the supervisor. Existing device-selection keys are unchanged. Its
+  transcribe-cpp 0.5.2 bump was superseded by 0.6.0 below.
+- `f33718bef7` was adapted in `5017436a2` — accept `granite_speech5_ctc`.
+- `fd9136726a` was adapted in `70dbf4970` — update transcribe-cpp to 0.6.0 and
+  `@handy-computer/models` to 0.5.0. Cargo.lock was resolved locally; no
+  upstream Cargo.lock was copied. Catalog synchronization and source-policy
+  filtering were recorded in `d24788ae2`.
+- `9052b74c28` was adapted in `7eef17217` — accept `cohere_v2`.
+- The GigaAM-v4 and GigaAM Multilingual-v2 GGUF entries from the new package
+  catalog were omitted in
+  `d24788ae2` under the requested source-provenance restriction. The package
+  metadata pins Q8_0 at revision `442d9ac7b0e71f6db48ad8021600a51bf48509c8`
+  (SHA-256 `debd6179b9948beba5c60c0944285e577f732610dd50dee1233884e4b46e3e29`)
+  for GigaAM-v4, and revision
+  `900498822f139362454a97a487a9e9778ca57b01` (SHA-256
+  `7918692c4479aef98a73df426df7d0487919676880f5ce667d8c484413cfaf03`) for
+  GigaAM Multilingual-v2. No model files were downloaded; these hashes were
+  not verified against downloaded weights. The Rust and frontend catalogs both
+  omit these entries.
+- Skipped `8de12e54` (WASAPI fallback): already covered. Skipped `7f9626b3`
+  (macOS color-mix fallback), `c271a64a` (tray-off/start-hidden), `bd77b22e`
+  (release version bump), and `da0efb5e` (RPM signing) per scope.
+- Targeted Windows Rust and frontend tests, TypeScript, catalog sync check,
+  Cargo metadata, and the production frontend build passed. No Vulkan loader
+  update was needed: the existing app-local loader staging covers portable and
+  Microsoft Store Windows packaging, and these changes add no loader API need.
+  No multi-GPU hardware run or Nix build was performed.
+
 Reviewed intake (2026-12-03)
 
 - Safe review cursor `ac669351` — fix(macos): mute faster through CoreAudio
