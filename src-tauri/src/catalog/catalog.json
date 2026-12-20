@@ -2034,6 +2034,60 @@
       }
     },
     {
+      "id": "gigaam-multilingual-v2-e2e-rnnt",
+      "name": "GigaAM Multilingual v2 E2E-RNN-T",
+      "description": "",
+      "repository": "handy-computer/gigaam-multilingual-v2-e2e-rnnt-gguf",
+      "revision": "900498822f139362454a97a487a9e9778ca57b01",
+      "previousRevisions": [],
+      "license": "mit",
+      "family": "gigaam",
+      "parameters": "776M",
+      "languages": [
+        "ru",
+        "en",
+        "kk",
+        "ky",
+        "uz",
+        "be",
+        "fr",
+        "es",
+        "ba",
+        "ka",
+        "hy",
+        "ro",
+        "tk",
+        "az",
+        "tg",
+        "de",
+        "it",
+        "nl",
+        "pl",
+        "pt",
+        "tt"
+      ],
+      "capabilities": {"streaming": false, "translate": false, "languageDetection": false, "timestamps": true, "diarize": false},
+      "streaming": null,
+      "translation": null,
+      "timestampGranularities": [
+        "token"
+      ],
+      "maxAudioSeconds": null,
+      "longFormStrategy": "chunked-unbounded",
+      "quant": "Q8_0",
+      "role": "asr",
+      "curated": false,
+      "minEngine": "0.6.0",
+      "files": {
+        "F32": {"filename": "gigaam-multilingual-v2-e2e-rnnt-F32.gguf", "size": 3104463040, "sha256": "8c7044f7a0ab1787792380a4f3ebe0bc2ef63d205fcda4068031937dd568bf89"},
+        "F16": {"filename": "gigaam-multilingual-v2-e2e-rnnt-F16.gguf", "size": 1554223552, "sha256": "84ca8885f3106a5ec6784cf4867206999582f225cbe848d56cb387c2b1e6d1b1"},
+        "Q8_0": {"filename": "gigaam-multilingual-v2-e2e-rnnt-Q8_0.gguf", "size": 827548800, "sha256": "7918692c4479aef98a73df426df7d0487919676880f5ce667d8c484413cfaf03"},
+        "Q6_K": {"filename": "gigaam-multilingual-v2-e2e-rnnt-Q6_K.gguf", "size": 641640064, "sha256": "a7c4609681531417e4d73eecb03fea3120310060aaf1d977510d34fee727b956"},
+        "Q5_K_M": {"filename": "gigaam-multilingual-v2-e2e-rnnt-Q5_K_M.gguf", "size": 555713664, "sha256": "229689d98286bd7f17698f33b8f7c8839567d66b256e29813ad1ab601d090031"},
+        "Q4_K_M": {"filename": "gigaam-multilingual-v2-e2e-rnnt-Q4_K_M.gguf", "size": 465101952, "sha256": "787de12c943d14c947376447260da75272e92a1ff3eb981203b3985fb82379b6"}
+      }
+    },
+    {
       "id": "gigaam-v3-ctc",
       "name": "GigaAM v3 CTC",
       "description": "",
@@ -2099,6 +2153,41 @@
         "Q6_K": {"filename": "gigaam-v3-rnnt-Q6_K.gguf", "size": 227252000, "sha256": "ee329ee6ef93b5da62e1915927278a9930b04ac95b2735e7c80e64b725f3f82d"},
         "Q5_K_M": {"filename": "gigaam-v3-rnnt-Q5_K_M.gguf", "size": 205690784, "sha256": "3541b4e6b2c3909e99254bcb7c61565137038f24db5651a779885d0c08257348"},
         "Q4_K_M": {"filename": "gigaam-v3-rnnt-Q4_K_M.gguf", "size": 183246752, "sha256": "33b09558330ccfdc5c156e6d6b57c89759a0ac3b653bcdfcd5f1e13f20fc1e76"}
+      }
+    },
+    {
+      "id": "gigaam-v4-e2e-rnnt",
+      "name": "GigaAM v4 E2E-RNN-T",
+      "description": "",
+      "repository": "handy-computer/gigaam-v4-e2e-rnnt-gguf",
+      "revision": "442d9ac7b0e71f6db48ad8021600a51bf48509c8",
+      "previousRevisions": [],
+      "license": "mit",
+      "family": "gigaam",
+      "parameters": "239M",
+      "languages": [
+        "ru",
+        "en"
+      ],
+      "capabilities": {"streaming": false, "translate": false, "languageDetection": false, "timestamps": true, "diarize": false},
+      "streaming": null,
+      "translation": null,
+      "timestampGranularities": [
+        "token"
+      ],
+      "maxAudioSeconds": null,
+      "longFormStrategy": "chunked-unbounded",
+      "quant": "Q8_0",
+      "role": "asr",
+      "curated": false,
+      "minEngine": "0.6.0",
+      "files": {
+        "F32": {"filename": "gigaam-v4-e2e-rnnt-F32.gguf", "size": 956411456, "sha256": "6cd32ae7ded4ec470075ac7acb79c248b64818f118c6913a96c4a81ae11cd745"},
+        "F16": {"filename": "gigaam-v4-e2e-rnnt-F16.gguf", "size": 478906688, "sha256": "2316a5ed089c77567ad0efcb2a334d8af5ab043188f877d47d77b39464ecb39e"},
+        "Q8_0": {"filename": "gigaam-v4-e2e-rnnt-Q8_0.gguf", "size": 255076352, "sha256": "debd6179b9948beba5c60c0944285e577f732610dd50dee1233884e4b46e3e29"},
+        "Q6_K": {"filename": "gigaam-v4-e2e-rnnt-Q6_K.gguf", "size": 198385536, "sha256": "2a026b8f602b657009440404c58babff079ca459d947f2af9b481e6e0cb2a38b"},
+        "Q5_K_M": {"filename": "gigaam-v4-e2e-rnnt-Q5_K_M.gguf", "size": 171524096, "sha256": "2b9cbe16df68637047b7037ba705c6a7ddec44c04a258f97b9e09454f0dfa9f9"},
+        "Q4_K_M": {"filename": "gigaam-v4-e2e-rnnt-Q4_K_M.gguf", "size": 143673344, "sha256": "69720d3f4f3b9e92babc29afb4c556569095b31c4581a696804dd236d4d26fbc"}
       }
     },
     {
@@ -5063,6 +5152,29 @@
       },
       "performance": {"accelerated": 15.48, "cpu": 8.85}
     },
+    "gigaam-multilingual-v2-e2e-rnnt": {
+      "accuracy": {
+        "az": {"error": 6.67, "ciLower": 6.19},
+        "be": {"error": 4.43, "ciLower": 4.07},
+        "de": {"error": 3.87, "ciLower": 3.51},
+        "en": {"error": 4.52, "ciLower": 4.11},
+        "es": {"error": 2.93, "ciLower": 2.63},
+        "fr": {"error": 4.36, "ciLower": 3.92},
+        "hy": {"error": 4.5, "ciLower": 4.09},
+        "it": {"error": 2.04, "ciLower": 1.8},
+        "ka": {"error": 6.51, "ciLower": 6.03},
+        "kk": {"error": 4.79, "ciLower": 4.34},
+        "ky": {"error": 5.9, "ciLower": 5.49},
+        "nl": {"error": 4.58, "ciLower": 3.95},
+        "pl": {"error": 4.64, "ciLower": 4.17},
+        "pt": {"error": 4.44, "ciLower": 4},
+        "ro": {"error": 4.22, "ciLower": 3.85},
+        "ru": {"error": 4.03, "ciLower": 3.58},
+        "tg": {"error": 8, "ciLower": 7.01},
+        "uz": {"error": 28.9, "ciLower": 27.67}
+      },
+      "performance": {"accelerated": 9.69, "cpu": 7.785}
+    },
     "gigaam-v3-ctc": {
       "accuracy": {
         "ru": {"error": 8.42, "ciLower": 7.64}
@@ -5074,6 +5186,13 @@
         "ru": {"error": 8.07, "ciLower": 7.34}
       },
       "performance": {"accelerated": 25.605, "cpu": 15.63}
+    },
+    "gigaam-v4-e2e-rnnt": {
+      "accuracy": {
+        "en": {"error": 4.92, "ciLower": 4.48},
+        "ru": {"error": 4.36, "ciLower": 3.9}
+      },
+      "performance": {"accelerated": 34.06, "cpu": 26.845}
     },
     "granite-4.0-1b-speech": {
       "accuracy": {

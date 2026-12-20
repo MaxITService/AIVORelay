@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
-import { modelFile } from "@handy-computer/models";
-import { catalog } from "../../lib/modelCatalog";
+import { catalog, modelFile } from "@handy-computer/models";
 import { modelLanguageGrades } from "./modelGrades";
 
 const whisper = catalog.curatedModels.find((model) => model.id === "whisper-medium")!;

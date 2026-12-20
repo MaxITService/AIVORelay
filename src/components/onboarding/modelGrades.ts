@@ -1,5 +1,4 @@
-import { modelMatchesLanguage } from "@handy-computer/models";
-import { catalog } from "../../lib/modelCatalog";
+import { catalog, modelMatchesLanguage } from "@handy-computer/models";
 import { catalogModelForAvailable } from "./modelRecommendations";
 
 export type LanguageGrade = { language: string; kind: "measured"; label: string } | { language: string; kind: "unmeasured" | "unsupported" };

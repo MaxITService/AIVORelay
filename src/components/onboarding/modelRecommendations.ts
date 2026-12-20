@@ -1,5 +1,4 @@
-import { modelFile, type CatalogModel } from "@handy-computer/models";
-import { catalog } from "../../lib/modelCatalog";
+import { catalog, modelFile, type CatalogModel } from "@handy-computer/models";
 
 type AvailableModel = { id: string; is_custom: boolean; is_recommended: boolean };
 export type RecommendationRole = "best" | "fast" | "accurate" | "default";
