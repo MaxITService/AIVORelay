@@ -255,6 +255,7 @@ type PendingLocalFlush = tokio::sync::oneshot::Receiver<LocalFlushResult>;
 struct LocalPreviewAutoFlushRuntime {
     active_generations: HashMap<String, u64>,
     in_flight: HashMap<String, (u64, PendingLocalFlush)>,
+    recovery_audio: HashMap<String, (u64, Vec<f32>)>,
     sliding_lm_in_flight: HashSet<String>,
     sliding_lm_dirty: HashSet<String>,
     sliding_lm_states: HashMap<String, SlidingLmWindowState>,
@@ -3267,6 +3268,7 @@ pub enum TranscriptionOutcome {
 
 struct StoppedTranscribeRecording {
     samples: Vec<f32>,
+    recovered_flush_samples: usize,
     pre_saved_file_name: Option<String>,
     post_process_requested: bool,
     quick_tap_skipped: bool,
@@ -4560,7 +4562,17 @@ async fn stop_recording_for_transcribe_action(
         }
     };
 
-    if should_skip_transcription_for_quick_tap(binding_id, recording_settings, samples.len()) {
+    let recovered_flush_audio = LOCAL_PREVIEW_AUTO_FLUSH
+        .lock()
+        .ok()
+        .map(|mut runtime| runtime.take_recovery_audio(binding_id, operation_id))
+        .unwrap_or_default();
+    let recovered_flush_samples = recovered_flush_audio.len();
+    let samples = prepend_local_preview_recovery(samples, recovered_flush_audio);
+
+    if recovered_flush_samples == 0
+        && should_skip_transcription_for_quick_tap(binding_id, recording_settings, samples.len())
+    {
         debug!(
             "Quick tap detected for {} ({} samples), skipping transcription/finalization",
             binding_id,
@@ -4569,6 +4581,7 @@ async fn stop_recording_for_transcribe_action(
         app.state::<Arc<TranscriptionManager>>().cancel_stream();
         return Ok(Some(StoppedTranscribeRecording {
             samples,
+            recovered_flush_samples,
             pre_saved_file_name: None,
             post_process_requested: false,
             quick_tap_skipped: true,
@@ -4592,10 +4605,21 @@ async fn stop_recording_for_transcribe_action(
 
     Ok(Some(StoppedTranscribeRecording {
         samples,
+        recovered_flush_samples,
         pre_saved_file_name,
         post_process_requested,
         quick_tap_skipped: false,
     }))
+}
+
+fn prepend_local_preview_recovery(samples: Vec<f32>, recovered: Vec<f32>) -> Vec<f32> {
+    if recovered.is_empty() {
+        return samples;
+    }
+    let mut complete = Vec::with_capacity(recovered.len().saturating_add(samples.len()));
+    complete.extend(recovered);
+    complete.extend(samples);
+    complete
 }
 
 async fn transcribe_stopped_recording_for_transcribe_action(
@@ -5912,12 +5936,48 @@ impl LocalPreviewAutoFlushRuntime {
         binding_id: &str,
         operation_id: u64,
     ) -> Option<tokio::sync::oneshot::Sender<LocalFlushResult>> {
+        if self.recovery_audio.get(binding_id).is_some_and(|(owner, _)| *owner == operation_id) {
+            return None;
+        }
+        if self.recovery_audio.get(binding_id).is_some_and(|(owner, _)| *owner != operation_id) {
+            self.recovery_audio.remove(binding_id);
+        }
         if self.in_flight.get(binding_id).is_some_and(|(owner, _)| *owner == operation_id) {
             return None;
         }
         let (sender, receiver) = tokio::sync::oneshot::channel();
         self.in_flight.insert(binding_id.to_string(), (operation_id, receiver));
         Some(sender)
+    }
+
+    fn retain_recovery_audio(&mut self, binding_id: &str, operation_id: u64, samples: Vec<f32>) {
+        if samples.is_empty() {
+            return;
+        }
+        self.recovery_audio.insert(binding_id.to_string(), (operation_id, samples));
+    }
+
+    fn take_recovery_audio(&mut self, binding_id: &str, operation_id: u64) -> Vec<f32> {
+        match self.recovery_audio.remove(binding_id) {
+            Some((owner, samples)) if owner == operation_id => samples,
+            _ => Vec::new(),
+        }
+    }
+
+    fn clear_recovery_audio(&mut self, binding_id: &str, operation_id: u64) {
+        if self.recovery_audio.get(binding_id).is_some_and(|(owner, _)| *owner == operation_id) {
+            self.recovery_audio.remove(binding_id);
+        }
+    }
+
+    fn clear_recovery_audio_for_binding(&mut self, binding_id: &str) {
+        self.recovery_audio.remove(binding_id);
+    }
+
+    fn has_recovery_audio(&self, binding_id: &str, operation_id: u64) -> bool {
+        self.recovery_audio.get(binding_id).is_some_and(|(owner, samples)| {
+            *owner == operation_id && !samples.is_empty()
+        })
     }
 
     fn finish_flush(
@@ -6010,17 +6070,36 @@ async fn run_local_preview_flush(
 
     let rm = app.state::<Arc<AudioRecordingManager>>();
     let cancel_generation = rm.cancel_generation();
-    let samples = rm
-        .flush_recording(
+    let samples = match rm.flush_recording(
             &binding_id,
             operation_id,
             local_preview_auto_flush_overlap_samples(&recording_settings),
             min_samples,
-        )
-        .unwrap_or_default();
+        ) {
+        Ok(Some(samples)) => samples,
+        Ok(None) => Vec::new(),
+        Err(message) => {
+            let owner = session_manager::lock_session_state(&state, "finish failed local preview flush");
+            let result = LOCAL_PREVIEW_AUTO_FLUSH.lock().ok().and_then(|mut runtime| {
+                runtime.finish_flush(&owner, &binding_id, operation_id, sender, Err(message))
+            });
+            if let Some(Err(message)) = result {
+                if crate::managers::preview_output_mode::is_active_for_binding(&binding_id) {
+                    crate::managers::preview_output_mode::set_error(&app, Some(message));
+                }
+                if let Ok(mut runtime) = LOCAL_PREVIEW_AUTO_FLUSH.lock() {
+                    runtime.stop_timer_if_matches(&binding_id, operation_id);
+                }
+            }
+            return Ok(());
+        }
+    };
     let result = if samples.is_empty() {
         Ok(None)
     } else {
+        if let Ok(mut runtime) = LOCAL_PREVIEW_AUTO_FLUSH.lock() {
+            runtime.retain_recovery_audio(&binding_id, operation_id, samples.clone());
+        }
         // Observe cancellation across the recorder handoff without enabling
         // stopped-dictation Whisper chunking for this preview fragment.
         match perform_transcription_for_profile_with_retry_action(
@@ -6040,12 +6119,37 @@ async fn run_local_preview_flush(
         return Ok(());
     };
     if !crate::managers::preview_output_mode::is_active_for_binding(&binding_id) {
+        if let Ok(mut runtime) = LOCAL_PREVIEW_AUTO_FLUSH.lock() {
+            runtime.clear_recovery_audio(&binding_id, operation_id);
+        }
         return Ok(());
     }
-    if result.is_err() || min_samples == LOCAL_PREVIEW_MANUAL_MIN_SAMPLES {
-        crate::managers::preview_output_mode::set_error(&app, result.as_ref().err().cloned());
+    let flush_error = result.as_ref().err().cloned();
+    if flush_error.is_some() || min_samples == LOCAL_PREVIEW_MANUAL_MIN_SAMPLES {
+        crate::managers::preview_output_mode::set_error(&app, flush_error.clone());
     }
-    let published = result?.and_then(|text| publish_local_preview_flush(&app, &text));
+    if flush_error.is_some() {
+        if let Ok(mut runtime) = LOCAL_PREVIEW_AUTO_FLUSH.lock() {
+            runtime.stop_timer_if_matches(&binding_id, operation_id);
+        }
+    }
+    let published = match result {
+        Ok(text) => text.and_then(|text| publish_local_preview_flush(&app, &text)),
+        Err(message) => return Err(message),
+    };
+    let recovery_audio_pending = LOCAL_PREVIEW_AUTO_FLUSH
+        .lock()
+        .ok()
+        .is_some_and(|runtime| runtime.has_recovery_audio(&binding_id, operation_id));
+    if published.is_some() {
+        if let Ok(mut runtime) = LOCAL_PREVIEW_AUTO_FLUSH.lock() {
+            runtime.clear_recovery_audio(&binding_id, operation_id);
+        }
+    } else if recovery_audio_pending {
+        if let Ok(mut runtime) = LOCAL_PREVIEW_AUTO_FLUSH.lock() {
+            runtime.stop_timer_if_matches(&binding_id, operation_id);
+        }
+    }
     drop(owner);
     if let Some((next_final, text)) = published {
         maybe_schedule_sliding_lm_window(
@@ -7090,6 +7194,26 @@ mod local_preview_text_tests {
             &processing(2), "dictate", 1, sender, Ok(Some("stale".into())),
         ).is_none());
         assert!(runtime.take_flush("dictate", 2).is_some());
+    }
+
+    #[test]
+    fn failed_local_flush_audio_is_retained_once_for_its_recording() {
+        let mut runtime = LocalPreviewAutoFlushRuntime::default();
+        runtime.retain_recovery_audio("dictate", 7, vec![1.0, 2.0]);
+
+        assert!(runtime.begin_flush("dictate", 7).is_none());
+        assert_eq!(runtime.take_recovery_audio("dictate", 7), [1.0, 2.0]);
+        assert!(runtime.take_recovery_audio("dictate", 7).is_empty());
+        assert!(runtime.take_recovery_audio("dictate", 8).is_empty());
+    }
+
+    #[test]
+    fn recovered_flush_audio_precedes_the_unflushed_stop_tail() {
+        assert_eq!(
+            prepend_local_preview_recovery(vec![3.0, 4.0], vec![1.0, 2.0]),
+            [1.0, 2.0, 3.0, 4.0],
+        );
+        assert_eq!(prepend_local_preview_recovery(vec![3.0], Vec::new()), [3.0]);
     }
 
     #[tokio::test(start_paused = true)]
@@ -8403,6 +8527,7 @@ fn close_preview_output_mode_workflow(app: &AppHandle, clear_text: bool) {
     if let Some(binding_id) = crate::managers::preview_output_mode::get_state_payload().binding_id {
         if let Ok(mut runtime) = LOCAL_PREVIEW_AUTO_FLUSH.lock() {
             runtime.stop_timer(&binding_id);
+            runtime.clear_recovery_audio_for_binding(&binding_id);
         }
     }
     crate::managers::preview_output_mode::deactivate_session(app);
@@ -12947,7 +13072,7 @@ impl ShortcutAction for TranscribeAction {
                 captured_profile_id.as_ref(),
                 &recording_settings,
             );
-            let (stopped, flush_result) = match stop_and_drain_local_preview(
+            let (mut stopped, flush_result) = match stop_and_drain_local_preview(
                 stopped, pending_flush, Duration::from_secs(20),
             ).await {
                 Ok(Some(result)) => result,
@@ -12998,6 +13123,7 @@ impl ShortcutAction for TranscribeAction {
             if !finish_guard.is_current() {
                 return;
             }
+            let mut committed_flush_audio = false;
             if !matches!(flush_result, Ok(None)) {
                 let state = ah.state::<ManagedSessionState>();
                 let owner = session_manager::lock_session_state(&state, "drain local preview flush");
@@ -13008,22 +13134,17 @@ impl ShortcutAction for TranscribeAction {
                 }
                 match flush_result {
                     Ok(Some(text)) => {
-                        publish_local_preview_flush(&ah, &text);
+                        committed_flush_audio = publish_local_preview_flush(&ah, &text).is_some();
                     }
                     Err(message) => {
                         crate::managers::preview_output_mode::set_error(&ah, Some(message));
-                        let generation = crate::plus_overlay_state::current_recording_overlay_generation();
-                        drop(owner);
-                        crate::plus_overlay_state::hide_recording_overlay_if_generation_matches(
-                            &ah, generation,
-                        );
-                        if let Some(file_name) = stopped.pre_saved_file_name {
-                            save_failed_transcription_entry(&ah, file_name, stopped.post_process_requested);
-                        }
-                        return;
                     }
                     Ok(None) => {}
                 }
+            }
+            if committed_flush_audio && stopped.recovered_flush_samples > 0 {
+                let recovered_samples = stopped.recovered_flush_samples.min(stopped.samples.len());
+                stopped.samples.drain(..recovered_samples);
             }
 
             // A flush may have consumed the entire utterance. Its committed text

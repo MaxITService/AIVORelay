@@ -66,6 +66,17 @@ than 90 seconds, stopping mid-phrase, cancellation, and Live Monitor diarization
 using an ElevenLabs STT key. Unit tests do not establish server behavior for very
 short or silent manual commits, billing, or loopback-source idle disconnects.
 
+### Local preview flush and capture stop
+
+`audio_toolkit::audio::recorder::tests::dropped_flush_reply_restores_samples_before_overlap_and_new_audio`,
+`actions::local_preview_text_tests::failed_local_flush_audio_is_retained_once_for_its_recording`,
+`actions::local_preview_text_tests::recovered_flush_audio_precedes_the_unflushed_stop_tail`,
+`actions::local_preview_text_tests::local_preview_stop_capture_failure_is_propagated`, and
+`managers::audio::mic_retention_tests::stop_capture_failure_stays_distinct_from_an_empty_capture`
+cover failed/timed-out local flush recovery, operation ownership, sample order, and
+explicit stop errors versus a successful empty capture. They use in-memory state and
+do not open audio hardware or access user History.
+
 ### Speech MP3 replay and decapitalization
 
 The `text_replacement_decapitalize::tests::shared_live_chunk_pipeline_`

@@ -1930,33 +1930,27 @@ impl AudioRecordingManager {
         operation_id: u64,
         keep_samples: usize,
         min_samples: usize,
-    ) -> Option<Vec<f32>> {
+    ) -> Result<Option<Vec<f32>>, String> {
         let state = self.state.lock().unwrap();
         if !matches!(
             &*state,
             RecordingState::Recording { binding_id: active, operation_id: owner }
                 if active == binding_id && *owner == operation_id
         ) {
-            return None;
+            return Ok(None);
         }
 
         // Pin this recorder before Stop/Cancel can release it for another operation.
         let recorder = self.recorder.lock().unwrap();
         drop(state);
         let samples = if let Some(rec) = recorder.as_ref() {
-            match rec.flush(keep_samples, min_samples) {
-                Ok(buf) => buf,
-                Err(e) => {
-                    error!("flush() failed: {e}");
-                    Vec::new()
-                }
-            }
+            rec.flush(keep_samples, min_samples)
+                .map_err(|error| format!("Audio flush failed: {error}"))?
         } else {
-            error!("Recorder not available");
-            Vec::new()
+            return Err("Audio recorder is not available during flush.".to_string());
         };
 
-        Some(samples)
+        Ok(Some(samples))
     }
 
     pub fn is_recording(&self) -> bool {

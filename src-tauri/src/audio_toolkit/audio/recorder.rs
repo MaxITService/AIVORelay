@@ -1023,6 +1023,23 @@ mod tests {
     }
 
     #[test]
+    fn dropped_flush_reply_restores_samples_before_overlap_and_new_audio() {
+        let mut pipeline = super::CapturePipeline::new(
+            16_000, None, None, Arc::new(Mutex::new(None)),
+            AudioCaptureSource::Microphone, Arc::new(Mutex::new(1.0)),
+            super::NoiseCancellationControl::default(),
+        );
+        pipeline.processed_samples.extend([1.0, 2.0, 3.0]);
+        let flushed = pipeline.flush(1, 1);
+        assert_eq!(flushed, [1.0, 2.0]);
+        pipeline.processed_samples.extend([4.0, 5.0]);
+
+        pipeline.restore_flush(flushed);
+
+        assert_eq!(pipeline.processed_samples, [1.0, 2.0, 3.0, 4.0, 5.0]);
+    }
+
+    #[test]
     fn dpdfnet4_failure_releases_only_audio_not_already_delivered() {
         let mut enhancer = super::MicrophoneEnhancer::default();
         enhancer.dpdfnet4_pending.extend([0.1, 0.2, 0.3, 0.4]);
@@ -1840,6 +1857,15 @@ impl CapturePipeline {
         self.processed_samples.drain(..flushable_len).collect()
     }
 
+    fn restore_flush(&mut self, samples: Vec<f32>) {
+        if samples.is_empty() {
+            return;
+        }
+        let mut restored = samples;
+        restored.append(&mut self.processed_samples);
+        self.processed_samples = restored;
+    }
+
     fn observe_overrun(&mut self, samples: u64) {
         if samples == 0 {
             return;
@@ -2097,7 +2123,12 @@ fn run_consumer(
                         } else {
                             Vec::new()
                         };
-                        let _ = reply_tx.send(samples);
+                        if let Err(error) = reply_tx.send(samples) {
+                            // A timed-out caller no longer owns the samples. Put
+                            // them back before the retained overlap and any newer
+                            // capture so Stop can still return the full recording.
+                            pipeline.restore_flush(error.0);
+                        }
                     }
                     Cmd::Stop(reply_tx) => {
                         pipeline
