@@ -1146,6 +1146,7 @@
       "deleteConfirmMessage": "Permanently delete the voice prompt preset “{{name}}”? This cannot be undone.",
       "aiDisclosure": "The selected voice is AI-generated.",
       "localUnsupported": "The official Qwen3-TTS 0.6B runtime does not apply free-form voice instructions. Saved prompt presets remain available for compatible providers and are not sent to this local model.",
+      "localKokoroUnsupported": "Kokoro 82M (Local) does not apply free-form voice instructions. Saved prompt presets remain available for compatible providers and are not sent to this local model.",
       "unsupportedModel": "The selected OpenAI model does not support voice instructions. Saved prompts are preserved but will not be sent unless a gpt-4o-mini-tts model is selected."
     },
     "actions": {

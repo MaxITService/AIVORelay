@@ -5885,7 +5885,11 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
               role="status"
               className="mx-6 my-4 rounded-lg border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-xs leading-relaxed text-amber-100"
             >
-              {t("textToSpeech.prompts.localUnsupported")}
+              {t(
+                tts.provider === "local_kokoro"
+                  ? "textToSpeech.prompts.localKokoroUnsupported"
+                  : "textToSpeech.prompts.localUnsupported",
+              )}
             </div>
           )}
           {tts.provider === "openai" && (
