@@ -10,13 +10,40 @@ AivoRelay.exe --convert-file .\chapter.md --output .\chapter.mp3
 AivoRelay.exe --convert-file .\chapter.md --output .\chapter.opus --tts-bitrate 80
 AivoRelay.exe --convert-file .\notes.txt --output .\notes.wav
 AivoRelay.exe --convert-file .\chapter.md --output .\windows.wav --tts-provider windows
-AivoRelay.exe --convert-file .\chapter.md --output .\edge.mp3 --tts-provider edge --tts-voice en-US-AriaNeural
 AivoRelay.exe --convert-file .\chapter.md --output .\murf.mp3 --tts-provider murf --tts-model falcon-2.1
 AivoRelay.exe --convert-file .\chapter.md --output .\elevenlabs.mp3 --tts-provider elevenlabs --tts-model eleven_multilingual_v2
 AivoRelay.exe --convert-file .\chapter.md --output .\cartesia.mp3 --tts-provider cartesia --tts-model sonic-3.6
 AivoRelay.exe --convert-file .\chapter.md --output .\qwen.mp3 --tts-provider local-qwen --tts-voice Vivian
 AivoRelay.exe --convert-file .\chapter.md --output .\kokoro.mp3 --tts-provider local-kokoro --tts-voice af_maple --tts-language English
 ```
+
+> **Note:** Experimental Edge-TTS (`--tts-provider edge`) is currently
+> temporarily disabled in the app UI while waiting for a library update. The
+> CLI/backend flag still exists, but the unofficial Microsoft Edge Read Aloud
+> service may fail without notice.
+
+## Batch conversion (multiple files)
+
+Pass multiple `.txt` or `.md` files to `--convert-file` (either space-separated
+or by repeating `--convert-file`) to convert them sequentially in one run:
+
+```powershell
+AivoRelay.exe --convert-file .\chapter1.md .\chapter2.md --output .\audio-out --tts-format mp3
+AivoRelay.exe --convert-file .\a.txt --convert-file .\b.md --tts-format opus --json
+```
+
+- Multi-file `--convert-file` supports `.txt` and `.md` inputs only.
+- When multiple inputs are supplied, `--output` must be an **output directory**
+  (created automatically if it does not exist). When `--output` is omitted, each
+  audio file is written beside its source file using `--tts-format` or the saved
+  TTS output format.
+- Existing files are never overwritten; colliding names within the destination
+  directory receive a unique filename.
+- With `--json`, stdout receives one summary object (`"operation":
+  "text_to_audio_batch"`) with `total`, `completed`, `failed`, `cancelled`,
+  `remaining`, `exit_code`, and per-file `results`.
+- Exit codes: `0` when all files succeed, `1` when one or more files fail, and
+  `130` when cancelled mid-batch.
 
 `.md` and `.txt` are first-class inputs. Markdown is converted to readable
 text before TTS-only preprocessing, semantic chunking, retry, and synthesis.
@@ -48,7 +75,7 @@ AivoRelay.exe --convert-file .\chapter.md --output .\chapter.mp3 `
 
 | Option | Accepted values and behavior |
 | --- | --- |
-| `--tts-provider` | `soniox`, `deepgram`, `openai`, `murf`, `elevenlabs`, `cartesia`, `openai-compatible` (custom OpenAI-compatible server), experimental `edge`, `local-qwen`, `local-kokoro`, or `windows` |
+| `--tts-provider` | `soniox`, `deepgram`, `openai`, `murf`, `elevenlabs`, `cartesia`, `openai-compatible` (custom OpenAI-compatible server), experimental `edge` (temporarily disabled in UI), `local-qwen`, `local-kokoro`, or `windows` |
 | `--tts-model` | Provider model ID; Deepgram accepts Aura (`aura-*`) on `/v1/speak` and Flux (`flux-*`) on `/v2/speak`, Murf accepts `falcon-2.1`/`falcon-2`/`gen2`, ElevenLabs accepts `eleven_flash_v2_5`/`eleven_v3`/`eleven_v4_turbo`/`eleven_multilingual_v2`, and Cartesia accepts `sonic-3.6`/`sonic-3.5` |
 | `--tts-voice` | Cloud voice ID, official Qwen/Kokoro speaker ID, or stable Windows voice ID; `default` selects the current Windows default |
 | `--tts-language` | Murf locale; a 2-letter ISO 639-1 or 3-letter ISO 639-3 hint (e.g. `fil`, `yue`) for ElevenLabs Flash v2.5/Eleven v3/Eleven v4 Turbo; a 2-letter base language code or BCP-47 regional/script locale tag (e.g. `en-GB`, `es-419`) for Cartesia; Soniox language code; Qwen language name; or Kokoro `English`/`Chinese`. ElevenLabs Multilingual v2 infers language from text and rejects this flag |
@@ -119,12 +146,14 @@ value:
   request cap is an AivoRelay safety limit because Cartesia does not publish a
   single transcript-character maximum for the bytes endpoint. Speed, volume,
   and emotion are sent through Cartesia's `generation_config` object.
-- Experimental Edge-TTS uses the fixed `microsoft-edge-read-aloud` service
-  model and derives language from its voice ID, so use `--tts-voice`; model,
-  language, and key-source flags are rejected. AivoRelay's native Rust client
-  sends text directly to Microsoft Edge's online Read Aloud service without
-  Python, a separately installed helper, or an API key. The unofficial service
-  can change without notice.
+- Experimental Edge-TTS is currently temporarily disabled in the app UI while
+  waiting for a library update (though the CLI/backend still accepts
+  `--tts-provider edge`). When available, it uses the fixed
+  `microsoft-edge-read-aloud` service model and derives language from its voice
+  ID, so use `--tts-voice`; model, language, and key-source flags are rejected.
+  AivoRelay's native Rust client sends text directly to Microsoft Edge's online
+  Read Aloud service without Python, a separately installed helper, or an API
+  key. The unofficial service can change or break without notice.
 - The local Qwen runtime uses AivoRelay's pinned model, so `--tts-model` is
   rejected; use `--tts-voice` and `--tts-language`.
 - The local Kokoro runtime also uses a pinned model, so `--tts-model` is
@@ -329,7 +358,8 @@ MP3 output uses the normal default of 256 kb/s.
 
 Kokoro 82M is the smaller, fast CPU-oriented option. AivoRelay pins the
 official sherpa-onnx `kokoro-int8-multi-lang-v1_1` package (about 147 MB for
-the model archive), verifies its SHA-256 before extraction, and keeps its
+the model archive; about 2 GiB estimated total install space including its
+isolated runtime), verifies its SHA-256 before extraction, and keeps its
 native runtime in a hidden persistent worker isolated from the app's
 speech-to-text ONNX Runtime:
 
@@ -425,7 +455,7 @@ recovers verified chunks after a failed process and reports
 `resumed_chunks`.
 
 Supported providers are `soniox`, `deepgram`, `openai`, `murf`, `elevenlabs`,
-`cartesia`, `openai-compatible`, experimental `edge`, `local-qwen`, `local-kokoro`, and `windows`. For Windows, `--voice` is the stable WinRT installed-voice ID, not
+`cartesia`, `openai-compatible`, experimental `edge` (temporarily disabled in UI), `local-qwen`, `local-kokoro`, and `windows`. For Windows, `--voice` is the stable WinRT installed-voice ID, not
 its display name; an empty saved voice selects the current Windows default.
 Before synthesis, AivoRelay resolves that default to one concrete stable ID for
 the whole operation and its resume checkpoint. History list/show output includes

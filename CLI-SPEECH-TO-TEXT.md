@@ -10,9 +10,9 @@ AivoRelay.exe --convert-file .\meeting.mp3 --output .\meeting.md
 AivoRelay.exe --convert-file .\interview.wav --output .\interview.txt
 ```
 
-Supported input formats are WAV, MP3, M4A, OGG, FLAC, and WebM. The output
-extension must be `.md` or `.txt`. When `--output` is omitted, AivoRelay writes
-Markdown beside the input file.
+Supported input formats are WAV, MP3, M4A, OGG, OGA, Opus, FLAC, and WebM. The
+output extension must be `.md` or `.txt`. When `--output` is omitted, AivoRelay
+writes Markdown beside the input file.
 
 The command uses the provider, credentials, model, language, diarization,
 chunking (not for GPT-6.3 Astra, which rejects files over 19.5 minutes), and other
@@ -42,10 +42,50 @@ AivoRelay.exe --convert-file .\meeting.mp3 --output .\meeting.md --json
 Existing output files are never overwritten. The transcript is written to a
 partial file and published atomically only after transcription succeeds.
 
+## Dictation and transcript remote controls
+
+You can also control dictation or reuse the latest completed transcript in an
+already-running AivoRelay instance:
+
+```powershell
+AivoRelay.exe recording start
+AivoRelay.exe recording start --post-process
+AivoRelay.exe recording stop
+AivoRelay.exe recording toggle
+AivoRelay.exe recording toggle --post-process
+AivoRelay.exe recording cancel
+AivoRelay.exe transcript clipboard
+AivoRelay.exe transcript paste
+AivoRelay.exe transcript paste --method ctrl_v
+```
+
+`--method` accepts `ctrl_v` (`ctrl-v`), `ctrl_shift_v` (`ctrl-shift-v`),
+`shift_insert` (`shift-insert`), `direct`, or `none`.
+
+Legacy flags remain supported: `--toggle-transcription`,
+`--toggle-post-process`, `--cancel`, and `--debug` (launches with verbose
+logging). Remote controls cannot be combined with one another or with headless
+conversion/benchmark flags, and structured `recording` / `transcript` controls
+do not accept `--json`.
+
 ## Legacy benchmark command
 
-`-f` / `--transcribe-file` remains the separate local-model benchmark command
-for 16 kHz mono PCM WAV input. Use `--convert-file` for the app-managed,
+`-f` / `--transcribe-file` remains the separate headless local-model benchmark
+command for 16 kHz mono PCM WAV input. Use `--convert-file` for the app-managed,
 multi-format file-transcription workflow described above.
+
+```powershell
+AivoRelay.exe --list-devices
+AivoRelay.exe --transcribe-file .\sample.wav --model small --device-index 0 --repeat 3 --json
+```
+
+| Option | Behavior |
+| --- | --- |
+| `-f`, `--transcribe-file <WAV>` | Transcribe a 16 kHz mono PCM WAV file headlessly and exit |
+| `--model <ID>` | Local model ID to load (default: currently selected app model) |
+| `--list-devices` | List selectable whisper compute devices with their indices and exit |
+| `--device-index <N>` | Hard-select the exact compute-device registry index printed by `--list-devices` (runtime ordering is not fixed) |
+| `--repeat <N>` | Repeat transcription `N` times (`best_ms` reports the fastest run) |
+| `--json` | Emit benchmark results as JSON |
 
 See also [[CLI-TEXT-TO-SPEECH|CLI Text-to-Speech File Conversion]].
