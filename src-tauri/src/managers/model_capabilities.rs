@@ -34,6 +34,7 @@ pub const KNOWN_ARCHES: &[&str] = &[
     "voxtral_realtime",
     "cohere",
     "cohere_asr",
+    "cohere_v2",
     "canary",
     "canary_qwen",
     "moonshine",
@@ -263,6 +264,18 @@ mod tests {
         let meta = meta_with(vec![(
             "general.architecture",
             GgufValue::String("granite_speech5_ctc".into()),
+        )]);
+        assert_eq!(
+            CapabilityProbe::from_metadata(&meta).verdict,
+            Compatibility::Compatible
+        );
+    }
+
+    #[test]
+    fn cohere_v2_is_compatible() {
+        let meta = meta_with(vec![(
+            "general.architecture",
+            GgufValue::String("cohere_v2".into()),
         )]);
         assert_eq!(
             CapabilityProbe::from_metadata(&meta).verdict,
