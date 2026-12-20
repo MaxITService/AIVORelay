@@ -501,6 +501,27 @@ fn detect_provider_code(err_lower: &str) -> Option<String> {
     None
 }
 
+fn is_billing_or_quota_error(err_lower: &str) -> bool {
+    err_lower.contains("budget exhausted")
+        || err_lower.contains("budget exceeded")
+        || err_lower.contains("balance exhausted")
+        || err_lower.contains("payment required")
+        || err_lower.contains("insufficient_quota")
+        || err_lower.contains("quota exceeded")
+        || err_lower.contains("quota_exceeded")
+        || err_lower.contains("exceeded your current quota")
+        || err_lower.contains("quota exhausted")
+        || err_lower.contains("usage limit")
+        || err_lower.contains("usage_limit")
+        || err_lower.contains("usagelimitexceeded")
+        || err_lower.contains("spend limit")
+        || err_lower.contains("spend_limit")
+        || err_lower.contains("spending limit")
+        || err_lower.contains("billing_hard_limit")
+        || err_lower.contains("insufficient credits")
+        || err_lower.contains("credit balance")
+}
+
 fn detect_canonical_code(
     err_lower: &str,
     status_code: Option<u16>,
@@ -511,6 +532,7 @@ fn detect_canonical_code(
             401 | 403 => OverlayCanonicalErrorCode::EAuth,
             402 => OverlayCanonicalErrorCode::EBilling,
             408 => OverlayCanonicalErrorCode::ETimeout,
+            429 if is_billing_or_quota_error(err_lower) => OverlayCanonicalErrorCode::EBilling,
             429 => OverlayCanonicalErrorCode::ERateLimit,
             400..=499 => OverlayCanonicalErrorCode::EBadRequest,
             500..=599 => OverlayCanonicalErrorCode::EServer,
@@ -545,17 +567,15 @@ fn detect_canonical_code(
     {
         return OverlayCanonicalErrorCode::EBadRequest;
     }
+    if is_billing_or_quota_error(err_lower) {
+        return OverlayCanonicalErrorCode::EBilling;
+    }
     if err_lower.contains("rate limit")
+        || err_lower.contains("rate_limit")
         || err_lower.contains("too many requests")
         || err_lower.contains("concurrent requests")
     {
         return OverlayCanonicalErrorCode::ERateLimit;
-    }
-    if err_lower.contains("budget exhausted")
-        || err_lower.contains("balance exhausted")
-        || err_lower.contains("payment required")
-    {
-        return OverlayCanonicalErrorCode::EBilling;
     }
     if err_lower.contains("timeout")
         || err_lower.contains("timed out")
@@ -1226,6 +1246,46 @@ mod tests {
             ),
             OverlayErrorCategory::RateLimited
         ));
+        assert!(matches!(
+            categorize_error(
+                "Rate limit reached for gpt-4o on requests per min (RPM): Limit 500"
+            ),
+            OverlayErrorCategory::RateLimited
+        ));
+        assert!(matches!(
+            categorize_error("Rate limit reached on tokens per min (TPM)"),
+            OverlayErrorCategory::RateLimited
+        ));
+        assert!(matches!(
+            categorize_error("Too many requests (rate_limit_exceeded)"),
+            OverlayErrorCategory::RateLimited
+        ));
+    }
+
+    #[test]
+    fn test_categorize_billing_and_quota_limits() {
+        for message in [
+            "You've hit your usage limit",
+            "insufficient_quota",
+            "OpenAI API failed: status=429 body=insufficient_quota",
+            "quota exceeded",
+            "quota exhausted",
+            "spending limit",
+            "spend limit reached",
+            "Your credit balance is too low",
+        ] {
+            let envelope = build_error_envelope_from_string(message);
+            assert!(
+                matches!(envelope.canonical_code, OverlayCanonicalErrorCode::EBilling),
+                "expected EBilling for {message:?}, got {:?}",
+                envelope.canonical_code
+            );
+            assert!(
+                matches!(categorize_error(message), OverlayErrorCategory::Billing),
+                "expected Billing category for {message:?}"
+            );
+            assert!(!envelope.retryable, "expected non-retryable for {message:?}");
+        }
     }
 
     #[test]

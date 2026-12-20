@@ -606,3 +606,148 @@ pub fn llm_has_stored_api_key(
     };
     Ok(has_key)
 }
+
+const MAX_SETTINGS_TARGET_ID_LEN: usize = 128;
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenSettingsSectionPayload {
+    pub section: String,
+    pub target_id: Option<String>,
+    pub ready_id: Option<String>,
+    pub fallback_id: Option<String>,
+}
+
+fn validate_settings_section(section: &str) -> Result<String, String> {
+    let trimmed = section.trim();
+    match trimmed {
+        "general"
+        | "notes"
+        | "models"
+        | "advanced"
+        | "postprocessing"
+        | "aiReplace"
+        | "sendSelectedText"
+        | "voiceCommands"
+        | "browserConnector"
+        | "textReplacement"
+        | "userInterface"
+        | "history"
+        | "benchmark"
+        | "audioProcessing"
+        | "debug"
+        | "liveSoundTranscription"
+        | "transcribeFile"
+        | "textToSpeech"
+        | "ttsFiles"
+        | "help"
+        | "about" => Ok(trimmed.to_string()),
+        _ => Err(format!("Unknown settings section: {}", trimmed)),
+    }
+}
+
+fn validate_optional_settings_dom_id(
+    field_name: &str,
+    value: Option<String>,
+) -> Result<Option<String>, String> {
+    let Some(raw) = value else {
+        return Ok(None);
+    };
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    if trimmed.len() > MAX_SETTINGS_TARGET_ID_LEN
+        || !trimmed
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+    {
+        return Err(format!("Invalid settings target ID for {field_name}."));
+    }
+    Ok(Some(trimmed.to_string()))
+}
+
+fn build_open_settings_section_payload(
+    section: String,
+    target_id: Option<String>,
+    ready_id: Option<String>,
+    fallback_id: Option<String>,
+) -> Result<OpenSettingsSectionPayload, String> {
+    Ok(OpenSettingsSectionPayload {
+        section: validate_settings_section(&section)?,
+        target_id: validate_optional_settings_dom_id("target_id", target_id)?,
+        ready_id: validate_optional_settings_dom_id("ready_id", ready_id)?,
+        fallback_id: validate_optional_settings_dom_id("fallback_id", fallback_id)?,
+    })
+}
+
+/// Opens the main window and asks the frontend to navigate to a validated settings section
+/// and optional DOM anchor IDs.
+#[specta::specta]
+#[tauri::command]
+pub fn open_settings_section(
+    app: AppHandle,
+    section: String,
+    target_id: Option<String>,
+    ready_id: Option<String>,
+    fallback_id: Option<String>,
+) -> Result<(), String> {
+    let payload = build_open_settings_section_payload(section, target_id, ready_id, fallback_id)?;
+    crate::show_main_window(&app);
+    app.emit("open-settings-section", payload)
+        .map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod open_settings_section_tests {
+    use super::{build_open_settings_section_payload, OpenSettingsSectionPayload};
+
+    #[test]
+    fn accepts_valid_section_and_dom_ids() {
+        let payload = build_open_settings_section_payload(
+            "textToSpeech".to_string(),
+            Some("settings-section-textToSpeech".to_string()),
+            Some("settings-api-keys".to_string()),
+            Some("   ".to_string()),
+        )
+        .expect("valid settings navigation payload");
+
+        assert_eq!(
+            payload,
+            OpenSettingsSectionPayload {
+                section: "textToSpeech".to_string(),
+                target_id: Some("settings-section-textToSpeech".to_string()),
+                ready_id: Some("settings-api-keys".to_string()),
+                fallback_id: None,
+            }
+        );
+    }
+
+    #[test]
+    fn rejects_unknown_section() {
+        assert!(build_open_settings_section_payload(
+            "nonexistent".to_string(),
+            None,
+            None,
+            None,
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn rejects_malformed_dom_ids() {
+        let too_long = "a".repeat(129);
+        for bad_id in ["#settings-api-keys", "settings api", "foo/bar", too_long.as_str()] {
+            assert!(
+                build_open_settings_section_payload(
+                    "models".to_string(),
+                    Some(bad_id.to_string()),
+                    None,
+                    None,
+                )
+                .is_err(),
+                "expected error for {bad_id:?}"
+            );
+        }
+    }
+}

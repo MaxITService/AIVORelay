@@ -63,6 +63,13 @@ type TtsBackgroundStatePayload = {
   message?: string | null;
 };
 
+type OpenSettingsSectionPayload = {
+  section: string;
+  targetId?: string | null;
+  readyId?: string | null;
+  fallbackId?: string | null;
+};
+
 const renderSettingsContent = (section: SidebarSection) => {
   const ActiveComponent =
     SECTIONS_CONFIG[section]?.component || SECTIONS_CONFIG.general.component;
@@ -465,6 +472,26 @@ function App() {
         block: "nearest",
       });
     });
+    const unlistenOpenSettingsSection = listen<OpenSettingsSectionPayload>(
+      "open-settings-section",
+      ({ payload }) => {
+        const rawSection = payload?.section;
+        if (
+          typeof rawSection !== "string" ||
+          !Object.prototype.hasOwnProperty.call(SECTIONS_CONFIG, rawSection)
+        ) {
+          return;
+        }
+        const section = rawSection as SidebarSection;
+        const sectionAnchorId = `settings-section-${section}`;
+        navigateToSettingsAnchor({
+          activateSection: () => setCurrentSection(section),
+          targetId: payload.targetId || sectionAnchorId,
+          readyId: payload.readyId || sectionAnchorId,
+          fallbackId: payload.fallbackId || sectionAnchorId,
+        });
+      },
+    );
     const unlistenRecordingBlockedByDetector = listen<{ downloading: boolean }>("recording-blocked-language-detector", ({ payload }) => {
       toast.warning(t(payload.downloading ? "settings.spokenLanguage.blockedDownloadingTitle" : "settings.spokenLanguage.blockedMissingTitle"), {
         id: "recording-blocked-language-detector",
@@ -613,6 +640,7 @@ function App() {
       unlistenRecordingBlockedByDetector.then((unlisten) => unlisten());
       unlistenOpenModelDownloads.then((unlisten) => unlisten());
       unlistenOpenElevenLabsSettings.then((unlisten) => unlisten());
+      unlistenOpenSettingsSection.then((unlisten) => unlisten());
       unlistenModelState.then((unlisten) => unlisten());
       unlistenModelLoadSettingsRestored.then((unlisten) => unlisten());
       unlistenModelDownloadFailed.then((unlisten) => unlisten());
@@ -622,7 +650,7 @@ function App() {
       unlistenModelDownloadComplete.then((unlisten) => unlisten());
       unlistenAuthFailed.then((unlisten) => unlisten());
     };
-  }, [t]);
+  }, [setCurrentSection, t]);
 
   // Keep profile-scoped tray language changes and their settings links in sync.
   useEffect(() => {

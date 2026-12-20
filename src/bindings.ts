@@ -3220,6 +3220,18 @@ async openAppDataDir() : Promise<Result<null, string>> {
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Opens the main window and asks the frontend to navigate to a validated settings section
+ * and optional DOM anchor IDs.
+ */
+async openSettingsSection(section: string, targetId: string | null, readyId: string | null, fallbackId: string | null) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("open_settings_section", { section, targetId, readyId, fallbackId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async remoteSttHasApiKey() : Promise<Result<boolean, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("remote_stt_has_api_key") };

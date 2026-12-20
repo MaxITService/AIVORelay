@@ -670,7 +670,7 @@ body,
   animation: transcribing-pulse 1.5s infinite ease-in-out;
 }
 
-.recording-overlay-astra-fallback .overlay-middle {
+.recording-overlay.overlay-astra-fallback .overlay-middle {
   justify-content: flex-start;
   align-items: stretch;
 }
@@ -1001,6 +1001,7 @@ body,
 
 .recording-overlay .error-settings-link {
   appearance: none;
+  display: inline;
   border: 0;
   padding: 0;
   background: transparent;
@@ -1008,9 +1009,10 @@ body,
   cursor: pointer;
   font: inherit;
   font-weight: 600;
+  text-align: inherit;
   text-decoration: underline;
   text-underline-offset: 2px;
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .recording-overlay .error-settings-link:hover,
