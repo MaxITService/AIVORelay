@@ -644,6 +644,22 @@ fn should_record_failure_cooldown(stage: &Stage, next_available: bool) -> bool {
     !matches!(&stage.target, StageTarget::PrimaryCodex) || next_available
 }
 
+fn claim_fallback_notice(target: &StageTarget, already_shown: &mut bool) -> bool {
+    if *already_shown || matches!(target, StageTarget::PrimaryCodex) {
+        return false;
+    }
+    *already_shown = true;
+    true
+}
+
+fn notify_fallback_started(app: &AppHandle, target: &StageTarget, already_shown: &mut bool) {
+    if claim_fallback_notice(target, already_shown) {
+        if let Some(recording_id) = pool::current_recording() {
+            crate::overlay::show_astra_fallback_overlay(app, recording_id);
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn transcribe_codex_chain(
     client: &reqwest::Client,
@@ -682,6 +698,7 @@ async fn transcribe_codex_chain(
     let mut attempted = Vec::new();
     let mut fallback_from: Option<FallbackOrigin> = None;
     let mut last_error: Option<anyhow::Error> = None;
+    let mut fallback_notice_shown = false;
 
     for (index, stage) in stages.iter().enumerate() {
         if !visited.insert(stage.step_id.clone()) {
@@ -762,6 +779,7 @@ async fn transcribe_codex_chain(
                 attempted.pop();
                 continue;
             };
+            notify_fallback_started(app, &stage.target, &mut fallback_notice_shown);
             let origin = fallback_from.take();
             let result = transcribe_api(
                 client,
@@ -779,7 +797,14 @@ async fn transcribe_codex_chain(
                 attempted.clone(),
             ).await;
             match result {
-                Ok(text) => return Ok(text),
+                Ok(text) => {
+                    if fallback_notice_shown {
+                        if let Some(recording_id) = pool::current_recording() {
+                            crate::overlay::clear_astra_fallback_overlay(app, recording_id);
+                        }
+                    }
+                    return Ok(text);
+                }
                 Err(error) => {
                     let reason = failure_kind(&error.to_string());
                     let latest = crate::settings::get_settings(app);
@@ -851,6 +876,7 @@ async fn transcribe_codex_chain(
                         &current.post_process_cli.codex,
                         profile,
                     ).map_err(super::subscription_cli::codex::TextError)?;
+                    notify_fallback_started(app, &stage.target, &mut fallback_notice_shown);
                     codex::transcribe_with_profile(&resolved, wav, prompt, effort, fast, fallback_ready).await
                 }
                 StageTarget::Fallback(AstraFallbackRoute::OpenAi | AstraFallbackRoute::OpenRouter) => {
@@ -864,7 +890,14 @@ async fn transcribe_codex_chain(
             .and_then(|result| result);
 
         match result {
-            Ok(text) => return Ok(text),
+            Ok(text) => {
+                if fallback_notice_shown {
+                    if let Some(recording_id) = pool::current_recording() {
+                        crate::overlay::clear_astra_fallback_overlay(app, recording_id);
+                    }
+                }
+                return Ok(text);
+            }
             Err(error) => {
                 let reason = error.downcast_ref::<super::subscription_cli::codex::CodexRateLimitReset>()
                     .map(|failure| failure.reason)
@@ -1316,6 +1349,20 @@ mod tests {
         assert!(!should_record_failure_cooldown(&primary, false));
         assert!(should_record_failure_cooldown(&primary, true));
         assert!(should_record_failure_cooldown(&fallback, false));
+    }
+
+    #[test]
+    fn fallback_notice_is_claimed_once_when_a_backup_route_starts() {
+        let primary = StageTarget::PrimaryCodex;
+        let codex_backup = StageTarget::Fallback(AstraFallbackRoute::CodexProfile {
+            profile: "backup".into(),
+        });
+        let api_backup = StageTarget::Fallback(AstraFallbackRoute::OpenAi);
+        let mut shown = false;
+
+        assert!(!claim_fallback_notice(&primary, &mut shown));
+        assert!(claim_fallback_notice(&codex_backup, &mut shown));
+        assert!(!claim_fallback_notice(&api_backup, &mut shown));
     }
 
     fn settings(preset: &str, model: &str) -> RemoteSttSettings {

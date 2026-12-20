@@ -670,6 +670,26 @@ body,
   animation: transcribing-pulse 1.5s infinite ease-in-out;
 }
 
+.recording-overlay-astra-fallback .overlay-middle {
+  justify-content: flex-start;
+  align-items: stretch;
+}
+
+.recording-overlay .astra-fallback-message {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--recording-overlay-ink, white);
+  font-size: 11px;
+  line-height: 1.2;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.recording-overlay.recording-overlay-custom .astra-fallback-message {
+  text-shadow: 0 0 12px rgba(255, 255, 255, 0.08);
+}
+
 .recording-overlay.recording-overlay-custom .transcribing-text {
   text-shadow: 0 0 12px rgba(255, 255, 255, 0.08);
   letter-spacing: 0.01em;

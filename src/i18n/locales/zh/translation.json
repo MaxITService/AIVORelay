@@ -5645,6 +5645,7 @@
     "sending": "正在处理语音...",
     "thinking": "正在思考...",
     "transcribing": "正在转录...",
+    "astraFallback": "正在通过备用线路继续识别。如果等待时间过长，请按“取消”。",
     "loadingModel": "正在加载模型...",
     "finalizing": "正在完成...",
     "geminiLiveCompletion": {

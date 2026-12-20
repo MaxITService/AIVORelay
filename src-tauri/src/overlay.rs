@@ -2601,6 +2601,59 @@ pub fn show_transcribing_overlay(app_handle: &AppHandle) {
     );
 }
 
+/// Shows the Astra fallback status for the dictation that owns the current
+/// processing session. This uses the non-activating recording overlay, so the
+/// hidden main window and the user's focused application stay untouched.
+pub(crate) fn show_astra_fallback_overlay(app_handle: &AppHandle, recording_id: u64) {
+    if !crate::session_manager::is_operation_current(app_handle, recording_id) {
+        return;
+    }
+
+    let settings = settings::get_settings(app_handle);
+    if !settings.recording_overlay_enabled {
+        return;
+    }
+
+    let generation = plus_overlay_state::current_recording_overlay_generation();
+    let payload = build_overlay_state_payload("astra_fallback", &settings, None, false);
+    plus_overlay_state::run_recording_overlay_update(app_handle, generation, move |app_handle| {
+        if !crate::session_manager::is_operation_current(app_handle, recording_id) {
+            return;
+        }
+        set_recording_overlay_error_layout(app_handle);
+        if let Some(overlay_window) = app_handle.get_webview_window("recording_overlay") {
+            let _ = overlay_window.emit("show-overlay", payload);
+            show_positioned_recording_overlay_window(app_handle);
+        }
+    });
+}
+
+/// Clears the fallback notice after the backup route succeeds while keeping
+/// the normal processing indicator visible until transcription output finishes.
+pub(crate) fn clear_astra_fallback_overlay(app_handle: &AppHandle, recording_id: u64) {
+    if !crate::session_manager::is_operation_current(app_handle, recording_id) {
+        return;
+    }
+
+    let settings = settings::get_settings(app_handle);
+    if !settings.recording_overlay_enabled {
+        return;
+    }
+
+    let generation = plus_overlay_state::current_recording_overlay_generation();
+    let payload = build_overlay_state_payload("transcribing", &settings, None, false);
+    plus_overlay_state::run_recording_overlay_update(app_handle, generation, move |app_handle| {
+        if !crate::session_manager::is_operation_current(app_handle, recording_id) {
+            return;
+        }
+        set_recording_overlay_default_layout(app_handle);
+        if let Some(overlay_window) = app_handle.get_webview_window("recording_overlay") {
+            let _ = overlay_window.emit("show-overlay", payload);
+            show_positioned_recording_overlay_window(app_handle);
+        }
+    });
+}
+
 /// Shows the sending overlay window (for remote API calls)
 pub fn show_sending_overlay(app_handle: &AppHandle) {
     // Cancel pending error auto-hide timers so a new active overlay is not hidden.

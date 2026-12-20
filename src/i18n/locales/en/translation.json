@@ -5711,6 +5711,7 @@
     "sending": "Processing speech...",
     "thinking": "Thinking...",
     "transcribing": "Transcribing...",
+    "astraFallback": "Transcription is continuing through a backup route. If it takes too long, press Cancel.",
     "loadingModel": "Loading model...",
     "finalizing": "Finalizing...",
     "geminiLiveCompletion": {

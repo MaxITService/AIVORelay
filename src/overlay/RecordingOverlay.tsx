@@ -59,6 +59,7 @@ import {
   ExtendedOverlayState,
   fallbackCodeFromCategory,
   isExtendedPayload,
+  shouldShowCancelControl,
 } from "./plus_overlay_states";
 import type {
   GeminiLiveCompletionVariant,
@@ -1365,6 +1366,10 @@ const RecordingOverlay: React.FC = () => {
   const transcribingText = modelLoad.loading
     ? t("overlay.loadingModel", "Loading model...")
     : t("overlay.transcribing");
+  const astraFallbackText = t(
+    "overlay.astraFallback",
+    "Transcription is continuing through a backup route. If it takes too long, press Cancel.",
+  );
   const geminiLiveCompletionText =
     `${t("overlay.geminiLiveCompletion.title", "Gemini Live session completed")} ` +
     `— ${t(
@@ -1422,7 +1427,9 @@ const RecordingOverlay: React.FC = () => {
         ? "overlay-state-busy"
         : state === "error"
           ? "overlay-state-error"
-          : "overlay-state-idle";
+          : state === "astra_fallback"
+            ? "overlay-astra-fallback"
+            : "overlay-state-idle";
   const handleDragGripPointerDown = (
     event: React.PointerEvent<HTMLButtonElement>,
   ) => {
@@ -1558,7 +1565,9 @@ const RecordingOverlay: React.FC = () => {
           state === "error"
             ? undefined
             : `${DEFAULT_OVERLAY_APPEARANCE.frame_height_px}px`,
-        minHeight: state === "error" ? `${appearance.frame_height_px}px` : undefined,
+        minHeight: state === "error" || state === "astra_fallback"
+          ? `${appearance.frame_height_px}px`
+          : undefined,
         ...({
           "--overlay-portal-tilt": `${overlayPortalTiltPx(appearance.frame_width_px).toFixed(2)}px`,
         } as React.CSSProperties),
@@ -1747,6 +1756,11 @@ const RecordingOverlay: React.FC = () => {
             {transcribingText}
           </div>
         )}
+        {state === "astra_fallback" && (
+          <div className="astra-fallback-message" title={astraFallbackText}>
+            {astraFallbackText}
+          </div>
+        )}
         {state === "error" && (
           <div className="error-copy" title={errorTechnical || undefined}>
             <span className="error-title">
@@ -1789,25 +1803,21 @@ const RecordingOverlay: React.FC = () => {
 
       <div className="overlay-right">
         {/* Show cancel button while recording or processing. */}
-        {(state === "recording" ||
-          state === "transcribing" ||
-          state === "sending" ||
-          state === "thinking" ||
-          state === "finalizing") &&
-          appearance.show_cancel_button && (
-            <button
-              type="button"
-              className={`cancel-button ${customOverlayEnabled ? "" : "cancel-button-legacy"} ${
-                appearance.cancel_button_invisible ? "cancel-button--invisible" : ""
-              }`}
-              aria-label={t("tray.cancel")}
-              onClick={() => {
-                commands.cancelOperation();
-              }}
-            >
-              <CancelIcon color={cancelIconColor} />
-            </button>
-          )}
+        {shouldShowCancelControl(state, appearance.show_cancel_button) && (
+          <button
+            type="button"
+            className={`cancel-button ${customOverlayEnabled ? "" : "cancel-button-legacy"} ${
+              appearance.cancel_button_invisible && state !== "astra_fallback" ? "cancel-button--invisible" : ""
+            }`}
+            aria-label={t("tray.cancel")}
+            title={t("tray.cancel")}
+            onClick={() => {
+              commands.cancelOperation();
+            }}
+          >
+            <CancelIcon color={cancelIconColor} />
+          </button>
+        )}
         {state === "error" && (
           <div className="error-actions">
             {errorModelsTarget ? (

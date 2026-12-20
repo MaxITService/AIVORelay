@@ -10,6 +10,7 @@ export type ExtendedOverlayState =
   | "recording"
   | "sending"
   | "transcribing"
+  | "astra_fallback"
   | "thinking"
   | "finalizing"
   | "error"
@@ -18,6 +19,23 @@ export type ExtendedOverlayState =
   | "gemini_live_completion";
 
 export type GeminiLiveCompletionVariant = "complete" | "partial";
+
+const CANCELABLE_OVERLAY_STATES: ReadonlySet<ExtendedOverlayState> = new Set([
+  "recording",
+  "sending",
+  "transcribing",
+  "astra_fallback",
+  "thinking",
+  "finalizing",
+]);
+
+export function shouldShowCancelControl(
+  state: ExtendedOverlayState,
+  configuredVisible: boolean,
+): boolean {
+  return CANCELABLE_OVERLAY_STATES.has(state) &&
+    (configuredVisible || state === "astra_fallback");
+}
 
 /**
  * Error categories matching Rust OverlayErrorCategory enum
