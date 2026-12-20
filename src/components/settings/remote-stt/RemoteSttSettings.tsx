@@ -4783,15 +4783,17 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
               layout="stacked"
             >
               <div className="flex flex-col gap-2 rounded-lg border border-mid-gray/30 bg-mid-gray/5 p-3 text-xs text-text/80">
-                {canEditCredentials && remoteContext.globalRemotePreset === "codex" ? (
+                {canEditCredentials && remoteContext.globalProvider === "remote_openai_compatible" &&
+                  remoteContext.globalRemotePreset === "codex" ? (
                   <AstraCliSettings />
                 ) : (
-                  <p className="text-amber-100">
+                  <button type="button" onClick={handleOpenDefaultProfile}
+                    className="text-left text-amber-100 underline underline-offset-2 hover:text-white">
                     {t(
                       "settings.advanced.remoteStt.codex.checkInDefault",
                       "Select Codex in the Default profile to check sign-in.",
                     )}
-                  </p>
+                  </button>
                 )}
               </div>
             </SettingContainer>
