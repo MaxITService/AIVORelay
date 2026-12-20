@@ -69,15 +69,21 @@ short or silent manual commits, billing, or loopback-source idle disconnects.
 ### Local preview flush and capture stop
 
 `audio_toolkit::audio::recorder::tests::dropped_flush_reply_restores_samples_before_overlap_and_new_audio`,
+`audio_toolkit::audio::recorder::preroll::tests::cold_press_stays_private_until_start_then_reaches_live_and_local_once`,
+`audio_toolkit::audio::recorder::preroll::tests::warm_press_excludes_backlog_and_transfers_once_across_wrap`,
+`audio_toolkit::audio::recorder::preroll::tests::tap_cancel_and_competing_starts_discard_only_their_own_audio`,
 `actions::local_preview_text_tests::local_flush_recovery_audio_arriving_after_stop_is_not_lost`,
 `actions::local_preview_text_tests::failed_local_flush_audio_is_retained_once_for_its_recording`,
 `actions::local_preview_text_tests::recovered_flush_audio_precedes_the_unflushed_stop_tail`,
+`actions::local_preview_text_tests::shared_key_preroll_failed_in_flight_flush_is_recovered_once_and_next_capture_is_clean`,
 `actions::local_preview_text_tests::local_preview_stop_capture_failure_is_propagated`, and
 `managers::audio::mic_retention_tests::stop_capture_failure_stays_distinct_from_an_empty_capture`
 cover failed/timed-out local flush recovery, including recovery audio retained after
 capture stops but before an in-flight flush replies, operation ownership, sample order,
-and explicit stop errors versus a successful empty capture. They use in-memory state
-and do not open audio hardware or access user History.
+and explicit stop errors versus a successful empty capture. The shared-key test drives
+the real consumer with complete 30 ms frames and waits for both pre-roll frames to reach
+the stream callback before flushing. These tests use in-memory state and do not open
+audio hardware or access user History.
 
 ### Speech MP3 replay and decapitalization
 

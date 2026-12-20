@@ -7182,9 +7182,11 @@ mod local_preview_text_tests {
 
     #[tokio::test]
     async fn shared_key_preroll_failed_in_flight_flush_is_recovered_once_and_next_capture_is_clean() {
+        const FRAME_SAMPLES: usize = 480;
         let (flushed, stopped, next) =
             crate::audio_toolkit::audio::test_capture_shared_key_sequence();
-        assert_eq!(flushed, [1.0, 2.0]);
+        let expected_flushed = [vec![1.0; FRAME_SAMPLES], vec![2.0; FRAME_SAMPLES]].concat();
+        assert_eq!(flushed, expected_flushed);
 
         let mut runtime = LocalPreviewAutoFlushRuntime::default();
         let sender = runtime.begin_flush("dictate", 1).unwrap();
@@ -7202,10 +7204,14 @@ mod local_preview_text_tests {
         let (tail, flush_result) = drain.await.unwrap().unwrap();
         assert_eq!(flush_result, Err("flush failed".into()));
         let recovered = runtime.take_recovery_audio("dictate", 1);
-        assert_eq!(prepend_local_preview_recovery(tail.clone(), recovered.clone()), [1.0, 2.0, 3.0, 4.0]);
+        let expected_recovered = [
+            vec![1.0; FRAME_SAMPLES], vec![2.0; FRAME_SAMPLES],
+            vec![3.0; FRAME_SAMPLES], vec![4.0; FRAME_SAMPLES],
+        ].concat();
+        assert_eq!(prepend_local_preview_recovery(tail.clone(), recovered.clone()), expected_recovered);
         assert_eq!(runtime.take_recovery_audio("dictate", 1), Vec::<f32>::new());
-        assert_eq!(prepend_local_preview_recovery(tail, recovered), [1.0, 2.0, 3.0, 4.0]);
-        assert_eq!(next, [5.0]);
+        assert_eq!(prepend_local_preview_recovery(tail, recovered), expected_recovered);
+        assert_eq!(next, vec![5.0; FRAME_SAMPLES]);
     }
 
     #[tokio::test(start_paused = true)]

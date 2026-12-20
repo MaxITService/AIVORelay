@@ -2310,16 +2310,22 @@ fn run_consumer(
 /// cross-module actions test. Kept out of non-test builds.
 #[cfg(test)]
 pub(crate) fn test_capture_shared_key_sequence() -> (Vec<f32>, Vec<f32>, Vec<f32>) {
-    let (mut producer, consumer) = RingBuffer::<f32>::new(32);
+    const FRAME_SAMPLES: usize = 480;
+    let (mut producer, consumer) = RingBuffer::<f32>::new(1024);
     let transport = Arc::new(CaptureTransportState::default());
     let stream_error = Arc::new(AtomicBool::new(false));
     let (commands_tx, commands_rx) = mpsc::channel();
     let (pause_done_tx, pause_done_rx) = mpsc::channel();
+    let (processed_tx, processed_rx) = mpsc::channel();
+    let stream_frame_cb: StreamFrameCallback = Arc::new(move |samples| {
+        processed_tx.send(samples.len()).unwrap();
+    });
     let worker_transport = Arc::clone(&transport);
     let worker_error = Arc::clone(&stream_error);
     let worker = std::thread::spawn(move || {
         run_consumer(
-            16_000, None, consumer, commands_rx, None, Arc::new(Mutex::new(None)),
+            16_000, None, consumer, commands_rx, None,
+            Arc::new(Mutex::new(Some(stream_frame_cb))),
             AudioCaptureSource::Microphone, Arc::new(Mutex::new(1.0)),
             NoiseCancellationControl::default(), worker_transport, worker_error, |_| {},
         );
@@ -2343,28 +2349,34 @@ pub(crate) fn test_capture_shared_key_sequence() -> (Vec<f32>, Vec<f32>, Vec<f32
         commands.send(Cmd::Stop(reply_tx)).unwrap();
         reply_rx.recv_timeout(Duration::from_secs(2)).unwrap().samples
     };
+    let push_frame = |producer: &mut rtrb::Producer<f32>, sample| {
+        for _ in 0..FRAME_SAMPLES {
+            producer.push(sample).unwrap();
+        }
+    };
 
     commands_tx.send(Cmd::ArmPreRoll { id: 1, fresh_stream: true }).unwrap();
-    producer.push(1.0).unwrap();
-    producer.push(2.0).unwrap();
+    push_frame(&mut producer, 1.0);
+    push_frame(&mut producer, 2.0);
     let (ready_tx, ready_rx) = mpsc::channel();
     commands_tx.send(Cmd::Start(Instant::now(), ready_tx, Some(1))).unwrap();
     ready_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    let mut processed_samples = 0;
+    while processed_samples < FRAME_SAMPLES * 2 {
+        processed_samples += processed_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    }
     let flushed = flush(&commands_tx);
-    producer.push(3.0).unwrap();
-    producer.push(4.0).unwrap();
+    push_frame(&mut producer, 3.0);
+    push_frame(&mut producer, 4.0);
     let stopped = stop(&commands_tx);
 
-    // Let the idle consumer discard old stream data before the next KeyDown.
+    // Warm-arm the next press so its backlog snapshot cannot include its samples.
     producer.push(9.0).unwrap();
-    let discard_deadline = Instant::now() + Duration::from_secs(2);
-    while producer.slots() != 32 {
-        assert!(Instant::now() < discard_deadline, "idle consumer did not discard stale audio");
-        std::thread::yield_now();
-    }
-    producer.push(5.0).unwrap();
+    commands_tx.send(Cmd::ArmPreRoll { id: 2, fresh_stream: false }).unwrap();
     let (ready_tx, ready_rx) = mpsc::channel();
-    commands_tx.send(Cmd::Start(Instant::now(), ready_tx, None)).unwrap();
+    commands_tx.send(Cmd::Start(Instant::now(), ready_tx, Some(2))).unwrap();
+    assert!(flush(&commands_tx).is_empty());
+    push_frame(&mut producer, 5.0);
     ready_rx.recv_timeout(Duration::from_secs(2)).unwrap();
     let next = stop(&commands_tx);
 
