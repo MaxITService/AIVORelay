@@ -32,6 +32,19 @@ import { isSlowLocalDictation } from "./practiceTiming";
 type WelcomeVariant = "local" | "remote";
 type OnboardingMode = "permissions" | "select" | "local" | "welcome";
 
+const readActiveProfileId = async () => {
+  const result = await commands.getAppSettings();
+  if (result.status === "error") throw result.error;
+  return result.data.active_profile_id ?? "default";
+};
+
+const activateLocalModel = (modelId: string, profileId: string) =>
+  profileId === "default"
+    ? commands.setActiveModel(modelId)
+    : commands.changeActiveProfileSttModelSelectionOverride({
+        provider: "local", model_id: modelId, provider_preset: "",
+      });
+
 const ModelDownloadStatus = ({ modelId }: { modelId: string }) => {
   const { t } = useTranslation();
   const [percent, setPercent] = useState<number>();
@@ -211,7 +224,8 @@ const Onboarding: React.FC<OnboardingProps> = ({
       setSelectingLocal(true);
       try {
         invalidateModelDownloadActivationIntent();
-        const result = await commands.setActiveModel(model.id);
+        const profileId = await readActiveProfileId();
+        const result = await activateLocalModel(model.id, profileId);
         if (result.status === "ok") {
           await refreshSettings();
           setWelcomeVariant("local");
@@ -264,19 +278,15 @@ const Onboarding: React.FC<OnboardingProps> = ({
         setActivationSkipped(true);
         return;
       }
-      const settingsResult = await commands.getAppSettings();
+      const profileId = await readActiveProfileId();
       if (downloadAttempt.current !== attempt) return;
-      if (settingsResult.status === "error") throw settingsResult.error;
-      const profileId = settingsResult.data.active_profile_id ?? "default";
       const activation = await prepareModelDownloadAutoActivation(model.id, profileId);
       if (downloadAttempt.current !== attempt) return;
       if (activation === null || !consumeModelDownloadAutoActivation(model.id, activation)) {
         setActivationSkipped(true);
         return;
       }
-      const selected = profileId === "default"
-        ? await commands.setActiveModel(model.id)
-        : await commands.changeActiveProfileSttModelSelectionOverride({ provider: "local", model_id: model.id, provider_preset: "" });
+      const selected = await activateLocalModel(model.id, profileId);
       if (selected.status === "error") throw selected.error;
       // The user may already be in the main window by the time activation finishes.
       await refreshSettings();
@@ -333,7 +343,9 @@ const Onboarding: React.FC<OnboardingProps> = ({
   const handleSelectLocal = async () => {
     setSelectingLocal(true);
     try {
-      await setTranscriptionProvider("local");
+      if ((await readActiveProfileId()) === "default") {
+        await setTranscriptionProvider("local");
+      }
       setMode("local");
     } catch (err) {
       console.error("Failed to select local mode:", err);
