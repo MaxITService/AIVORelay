@@ -1798,24 +1798,12 @@ impl AudioRecordingManager {
         self.capture_generation.load(Ordering::Acquire) == generation
     }
 
-    pub fn stop_recording(&self, binding_id: &str) -> Option<Vec<f32>> {
-        self.stop_recording_owned(binding_id, None)
-    }
-
     /// Claim only this operation's capture. The Stopping state prevents reuse
     /// until its worker and callback cleanup complete, without a session/UI lock.
     pub fn stop_recording_if_matches(
         &self,
         binding_id: &str,
         operation_id: u64,
-    ) -> Option<Vec<f32>> {
-        self.stop_recording_owned(binding_id, Some(operation_id))
-    }
-
-    fn stop_recording_owned(
-        &self,
-        binding_id: &str,
-        operation_id: Option<u64>,
     ) -> Option<Vec<f32>> {
         let cancel_generation = self.cancel_generation();
         let mut state = self.state.lock().unwrap();
@@ -1824,8 +1812,7 @@ impl AudioRecordingManager {
             RecordingState::Recording {
                 binding_id: ref active,
                 operation_id: active_operation_id,
-            } if active == binding_id
-                && operation_id.is_none_or(|expected| expected == active_operation_id) =>
+            } if active == binding_id && active_operation_id == operation_id =>
             {
                 self.invalidate_recording_readiness();
                 self.set_state(&mut state, RecordingState::Stopping);
@@ -1928,22 +1915,23 @@ impl AudioRecordingManager {
     pub fn flush_recording(
         &self,
         binding_id: &str,
+        operation_id: u64,
         keep_samples: usize,
         min_samples: usize,
     ) -> Option<Vec<f32>> {
-        let is_matching_recording = {
-            let state = self.state.lock().unwrap();
-            matches!(
-                &*state,
-                RecordingState::Recording { binding_id: active, .. } if active == binding_id
-            )
-        };
-
-        if !is_matching_recording {
+        let state = self.state.lock().unwrap();
+        if !matches!(
+            &*state,
+            RecordingState::Recording { binding_id: active, operation_id: owner }
+                if active == binding_id && *owner == operation_id
+        ) {
             return None;
         }
 
-        let samples = if let Some(rec) = self.recorder.lock().unwrap().as_ref() {
+        // Pin this recorder before Stop/Cancel can release it for another operation.
+        let recorder = self.recorder.lock().unwrap();
+        drop(state);
+        let samples = if let Some(rec) = recorder.as_ref() {
             match rec.flush(keep_samples, min_samples) {
                 Ok(buf) => buf,
                 Err(e) => {
