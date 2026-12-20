@@ -779,16 +779,15 @@
       }
     },
     "whatsNew": {
-      "since": "Seit Version 1.0.62",
+      "since": "Seit Version 1.0.63",
       "title": "Was ist neu?",
       "description": "Highlights seit der vorherigen Veröffentlichung hinzugefügt:",
       "items": {
-        "subscriptionProviders": "Text mit einem Codex-, Claude-Code- oder Antigravity-Abo nachbearbeiten.",
-        "astraProcess": "Start, Leerlauf, Ausweichdienste und Zeitlimits für GPT Astra konfigurieren.",
-        "historyLimits": "Die Historie markiert Antworten, die durch die Ausgabegrenze des Modells gekürzt wurden und zeigt an, wenn ein Backup API die Anfrage bearbeitete.",
-        "sharedProfileShortcuts": "Ein Kürzel für zwei Profile verwenden und die Haltezeit unter Debug festlegen.",
-        "cancelShortcut": "Das Kürzel zum Abbrechen ist jetzt über „Ton“ zu finden.",
-        "billingErrors": "Hinweise zu Nutzungslimits führen direkt zu den Einstellungen."
+        "sharedProfileShortcuts": "Kurz drücken startet oder stoppt ein Profil, Gedrückthalten nutzt ein anderes. Aktiviere unter Debug das gemeinsame Kürzel und optional die Profilanzeige während der Aufnahme.",
+        "cancelShortcut": "Entferne ein Kürzel, ohne den Standard wiederherzustellen. Neue Profile zeigen Konflikte vor dem Speichern an. Das Kürzel zum Abbrechen findest du in den Profilen über „Ton“.",
+        "astraRoutes": "Lege die Reihenfolge der Codex-Ersatzprofile und das Zeitlimit für Astra fest. Der Verlauf zeigt die versuchten Routen. Optionale Ausweich-APIs können Kosten verursachen.",
+        "billingErrors": "Bei einem Nutzungslimit führt das Aufnahmefenster direkt zu den passenden Einstellungen.",
+        "german": "Unter „Über“ kannst du die Oberfläche ohne Neustart auf Deutsch umstellen."
       }
     },
     "aboutLinkPrefix": "Version, Updates, Lizenzen und Projektinformationen:"
