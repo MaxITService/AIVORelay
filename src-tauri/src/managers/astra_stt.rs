@@ -356,9 +356,9 @@ async fn transcribe_inner(
 
     match route {
         Route::Codex => {
-            let mut app_settings = crate::settings::get_settings(app_handle);
+            let mut app_settings = Box::new(crate::settings::get_settings(app_handle));
             app_settings.astra_codex_api_fallback = codex_api_fallback;
-            transcribe_codex_chain(
+            Box::pin(transcribe_codex_chain(
                 client,
                 app_handle,
                 settings,
@@ -369,7 +369,7 @@ async fn transcribe_inner(
                 prompt,
                 deadline,
                 &fallback_still_enabled,
-            ).await
+            )).await
         }
         Route::OpenAi | Route::OpenRouter => {
             let key = get_remote_stt_api_key_for_request(settings)?.value;

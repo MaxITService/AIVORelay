@@ -2355,22 +2355,22 @@ fn llm_live_insert_is_protected(
 
 /// Settings for the automatic LLM pass of a stopped recording. The Preview LLM button runs
 /// its own pass over the whole Preview text right after, so its last chunk is not processed twice.
-fn automatic_post_process_settings<'a>(
-    settings: &'a AppSettings,
+fn automatic_post_process_settings(
+    mut snapshot: Arc<AppSettings>,
     profile_id: Option<&str>,
     stopped_by_preview_llm: bool,
-) -> std::borrow::Cow<'a, AppSettings> {
+) -> Arc<AppSettings> {
     if !stopped_by_preview_llm {
-        return std::borrow::Cow::Borrowed(settings);
+        return snapshot;
     }
-    let mut settings = settings.clone();
+    let settings = Arc::make_mut(&mut snapshot);
     settings.post_process_enabled = false;
     if let Some(profile) = profile_id
         .and_then(|id| settings.transcription_profiles.iter_mut().find(|p| p.id == id))
     {
         profile.llm_post_process_enabled = false;
     }
-    std::borrow::Cow::Owned(settings)
+    snapshot
 }
 
 fn buffers_profile_output(settings: &AppSettings, profile: Option<&TranscriptionProfile>) -> bool {
@@ -3315,6 +3315,7 @@ enum TranscriptionFetchOutcome {
 /// The captured_profile_id parameter is the profile that was active when recording started.
 /// This ensures transcription uses the correct profile even if the user switches profiles
 /// mid-recording. If None, no profile is used (global settings apply).
+// Keep the provider state machine out of callers, including retry and live preview.
 pub(crate) async fn perform_transcription_for_profile(
     app: &AppHandle,
     samples: Vec<f32>,
@@ -3322,7 +3323,7 @@ pub(crate) async fn perform_transcription_for_profile(
     captured_profile_id: Option<String>,
     settings: &AppSettings,
 ) -> TranscriptionOutcome {
-    perform_transcription_for_profile_with_retry_action(
+    Box::pin(perform_transcription_for_profile_with_retry_action(
         app,
         samples,
         binding_id,
@@ -3331,7 +3332,7 @@ pub(crate) async fn perform_transcription_for_profile(
         false,
         true,
         None,
-    )
+    ))
     .await
 }
 
@@ -3343,7 +3344,7 @@ pub(crate) async fn perform_transcription_for_profile_without_overlay(
     captured_profile_id: Option<String>,
     settings: &AppSettings,
 ) -> TranscriptionOutcome {
-    perform_transcription_for_profile_with_retry_action(
+    Box::pin(perform_transcription_for_profile_with_retry_action(
         app,
         samples,
         None,
@@ -3352,7 +3353,7 @@ pub(crate) async fn perform_transcription_for_profile_without_overlay(
         false,
         false,
         None,
-    )
+    ))
     .await
 }
 
@@ -4445,7 +4446,7 @@ async fn get_transcription_or_cleanup_detailed(
 
         match crate::managers::astra_stt::with_dictation_recording(
             recording_operation_id,
-            perform_transcription_for_profile_with_retry_action(
+            Box::pin(perform_transcription_for_profile_with_retry_action(
                 app,
                 samples.clone(),
                 Some(binding_id),
@@ -4454,7 +4455,7 @@ async fn get_transcription_or_cleanup_detailed(
                 false,
                 true,
                 Some(audio_cancel_generation),
-            ),
+            )),
         )
         .await
         {
@@ -4666,7 +4667,7 @@ async fn transcribe_stopped_recording_for_transcribe_action(
     app: &AppHandle,
     binding_id: &str,
     captured_profile_id: Option<String>,
-    recording_settings: AppSettings,
+    recording_settings: Arc<AppSettings>,
     current_app: String,
     stopped: StoppedTranscribeRecording,
     audio_cancel_generation: u64,
@@ -4683,7 +4684,7 @@ async fn transcribe_stopped_recording_for_transcribe_action(
         && is_transcribe_binding_id(binding_id)
         && !preview_output_only_enabled;
 
-    match perform_transcription_for_profile_with_retry_action(
+    match Box::pin(perform_transcription_for_profile_with_retry_action(
         app,
         samples.clone(),
         Some(binding_id),
@@ -4692,7 +4693,7 @@ async fn transcribe_stopped_recording_for_transcribe_action(
         false,
         !remote_retry_enabled,
         Some(audio_cancel_generation),
-    )
+    ))
     .await
     {
         TranscriptionOutcome::Success(text, language) => {
@@ -4723,7 +4724,7 @@ async fn transcribe_stopped_recording_for_transcribe_action(
                             samples: samples.clone(),
                             binding_id: binding_id.to_string(),
                             captured_profile_id: captured_profile_id.clone(),
-                            recording_settings: recording_settings.clone(),
+                            recording_settings,
                             current_app: current_app.clone(),
                             pre_saved_file_name: pre_saved_file_name.clone(),
                             failed_history_entry_id,
@@ -4771,7 +4772,7 @@ pub async fn retry_last_remote_transcription(app: AppHandle) -> Result<(), Strin
         );
         show_sending_overlay(&app);
 
-        let outcome = perform_transcription_for_profile_with_retry_action(
+        let outcome = Box::pin(perform_transcription_for_profile_with_retry_action(
             &app,
             request.samples.clone(),
             Some(&request.binding_id),
@@ -4780,7 +4781,7 @@ pub async fn retry_last_remote_transcription(app: AppHandle) -> Result<(), Strin
             false,
             false,
             None,
-        )
+        ))
         .await;
 
         let transcription = match outcome {
@@ -6145,10 +6146,10 @@ async fn run_local_preview_flush(
         }
         // Observe cancellation across the recorder handoff without enabling
         // stopped-dictation Whisper chunking for this preview fragment.
-        match perform_transcription_for_profile_with_retry_action(
+        match Box::pin(perform_transcription_for_profile_with_retry_action(
             &app, samples, None, captured_profile_id.clone(), &recording_settings,
             false, false, Some(cancel_generation),
-        ).await {
+        )).await {
             TranscriptionOutcome::Success(text, _) => Ok(Some(text)),
             TranscriptionOutcome::Cancelled => Ok(None),
             TranscriptionOutcome::Error { message, .. } => Err(message),
@@ -11598,7 +11599,8 @@ impl ShortcutAction for TranscribeAction {
             };
             crate::live_output_buffer::stop(stop_context.operation_id);
             let stop_foreground_target = crate::live_output_buffer::foreground_target();
-            let recording_settings = stop_context.recording_settings.clone();
+            let operation_stamp = stop_context.operation_stamp();
+            let recording_settings = Arc::new(stop_context.recording_settings);
             let buffered_output = crate::clipboard::dictation_output_is_buffered(stop_context.operation_id);
             let protected_live_output = crate::live_output_buffer::enabled(stop_context.operation_id);
             // An opening key pressed at recording start needs the normal finish (after-insertion
@@ -11656,7 +11658,6 @@ impl ShortcutAction for TranscribeAction {
             } else {
                 recording_settings.soniox_live_finalize_timeout_ms
             };
-            let operation_stamp = stop_context.operation_stamp();
             let recording_operation_id = stop_context.operation_id;
             let processing_generation = crate::plus_overlay_state::current_recording_overlay_generation();
             let gemini_runtime_error_shown = is_gemini_live_provider
@@ -12418,11 +12419,11 @@ impl ShortcutAction for TranscribeAction {
                             // Do not flush a partial safety-buffer tail after the replay;
                             // the replay result represents the complete recording.
                             stream_processor = None;
-                            let mut replay_settings = recording_settings.clone();
+                            let mut replay_settings = Box::new((*recording_settings).clone());
                             replay_settings.soniox_live_enabled = false;
                             replay_settings.soniox_optimize_delivery_preconnect_enabled = false;
 
-                            match perform_transcription_for_profile_with_retry_action(
+                            match Box::pin(perform_transcription_for_profile_with_retry_action(
                                 &ah,
                                 samples.clone(),
                                 Some(&binding_id),
@@ -12431,7 +12432,7 @@ impl ShortcutAction for TranscribeAction {
                                 false,
                                 false,
                                 Some(operation_stamp.audio_cancel_generation),
-                            )
+                            ))
                             .await
                             {
                                 TranscriptionOutcome::Success(text, _) => {
@@ -12772,7 +12773,7 @@ impl ShortcutAction for TranscribeAction {
                 }
 
                 let post_process_settings = automatic_post_process_settings(
-                    &recording_settings,
+                    recording_settings,
                     profile_id_for_postprocess.as_deref(),
                     invoked_from_preview_llm,
                 );
@@ -12904,7 +12905,7 @@ impl ShortcutAction for TranscribeAction {
                         llm_live_final_text.as_deref().unwrap_or(&final_text),
                     );
                 }
-                let output_timeout_ms = recording_settings.paste_delay_ms.saturating_add(1500);
+                let output_timeout_ms = post_process_settings.paste_delay_ms.saturating_add(1500);
                 let overlay_generation = if is_gemini_live_provider && !llm_post_process_will_run {
                     stop_overlay_generation
                 } else {
@@ -13134,8 +13135,8 @@ impl ShortcutAction for TranscribeAction {
         crate::live_output_buffer::stop(stop_context.operation_id);
         let captured_profile_id = stop_context.captured_profile_id.clone();
         let current_app = stop_context.current_app.clone();
-        let recording_settings = stop_context.recording_settings.clone();
         let operation_stamp = stop_context.operation_stamp();
+        let recording_settings = Arc::new(stop_context.recording_settings);
         let recording_operation_id = stop_context.operation_id;
         let mut output_settings = crate::settings::ResolvedOutputSettings::resolve(
             &recording_settings, captured_profile_id.as_deref(),
@@ -13344,7 +13345,7 @@ impl ShortcutAction for TranscribeAction {
                             &ah,
                             &binding_id,
                             captured_profile_id,
-                            recording_settings.clone(),
+                            Arc::clone(&recording_settings),
                             current_app.clone(),
                             stopped,
                             operation_stamp.audio_cancel_generation,
@@ -13450,7 +13451,7 @@ impl ShortcutAction for TranscribeAction {
             }
 
             let post_process_settings = automatic_post_process_settings(
-                &recording_settings,
+                recording_settings,
                 profile_id_for_postprocess.as_deref(),
                 invoked_from_preview_llm,
             );
@@ -15211,7 +15212,7 @@ struct RemoteRecordingRetryRequest {
     samples: Vec<f32>,
     binding_id: String,
     captured_profile_id: Option<String>,
-    recording_settings: AppSettings,
+    recording_settings: Arc<AppSettings>,
     current_app: String,
     pre_saved_file_name: Option<String>,
     failed_history_entry_id: i64,
