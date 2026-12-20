@@ -1384,8 +1384,7 @@ pub fn change_preview_output_only_enabled_setting(
 pub fn change_audio_feedback_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
     settings.audio_feedback = enabled;
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 #[tauri::command]
@@ -1396,8 +1395,7 @@ pub fn change_result_ready_audio_feedback_setting(
 ) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
     settings.result_ready_audio_feedback = enabled;
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 #[tauri::command]
@@ -1405,8 +1403,7 @@ pub fn change_result_ready_audio_feedback_setting(
 pub fn change_audio_feedback_volume_setting(app: AppHandle, volume: f32) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
     settings.audio_feedback_volume = volume;
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 #[tauri::command]
@@ -1423,8 +1420,7 @@ pub fn change_sound_theme_setting(app: AppHandle, theme: String) -> Result<(), S
         }
     };
     settings.sound_theme = parsed;
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 #[tauri::command]
@@ -4266,6 +4262,7 @@ pub fn change_convert_lf_to_crlf_setting(app: AppHandle, enabled: bool) -> Resul
 #[tauri::command]
 #[specta::specta]
 pub fn change_remote_stt_base_url_setting(app: AppHandle, base_url: String) -> Result<(), String> {
+    let _settings_guard = settings::lock_settings_mutation("changing Remote STT base URL")?;
     let mut settings = settings::get_settings(&app);
     if settings.remote_stt.provider_preset != REMOTE_STT_PRESET_CUSTOM {
         return Err("Only the Custom Remote STT provider allows editing the base URL.".to_string());
@@ -4285,6 +4282,7 @@ pub fn change_remote_stt_provider_preset_setting(
     app: AppHandle,
     preset: String,
 ) -> Result<(), String> {
+    let _settings_guard = settings::lock_settings_mutation("changing Remote STT provider")?;
     let mut settings = settings::get_settings(&app);
 
     if preset != "custom" && remote_stt_base_url_for_preset(&preset).is_none() {
@@ -4314,6 +4312,7 @@ pub fn change_remote_stt_allow_insecure_http_setting(
     app: AppHandle,
     enabled: bool,
 ) -> Result<(), String> {
+    let _settings_guard = settings::lock_settings_mutation("changing Remote STT HTTP policy")?;
     let mut settings = settings::get_settings(&app);
 
     if enabled && settings.remote_stt.provider_preset != REMOTE_STT_PRESET_CUSTOM {
@@ -4335,6 +4334,7 @@ pub fn change_remote_stt_allow_insecure_http_setting(
 #[tauri::command]
 #[specta::specta]
 pub fn change_remote_stt_model_id_setting(app: AppHandle, model_id: String) -> Result<(), String> {
+    let _settings_guard = settings::lock_settings_mutation("changing Remote STT model ID")?;
     if model_id.trim().is_empty() {
         return Err("Remote STT model ID is empty".to_string());
     }
@@ -5275,9 +5275,11 @@ pub fn change_remote_stt_debug_capture_setting(
     enabled: bool,
     remote_manager: State<'_, Arc<RemoteSttManager>>,
 ) -> Result<(), String> {
+    let settings_guard = settings::lock_settings_mutation("changing Remote STT debug capture")?;
     let mut settings = settings::get_settings(&app);
     settings.remote_stt.debug_capture = enabled;
-    settings::write_settings(&app, settings);
+    settings::write_settings_checked(&app, settings)?;
+    drop(settings_guard);
 
     if !enabled {
         remote_manager.clear_debug();
@@ -5289,6 +5291,7 @@ pub fn change_remote_stt_debug_capture_setting(
 #[tauri::command]
 #[specta::specta]
 pub fn change_remote_stt_debug_mode_setting(app: AppHandle, mode: String) -> Result<(), String> {
+    let _settings_guard = settings::lock_settings_mutation("changing Remote STT debug mode")?;
     let parsed = match mode.as_str() {
         "normal" => RemoteSttDebugMode::Normal,
         "verbose" => RemoteSttDebugMode::Verbose,
@@ -5303,8 +5306,7 @@ pub fn change_remote_stt_debug_mode_setting(app: AppHandle, mode: String) -> Res
 
     let mut settings = settings::get_settings(&app);
     settings.remote_stt.debug_mode = parsed;
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 #[tauri::command]
@@ -5314,9 +5316,11 @@ pub fn change_remote_stt_unsafe_log_secrets_setting(
     enabled: bool,
     remote_manager: State<'_, Arc<RemoteSttManager>>,
 ) -> Result<(), String> {
+    let settings_guard = settings::lock_settings_mutation("changing Remote STT secret logging")?;
     let mut settings = settings::get_settings(&app);
     settings.remote_stt.unsafe_log_secrets = enabled;
-    settings::write_settings(&app, settings);
+    settings::write_settings_checked(&app, settings)?;
+    drop(settings_guard);
 
     if !enabled {
         remote_manager.clear_debug();

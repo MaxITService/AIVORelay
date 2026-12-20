@@ -84,6 +84,108 @@ test("failed Chinese script save rolls back its preference and preserves concurr
   expect(useSettingsStore.getState().isUpdating.chinese_script).toBe(false);
 });
 
+test("consecutive failed optimistic writes roll back to the last confirmed value", async () => {
+  const firstBackend = deferred();
+  const secondBackend = deferred();
+  const firstStarted = deferred();
+  const secondStarted = deferred();
+  let calls = 0;
+  useSettingsStore.getState().setSettings({ ...settings(), sidebar_width: 250 });
+  invokeBackend = () => {
+    calls += 1;
+    if (calls === 1) { firstStarted.resolve(); return firstBackend.promise; }
+    secondStarted.resolve();
+    return secondBackend.promise;
+  };
+
+  const first = useSettingsStore.getState().updateSetting("sidebar_width", 300, { throwOnError: true });
+  const second = useSettingsStore.getState().updateSetting("sidebar_width", 350, { throwOnError: true });
+  await firstStarted.promise;
+  expect(useSettingsStore.getState().settings?.sidebar_width).toBe(350);
+  firstBackend.reject(new Error("first write failed"));
+  await secondStarted.promise;
+  expect(useSettingsStore.getState().settings?.sidebar_width).toBe(350);
+  secondBackend.reject(new Error("second write failed"));
+  await Promise.allSettled([first, second]);
+
+  expect(useSettingsStore.getState().settings?.sidebar_width).toBe(250);
+});
+
+test("failed optimistic write rolls back to the previous successful queued value", async () => {
+  const firstBackend = deferred();
+  const secondBackend = deferred();
+  const firstStarted = deferred();
+  const secondStarted = deferred();
+  let calls = 0;
+  useSettingsStore.getState().setSettings({ ...settings(), sidebar_width: 250 });
+  invokeBackend = () => {
+    calls += 1;
+    if (calls === 1) { firstStarted.resolve(); return firstBackend.promise; }
+    secondStarted.resolve();
+    return secondBackend.promise;
+  };
+
+  const first = useSettingsStore.getState().updateSetting("sidebar_width", 300, { throwOnError: true });
+  const second = useSettingsStore.getState().updateSetting("sidebar_width", 350, { throwOnError: true });
+  await firstStarted.promise;
+  firstBackend.resolve();
+  await secondStarted.promise;
+  secondBackend.reject(new Error("second write failed"));
+  await Promise.allSettled([first, second]);
+
+  expect(useSettingsStore.getState().settings?.sidebar_width).toBe(300);
+});
+
+test("consecutive failed profile post-processing writes restore the last confirmed profile value", async () => {
+  const firstBackend = deferred();
+  const secondBackend = deferred();
+  const firstStarted = deferred();
+  const secondStarted = deferred();
+  let calls = 0;
+  invokeBackend = () => {
+    calls += 1;
+    if (calls === 1) { firstStarted.resolve(); return firstBackend.promise; }
+    secondStarted.resolve();
+    return secondBackend.promise;
+  };
+
+  const first = useSettingsStore.getState().updateSetting("post_process_enabled", true, { throwOnError: true });
+  const second = useSettingsStore.getState().updateSetting("post_process_enabled", false, { throwOnError: true });
+  await firstStarted.promise;
+  firstBackend.reject(new Error("first write failed"));
+  await secondStarted.promise;
+  secondBackend.reject(new Error("second write failed"));
+  await Promise.allSettled([first, second]);
+
+  expect(useSettingsStore.getState().settings?.transcription_profiles?.[0]?.llm_post_process_enabled)
+    .toBe(false);
+});
+
+test("failed profile write restores the previous successful queued value", async () => {
+  const firstBackend = deferred();
+  const secondBackend = deferred();
+  const firstStarted = deferred();
+  const secondStarted = deferred();
+  let calls = 0;
+  invokeBackend = () => {
+    calls += 1;
+    if (calls === 1) { firstStarted.resolve(); return firstBackend.promise; }
+    secondStarted.resolve();
+    return secondBackend.promise;
+  };
+
+  const first = useSettingsStore.getState().updateSetting("post_process_enabled", true, { throwOnError: true });
+  const second = useSettingsStore.getState().updateSetting("post_process_enabled", false, { throwOnError: true });
+  await firstStarted.promise;
+  firstBackend.resolve();
+  await secondStarted.promise;
+  secondBackend.reject(new Error("second write failed"));
+  await Promise.allSettled([first, second]);
+
+  expect(useSettingsStore.getState().settings?.transcription_profiles?.[0]?.llm_post_process_enabled)
+    .toBe(true);
+});
+
 test("failed appearance save rejects without partial frontend changes and releases its busy state", async () => {
   invokeBackend = async () => { throw new Error("disk full"); };
   const original = useSettingsStore.getState().settings;
@@ -111,6 +213,53 @@ test("appearance and mode edits cannot interleave with an active appearance save
   ) });
   await change;
   expect(calls).toEqual(["apply_recording_overlay_appearance"]);
+});
+
+test("Remote STT edits share the ordered settings persistence queue", async () => {
+  const firstBackend = deferred();
+  const secondBackend = deferred();
+  const firstStarted = deferred();
+  const secondStarted = deferred();
+  const calls: string[] = [];
+  useSettingsStore.setState({ refreshSettings: async () => {} });
+  invokeBackend = (command) => {
+    if (command === "change_remote_stt_base_url_setting") {
+      calls.push(command);
+      firstStarted.resolve();
+      return firstBackend.promise;
+    }
+    if (command === "change_remote_stt_model_id_setting") {
+      calls.push(command);
+      secondStarted.resolve();
+      return secondBackend.promise;
+    }
+    return Promise.resolve(undefined);
+  };
+
+  const baseUrl = useSettingsStore.getState().updateRemoteSttBaseUrl("https://example.test");
+  const modelId = useSettingsStore.getState().updateRemoteSttModelId("model-v2");
+  await firstStarted.promise;
+  expect(calls).toEqual(["change_remote_stt_base_url_setting"]);
+  firstBackend.resolve({ status: "ok" });
+  await secondStarted.promise;
+  expect(calls).toEqual([
+    "change_remote_stt_base_url_setting",
+    "change_remote_stt_model_id_setting",
+  ]);
+  secondBackend.resolve({ status: "ok" });
+  await Promise.all([baseUrl, modelId]);
+});
+
+test("failed Remote STT writes reject once and skip settings refresh", async () => {
+  let refreshCalls = 0;
+  useSettingsStore.setState({ refreshSettings: async () => { refreshCalls += 1; } });
+  invokeBackend = async () => { throw "disk full"; };
+
+  await expect(useSettingsStore.getState().updateRemoteSttModelId("model-v2"))
+    .rejects.toThrow("disk full");
+
+  expect(refreshCalls).toBe(0);
+  expect(errorLog).toHaveBeenCalledTimes(1);
 });
 
 beforeEach(() => {
