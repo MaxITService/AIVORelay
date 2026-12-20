@@ -391,6 +391,22 @@ impl SharedGesture {
         runtime.forget_shared(&[self.down.event.binding_id, self.toggle]);
     }
 
+    fn dispatch_before_command(&mut self, command: &Command, now: Instant,
+        send: impl FnMut(QueuedInput, Option<&SharedPress>)) -> bool {
+        // With no repeat grace, finish a matching key-up in this command.
+        // Waiting for Wake would allow a queued press or cancel to overtake it.
+        if RELEASE_GRACE.is_zero() {
+            if let Command::Shared(input, ..) = command {
+                if !input.event.is_pressed { self.observe(input); }
+            }
+        }
+        let finished = self.release.is_some_and(|at| now >= at + RELEASE_GRACE)
+            || (self.suppressed && self.release.is_none()
+                && now >= self.down.received_at + SUPPRESSED_GESTURE_TIMEOUT);
+        self.dispatch_due(now, send);
+        finished
+    }
+
     fn dispatch_due(&mut self, now: Instant, mut send: impl FnMut(QueuedInput, Option<&SharedPress>)) {
         for edge in self.due(now) {
             // Keep the stream open through a tap start, but never authorize
@@ -530,10 +546,8 @@ pub(crate) fn install(app: &AppHandle) {
                 }
                 if let Some(g) = gesture.as_mut() {
                     let was_dispatched = g.dispatched;
-                    let finished = g.release.is_some_and(|at| now >= at + RELEASE_GRACE)
-                        || (g.suppressed && g.release.is_none()
-                            && now >= g.down.received_at + SUPPRESSED_GESTURE_TIMEOUT);
-                    g.dispatch_due(now, |edge, hold| deliver(&app, &mut runtime, edge, false, hold));
+                    let finished = g.dispatch_before_command(&command, now,
+                        |edge, hold| deliver(&app, &mut runtime, edge, false, hold));
                     if !was_dispatched && g.dispatched && g.release.is_none()
                         && runtime.operation.is_none() && !runtime.processing
                         && matches!(snapshot(&app), Snapshot::Idle)
@@ -772,8 +786,10 @@ mod tests {
             mode: ShortcutActivation::PushToTalk, hold_threshold: Duration::ZERO, external: false } };
         let mut accepted = RuntimeState::new();
         assert!(matches!(accepted.on_input(input(true), &Snapshot::Idle, false, false), Some(Effect::Start { .. })));
-        assert!(accepted.on_input(input(false), &recording, true, false).is_none());
-        assert!(matches!(accepted.machine.on_grace_expired(), Some(Effect::Stop { .. })),
+        let release = input(false);
+        let at = release.received_at;
+        let effect = accepted.on_input(release, &recording, true, false);
+        assert!(matches!(accepted.machine.check_release(effect, at), Some(Effect::Stop { .. })),
             "a valid recording must stop on release even while startup owns its guard");
 
         let mut runtime = RuntimeState::new();
@@ -849,9 +865,8 @@ mod tests {
         let mut runtime = RuntimeState::new();
         runtime.reconcile(Snapshot::Processing { operation: 7 }, false, || true);
         assert!(runtime.on_input(input(true, 0), &processing, false, true).is_none());
-        assert!(runtime.on_input(input(false, 40), &processing, false, true).is_none());
-        assert!(runtime.machine.grace_deadline().is_some(), "the busy release waits out the auto-repeat grace");
-        assert!(runtime.machine.on_grace_expired().is_none());
+        let effect = runtime.on_input(input(false, 40), &processing, false, true);
+        assert!(runtime.machine.check_release(effect, base + ms(40)).is_none());
         assert!(runtime.reconcile(Snapshot::Idle, false, || true).is_none(), "a push-to-talk tap that ended while busy has nothing left to start");
     }
 
@@ -896,7 +911,7 @@ mod tests {
         runtime.reconcile(Snapshot::Processing { operation: 7 }, false, || true);
         assert!(runtime.on_input(input(true, 0), &processing, false, true).is_none());
         assert!(runtime.on_input(input(false, 40), &processing, false, true).is_none());
-        assert!(runtime.machine.grace_deadline().is_some());
+        assert_eq!(runtime.machine.grace_deadline().is_some(), !cfg!(target_os = "windows"));
         assert!(runtime.reconcile(Snapshot::Idle, false, || false).is_none(), "the queued start is dropped at the drain");
         assert!(runtime.machine.grace_deadline().is_none(), "dropping the queued start also drops its deferred release");
         assert!(matches!(runtime.on_input(input(true, 2000), &Snapshot::Idle, false, true), Some(Effect::Start { .. })));
@@ -962,6 +977,37 @@ mod tests {
         SharedGesture {
             down: busy_press(ShortcutActivation::PushToTalk), toggle: "transcribe_default".into(),
             press: None, release: None, suppressed: false, dispatched: false,
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn shared_key_up_finishes_in_the_same_command_even_when_suppressed() {
+        for (elapsed, dispatched, suppressed) in [(299, false, false), (300, false, false),
+            (301, true, false), (100, false, true)] {
+            let mut gesture = shared_down();
+            let end = gesture.down.received_at + ms(elapsed);
+            let mut machine = CoordinatorState::new();
+            gesture.suppressed = suppressed;
+            if dispatched {
+                gesture.dispatch_due(gesture.deadline().unwrap(), |edge, _| {
+                    assert!(matches!(apply_input(&mut machine, edge), Some(Effect::Start { .. })));
+                });
+            }
+            let command = Command::Shared(gesture.edge(false, false, end), gesture.toggle.clone(), true, None, None);
+            let mut effects = Vec::new();
+            assert!(gesture.dispatch_before_command(&command, end, |edge, _| {
+                effects.extend(apply_input(&mut machine, edge));
+            }));
+            assert!(machine.grace_deadline().is_none());
+            if suppressed {
+                assert!(effects.is_empty());
+            } else if elapsed < 300 {
+                assert!(matches!(&effects[..], [Effect::Start { binding_id, .. }] if binding_id == &gesture.toggle));
+            } else {
+                assert!(matches!(effects.pop(), Some(Effect::Stop { binding_id, .. }) if binding_id == gesture.down.event.binding_id));
+                assert_eq!(effects.len(), if dispatched { 0 } else { 1 });
+            }
         }
     }
 
@@ -1141,9 +1187,8 @@ mod tests {
             let mut runtime = start_held(ShortcutActivation::PushToTalk, base);
             if let Some(between) = between { assert!(runtime.reconcile_at(between, false, || true, base + ms(400)).is_none()); }
             assert!(runtime.reconcile_at(recording(2), false, || true, base + ms(500)).is_none());
-            assert!(send_key(&mut runtime, key(false, ShortcutActivation::PushToTalk, base + ms(800)), &recording(2), false).is_none());
-            assert_eq!(runtime.machine.grace_deadline(), Some(base + ms(850)), "the release waits out the auto-repeat grace");
-            assert_eq!(runtime.machine.on_grace_expired(), stop(), "the held key must still end the restarted recording");
+            let effect = send_key(&mut runtime, key(false, ShortcutActivation::PushToTalk, base + ms(800)), &recording(2), false);
+            assert_eq!(runtime.machine.check_release(effect, base + ms(800)), stop(), "the held key must still end the restarted recording");
         }
     }
 
@@ -1153,8 +1198,8 @@ mod tests {
         let base = Instant::now();
         let mut held = start_held(mode, base);
         held.reconcile_at(recording(2), false, || true, base + ms(100));
-        assert!(send_key(&mut held, key(false, mode, base + ms(400)), &recording(2), false).is_none());
-        assert_eq!(held.machine.on_grace_expired(), stop(), "a 400 ms hold across the restart is a hold");
+        let effect = send_key(&mut held, key(false, mode, base + ms(400)), &recording(2), false);
+        assert_eq!(held.machine.check_release(effect, base + ms(400)), stop(), "a 400 ms hold across the restart is a hold");
 
         let mut tapped = start_held(mode, base);
         tapped.reconcile_at(recording(2), false, || true, base + ms(100));
@@ -1170,8 +1215,8 @@ mod tests {
         runtime.reconcile_at(Snapshot::Processing { operation: 1 }, false, || true, base + ms(300));
         runtime.reconcile_at(recording(2), false, || true, base + ms(400));
         // Rejected on arrival while processing, but dequeued after the restart.
-        assert!(send_key(&mut runtime, key(false, ShortcutActivation::PushToTalk, base + ms(350)), &recording(2), true).is_none());
-        assert_eq!(runtime.machine.on_grace_expired(), stop());
+        let effect = send_key(&mut runtime, key(false, ShortcutActivation::PushToTalk, base + ms(350)), &recording(2), true);
+        assert_eq!(runtime.machine.check_release(effect, base + ms(350)), stop());
     }
 
     #[test]
@@ -1181,13 +1226,15 @@ mod tests {
         let processing = Snapshot::Processing { operation: 1 };
         runtime.reconcile_at(Snapshot::Processing { operation: 1 }, false, || true, base + ms(100));
         assert!(send_key(&mut runtime, key(false, ShortcutActivation::PushToTalk, base + ms(150)), &processing, true).is_none());
-        runtime.reconcile_at(recording(2), false, || true, base + ms(300));
+        let restart = if cfg!(target_os = "windows") { ms(151) } else { ms(300) };
+        runtime.reconcile_at(recording(2), false, || true, base + restart);
         assert!(!runtime.adopted && runtime.machine.grace_deadline().is_none());
         assert!(!runtime.admit(&mut key(false, ShortcutActivation::PushToTalk, base + ms(400)), &recording(2), true, |_| true),
             "a rejected edge must not control a recording its key no longer holds");
         assert_eq!(send_key(&mut runtime, key(true, ShortcutActivation::PushToTalk, base + ms(1000)), &recording(2), false), stop());
     }
 
+    #[cfg(not(target_os = "windows"))]
     #[test]
     fn x11_repeats_around_a_restart_do_not_stop_it() {
         let ptt = ShortcutActivation::PushToTalk;
@@ -1205,6 +1252,7 @@ mod tests {
         assert_eq!(runtime.machine.on_grace_expired(), stop(), "the real release, still rejected on arrival, ends it");
     }
 
+    #[cfg(not(target_os = "windows"))]
     #[test]
     fn release_just_before_the_restart_is_replayed_for_a_repeat_to_cancel() {
         let ptt = ShortcutActivation::PushToTalk;
@@ -1259,6 +1307,7 @@ mod tests {
         let (ptt, toggle) = (ShortcutActivation::PushToTalk, ShortcutActivation::Toggle);
         let processing = Snapshot::Processing { operation: 1 };
         for repeat in [false, true] {
+            if repeat && cfg!(target_os = "windows") { continue; }
             let base = Instant::now();
             let mut runtime = RuntimeState::new();
             runtime.reconcile_at(Snapshot::Processing { operation: 1 }, false, || true, base);
@@ -1271,8 +1320,8 @@ mod tests {
                 assert!(send_key(&mut runtime, key(true, toggle, base + ms(305)), &recording(2), false).is_none());
                 assert!(runtime.machine.grace_deadline().is_none(), "an X11 repeat must neither stop nor lock the hold");
             }
-            assert!(send_key(&mut runtime, key(false, toggle, base + ms(800)), &recording(2), false).is_none());
-            assert_eq!(runtime.machine.on_grace_expired(), stop(), "releasing the push-to-talk key must stop it");
+            let effect = send_key(&mut runtime, key(false, toggle, base + ms(800)), &recording(2), false);
+            assert_eq!(runtime.machine.check_release(effect, base + ms(800)), stop(), "releasing the push-to-talk key must stop it");
         }
     }
 
@@ -1304,8 +1353,8 @@ mod tests {
         runtime.cancel();
         assert!(runtime.operation.is_none() && runtime.keys.contains_key("transcribe"));
         runtime.reconcile_at(recording(2), false, || true, base + ms(400));
-        assert!(send_key(&mut runtime, key(false, ShortcutActivation::PushToTalk, base + ms(600)), &recording(2), false).is_none());
-        assert_eq!(runtime.machine.on_grace_expired(), stop());
+        let effect = send_key(&mut runtime, key(false, ShortcutActivation::PushToTalk, base + ms(600)), &recording(2), false);
+        assert_eq!(runtime.machine.check_release(effect, base + ms(600)), stop());
     }
 }
 
@@ -1322,7 +1371,7 @@ fn shared_shortcut_boundary() {
             }},
             toggle: "tap".into(), release: Some(end), dispatched: false, suppressed: false,
         };
-        assert!(g.due(end).is_empty());
+        if !cfg!(target_os = "windows") { assert!(g.due(end).is_empty()); }
         let edges = g.due(end + RELEASE_GRACE);
         assert_eq!(edges.len(), 2);
         assert_eq!(edges[0].event.binding_id, if ms < 300 { "tap" } else { "hold" });
@@ -1330,6 +1379,7 @@ fn shared_shortcut_boundary() {
         g.suppressed = true;
         assert!(g.due(end + RELEASE_GRACE).is_empty());
 
+        if cfg!(target_os = "windows") { continue; }
         g.suppressed = false;
         g.dispatched = false;
         let repeat = g.edge(false, true, end + Duration::from_millis(1));
