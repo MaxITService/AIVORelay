@@ -6662,10 +6662,10 @@ pub fn change_active_profile_stt_model_selection_override(
     apply_active_profile_stt_model_selection_override(&mut settings, selection)?;
     if let Some(model_id) = local_model_id {
         crate::commands::models::with_model_deletion_cancelled_for_selection(
-            &app, &model_id, || settings::write_settings(&app, settings),
-        )?;
+            &app, &model_id, || settings::write_settings_checked(&app, settings),
+        )??;
     } else {
-        settings::write_settings(&app, settings);
+        settings::write_settings_checked(&app, settings)?;
     }
     crate::tray::refresh_tray_menu(&app, None);
     Ok(())

@@ -1,6 +1,6 @@
 use crate::managers::model::{ModelInfo, ModelManager};
 use crate::managers::transcription::{LoadingGuard, ModelStateEvent, TranscriptionManager};
-use crate::settings::{get_settings, write_settings, ModelUnloadTimeout, TranscriptionProvider};
+use crate::settings::{get_settings, write_settings, write_settings_checked, ModelUnloadTimeout, TranscriptionProvider};
 use crate::tray;
 use serde::Serialize;
 use specta::Type;
@@ -840,7 +840,7 @@ pub fn switch_active_model(app: &AppHandle, model_id: &str) -> Result<(), String
     }
 
     if !model_info.is_downloaded {
-        write_settings(app, updated_settings);
+        write_settings_checked(app, updated_settings)?;
         let _ = app.emit(
             "model-state-changed",
             ModelStateEvent {
@@ -861,7 +861,7 @@ pub fn switch_active_model(app: &AppHandle, model_id: &str) -> Result<(), String
                 .map_err(|e| format!("Failed to unload previous model: {}", e))?;
         }
 
-        write_settings(app, updated_settings);
+        write_settings_checked(app, updated_settings)?;
 
         let _ = app.emit(
             "model-state-changed",
@@ -876,7 +876,7 @@ pub fn switch_active_model(app: &AppHandle, model_id: &str) -> Result<(), String
         return Ok(());
     }
 
-    write_settings(app, updated_settings);
+    write_settings_checked(app, updated_settings)?;
 
     if let Err(err) = transcription_manager.load_model(model_id) {
         let mut reverted_settings = get_settings(app);
