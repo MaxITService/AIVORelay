@@ -168,6 +168,7 @@ struct Stage {
     target: StageTarget,
     step_id: String,
     cooldown_hours: u32,
+    initial_key_id: Option<String>,
 }
 
 #[derive(Clone)]
@@ -343,7 +344,8 @@ async fn transcribe_inner(
             ).await
         }
         Route::OpenAi | Route::OpenRouter => {
-            transcribe_api(client, app_handle, route, "api", settings, &wav, effort, fast, prompt, deadline, None, vec![route_label(route).into()]).await
+            let key = get_remote_stt_api_key_for_request(settings)?.value;
+            transcribe_api(client, app_handle, route, "api", settings, key, &wav, effort, fast, prompt, deadline, None, vec![route_label(route).into()]).await
         }
     }
 }
@@ -385,6 +387,7 @@ fn configured_fallback_stages(settings: &AppSettings, remote: &RemoteSttSettings
         Some(Stage {
             target,
             step_id,
+            initial_key_id: None,
             cooldown_hours: crate::settings::clamp_astra_fallback_cooldown_hours(step.cooldown_hours),
         })
     }).collect()
@@ -456,7 +459,7 @@ fn stage_available(stage: &Stage, settings: &AppSettings, remote: &RemoteSttSett
             ).is_ok()
         }
         StageTarget::Fallback(route @ (AstraFallbackRoute::OpenAi | AstraFallbackRoute::OpenRouter)) => {
-            settings.astra_codex_api_fallback && api_fallback_for_route(remote, route).is_some()
+            settings.astra_codex_api_fallback && checked_api_fallback(stage, remote, route).is_some()
         }
     }
 }
@@ -527,6 +530,7 @@ pub(crate) fn fallback_status(app: &AppHandle) -> Vec<fallback::FallbackStatus> 
     let remote = &settings.remote_stt;
     let mut stages = vec![Stage {
         target: StageTarget::PrimaryCodex,
+        initial_key_id: None,
         step_id: fallback::primary_step_id(&settings),
         cooldown_hours: crate::settings::clamp_astra_fallback_cooldown_hours(
             settings.astra_codex_fallback_cooldown_hours,
@@ -669,12 +673,23 @@ async fn transcribe_codex_chain(
     let primary_id = fallback::primary_step_id(initial_settings);
     let mut stages = vec![Stage {
         target: StageTarget::PrimaryCodex,
+        initial_key_id: None,
         step_id: primary_id,
         cooldown_hours: crate::settings::clamp_astra_fallback_cooldown_hours(
             initial_settings.astra_codex_fallback_cooldown_hours,
         ),
     }];
     stages.extend(configured_fallback_stages(initial_settings, remote));
+    // A replacement key may belong to a different billing account. Keep only
+    // request-local fingerprints and never use a key added during this chain.
+    if initial_settings.astra_codex_api_fallback {
+        for stage in &mut stages {
+            if let StageTarget::Fallback(route) = &stage.target {
+                stage.initial_key_id = api_fallback_for_route(remote, route)
+                    .map(|(_, _, key)| super::remote_stt_keys::key_id(&key));
+            }
+        }
+    }
 
     let mut visited = HashSet::new();
     let mut attempted = Vec::new();
@@ -751,15 +766,12 @@ async fn transcribe_codex_chain(
 
         if matches!(&stage.target, StageTarget::Fallback(AstraFallbackRoute::OpenAi | AstraFallbackRoute::OpenRouter)) {
             let StageTarget::Fallback(route) = &stage.target else { unreachable!() };
-            let latest = crate::settings::get_settings(app);
-            if !initial_settings.astra_codex_api_fallback
-                || !latest.astra_codex_api_fallback
-                || !fallback_still_enabled()
-            {
-                attempted.pop();
-                continue;
-            }
-            let Some((api_route, api_settings)) = api_fallback_for_route(remote, route) else {
+            let candidate = checked_api_fallback(stage, remote, route);
+            let Some((api_route, api_settings, key)) = confirmed_fallback(candidate, || {
+                let latest = crate::settings::get_settings(app);
+                initial_settings.astra_codex_api_fallback && latest.astra_codex_api_fallback
+                    && stage_enabled(stage, &latest, remote) && fallback_still_enabled()
+            }) else {
                 attempted.pop();
                 continue;
             };
@@ -770,6 +782,7 @@ async fn transcribe_codex_chain(
                 api_route,
                 &route_id,
                 &api_settings,
+                key,
                 wav,
                 effort,
                 fast,
@@ -922,10 +935,10 @@ async fn transcribe_codex_chain(
 }
 
 // A paid retry requires consent both when Codex starts and when it fails.
-fn confirmed_fallback(
-    candidate: Option<(Route, RemoteSttSettings)>,
+fn confirmed_fallback<T>(
+    candidate: Option<T>,
     still_enabled: impl FnOnce() -> bool,
-) -> Option<(Route, RemoteSttSettings)> {
+) -> Option<T> {
     candidate.filter(|_| still_enabled())
 }
 
@@ -955,10 +968,24 @@ fn api_fallback_with(
     })
 }
 
+fn fallback_key_matches(initial: Option<&str>, key: &str) -> bool {
+    initial.is_some_and(|id| id == super::remote_stt_keys::key_id(key))
+}
+
+fn checked_api_fallback(
+    stage: &Stage,
+    settings: &RemoteSttSettings,
+    route: &AstraFallbackRoute,
+) -> Option<(Route, RemoteSttSettings, String)> {
+    let initial = stage.initial_key_id.as_deref()?;
+    api_fallback_for_route(settings, route)
+        .filter(|(_, _, key)| fallback_key_matches(Some(initial), key))
+}
+
 fn api_fallback_for_route(
     settings: &RemoteSttSettings,
     route: &AstraFallbackRoute,
-) -> Option<(Route, RemoteSttSettings)> {
+) -> Option<(Route, RemoteSttSettings, String)> {
     let (route, preset, base_url, model) = match route {
         AstraFallbackRoute::OpenAi => (
             Route::OpenAi,
@@ -980,7 +1007,7 @@ fn api_fallback_for_route(
         model_id: model.to_string(),
         ..settings.clone()
     };
-    get_remote_stt_api_key_for_request(&candidate).ok().map(|_| (route, candidate))
+    get_remote_stt_api_key_for_request(&candidate).ok().map(|key| (route, candidate, key.value))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -990,6 +1017,7 @@ async fn transcribe_api(
     route: Route,
     history_route: &str,
     settings: &RemoteSttSettings,
+    api_key: String,
     wav: &[u8],
     effort: &str,
     fast: bool,
@@ -998,7 +1026,6 @@ async fn transcribe_api(
     fallback: Option<FallbackOrigin>,
     attempted_routes: Vec<String>,
 ) -> Result<String> {
-    let api_key = get_remote_stt_api_key_for_request(settings)?.value;
     let (url, body, label) = match route {
         Route::OpenAi => (
             format!("{REMOTE_STT_OPENAI_BASE_URL}/responses"),
@@ -1288,11 +1315,13 @@ mod tests {
     fn only_a_real_fallback_transition_pauses_the_primary_but_failed_links_pause() {
         let primary = Stage {
             target: StageTarget::PrimaryCodex,
+            initial_key_id: None,
             step_id: "primary".into(),
             cooldown_hours: 5,
         };
         let fallback = Stage {
             target: StageTarget::Fallback(AstraFallbackRoute::OpenAi),
+            initial_key_id: None,
             step_id: "api-openai".into(),
             cooldown_hours: 5,
         };
@@ -1494,6 +1523,14 @@ mod tests {
         assert_eq!(a, "OpenAI");
         assert_eq!(b, "OpenRouter");
         assert!(history_route().is_none());
+    }
+
+    #[test]
+    fn paid_retry_rejects_replaced_or_newly_added_credentials() {
+        let initial = super::super::remote_stt_keys::key_id("original");
+        assert!(fallback_key_matches(Some(&initial), "original"));
+        assert!(!fallback_key_matches(Some(&initial), "replacement"));
+        assert!(!fallback_key_matches(None, "new"));
     }
 
     #[test]

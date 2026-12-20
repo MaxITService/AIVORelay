@@ -125,7 +125,7 @@ pub(crate) fn request_key_name(key: &str) -> Option<String> {
     Some(name.unwrap_or_else(|| "Unnamed key".into()))
 }
 
-fn key_id(key: &str) -> String {
+pub(super) fn key_id(key: &str) -> String {
     use sha2::{Digest, Sha256};
     format!("{:x}", Sha256::digest(key.trim().as_bytes()))
 }
