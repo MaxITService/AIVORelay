@@ -646,7 +646,7 @@ async fn start(
             .map_err(super::codex::TextError)?;
         exe.path
     };
-    let login = if audio { check_login_with(&exe).await } else { Ok(()) };
+    let login = if audio { check_login_with(&exe).await.map(Some) } else { Ok(None) };
     state(kind, |p| {
         if audio && p.exe_generation == generation && (p.active.contains_key(&id)
             || p.refill.as_ref().is_some_and(|r| r.id == id))
@@ -654,7 +654,7 @@ async fn start(
             p.signed_out = login.is_err();
         }
     });
-    login?;
+    let checked = login?;
     let id = if let Some((mut worker, slot)) = idle {
         let suitable = match &worker {
             Worker::Claude(s) => model == Some(s.model.as_str()),
@@ -689,8 +689,8 @@ async fn start(
     }
     // Audio can reuse a running text worker. A new Astra process must start
     // independently of the text-only flags, even when both features are on.
-    let mut session = if audio {
-        Session::start(&exe, Some(id)).await?
+    let mut session = if let Some(checked) = checked {
+        Session::start(&checked, Some(id)).await?
     } else {
         Session::start_text(&exe, id).await?
     };

@@ -17,9 +17,9 @@ pub(super) async fn transcribe(
     }
 
     let exe = codex_path()?;
-    check_login_with(&exe).await?;
+    let checked = check_login_with(&exe).await?;
 
-    let mut session = Session::start(&exe, None).await?;
+    let mut session = Session::start(&checked, None).await?;
     let result = async {
         let thread_id = session.start_thread(prompt).await?;
         let audio_path = session.attach_audio(wav)?;

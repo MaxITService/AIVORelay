@@ -89,13 +89,14 @@ pub(crate) fn codex_path() -> Result<PathBuf> {
 
 pub(crate) async fn check_login() -> Result<()> {
     let exe = codex_path()?;
-    check_login_with(&exe).await
+    check_login_with(&exe).await.map(|_| ())
 }
 
-pub(crate) async fn check_login_with(exe: &Path) -> Result<()> {
+pub(crate) async fn check_login_with(exe: &Path) -> Result<super::discovery::ResolvedExe> {
     let resolved = super::resolved_codex().map_err(TextError)?;
     if resolved.path != exe { return Err(TextError(CliError::Unsafe).into()); }
-    check_login_with_resolved(&resolved).await
+    check_login_with_resolved(&resolved).await?;
+    Ok(resolved)
 }
 
 pub(crate) async fn check_login_with_resolved(
@@ -125,6 +126,14 @@ pub(crate) async fn check_login_with_resolved(
     );
 }
 
+fn require_checked_profile(
+    checked: &super::discovery::ResolvedExe,
+    current: Result<super::discovery::ResolvedExe, CliError>,
+) -> Result<(), CliError> {
+    if current.as_ref() != Ok(checked) { return Err(CliError::Cancelled); }
+    Ok(())
+}
+
 /// One `codex app-server` child owned by AIVORelay.
 ///
 /// The process runs in its own empty temporary working directory; each turn's
@@ -146,10 +155,11 @@ pub(crate) struct Session {
 
 impl Session {
     /// Spawns the app-server and completes `initialize`.
-    pub(crate) async fn start(exe: &Path, instance: Option<u64>) -> Result<Self> {
-        let resolved = super::resolved_codex().map_err(TextError)?;
-        if resolved.path != exe { return Err(TextError(CliError::Unsafe).into()); }
-        Self::launch_resolved(&resolved, instance, false, true).await
+    pub(crate) async fn start(checked: &super::discovery::ResolvedExe, instance: Option<u64>) -> Result<Self> {
+        // The same executable can be signed into a different account by the
+        // time the login probe completes. Launch only the profile we checked.
+        require_checked_profile(checked, super::resolved_codex()).map_err(TextError)?;
+        Self::launch_resolved(checked, instance, false, true).await
     }
 
     /// Starts a profile-isolated one-shot session without joining the shared
@@ -861,6 +871,20 @@ async fn read_text(reader: &mut (impl AsyncBufRead + Unpin), id: u64, thread: &s
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn login_does_not_authorize_another_profile_of_the_same_installation() {
+        use super::super::{discovery::{CliSource, ResolvedExe}, profiles::Profile};
+        let checked = ResolvedExe {
+            path: "codex.exe".into(), source: CliSource::Manual,
+            profile: Some(Profile { key: "CODEX_HOME", path: "first".into() }),
+        };
+        assert_eq!(require_checked_profile(&checked, Ok(checked.clone())), Ok(()));
+        let mut changed = checked.clone();
+        changed.profile.as_mut().unwrap().path = "second".into();
+        assert_eq!(require_checked_profile(&checked, Ok(changed)), Err(CliError::Cancelled));
+        assert_eq!(require_checked_profile(&checked, Err(CliError::ProfileUnavailable)), Err(CliError::Cancelled));
+    }
 
     #[test]
     fn structured_limits_require_a_limit_code_or_exhausted_429() {
