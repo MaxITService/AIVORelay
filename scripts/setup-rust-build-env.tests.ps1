@@ -32,6 +32,68 @@ function Get-ConflictIds {
     @(Get-CargoTargetDirUsers -CargoTargetDir 'Q:\t\c' | ForEach-Object { $_.ProcessId })
 }
 
+# vswhere lookup uses PATH and environment-derived install roots, not a local machine path.
+$vsWhereTestRoot = [System.IO.Path]::GetFullPath((Join-Path ([System.IO.Path]::GetTempPath()) "aivorelay-vswhere-tests-$PID"))
+$temporaryRoot = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath())
+if (-not $temporaryRoot.EndsWith([System.IO.Path]::DirectorySeparatorChar)) {
+    $temporaryRoot += [System.IO.Path]::DirectorySeparatorChar
+}
+$previousPath = $env:PATH
+$previousProgramFilesX86 = ${env:ProgramFiles(x86)}
+$previousProgramFiles = $env:ProgramFiles
+$previousLocalAppData = $env:LOCALAPPDATA
+$previousVsInstallDir = $env:VSINSTALLDIR
+try {
+    New-Item -ItemType Directory -Force -Path $vsWhereTestRoot | Out-Null
+    $env:PATH = ''
+    Set-Item -Path 'Env:ProgramFiles(x86)' -Value (Join-Path $vsWhereTestRoot 'program-files-x86')
+    $env:ProgramFiles = Join-Path $vsWhereTestRoot 'program-files'
+    $env:LOCALAPPDATA = Join-Path $vsWhereTestRoot 'local-app-data'
+    Remove-Item Env:VSINSTALLDIR -ErrorAction SilentlyContinue
+
+    $vsWherePath = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $vsWherePath) | Out-Null
+    Set-Content -LiteralPath $vsWherePath -Value ''
+    Assert-Equal (Get-VsWherePath) $vsWherePath 'vswhere is found under ProgramFiles(x86)'
+    Add-VsWhereDirectoryToPath
+    $vsWhereDirectory = Split-Path -Parent $vsWherePath
+    Assert-Equal ($env:PATH -split ';' | Select-Object -First 1) $vsWhereDirectory 'vswhere directory is added to PATH for Visual Studio setup'
+    Add-VsWhereDirectoryToPath
+    Assert-Equal @($env:PATH -split ';' | Where-Object { $_ -eq $vsWhereDirectory }).Count 1 'vswhere directory is added to PATH once'
+    $env:PATH = ''
+    Remove-Item -LiteralPath $vsWherePath
+
+    $vsWherePath = Join-Path $env:ProgramFiles 'Microsoft Visual Studio\Installer\vswhere.exe'
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $vsWherePath) | Out-Null
+    Set-Content -LiteralPath $vsWherePath -Value ''
+    Assert-Equal (Get-VsWherePath) $vsWherePath 'vswhere is found under ProgramFiles'
+    Remove-Item -LiteralPath $vsWherePath
+
+    $vsWherePath = Join-Path $env:LOCALAPPDATA 'Microsoft\VisualStudio\Installer\vswhere.exe'
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $vsWherePath) | Out-Null
+    Set-Content -LiteralPath $vsWherePath -Value ''
+    Assert-Equal (Get-VsWherePath) $vsWherePath 'vswhere is found under LocalAppData'
+    Remove-Item -LiteralPath $vsWherePath
+
+    $vsInstallPath = Join-Path $vsWhereTestRoot 'visual-studio'
+    New-Item -ItemType Directory -Force -Path (Join-Path $vsInstallPath 'VC\Tools\MSVC') | Out-Null
+    $env:VSINSTALLDIR = $vsInstallPath
+    Assert-Equal (Get-VisualStudioInstallPath) $vsInstallPath 'VSINSTALLDIR is used when vswhere is unavailable'
+} finally {
+    $env:PATH = $previousPath
+    Set-Item -Path 'Env:ProgramFiles(x86)' -Value $previousProgramFilesX86
+    $env:ProgramFiles = $previousProgramFiles
+    $env:LOCALAPPDATA = $previousLocalAppData
+    if ([string]::IsNullOrWhiteSpace($previousVsInstallDir)) {
+        Remove-Item Env:VSINSTALLDIR -ErrorAction SilentlyContinue
+    } else {
+        $env:VSINSTALLDIR = $previousVsInstallDir
+    }
+    if ($vsWhereTestRoot.StartsWith($temporaryRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
+        Remove-Item -LiteralPath $vsWhereTestRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
 # Other Bun/Cargo work, including a dev build in its own target dir, is not a conflict.
 $script:processFixture = @(
     (New-ProcessFixture 100 0 bun.exe 'bun C:\DesktopApp\orchestrator.js'),

@@ -7,6 +7,78 @@ function Test-Command {
     $null -ne (Get-Command $Command -ErrorAction SilentlyContinue)
 }
 
+function Get-VsWherePath {
+    $candidates = @()
+    $pathCommand = Get-Command -Name "vswhere.exe" -CommandType Application -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if ($pathCommand) {
+        $commandPath = $pathCommand.Source
+        if (-not $commandPath) {
+            $commandPath = $pathCommand.Path
+        }
+        if ($commandPath) {
+            $candidates += $commandPath
+        }
+    }
+
+    foreach ($root in @(${env:ProgramFiles(x86)}, $env:ProgramFiles)) {
+        if (-not [string]::IsNullOrWhiteSpace($root)) {
+            $candidates += Join-Path $root "Microsoft Visual Studio\Installer\vswhere.exe"
+        }
+    }
+    if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
+        $candidates += Join-Path $env:LOCALAPPDATA "Microsoft\VisualStudio\Installer\vswhere.exe"
+    }
+
+    foreach ($candidate in ($candidates | Select-Object -Unique)) {
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+            return $candidate
+        }
+    }
+
+    return $null
+}
+
+function Add-VsWhereDirectoryToPath {
+    $vsWhere = Get-VsWherePath
+    if (-not $vsWhere) {
+        return
+    }
+
+    $vsWhereDirectory = Split-Path -Parent $vsWhere
+    $pathEntries = @($env:PATH -split ';' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+    if ($pathEntries -notcontains $vsWhereDirectory) {
+        if ([string]::IsNullOrWhiteSpace($env:PATH)) {
+            $env:PATH = $vsWhereDirectory
+        } else {
+            $env:PATH = "$vsWhereDirectory;$env:PATH"
+        }
+    }
+}
+
+function Get-VisualStudioInstallPath {
+    $vsInstallPath = $env:VSINSTALLDIR
+    if (-not [string]::IsNullOrWhiteSpace($vsInstallPath)) {
+        $msvcRoot = Join-Path $vsInstallPath "VC\Tools\MSVC"
+        if (Test-Path -LiteralPath $msvcRoot -PathType Container) {
+            return $vsInstallPath
+        }
+    }
+
+    $vsWhere = Get-VsWherePath
+    if (-not $vsWhere) {
+        throw "vswhere.exe was not found on PATH or in the Visual Studio Installer locations, and VSINSTALLDIR did not identify a Visual Studio installation."
+    }
+
+    $vsInstallPath = & $vsWhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath |
+        Select-Object -First 1
+    if ([string]::IsNullOrWhiteSpace($vsInstallPath)) {
+        throw "Visual Studio with VC Tools was not found."
+    }
+
+    return $vsInstallPath.Trim()
+}
+
 function Get-NewestChildDirectory {
     param([Parameter(Mandatory = $true)][string]$Path)
 
@@ -35,8 +107,8 @@ function Set-BindgenWindowsEnv {
         }
 
         if (-not $msvcRoot) {
-            $vsWhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
-            if (Test-Path $vsWhere) {
+            $vsWhere = Get-VsWherePath
+            if ($vsWhere) {
                 $vsInstallPath = & $vsWhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
                 if ($vsInstallPath) {
                     $candidateRoot = Join-Path $vsInstallPath "VC\Tools\MSVC"
@@ -209,16 +281,6 @@ function Initialize-RustBuildEnvironment {
         }
     }
 
-    $vsWhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio\Installer\vswhere.exe"
-    if (-not (Test-Path $vsWhere)) {
-        throw "vswhere.exe not found at $vsWhere"
-    }
-
-    $vsPath = & $vsWhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-    if (-not $vsPath) {
-        throw "Visual Studio with VC Tools was not found."
-    }
-
     $hasX64DevEnvironment =
         -not [string]::IsNullOrWhiteSpace($env:VSCMD_VER) -and
         $env:VSCMD_ARG_TGT_ARCH -eq "x64" -and
@@ -226,6 +288,8 @@ function Initialize-RustBuildEnvironment {
         -not [string]::IsNullOrWhiteSpace($env:VCToolsInstallDir)
 
     if (-not $hasX64DevEnvironment) {
+        $vsPath = Get-VisualStudioInstallPath
+        Add-VsWhereDirectoryToPath
         $devShellCandidates = @(
             (Join-Path $vsPath "Common7\Tools\Microsoft.VisualStudio.DevShell.dll"),
             (Join-Path $vsPath "Common7\Tools\vsdevshell\Microsoft.VisualStudio.DevShell.dll")
