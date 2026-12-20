@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
+import { type as getOsType } from "@tauri-apps/plugin-os";
 import {
   AlertTriangle,
   Check,
@@ -46,6 +47,7 @@ import { useSettings } from "@/hooks/useSettings";
 import { useSortedDisplayNames } from "@/hooks/useSortedDisplayNames";
 import { useListSortDirection } from "@/hooks/useListSortPreference";
 import { sessionToast as toast } from "@/lib/sessionToast";
+import { formatKeyCombination, type OSType } from "@/lib/utils/keyboard";
 import { shouldUseSystem12HourClock } from "@/utils/dateFormat";
 import { Button } from "../../ui/Button";
 import { Collapse } from "../../ui/Collapse";
@@ -217,6 +219,32 @@ const previewText = (value: string, maximum = 220) => {
   return compact.length > maximum ? `${compact.slice(0, maximum)}...` : compact;
 };
 
+const HOTKEY_OS_TYPE: OSType = (() => {
+  try {
+    const osType = getOsType();
+    return osType === "macos" || osType === "windows" || osType === "linux"
+      ? osType
+      : "unknown";
+  } catch {
+    return "unknown";
+  }
+})();
+
+const summarizeDestinationFolder = (directory: string): string => {
+  const trimmed = directory.trim().replace(/[\\/]+$/, "");
+  if (!trimmed) return "";
+  const segments = trimmed.split(/[\\/]/).filter(Boolean);
+  if (segments.length <= 1) return directory.trim();
+  return segments[segments.length - 1];
+};
+
+type ReadinessField = "hotkey" | "destination" | "command";
+
+interface ReadinessBlocker {
+  field: ReadinessField;
+  label: string;
+}
+
 function FieldLabel({ children }: { children: React.ReactNode }) {
   return <span className="sst-field-label">{children}</span>;
 }
@@ -250,6 +278,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
 
 interface PresetCardProps {
   preset: SendSelectedTextPreset;
+  shortcutBinding: string;
   onSave: (preset: SendSelectedTextPreset) => Promise<SendSelectedTextPreset>;
   onDelete: (preset: SendSelectedTextPreset) => Promise<void>;
   onDuplicate: (preset: SendSelectedTextPreset) => Promise<void>;
@@ -259,6 +288,7 @@ interface PresetCardProps {
 
 function PresetCard({
   preset,
+  shortcutBinding,
   onSave,
   onDelete,
   onDuplicate,
@@ -270,7 +300,15 @@ function PresetCard({
   const [dirty, setDirty] = useState(false);
   const draftRevision = useRef(0);
   const busyRef = useRef(false);
+  const hotkeyRowRef = useRef<HTMLDivElement>(null);
+  const destinationFieldRef = useRef<HTMLDivElement>(null);
+  const commandTextareaRef = useRef<HTMLTextAreaElement>(null);
   const [expanded, setExpanded] = useState(true);
+  const [focusRequest, setFocusRequest] = useState<{
+    field: ReadinessField;
+    nonce: number;
+    wasCollapsed: boolean;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [customSampleText, setSampleText] = useState<string | null>(null);
   const sampleText = customSampleText ?? t("sendSelectedText.presets.sampleText");
@@ -278,6 +316,69 @@ function PresetCard({
   useEffect(() => {
     if (!dirty) setDraft(preset);
   }, [dirty, preset]);
+
+  useEffect(() => {
+    if (!focusRequest || !expanded) return;
+
+    const locateTarget = (): {
+      scrollTarget: HTMLElement | null;
+      focusTarget: HTMLElement | null;
+    } => {
+      if (focusRequest.field === "hotkey") {
+        const row = hotkeyRowRef.current;
+        const button =
+          row?.querySelector<HTMLButtonElement>("button:not(:disabled)") ??
+          null;
+        return { scrollTarget: row, focusTarget: button ?? row };
+      }
+      if (focusRequest.field === "destination") {
+        const container = destinationFieldRef.current;
+        const input = container?.querySelector<HTMLInputElement>("input") ?? null;
+        return { scrollTarget: container, focusTarget: input ?? container };
+      }
+      const textarea = commandTextareaRef.current;
+      return { scrollTarget: textarea, focusTarget: textarea };
+    };
+
+    const runFocus = () => {
+      const { scrollTarget, focusTarget } = locateTarget();
+      scrollTarget?.scrollIntoView({ behavior: "smooth", block: "center" });
+      focusTarget?.focus({ preventScroll: true });
+    };
+
+    let settleTimer: number | undefined;
+    const rafId = window.requestAnimationFrame(() => {
+      runFocus();
+      if (focusRequest.wasCollapsed) {
+        // Re-center after the Collapse height animation expands the card.
+        settleTimer = window.setTimeout(() => {
+          runFocus();
+          setFocusRequest(null);
+        }, 280);
+      } else {
+        setFocusRequest(null);
+      }
+    });
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      if (settleTimer !== undefined) {
+        window.clearTimeout(settleTimer);
+      }
+    };
+  }, [expanded, focusRequest]);
+
+  const focusReadinessField = (field: ReadinessField) => {
+    const wasCollapsed = !expanded;
+    if (wasCollapsed) {
+      setExpanded(true);
+    }
+    setFocusRequest((current) => ({
+      field,
+      nonce: (current?.nonce ?? 0) + 1,
+      wasCollapsed,
+    }));
+  };
 
   const update = <K extends keyof SendSelectedTextPreset>(
     key: K,
@@ -404,25 +505,124 @@ function PresetCard({
       ? ["create_new", "append_file", "overwrite_file"]
       : ["create_new", "append_last", "append_file", "overwrite_file"];
 
+  const trimmedShortcut = shortcutBinding.trim();
+  const readinessBlockers: ReadinessBlocker[] = [];
+  if (draft.enabled) {
+    if (!trimmedShortcut) {
+      readinessBlockers.push({
+        field: "hotkey",
+        label: t("sendSelectedText.readiness.missingShortcut", {
+          defaultValue: "assign a shortcut",
+        }),
+      });
+    }
+    if (!draft.destination_directory.trim()) {
+      readinessBlockers.push({
+        field: "destination",
+        label: t("sendSelectedText.readiness.missingFolder", {
+          defaultValue: "choose a folder",
+        }),
+      });
+    }
+    if (draft.command_enabled && !draft.command.trim()) {
+      readinessBlockers.push({
+        field: "command",
+        label: t("sendSelectedText.readiness.missingCommand", {
+          defaultValue: "enter a command",
+        }),
+      });
+    }
+  }
+
+  const isReady = draft.enabled && readinessBlockers.length === 0;
+  const formattedShortcut = trimmedShortcut
+    ? formatKeyCombination(trimmedShortcut, HOTKEY_OS_TYPE)
+    : "";
+  const destinationSummary = summarizeDestinationFolder(
+    draft.destination_directory,
+  );
+  const readySummary = isReady
+    ? draft.command_enabled
+      ? t("sendSelectedText.readiness.readyWithCommand", {
+          defaultValue: "Ready · {{shortcut}} → {{destination}} + command",
+          shortcut: formattedShortcut,
+          destination: destinationSummary,
+        })
+      : t("sendSelectedText.readiness.ready", {
+          defaultValue: "Ready · {{shortcut}} → {{destination}}",
+          shortcut: formattedShortcut,
+          destination: destinationSummary,
+        })
+    : "";
+
   return (
     <article className="sst-preset-card">
       <header className="sst-preset-header">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
             {draft.format === "json" ? (
-              <FileJson size={17} className="text-[#65d6a6]" />
+              <FileJson size={17} className="shrink-0 text-[#65d6a6]" />
             ) : (
-              <FileText size={17} className="text-[#84b8ff]" />
+              <FileText size={17} className="shrink-0 text-[#84b8ff]" />
             )}
             <h3 className="truncate text-sm font-semibold text-[#f2f2f2]">
-              {preset.name}
+              {draft.name.trim() || preset.name}
             </h3>
-            {!preset.enabled && (
-              <span className="sst-status-chip neutral">{t("sendSelectedText.presets.disabled")}</span>
+            {!draft.enabled ? (
+              <span className="sst-status-chip neutral">
+                {t("sendSelectedText.presets.disabled")}
+              </span>
+            ) : readinessBlockers.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => focusReadinessField(readinessBlockers[0].field)}
+                title={t("sendSelectedText.readiness.jumpToFix", {
+                  defaultValue: "Jump to the first missing setting",
+                })}
+                className="sst-status-chip max-w-full cursor-pointer gap-1.5 border border-amber-400/35 bg-amber-500/15 text-amber-200 transition-colors hover:border-amber-300/60 hover:bg-amber-500/25 focus:outline-none focus:ring-1 focus:ring-amber-300/60"
+              >
+                <AlertTriangle
+                  size={12}
+                  className="shrink-0 text-amber-300"
+                  aria-hidden="true"
+                />
+                <span className="truncate">
+                  {t("sendSelectedText.readiness.notReady", {
+                    defaultValue: "Not ready: {{steps}}",
+                    steps: readinessBlockers
+                      .map((blocker) => blocker.label)
+                      .join(", "),
+                  })}
+                </span>
+              </button>
+            ) : (
+              <span
+                className="sst-status-chip saved max-w-full gap-1.5 border border-emerald-400/25"
+                title={draft.destination_directory}
+              >
+                <span
+                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#65d6a6]"
+                  aria-hidden="true"
+                />
+                <span className="truncate">{readySummary}</span>
+              </span>
+            )}
+            {dirty && (
+              <span className="sst-status-chip gap-1.5 border border-amber-400/30 bg-amber-500/10 text-amber-300">
+                <span
+                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400"
+                  aria-hidden="true"
+                />
+                <span>
+                  {t("sendSelectedText.presets.unsavedBadge", {
+                    defaultValue: "Unsaved changes",
+                  })}
+                </span>
+              </span>
             )}
           </div>
           <p className="mt-1 truncate text-xs text-[#969696]">
-            {t(WRITE_MODE_LABEL_KEYS[preset.write_mode])}
+            {t(WRITE_MODE_LABEL_KEYS[draft.write_mode])}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -455,7 +655,10 @@ function PresetCard({
             variant="secondary"
             size="sm"
             className="flex min-h-8 min-w-8 items-center justify-center !p-1.5"
-            onClick={() => setExpanded((value) => !value)}
+            onClick={() => {
+              setFocusRequest(null);
+              setExpanded((value) => !value);
+            }}
             title={t(expanded ? "sendSelectedText.actions.collapsePreset" : "sendSelectedText.actions.expandPreset")}
             aria-label={t(expanded ? "sendSelectedText.actions.collapsePreset" : "sendSelectedText.actions.expandPreset")}
             aria-expanded={expanded}
@@ -467,6 +670,36 @@ function PresetCard({
 
       <Collapse open={expanded}>
         <div className="sst-preset-body">
+          {draft.enabled && readinessBlockers.length > 0 && (
+            <div
+              className="flex flex-wrap items-center gap-2 rounded-[5px] border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
+              role="status"
+            >
+              <AlertTriangle
+                size={14}
+                className="shrink-0 text-amber-300"
+                aria-hidden="true"
+              />
+              <span className="font-semibold text-amber-100">
+                {t("sendSelectedText.readiness.missingPrefix", {
+                  defaultValue: "Not ready:",
+                })}
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {readinessBlockers.map((blocker) => (
+                  <button
+                    key={blocker.field}
+                    type="button"
+                    onClick={() => focusReadinessField(blocker.field)}
+                    className="cursor-pointer rounded border border-amber-300/35 bg-amber-400/10 px-2 py-0.5 text-[11px] font-medium text-amber-100 underline decoration-amber-300/60 underline-offset-2 transition-colors hover:border-amber-300/60 hover:bg-amber-400/20"
+                  >
+                    {blocker.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="sst-form-grid two">
             <label className="sst-field">
               <FieldLabel>{t("sendSelectedText.fields.presetName")}</FieldLabel>
@@ -490,7 +723,7 @@ function PresetCard({
             </div>
           </div>
 
-          <div className="sst-hotkey-row">
+          <div ref={hotkeyRowRef} className="sst-hotkey-row">
             <div>
               <FieldLabel>{t("sendSelectedText.fields.hotkey")}</FieldLabel>
               <p>
@@ -537,7 +770,7 @@ function PresetCard({
             </label>
           </div>
 
-          <div className="sst-field">
+          <div ref={destinationFieldRef} className="sst-field">
             <FieldLabel>{t("sendSelectedText.fields.destinationFolder")}</FieldLabel>
             <div className="sst-input-action-row">
               <Input
@@ -704,6 +937,7 @@ function PresetCard({
                 <label className="sst-field">
                   <FieldLabel>{t("sendSelectedText.fields.powerShellCommand")}</FieldLabel>
                   <textarea
+                    ref={commandTextareaRef}
                     className="min-h-[112px] font-mono"
                     value={draft.command}
                     onChange={(event) => update("command", event.target.value)}
@@ -825,6 +1059,23 @@ function PresetCard({
           </section>
 
           <footer className="sst-card-actions">
+            {dirty && (
+              <span
+                className="mr-auto flex items-center gap-1.5 text-xs text-amber-300"
+                role="status"
+              >
+                <AlertTriangle
+                  size={14}
+                  className="shrink-0"
+                  aria-hidden="true"
+                />
+                <span>
+                  {t("sendSelectedText.presets.unsavedHint", {
+                    defaultValue: "Unsaved changes — press Save Preset to apply",
+                  })}
+                </span>
+              </span>
+            )}
             <Button
               type="button"
               variant="primary"
@@ -1111,7 +1362,8 @@ function HelpView() {
 
 export default function SendSelectedTextSettings() {
   const { t } = useTranslation();
-  const { refreshSettings } = useSettings();
+  const { getSetting, refreshSettings } = useSettings();
+  const bindings = getSetting("bindings") || {};
   const [tab, setTab] = useState<PageTab>("presets");
   const [presetSortDirection, setPresetSortDirection] =
     useListSortDirection("send-selected-text-presets");
@@ -1637,6 +1889,10 @@ export default function SendSelectedTextSettings() {
                 <PresetCard
                   key={preset.id}
                   preset={preset}
+                  shortcutBinding={
+                    bindings[`send_selected_text_${preset.id}`]
+                      ?.current_binding ?? ""
+                  }
                   onSave={savePreset}
                   onDelete={deletePreset}
                   onDuplicate={duplicatePreset}

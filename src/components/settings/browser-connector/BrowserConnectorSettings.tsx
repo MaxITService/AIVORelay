@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation, Trans } from "react-i18next";
-import { Globe, Info, ExternalLink, Eye, EyeOff, Copy, AlertTriangle, Download, RefreshCw } from "lucide-react";
+import { Globe, Info, ExternalLink, Eye, EyeOff, Copy, AlertTriangle, Download, RefreshCw, ArrowRight, CheckCircle2 } from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -18,6 +18,8 @@ import { Textarea } from "../../ui/Textarea";
 import { ToggleSwitch } from "../../ui/ToggleSwitch";
 import { ConfirmationModal } from "../../ui/ConfirmationModal";
 import { ConnectorStatusIndicator } from "./ConnectorStatus";
+import { scrollAndFocusAnchor } from "@/lib/anchorNavigation";
+import { COLLAPSE_MAX_DURATION_MS, prefersReducedMotion } from "@/lib/motion";
 
 // Preset sites for auto-open dropdown (matches extension manifest)
 const AUTO_OPEN_SITES = [
@@ -107,7 +109,6 @@ export const BrowserConnectorSettings: React.FC = () => {
   const [showCopiedTooltip, setShowCopiedTooltip] = useState(false);
   const [isExportingExtension, setIsExportingExtension] = useState(false);
   const [exportPathInput, setExportPathInput] = useState("");
-  const [hasExplicitExportPath, setHasExplicitExportPath] = useState(false);
   const [generateNewExtensionId, setGenerateNewExtensionId] = useState(false);
   const [extensionExportStatus, setExtensionExportStatus] = useState<{
     type: "success" | "error";
@@ -141,6 +142,8 @@ export const BrowserConnectorSettings: React.FC = () => {
   );
   const screenshotTimeoutEditingRef = useRef(false);
   const screenshotQuickTapEditingRef = useRef(false);
+  const installGuideRef = useRef<HTMLDivElement>(null);
+  const installGuideTimerRef = useRef<number | null>(null);
   
   // Textarea prompt local states (to prevent focus loss on each keystroke)
   const [selectionSystemPromptInput, setSelectionSystemPromptInput] = useState(
@@ -186,7 +189,6 @@ export const BrowserConnectorSettings: React.FC = () => {
         if (storedPath) {
           if (isMounted) {
             setExportPathInput(storedPath);
-            setHasExplicitExportPath(true);
           }
           return;
         }
@@ -209,6 +211,61 @@ export const BrowserConnectorSettings: React.FC = () => {
     return () => {
       isMounted = false;
     };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (installGuideTimerRef.current !== null) {
+        window.clearTimeout(installGuideTimerRef.current);
+      }
+    };
+  }, []);
+
+  const scrollToElementById = useCallback(
+    (elementId: string, block: ScrollLogicalPosition = "center") => {
+      const target = document.getElementById(elementId);
+      if (target) {
+        scrollAndFocusAnchor(target, block);
+      }
+    },
+    [],
+  );
+
+  const openInstallGuideAndScrollTo = useCallback((targetId?: string) => {
+    if (installGuideTimerRef.current !== null) {
+      window.clearTimeout(installGuideTimerRef.current);
+      installGuideTimerRef.current = null;
+    }
+
+    const wrapper = installGuideRef.current;
+    if (!wrapper) {
+      return;
+    }
+
+    const isAlreadyOpen = Boolean(
+      wrapper.querySelector('.app-collapse[data-state="open"]'),
+    );
+
+    if (isAlreadyOpen) {
+      const target =
+        (targetId ? document.getElementById(targetId) : null) ?? wrapper;
+      scrollAndFocusAnchor(target, "center");
+      return;
+    }
+
+    // Open TellMeMore disclosure so controls inside Collapse mount before scrolling
+    const toggleButton = wrapper.querySelector<HTMLButtonElement>(
+      ":scope > div > button",
+    );
+    toggleButton?.click();
+
+    const delayMs = prefersReducedMotion() ? 50 : COLLAPSE_MAX_DURATION_MS;
+    installGuideTimerRef.current = window.setTimeout(() => {
+      installGuideTimerRef.current = null;
+      const target =
+        (targetId ? document.getElementById(targetId) : null) ?? wrapper;
+      scrollAndFocusAnchor(target, "center");
+    }, delayMs);
   }, []);
 
   const fetchConnectorStatus = useCallback(async () => {
@@ -386,7 +443,6 @@ export const BrowserConnectorSettings: React.FC = () => {
     }
 
     setExportPathInput(selectedDirectory);
-    setHasExplicitExportPath(true);
     try {
       window.localStorage.setItem(EXPORT_PATH_STORAGE_KEY, selectedDirectory);
     } catch {
@@ -445,7 +501,6 @@ export const BrowserConnectorSettings: React.FC = () => {
         type: "success",
         message: successMessage,
       });
-      setHasExplicitExportPath(true);
     } catch (error) {
       setExtensionExportStatus({
         type: "error",
@@ -642,24 +697,172 @@ export const BrowserConnectorSettings: React.FC = () => {
 
   // Server always binds to 127.0.0.1 and serves /messages
   const endpointUrl = `http://127.0.0.1:${portInput}/messages`;
+  const connectorEnabled = Boolean(settings?.connector_enabled);
+  const hasEnabledConnectorFeature = Boolean(
+    settings?.send_to_extension_enabled ||
+      settings?.send_to_extension_with_selection_enabled ||
+      (supportsScreenshotCapture && settings?.send_screenshot_to_extension_enabled),
+  );
+  const setupGuideTargetId = lastExportDir
+    ? "settings-connector-install-steps"
+    : "settings-connector-install-guide";
+
+  type FeatureReadinessState =
+    | "loading"
+    | "server_off"
+    | "server_error"
+    | "server_starting"
+    | "extension_offline"
+    | "ready";
+
+  const featureReadinessState: FeatureReadinessState = !connectorEnabled
+    ? "server_off"
+    : !connectorStatus
+      ? "loading"
+      : !connectorStatus.server_running
+        ? connectorStatus.server_error
+          ? "server_error"
+          : "server_starting"
+        : isConnectorOnline
+          ? "ready"
+          : "extension_offline";
+
+  const renderFeatureReadinessNotice = () => {
+    if (featureReadinessState === "loading") {
+      return null;
+    }
+
+    if (featureReadinessState === "ready") {
+      return (
+        <div className="mx-6 mt-3 mb-1 flex items-center gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-100">
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>
+            {t("settings.browserConnector.blocker.featureReady", {
+              defaultValue:
+                "Ready — the extension is connected and this shortcut will work right away.",
+            })}
+          </span>
+        </div>
+      );
+    }
+
+    if (featureReadinessState === "server_off") {
+      return (
+        <div className="mx-6 mt-3 mb-1 flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-100">
+          <div className="flex items-start gap-2 min-w-0">
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+            <span>
+              {t("settings.browserConnector.blocker.serverOff", {
+                defaultValue:
+                  "Won't work yet — the Browser Connector server is turned off.",
+              })}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              scrollToElementById("settings-connector-server-enabled")
+            }
+            className="inline-flex items-center gap-1 rounded border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-xs font-medium text-amber-100 transition-colors hover:bg-amber-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60 cursor-pointer shrink-0"
+          >
+            <span>
+              {t("settings.browserConnector.blocker.actions.goToServer", {
+                defaultValue: "Go to server toggle",
+              })}
+            </span>
+            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      );
+    }
+
+    const message =
+      featureReadinessState === "server_error"
+        ? t("settings.browserConnector.blocker.serverError", {
+            defaultValue:
+              "Won't work yet — the Browser Connector server failed to start.",
+          })
+        : featureReadinessState === "server_starting"
+          ? t("settings.browserConnector.blocker.serverStarting", {
+              defaultValue:
+                "Won't work yet — the Browser Connector server is starting up.",
+            })
+          : t("settings.browserConnector.blocker.extensionOffline", {
+              defaultValue:
+                "Won't work yet — the server is running, but the browser extension is not connected.",
+            });
+
+    return (
+      <div className="mx-6 mt-3 mb-1 flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-100">
+        <div className="flex items-start gap-2 min-w-0">
+          <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+          <span>{message}</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => scrollToElementById("settings-connector-status")}
+            className="inline-flex items-center gap-1 rounded border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-xs font-medium text-amber-100 transition-colors hover:bg-amber-500/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60 cursor-pointer"
+          >
+            <span>
+              {t("settings.browserConnector.blocker.actions.checkStatus", {
+                defaultValue: "Check status",
+              })}
+            </span>
+            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+          {featureReadinessState === "extension_offline" && (
+            <button
+              type="button"
+              onClick={() => openInstallGuideAndScrollTo(setupGuideTargetId)}
+              className="inline-flex items-center gap-1 rounded border border-amber-400/30 bg-transparent px-2.5 py-1 text-xs font-medium text-amber-100/90 transition-colors hover:bg-amber-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/60 cursor-pointer"
+            >
+              <span>
+                {t("settings.browserConnector.blocker.actions.openSetupSteps", {
+                  defaultValue: "Setup steps",
+                })}
+              </span>
+              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   const connectorChecklistItems = [
     {
       key: "server",
-      done: Boolean(settings?.connector_enabled),
+      done: connectorEnabled,
       title: t("settings.browserConnector.quickChecklist.server.title"),
       detail: t("settings.browserConnector.quickChecklist.server.detail"),
+      actionLabel: t("settings.browserConnector.quickChecklist.server.action", {
+        defaultValue: "Go to server toggle",
+      }),
+      onClick: () => scrollToElementById("settings-connector-server-enabled"),
     },
     {
       key: "export",
-      done: Boolean(lastExportDir) || (hasExplicitExportPath && Boolean(resolvedExportDir)),
-      title: t("settings.browserConnector.quickChecklist.export.title"),
+      done: Boolean(lastExportDir) || isConnectorOnline,
+      title: t("settings.browserConnector.quickChecklist.export.actionTitle", {
+        defaultValue: "Export the browser extension",
+      }),
       detail: t("settings.browserConnector.quickChecklist.export.detail"),
+      actionLabel: t("settings.browserConnector.quickChecklist.export.action", {
+        defaultValue: "Go to export",
+      }),
+      onClick: () =>
+        openInstallGuideAndScrollTo("settings-connector-export-extension"),
     },
     {
       key: "connected",
-      done: connectorStatus?.status === "online",
+      done: isConnectorOnline,
       title: t("settings.browserConnector.quickChecklist.connected.title"),
       detail: t("settings.browserConnector.quickChecklist.connected.detail"),
+      actionLabel: t("settings.browserConnector.quickChecklist.connected.action", {
+        defaultValue: "Check status",
+      }),
+      onClick: () => scrollToElementById("settings-connector-status"),
     },
   ];
 
@@ -723,40 +926,62 @@ export const BrowserConnectorSettings: React.FC = () => {
             </p>
           </div>
           <div className="space-y-2">
-            {connectorChecklistItems.map((item) => (
-              <div
-                key={item.key}
-                className={`rounded-md border px-3 py-2 ${
-                  item.done
-                    ? "border-emerald-500/30 bg-emerald-500/10"
-                    : "border-[#303030] bg-[#1a1a1a]"
-                }`}
-              >
-                <div className="flex items-start gap-3">
-                  <span
-                    className={`mt-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-semibold ${
-                      item.done
-                        ? "bg-emerald-500/20 text-emerald-300"
-                        : "bg-[#262626] text-[#8a8a8a]"
-                    }`}
-                  >
-                    {item.done
-                      ? t("settings.browserConnector.quickChecklist.status.ready")
-                      : t("settings.browserConnector.quickChecklist.status.todo")}
-                  </span>
-                  <div>
-                    <p className="text-sm font-medium text-text">{item.title}</p>
-                    <p className="mt-0.5 text-xs text-text/70">{item.detail}</p>
+            {connectorChecklistItems.map((item) =>
+              item.done ? (
+                <div
+                  key={item.key}
+                  className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2"
+                >
+                  <div className="flex items-start gap-3">
+                    <span className="mt-0.5 inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 px-1.5 text-[10px] font-semibold text-emerald-300">
+                      {t("settings.browserConnector.quickChecklist.status.ready")}
+                    </span>
+                    <div>
+                      <p className="text-sm font-medium text-text">{item.title}</p>
+                      <p className="mt-0.5 text-xs text-text/70">{item.detail}</p>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              ) : (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={item.onClick}
+                  className="group w-full rounded-md border border-[#303030] bg-[#1a1a1a] px-3 py-2 text-left transition-colors hover:border-amber-500/40 hover:bg-[#222222] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff4d8d]/60 cursor-pointer"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <span className="mt-0.5 inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#262626] px-1.5 text-[10px] font-semibold text-[#a0a0a0] transition-colors group-hover:bg-amber-500/20 group-hover:text-amber-300">
+                        {t("settings.browserConnector.quickChecklist.status.todo")}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-text">{item.title}</p>
+                        <p className="mt-0.5 text-xs text-text/70">{item.detail}</p>
+                      </div>
+                    </div>
+                    <span className="mt-0.5 inline-flex shrink-0 items-center gap-1 text-xs font-medium text-text/60 transition-colors group-hover:text-amber-200">
+                      <span>{item.actionLabel}</span>
+                      <ArrowRight
+                        className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5"
+                        aria-hidden="true"
+                      />
+                    </span>
+                  </div>
+                </button>
+              ),
+            )}
           </div>
         </div>
       </div>
 
       {/* Installation Instructions - Collapsible */}
-      <TellMeMore title={t("settings.browserConnector.tellMeMore.title")}>
+      <div
+        ref={installGuideRef}
+        id="settings-connector-install-guide"
+        tabIndex={-1}
+        className="outline-none"
+      >
+        <TellMeMore title={t("settings.browserConnector.tellMeMore.title")}>
           <div className="space-y-4">
           <p>
             <strong>{t("settings.browserConnector.tellMeMore.headline")}</strong>
@@ -806,7 +1031,6 @@ export const BrowserConnectorSettings: React.FC = () => {
                     value={exportPathInput}
                     onChange={(event) => {
                       setExportPathInput(event.target.value);
-                      setHasExplicitExportPath(true);
                     }}
                     placeholder={t("settings.browserConnector.tellMeMore.getExtension.actions.pathPlaceholder")}
                     className="flex-1 font-mono text-sm"
@@ -852,6 +1076,7 @@ export const BrowserConnectorSettings: React.FC = () => {
               </div>
               <div className="flex flex-wrap gap-3">
               <button
+                id="settings-connector-export-extension"
                 type="button"
                 onClick={() => void handleExportExtension()}
                 disabled={isExportingExtension}
@@ -887,7 +1112,11 @@ export const BrowserConnectorSettings: React.FC = () => {
           </div>
 
           {/* Step 2: Install in Chrome */}
-          <div className="space-y-2">
+          <div
+            id="settings-connector-install-steps"
+            tabIndex={-1}
+            className="space-y-2 outline-none"
+          >
             <p className="font-semibold text-purple-400">
               {t("settings.browserConnector.tellMeMore.install.title")}
             </p>
@@ -938,16 +1167,22 @@ export const BrowserConnectorSettings: React.FC = () => {
             {t("settings.browserConnector.tellMeMore.tip")}
           </p>
         </div>
-      </TellMeMore>
+        </TellMeMore>
+      </div>
 
       {/* Extension Status */}
       <SettingsGroup id="settings-connector-status" title={t("settings.browserConnector.status.sectionTitle")}>
         <ConnectorStatusIndicator
           grouped={true}
           descriptionMode="tooltip"
-          connectorEnabled={settings?.connector_enabled ?? false}
+          connectorEnabled={connectorEnabled}
           status={connectorStatus}
           restartNotice={connectorRestartNotice}
+          hasEnabledFeature={hasEnabledConnectorFeature}
+          onGoToServerToggle={() =>
+            scrollToElementById("settings-connector-server-enabled")
+          }
+          onOpenSetupGuide={() => openInstallGuideAndScrollTo(setupGuideTargetId)}
         />
       </SettingsGroup>
 
@@ -978,11 +1213,12 @@ export const BrowserConnectorSettings: React.FC = () => {
         <div 
           className={`overflow-hidden transition-all duration-300 ease-out ${
             settings?.send_to_extension_enabled 
-              ? "max-h-[500px] opacity-100" 
+              ? "max-h-[600px] opacity-100" 
               : "max-h-0 opacity-0"
           }`}
         >
           <div className="border-t border-white/[0.05]">
+            {settings?.send_to_extension_enabled && renderFeatureReadinessNotice()}
             <HandyShortcut shortcutId="send_to_extension" grouped={true} />
             <SettingContainer
               title={t("settings.general.shortcut.bindings.send_to_extension.pushToTalk.label")}
@@ -1033,6 +1269,7 @@ export const BrowserConnectorSettings: React.FC = () => {
           }`}
         >
           <div className="border-t border-white/[0.05]">
+            {settings?.send_to_extension_with_selection_enabled && renderFeatureReadinessNotice()}
             <HandyShortcut shortcutId="send_to_extension_with_selection" grouped={true} />
             <SettingContainer
               title={t("settings.general.shortcut.bindings.send_to_extension_with_selection.pushToTalk.label")}
@@ -1195,6 +1432,9 @@ export const BrowserConnectorSettings: React.FC = () => {
           }`}
         >
           <div className="border-t border-white/[0.05]">
+            {supportsScreenshotCapture &&
+              settings?.send_screenshot_to_extension_enabled &&
+              renderFeatureReadinessNotice()}
             <HandyShortcut shortcutId="send_screenshot_to_extension" grouped={true} />
             <SettingContainer
               title={t("settings.general.shortcut.bindings.send_screenshot_to_extension.pushToTalk.label")}

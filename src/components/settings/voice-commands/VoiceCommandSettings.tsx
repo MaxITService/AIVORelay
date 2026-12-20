@@ -1,7 +1,15 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useSettings } from "@/hooks/useSettings";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
+import { type as getOsType } from "@tauri-apps/plugin-os";
+import {
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  Info,
+  Loader2,
+} from "lucide-react";
 import { VoiceCommand, commands, ExecutionPolicy } from "@/bindings";
 import { HandyShortcut } from "../HandyShortcut";
 import { useVoiceCommandLogStore } from "@/stores/voiceCommandLogStore";
@@ -15,8 +23,39 @@ import { TellMeMore } from "../../ui/TellMeMore";
 import { Collapse } from "../../ui/Collapse";
 import { ToggleSwitch } from "../../ui/ToggleSwitch";
 import { useVoiceCommandProviderState } from "./useVoiceCommandProviderState";
+import {
+  getLlmBlockerActionLabel,
+  getLlmBlockerMessage,
+  openInheritedPostProcessTarget,
+  useLlmFeatureReadiness,
+} from "../post-processing/useInheritedPostProcessStatus";
+import { navigateToSettingsAnchor } from "@/lib/anchorNavigation";
+import { COLLAPSE_MAX_DURATION_MS, prefersReducedMotion } from "@/lib/motion";
+import { getShortcutAnchorId } from "@/lib/shortcutAnchors";
+import { formatKeyCombination, type OSType } from "@/lib/utils/keyboard";
 import { sessionToast as toast } from "@/lib/sessionToast";
 import "./VoiceCommandSettings.css";
+
+const VOICE_COMMAND_OWN_LLM_ANCHORS = {
+  provider: "voice_command-llm-provider",
+  baseUrl: "voice_command-llm-base-url",
+  apiKey: "voice_command-llm-api-key",
+  model: "voice_command-llm-model",
+  fallback: "settings-voice-command-llm-api",
+};
+
+const detectOsType = (): OSType => {
+  try {
+    const detected = getOsType();
+    return detected === "macos" ||
+      detected === "windows" ||
+      detected === "linux"
+      ? detected
+      : "unknown";
+  } catch {
+    return "unknown";
+  }
+};
 
 const DEFAULT_VOICE_COMMAND_SYSTEM_PROMPT = `You are a Windows command generator. The user will describe what they want to do, and you must generate a SINGLE PowerShell one-liner command that accomplishes it.
 
@@ -301,6 +340,7 @@ export default function VoiceCommandSettings() {
   const logEndRef = useRef<HTMLDivElement>(null);
   const mockInFlight = useRef(false);
   const mockResetTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const expandScrollTimer = useRef<number | null>(null);
   const [mockInput, setMockInput] = useState("");
   const [mockStatus, setMockStatus] = useState<{
     type: "success" | "error" | "loading";
@@ -308,6 +348,22 @@ export default function VoiceCommandSettings() {
   } | null>(null);
   const [isLlmSettingsOpen, setIsLlmSettingsOpen] = useState(false);
   const [isFuzzyMatchingOpen, setIsFuzzyMatchingOpen] = useState(false);
+  const osType = useMemo(detectOsType, []);
+
+  const voiceCommandsEnabled = Boolean(settings?.voice_command_enabled);
+  const llmFallbackEnabled = settings?.voice_command_llm_fallback ?? true;
+  const llmReadiness = useLlmFeatureReadiness({
+    feature: "voice_command",
+    enabled: voiceCommandsEnabled && llmFallbackEnabled,
+    useSameAsPostProcess: voiceCommandProviderState.useSameAsPostProcess,
+    inheritedStatus: voiceCommandProviderState.inheritedPostProcessStatus,
+    selectedProvider: voiceCommandProviderState.selectedProvider,
+    apiKey: voiceCommandProviderState.apiKey,
+    baseUrl: voiceCommandProviderState.baseUrl,
+    model: voiceCommandProviderState.model,
+    isApiKeyUpdating: voiceCommandProviderState.isApiKeyUpdating,
+    ownAnchors: VOICE_COMMAND_OWN_LLM_ANCHORS,
+  });
 
   // Get voice command defaults with fallbacks
   const defaults = settings?.voice_command_defaults ?? {
@@ -321,6 +377,14 @@ export default function VoiceCommandSettings() {
   useEffect(() => {
     logEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [executionLog]);
+
+  useEffect(() => {
+    return () => {
+      if (expandScrollTimer.current !== null) {
+        window.clearTimeout(expandScrollTimer.current);
+      }
+    };
+  }, []);
 
   if (!settings) return null;
 
@@ -439,6 +503,138 @@ export default function VoiceCommandSettings() {
     }
   };
 
+  const scrollToLocalAnchor = (targetId: string, fallbackId?: string) => {
+    navigateToSettingsAnchor({
+      activateSection: () => {},
+      targetId,
+      fallbackId,
+      block: "center",
+      updateHash: false,
+    });
+  };
+
+  const handleOpenLlmTarget = () => {
+    if (llmReadiness.targetSection) {
+      openInheritedPostProcessTarget({
+        targetSection: llmReadiness.targetSection,
+        targetAnchorId: llmReadiness.targetAnchorId,
+        fallbackAnchorId: llmReadiness.fallbackAnchorId,
+      });
+      return;
+    }
+
+    const needsExpand = !isLlmSettingsOpen;
+    if (needsExpand) {
+      setIsLlmSettingsOpen(true);
+    }
+
+    if (expandScrollTimer.current !== null) {
+      window.clearTimeout(expandScrollTimer.current);
+      expandScrollTimer.current = null;
+    }
+
+    const scrollNow = () => {
+      scrollToLocalAnchor(
+        llmReadiness.targetAnchorId,
+        llmReadiness.fallbackAnchorId,
+      );
+    };
+
+    if (needsExpand) {
+      expandScrollTimer.current = window.setTimeout(
+        () => {
+          expandScrollTimer.current = null;
+          scrollNow();
+        },
+        prefersReducedMotion() ? 0 : COLLAPSE_MAX_DURATION_MS,
+      );
+    } else {
+      scrollNow();
+    }
+  };
+
+  const rawShortcut =
+    settings.bindings?.voice_command?.current_binding?.trim() ?? "";
+  const shortcutLabel = rawShortcut
+    ? formatKeyCombination(rawShortcut, osType)
+    : "";
+  const hasShortcut = Boolean(rawShortcut);
+  const enabledCommandsCount = (settings.voice_commands || []).filter(
+    (cmd) =>
+      cmd.enabled &&
+      cmd.trigger_phrase.trim().length > 0 &&
+      cmd.script.trim().length > 0,
+  ).length;
+  const nothingToRun = enabledCommandsCount === 0 && !llmFallbackEnabled;
+  const hasLlmBlocker =
+    llmFallbackEnabled && !llmReadiness.isReady && !llmReadiness.isChecking;
+  const isCheckingLlm =
+    llmFallbackEnabled && !llmReadiness.isReady && llmReadiness.isChecking;
+  const isReady =
+    voiceCommandsEnabled &&
+    hasShortcut &&
+    !nothingToRun &&
+    (!llmFallbackEnabled || llmReadiness.isReady);
+  const isCheckingOnly =
+    voiceCommandsEnabled && hasShortcut && !nothingToRun && isCheckingLlm;
+  const isPartialReady =
+    voiceCommandsEnabled &&
+    hasShortcut &&
+    enabledCommandsCount > 0 &&
+    hasLlmBlocker;
+
+  const readySummary = (() => {
+    if (!llmFallbackEnabled) {
+      return t("voiceCommands.statusBanner.readyCommandsOnly", {
+        shortcut: shortcutLabel,
+        count: enabledCommandsCount,
+        defaultValue:
+          "Press {{shortcut}}: matches active voice commands ({{count}}), with LLM fallback off.",
+      });
+    }
+
+    if (enabledCommandsCount === 0) {
+      return llmReadiness.modelLabel
+        ? t("voiceCommands.statusBanner.readyFallbackOnlyModel", {
+            shortcut: shortcutLabel,
+            provider: llmReadiness.providerLabel,
+            model: llmReadiness.modelLabel,
+            defaultValue:
+              "Press {{shortcut}}: no predefined commands are enabled; spoken requests go to {{provider}} ({{model}}).",
+          })
+        : t("voiceCommands.statusBanner.readyFallbackOnlyProvider", {
+            shortcut: shortcutLabel,
+            provider: llmReadiness.providerLabel,
+            defaultValue:
+              "Press {{shortcut}}: no predefined commands are enabled; spoken requests go to {{provider}}.",
+          });
+    }
+
+    return llmReadiness.modelLabel
+      ? t("voiceCommands.statusBanner.readyWithFallbackModel", {
+          shortcut: shortcutLabel,
+          count: enabledCommandsCount,
+          provider: llmReadiness.providerLabel,
+          model: llmReadiness.modelLabel,
+          defaultValue:
+            "Press {{shortcut}}: matches active voice commands ({{count}}); if none match, falls back to {{provider}} ({{model}}).",
+        })
+      : t("voiceCommands.statusBanner.readyWithFallbackProvider", {
+          shortcut: shortcutLabel,
+          count: enabledCommandsCount,
+          provider: llmReadiness.providerLabel,
+          defaultValue:
+            "Press {{shortcut}}: matches active voice commands ({{count}}); if none match, falls back to {{provider}}.",
+        });
+  })();
+
+  const checkingMessage =
+    llmReadiness.reason === "cli_checking"
+      ? getLlmBlockerMessage(t, llmReadiness)
+      : t("settings.postProcessing.api.inherited.blockers.checkingLlm", {
+          defaultValue: "Checking LLM configuration…",
+        });
+
   return (
     <div className="voice-command-settings">
       <div className="setting-section-header">
@@ -449,6 +645,186 @@ export default function VoiceCommandSettings() {
             "Define trigger phrases that execute scripts. If no match is found, an LLM can suggest a PowerShell command.",
           )}
         </p>
+      </div>
+
+      {/* Dynamic Readiness Status Banner */}
+      <div
+        role="status"
+        className={`mb-4 rounded-lg border px-4 py-3 text-sm ${
+          !voiceCommandsEnabled || isCheckingOnly
+            ? "border-mid-gray/30 bg-mid-gray/10 text-text/80"
+            : isReady
+              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-100"
+              : "border-amber-500/30 bg-amber-500/10 text-amber-100"
+        }`}
+      >
+        <div className="flex items-start gap-3">
+          {!voiceCommandsEnabled ? (
+            <Info
+              className="w-4 h-4 mt-0.5 shrink-0 text-text/60"
+              aria-hidden="true"
+            />
+          ) : isReady ? (
+            <CheckCircle2
+              className="w-4 h-4 mt-0.5 shrink-0 text-emerald-300"
+              aria-hidden="true"
+            />
+          ) : isCheckingOnly ? (
+            <Loader2
+              className="w-4 h-4 mt-0.5 shrink-0 animate-spin text-text/70"
+              aria-hidden="true"
+            />
+          ) : (
+            <AlertTriangle
+              className="w-4 h-4 mt-0.5 shrink-0 text-amber-300"
+              aria-hidden="true"
+            />
+          )}
+
+          <div className="min-w-0 flex-1 space-y-2">
+            <div className="font-semibold">
+              {!voiceCommandsEnabled
+                ? t("voiceCommands.statusBanner.disabledTitle", {
+                    defaultValue: "Voice Commands disabled",
+                  })
+                : isReady
+                  ? t("voiceCommands.statusBanner.readyTitle", {
+                      defaultValue: "Ready",
+                    })
+                  : isCheckingOnly
+                    ? t("voiceCommands.statusBanner.checkingTitle", {
+                        defaultValue: "Checking status",
+                      })
+                    : isPartialReady
+                      ? t("voiceCommands.statusBanner.partialTitle", {
+                          defaultValue: "LLM fallback needs setup",
+                        })
+                      : t("voiceCommands.statusBanner.blockedTitle", {
+                          defaultValue: "Setup needed",
+                        })}
+            </div>
+
+            {!voiceCommandsEnabled ? (
+              <p className="text-xs text-text/70 leading-relaxed">
+                {t("voiceCommands.statusBanner.disabledBody", {
+                  defaultValue:
+                    "Voice Commands is turned off. Enable it below to run predefined scripts or AI-generated PowerShell commands by voice.",
+                })}
+              </p>
+            ) : isReady ? (
+              <p className="text-xs text-emerald-100/90 leading-relaxed">
+                {readySummary}
+              </p>
+            ) : isCheckingOnly ? (
+              <p className="text-xs text-text/70 leading-relaxed">
+                {checkingMessage}
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {isPartialReady && (
+                  <p className="text-xs text-amber-100/85 leading-relaxed">
+                    {t("voiceCommands.statusBanner.partialCommandsReady", {
+                      shortcut: shortcutLabel,
+                      count: enabledCommandsCount,
+                      defaultValue:
+                        "Press {{shortcut}}: active voice commands ({{count}}) will still run, but LLM fallback cannot generate commands yet.",
+                    })}
+                  </p>
+                )}
+
+                {!hasShortcut && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-amber-100/90">
+                    <span>
+                      {t("voiceCommands.statusBanner.missingShortcut", {
+                        defaultValue:
+                          "No shortcut is assigned for Voice Commands.",
+                      })}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        scrollToLocalAnchor(
+                          getShortcutAnchorId("voice_command"),
+                        )
+                      }
+                      className="inline-flex items-center gap-1 rounded border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-xs font-medium text-amber-200 hover:bg-amber-500/25 hover:text-white transition-colors cursor-pointer shrink-0"
+                    >
+                      <span>
+                        {t("voiceCommands.statusBanner.assignShortcut", {
+                          defaultValue: "Assign shortcut",
+                        })}
+                      </span>
+                      <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
+
+                {nothingToRun && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-amber-100/90">
+                    <span>
+                      {t("voiceCommands.statusBanner.nothingToRun", {
+                        defaultValue:
+                          "No predefined commands are enabled and LLM fallback is off — pressing the shortcut will do nothing.",
+                      })}
+                    </span>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          scrollToLocalAnchor("settings-voice-command-presets")
+                        }
+                        className="inline-flex items-center gap-1 rounded border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-xs font-medium text-amber-200 hover:bg-amber-500/25 hover:text-white transition-colors cursor-pointer"
+                      >
+                        <span>
+                          {t("voiceCommands.statusBanner.addCommand", {
+                            defaultValue: "Add a command",
+                          })}
+                        </span>
+                        <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          scrollToLocalAnchor(
+                            "settings-voice-command-llm-fallback",
+                          )
+                        }
+                        className="inline-flex items-center gap-1 rounded border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-xs font-medium text-amber-200 hover:bg-amber-500/25 hover:text-white transition-colors cursor-pointer"
+                      >
+                        <span>
+                          {t("voiceCommands.statusBanner.enableFallback", {
+                            defaultValue: "Enable LLM fallback",
+                          })}
+                        </span>
+                        <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {hasLlmBlocker && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-amber-100/90">
+                    <span>{getLlmBlockerMessage(t, llmReadiness)}</span>
+                    <button
+                      type="button"
+                      onClick={handleOpenLlmTarget}
+                      className="inline-flex items-center gap-1 rounded border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-xs font-medium text-amber-200 hover:bg-amber-500/25 hover:text-white transition-colors cursor-pointer shrink-0"
+                    >
+                      <span>{getLlmBlockerActionLabel(t, llmReadiness)}</span>
+                      <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
+
+                {!hasShortcut && isCheckingLlm && (
+                  <p className="text-xs text-amber-100/75 leading-relaxed">
+                    {checkingMessage}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
       <div className="setting-row">
@@ -561,12 +937,17 @@ export default function VoiceCommandSettings() {
           )}
 
           {(settings.voice_command_llm_fallback ?? true) && (
-            <div className="llm-api-section">
+            <div
+              id="settings-voice-command-llm-api"
+              tabIndex={-1}
+              className="llm-api-section"
+            >
               <button
                 type="button"
                 className="llm-api-toggle"
                 onClick={() => setIsLlmSettingsOpen((prev) => !prev)}
                 aria-expanded={isLlmSettingsOpen}
+                data-settings-search-reveal-for="settings-voice-command-llm-api"
               >
                 <div className="llm-api-toggle-text">
                   <span className="llm-api-title">
@@ -586,7 +967,11 @@ export default function VoiceCommandSettings() {
 
               <Collapse open={isLlmSettingsOpen}>
                 <div className="llm-api-content">
-                  <div className="setting-row llm-api-row llm-api-row-provider">
+                  <div
+                    id="voice_command-llm-provider"
+                    tabIndex={-1}
+                    className="setting-row llm-api-row llm-api-row-provider"
+                  >
                     <div className="setting-label">
                       <span>
                         {t("settings.postProcessing.api.provider.title")}
@@ -615,10 +1000,20 @@ export default function VoiceCommandSettings() {
                           : "llm-api-note-not-set"
                       }`}
                     >
-                      {
-                        voiceCommandProviderState.inheritedPostProcessStatus
-                          .label
-                      }
+                      <button
+                        type="button"
+                        className="underline text-left cursor-pointer hover:opacity-90"
+                        onClick={() =>
+                          openInheritedPostProcessTarget(
+                            voiceCommandProviderState.inheritedPostProcessStatus,
+                          )
+                        }
+                      >
+                        {
+                          voiceCommandProviderState.inheritedPostProcessStatus
+                            .label
+                        }
+                      </button>
                     </div>
                   ) : (
                     <>
@@ -645,7 +1040,11 @@ export default function VoiceCommandSettings() {
                           <div className="llm-api-control w-full">
                             {voiceCommandProviderState.isCustomProvider ? (
                               <div className="space-y-4">
-                                <div className="setting-row llm-api-row">
+                                <div
+                                  id="voice_command-llm-base-url"
+                                  tabIndex={-1}
+                                  className="setting-row llm-api-row"
+                                >
                                   <div className="setting-label">
                                     <span>
                                       {t("settings.postProcessing.api.baseUrl.title")}
@@ -699,7 +1098,11 @@ export default function VoiceCommandSettings() {
                               </div>
                             ) : null}
 
-                            <div className="setting-row llm-api-row llm-api-row-api-key">
+                            <div
+                              id="voice_command-llm-api-key"
+                              tabIndex={-1}
+                              className="setting-row llm-api-row llm-api-row-api-key"
+                            >
                               <div className="setting-label">
                                 <span>
                                   {t("settings.postProcessing.api.apiKey.title")}
@@ -739,7 +1142,11 @@ export default function VoiceCommandSettings() {
                         </div>
                       )}
 
-                      <div className="setting-row llm-api-row">
+                      <div
+                        id="voice_command-llm-model"
+                        tabIndex={-1}
+                        className="setting-row llm-api-row"
+                      >
                         <div className="setting-label">
                           <span>
                             {t("settings.postProcessing.api.model.title")}

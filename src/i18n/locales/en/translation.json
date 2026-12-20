@@ -262,7 +262,9 @@
       "sampleHelp": "Runs this preset with sample text instead of the current selection.",
       "sampleText": "A sample selection saved by AivoRelay.",
       "empty": "No presets yet",
-      "emptyHelp": "Add a preset, choose its folder, then assign a hotkey."
+      "emptyHelp": "Add a preset, choose its folder, then assign a hotkey.",
+      "unsavedBadge": "Unsaved changes",
+      "unsavedHint": "Unsaved changes — press Save Preset to apply"
     },
     "writeModes": {
       "createNew": "Create a new file",
@@ -441,6 +443,16 @@
         "textLength": "Selected-text character count",
         "workingDirectory": "The command working-directory field"
       }
+    },
+    "readiness": {
+      "notReady": "Not ready: {{steps}}",
+      "missingPrefix": "Not ready:",
+      "missingShortcut": "assign a shortcut",
+      "missingFolder": "choose a folder",
+      "missingCommand": "enter a command",
+      "jumpToFix": "Jump to the first missing setting",
+      "ready": "Ready · {{shortcut}} → {{destination}}",
+      "readyWithCommand": "Ready · {{shortcut}} → {{destination}} + command"
     }
   },
   "listSorting": {
@@ -1241,7 +1253,14 @@
       "resultsDescription": "Up to 100 newest results are retained within a safe settings-storage limit for this TTS scope.",
       "benchmarkResult": "{{provider}} / {{model}} / {{duration}} ms / {{input}} to {{output}} chars",
       "modelNotSet": "model not set",
-      "noResults": "No test runs yet."
+      "noResults": "No test runs yet.",
+      "collapsedWarningBadge": "Setup incomplete",
+      "collapsedWarningKeyAndModel": "AI cleanup is enabled, but {{provider}} is missing an API key and no model is selected. Cleanup will not run until both are configured.",
+      "collapsedWarningSharedKeyMissing": "AI cleanup is enabled, but no shared API key is saved for {{provider}}. Cleanup will not run until a key is configured.",
+      "collapsedWarningSeparateKeyMissing": "AI cleanup is enabled, but no separate API key is saved for {{provider}}. Cleanup will not run until a key is saved.",
+      "collapsedWarningModelMissing": "AI cleanup is enabled, but no model is selected for {{provider}}. Cleanup will not run until a model is set.",
+      "collapsedWarningExpandAction": "Expand to configure",
+      "openPostProcessingAction": "Open LLM Post Processing"
     },
     "preprocessing": {
       "title": "TTS preprocessing: Before text is converted to speech, you may want to remove advertisements, page numbers, or other unwanted content.",
@@ -1461,7 +1480,21 @@
       "diskReserveDescription": "Do not start or continue a conversion if the destination disk would fall below this reserve.",
       "footer": "The watcher ignores unsupported files, its own output, duplicate events, and partially written files. Provider and quota errors remain visible in the application log.",
       "eventReliability": "This watcher uses operating-system filesystem events and does not periodically rescan the folder. In rare cases the operating system or storage provider may lose an event, so a file may need to be moved into the folder again.",
-      "backgroundError": "Automatic folder conversion failed. Check the application log for details."
+      "backgroundError": "Automatic folder conversion failed. Check the application log for details.",
+      "disabledBothFoldersMissing": "Select both an input folder and an output folder below to enable automatic conversion.",
+      "disabledInputFolderMissing": "Select an input folder below to enable automatic conversion.",
+      "disabledOutputFolderMissing": "Select an output folder below to enable automatic conversion.",
+      "disabledProviderUnavailable": "Automatic conversion cannot be enabled while {{provider}} is unavailable. Choose another provider first.",
+      "statusWatching": "Actively watching {{folder}} using {{provider}}.",
+      "statusWarningProviderUnavailable": "Watching {{folder}}, but {{provider}} is unavailable. Files dropped into this folder will fail until you switch to an available provider.",
+      "statusWarningMissingApiKey": "Watching {{folder}}, but {{provider}} is missing an API key. Files dropped into this folder will fail until an API key is saved.",
+      "statusWarningLocalNotInstalled": "Watching {{folder}}, but the local {{provider}} runtime is not installed yet. Files dropped into this folder will fail until installation is complete.",
+      "statusWarningLocalInstalling": "Watching {{folder}}, while the local {{provider}} runtime is still installing. Files dropped into this folder will fail until installation finishes.",
+      "statusWarningMissingFolders": "Automatic folder conversion is enabled, but both an input folder and an output folder must be selected for files to convert.",
+      "fixProviderAction": "Choose provider",
+      "fixApiKeyAction": "Configure API key",
+      "fixLocalRuntimeAction": "Install runtime",
+      "viewLocalInstallAction": "View progress"
     },
     "units": {
       "milliseconds": "ms",
@@ -1517,7 +1550,8 @@
       "queueSkip": "Skip current item",
       "queueClear": "Clear queue",
       "queueUpdateError": "The Listen Later queue could not be updated.",
-      "inputNoticeTitle": "Read request not added"
+      "inputNoticeTitle": "Read request not added",
+      "openSettings": "Open TTS settings"
     },
     "history": {
       "title": "TTS History",
@@ -1611,6 +1645,25 @@
         "regenerate": "Could not generate a new TTS variant: {{error}}",
         "notFound": "This TTS History entry no longer exists."
       }
+    },
+    "readiness": {
+      "disabled": "TTS playback is turned off. Turn it on to read selected text or clipboard aloud.",
+      "goToEnable": "Turn on TTS",
+      "providerUnavailableInteractive": "{{provider}} is currently unavailable. TTS cannot speak until you select an available provider.",
+      "providerUnavailableFiles": "{{provider}} is currently unavailable. File conversion cannot run until you select an available provider.",
+      "chooseProvider": "Choose provider",
+      "localNotInstalled": "The local {{provider}} runtime is not installed yet. Install it before using text-to-speech.",
+      "installLocalRuntime": "Install runtime",
+      "localInstalling": "Installing the local {{provider}} runtime ({{percentage}}%). TTS will be ready once installation finishes.",
+      "viewInstallProgress": "View progress",
+      "missingApiKeyInteractive": "TTS cannot speak until an API key is saved for {{provider}}.",
+      "missingApiKeyFiles": "File conversion cannot run until an API key is saved for {{provider}}.",
+      "configureApiKey": "Configure API key",
+      "checking": "Checking readiness for {{provider}}…",
+      "readyInteractiveWithVoice": "Ready: TTS will speak using {{provider}} ({{voice}}).",
+      "readyInteractive": "Ready: TTS will speak using {{provider}}.",
+      "readyFilesWithVoice": "Ready: File conversions will use {{provider}} ({{voice}}).",
+      "readyFiles": "Ready: File conversions will use {{provider}}."
     }
   },
   "hotkeySidebar": {
@@ -1740,6 +1793,25 @@
       "phoneticWarning": "Soundex is designed for English words and is used only when both words contain ASCII letters. Other scripts use exact and character-level matching. Similarity percentages are heuristic scores, not recognition probabilities.",
       "phoneticBoost": "Phonetic boost factor",
       "wordSimilarityThreshold": "Word match strictness"
+    },
+    "statusBanner": {
+      "disabledTitle": "Voice Commands disabled",
+      "disabledBody": "Voice Commands is turned off. Enable it below to run predefined scripts or AI-generated PowerShell commands by voice.",
+      "readyTitle": "Ready",
+      "checkingTitle": "Checking status",
+      "partialTitle": "LLM fallback needs setup",
+      "blockedTitle": "Setup needed",
+      "readyCommandsOnly": "Press {{shortcut}}: matches active voice commands ({{count}}), with LLM fallback off.",
+      "readyFallbackOnlyModel": "Press {{shortcut}}: no predefined commands are enabled; spoken requests go to {{provider}} ({{model}}).",
+      "readyFallbackOnlyProvider": "Press {{shortcut}}: no predefined commands are enabled; spoken requests go to {{provider}}.",
+      "readyWithFallbackModel": "Press {{shortcut}}: matches active voice commands ({{count}}); if none match, falls back to {{provider}} ({{model}}).",
+      "readyWithFallbackProvider": "Press {{shortcut}}: matches active voice commands ({{count}}); if none match, falls back to {{provider}}.",
+      "partialCommandsReady": "Press {{shortcut}}: active voice commands ({{count}}) will still run, but LLM fallback cannot generate commands yet.",
+      "missingShortcut": "No shortcut is assigned for Voice Commands.",
+      "assignShortcut": "Assign shortcut",
+      "nothingToRun": "No predefined commands are enabled and LLM fallback is off — pressing the shortcut will do nothing.",
+      "addCommand": "Add a command",
+      "enableFallback": "Enable LLM fallback"
     }
   },
   "onboarding": {
@@ -2207,7 +2279,13 @@
       "noResults": "No models match the current filters",
       "activeIndicator": "Filter Enabled",
       "scrollToFilter": "Filter is active — click to scroll to filter"
-    }
+    },
+    "remoteSetupNeeded": "Setup needed",
+    "remoteSetupNeededCodex": "Codex CLI is not configured or signed in. Configure it in Models.",
+    "remoteSetupNeededCustomUrl": "Custom API URL is missing or invalid. Configure it in Models.",
+    "remoteSetupNeededGeneric": "Remote provider setup is incomplete. Configure it in Models.",
+    "remoteNotReadyTooltip": "{{model}} — {{reason}}",
+    "remoteSetupActionTooltip": "{{reason}}\nClick to configure in Models > Remote API."
   },
   "settings": {
     "spokenLanguage": {
@@ -3855,8 +3933,12 @@
             "codexProfile": "Codex profile",
             "open_ai": "OpenAI API",
             "open_router": "OpenRouter API",
-            "available": "Configured",
+            "available": "Ready",
             "unavailable": "Unavailable",
+            "unavailableApiDisabled": "Disabled — turn on \"Allow API fallback routes\"",
+            "unavailableMissingApiKey": "Missing API key — add key below",
+            "unavailableNotSignedIn": "Not signed in to Codex",
+            "unavailableProfileMissing": "Profile folder unavailable",
             "checking": "Checking status…",
             "remaining": "Available again in {{time}}",
             "tryNow": "Try now",
@@ -3864,7 +3946,25 @@
             "limitReached": "Maximum of 12 fallback routes reached",
             "moveUp": "Move route up",
             "moveDown": "Move route down",
-            "remove": "Remove route"
+            "remove": "Remove route",
+            "summary": {
+              "checking": "Checking fallback status…",
+              "primaryPausedDirect": "Primary Codex is paused ({{time}} left). Right now, requests go directly to {{firstRoute}}.",
+              "primaryPausedDirectChain": "Primary Codex is paused ({{time}} left). Right now, requests go directly to {{firstRoute}} (then {{nextRoutes}} if it fails).",
+              "ready": "Requests go to your primary Codex profile first. If it hits a usage limit or fails, AivoRelay will automatically send the request to {{routes}}.",
+              "allPausedBefore": "Requests go only to your primary Codex profile right now — all fallback routes are paused (next available in {{time}}). If Codex hits a limit or fails, requests will fail until then, or open",
+              "allPausedAfter": "and click \"Try now\".",
+              "notActiveAddSavedKeyBefore": "Fallback is not active yet — if primary Codex hits a limit or fails, requests will stop instead of using {{routes}}. Open",
+              "notActiveAddSavedKeyAfter": "and add {{routes}} to the chain.",
+              "notReadyNeedKeyAndRouteBefore": "Fallback is not ready — if primary Codex hits a limit or fails, requests have nowhere to switch. Save an OpenAI or OpenRouter API key below, then open",
+              "notReadyNeedKeyAndRouteAfter": "and add it to the chain (or add another Codex profile).",
+              "noneConfiguredBefore": "No fallback configured — requests use only your primary Codex profile and will fail if it hits a limit or errors. Open",
+              "noneConfiguredAfter": "to add another Codex profile, or turn on \"Allow API fallback routes\" and add an API route.",
+              "notActiveToggleOff": "Fallback is off — if primary Codex hits a limit or fails, requests will not switch to {{routes}}. Turn on \"Allow API fallback routes\" above to enable it.",
+              "notReadyMissingKey": "Fallback is not ready — if primary Codex hits a limit or fails, requests cannot switch to {{routes}} without an API key. Save a key in API key management below.",
+              "notReadyUnavailableBefore": "Fallback is not ready — if primary Codex hits a limit or fails, there is no available backup route. Open",
+              "notReadyUnavailableAfter": "to fix or replace unavailable routes."
+            }
           },
           "prompt": {
             "title": "Astra system prompt",
@@ -4426,7 +4526,52 @@
         },
         "inherited": {
           "option": "Same as Post-Processing",
-          "notSet": "Not set"
+          "notSet": "Not set",
+          "checking": "Checking…",
+          "reasons": {
+            "missingProvider": "No provider selected",
+            "missingBaseUrl": "Missing Base URL",
+            "missingApiKey": "Missing API key",
+            "missingModel": "No model selected",
+            "cliDisabled": "CLI disabled in Debug settings",
+            "cliUnavailable": "CLI provider unavailable",
+            "cliChecking": "Checking CLI…",
+            "cliNotFound": "CLI not found",
+            "cliNotRunnable": "CLI cannot start",
+            "cliNotSignedIn": "Sign in required",
+            "cliVersionTooOld": "CLI update required",
+            "cliProfileUnavailable": "Profile folder unavailable"
+          },
+          "blockers": {
+            "missingProviderInherited": "No LLM provider is selected in LLM Post Processing.",
+            "missingProviderOwn": "No LLM provider is selected.",
+            "missingBaseUrlInherited": "{{provider}} is missing a Base URL in LLM Post Processing.",
+            "missingBaseUrlOwn": "{{provider}} is missing a Base URL.",
+            "missingApiKeyInherited": "{{provider}} is missing an API key in LLM Post Processing.",
+            "missingApiKeyOwn": "{{provider}} is missing an API key.",
+            "missingModelInherited": "No model is selected for {{provider}} in LLM Post Processing.",
+            "missingModelOwn": "No model is selected for {{provider}}.",
+            "cliDisabled": "The inherited CLI provider is disabled in Debug settings.",
+            "cliUnavailable": "The inherited CLI provider is currently unavailable in LLM Post Processing.",
+            "cliNotFound": "{{provider}} CLI was not found. Install it or choose its executable in LLM Post Processing.",
+            "cliNotRunnable": "{{provider}} CLI could not start. Check its executable in LLM Post Processing.",
+            "cliNotSignedIn": "{{provider}} CLI is not signed in. Sign in and recheck it in LLM Post Processing.",
+            "cliVersionTooOld": "{{provider}} CLI is outdated. Update it and recheck in LLM Post Processing.",
+            "cliProfileUnavailable": "{{provider}} CLI profile folder is unavailable. Check it in LLM Post Processing.",
+            "cliChecking": "Checking {{provider}} CLI status in LLM Post Processing…",
+            "checkingLlm": "Checking LLM configuration…"
+          },
+          "actions": {
+            "openDebug": "Open Debug settings",
+            "openPostProcessing": "Open LLM Post Processing",
+            "addApiKeyInherited": "Add API key in Post Processing",
+            "selectModelInherited": "Select model in Post Processing",
+            "setBaseUrlInherited": "Set Base URL in Post Processing",
+            "addApiKeyOwn": "Add API key",
+            "selectModelOwn": "Select model",
+            "setBaseUrlOwn": "Set Base URL",
+            "configureProviderOwn": "Configure LLM provider"
+          }
         },
         "appleIntelligence": {
           "title": "Apple Intelligence",
@@ -4588,6 +4733,38 @@
             "title": "Status",
             "tooltip": "Whether the request succeeded or returned an error. Click a row to inspect the prompt, response, or error."
           }
+        }
+      },
+      "statusBanner": {
+        "blockedRealtimeTitle": "Unavailable during direct live output",
+        "offTitle": "Post-processing is off",
+        "offGlobalBody": "LLM post-processing is currently off for dictation. Transcripts will be inserted as-is. <toggle>Enable it below</toggle> — <aiReplace>AI Replace</aiReplace> and <voiceCommands>Voice Commands</voiceCommands> can still use the LLM provider configured below.",
+        "offProfileBody": "LLM post-processing is currently off for profile <profile>«{{profile}}»</profile>. Transcripts will be inserted as-is. <toggle>Enable it below</toggle> — <aiReplace>AI Replace</aiReplace> and <voiceCommands>Voice Commands</voiceCommands> can still use the LLM provider configured below.",
+        "checkingTitle": "Checking post-processing configuration…",
+        "checkingBody": "Verifying provider credentials and readiness.",
+        "blockedTitle": "Post-processing is on, but won't run yet",
+        "readyTitle": "Post-processing is ready",
+        "readyGlobalBody": "After each recording, transcript text will be processed by {{provider}} using prompt «{{prompt}}».",
+        "readyProfileBody": "For profile <profile>«{{profile}}»</profile>, transcript text after each recording will be processed by {{provider}} using prompt «{{prompt}}».",
+        "readyProfileCustomPromptBody": "For profile <profile>«{{profile}}»</profile>, transcript text after each recording will be processed by {{provider}} using the profile's custom prompt.",
+        "blockers": {
+          "cliDisabled": "The selected CLI provider ({{provider}}) is disabled in experimental settings. Enable it in <debug>Debug settings</debug> or <provider>choose another provider</provider>.",
+          "cliUnavailable": "The selected CLI provider ({{provider}}) is unavailable in this configuration. <provider>Choose another provider</provider>.",
+          "noProvider": "No LLM provider is selected. <provider>Choose a provider</provider>.",
+          "cliProfileUnavailable": "{{provider}} cannot run because its profile folder is unavailable. <cli>Check CLI settings</cli>.",
+          "cliNotFound": "{{provider}} cannot run because the CLI executable was not found. <cli>Install or select the CLI</cli>.",
+          "cliNotRunnable": "{{provider}} cannot run because the CLI executable could not be verified. <cli>Check CLI settings</cli>.",
+          "cliNotSignedIn": "{{provider}} cannot run until you sign in to the CLI. <cli>Open CLI status</cli>.",
+          "cliVersionTooOld": "{{provider}} cannot run because the installed CLI version is too old. <cli>Update the CLI</cli>.",
+          "missingBaseUrl": "No Base URL is configured for the Custom provider, so post-processing will fail. <baseUrl>Set Base URL</baseUrl>.",
+          "missingApiKey": "No API key is configured for {{provider}}, so post-processing will fail. <apiKey>Add API key</apiKey>.",
+          "missingModel": "No model is selected for {{provider}}, so post-processing will be skipped. <model>Select a model</model>.",
+          "missingPrompt": "No post-processing prompt is selected, so post-processing will be skipped. <prompts>Select a prompt</prompts>.",
+          "emptyPrompt": "The selected prompt «{{prompt}}» is empty, so post-processing will be skipped. <prompts>Edit the prompt</prompts>."
+        },
+        "warnings": {
+          "cliFallbackMissingKey": "CLI API fallback is set to {{provider}}, which has no API key — fallback will fail if the CLI errors. <fallback>Review fallback settings</fallback>.",
+          "cliFallbackMissingBaseUrl": "CLI API fallback is set to Custom, which has no Base URL configured. <fallback>Review fallback settings</fallback>."
         }
       }
     },
@@ -5152,15 +5329,19 @@
         },
         "server": {
           "title": "Enable the connector server",
-          "detail": "This turns on the local endpoint the browser extension talks to."
+          "detail": "This turns on the local endpoint the browser extension talks to.",
+          "action": "Go to server toggle"
         },
         "export": {
           "title": "Choose where to export the extension",
-          "detail": "Export once, then load that unpacked folder in your browser."
+          "detail": "Export once, then load that unpacked folder in your browser.",
+          "actionTitle": "Export the browser extension",
+          "action": "Go to export"
         },
         "connected": {
           "title": "Confirm the extension has connected at least once",
-          "detail": "A recent poll confirms the browser side can reach AivoRelay successfully."
+          "detail": "A recent poll confirms the browser side can reach AivoRelay successfully.",
+          "action": "Check status"
         }
       },
       "help": {
@@ -5402,6 +5583,20 @@
             "description": "Optional instruction prepended to your selection (format: SYSTEM:\\n[Prompt]\\n\\n[Selection]). Leave empty to send only the text."
           }
         }
+      },
+      "blocker": {
+        "ready": "Ready — the Browser Connector server is running and the extension is connected.",
+        "featureReady": "Ready — the extension is connected and this shortcut will work right away.",
+        "serverOff": "Won't work yet — the Browser Connector server is turned off.",
+        "serverError": "Won't work yet — the Browser Connector server failed to start.",
+        "serverStarting": "Won't work yet — the Browser Connector server is starting up.",
+        "extensionOffline": "Won't work yet — the server is running, but the browser extension is not connected.",
+        "actions": {
+          "goToServer": "Go to server toggle",
+          "goToConnectionSettings": "Connection settings",
+          "checkStatus": "Check status",
+          "openSetupSteps": "Setup steps"
+        }
       }
     },
     "aiReplace": {
@@ -5523,6 +5718,15 @@
           "label": "Attempt Restore On Error",
           "description": "Best-effort: if AI Replace fails or is cancelled after cutting selection, try to paste the original text back."
         }
+      },
+      "statusBanner": {
+        "readyTitle": "Ready",
+        "checkingTitle": "Checking status",
+        "blockedTitle": "Setup needed",
+        "readyWithModel": "Press {{shortcut}} on selected text to send it to {{provider}} ({{model}}).",
+        "readyWithoutModel": "Press {{shortcut}} on selected text to send it to {{provider}}.",
+        "missingShortcut": "No shortcut is assigned for AI Replace.",
+        "assignShortcut": "Assign shortcut"
       }
     },
     "extendedThinking": {
@@ -5611,7 +5815,12 @@
     "vramTooltipAppBudget": "AivoRelay budget: {{budget}} GB (budget available to this process)",
     "vramTooltipAppFree": "AivoRelay free: {{free}} GB (budget minus current process usage)",
     "vramTooltipSystemUsed": "System used: {{used}} GB (all processes on this GPU)",
-    "vramTooltipSystemFree": "System free: {{free}} / {{total}} GB (total is physical VRAM)"
+    "vramTooltipSystemFree": "System free: {{free}} / {{total}} GB (total is physical VRAM)",
+    "cpuWarning": {
+      "whisperAutoFallback": "Whisper backend is running on CPU because GPU acceleration is unavailable on this device.",
+      "clickToOpen": "Click to open Acceleration settings.",
+      "ariaLabel": "CPU acceleration warning. Open Acceleration settings."
+    }
   },
   "common": {
     "ok": "OK",
@@ -5742,54 +5951,59 @@
     "retryShortcutTooltip": "Press {{shortcut}} to retry without moving focus.",
     "retryShortcutUnavailableTooltip": "Use the Repaste Last shortcut to retry without moving focus.",
     "errors": {
+      "openSettings": "Open settings",
+      "sendSelectedText": {
+        "title": "Send selected text failed",
+        "hint": "The full error is available from Copy and <openSettings>History</openSettings>."
+      },
       "auth": {
         "title": "Check API key",
-        "hint": "Open Settings and verify the API key for this provider."
+        "hint": "Open <openSettings>Settings</openSettings> and verify the API key for this provider."
       },
       "aiReplace": {
         "authTitle": "LLM API key required",
-        "inheritedAuthHint": "Add the inherited API key in LLM Post Processing settings.",
-        "separateAuthHint": "Add the API key in AI Replace settings.",
+        "inheritedAuthHint": "Add the inherited API key in <openSettings>LLM Post Processing settings</openSettings>.",
+        "separateAuthHint": "Add the API key in <openSettings>AI Replace settings</openSettings>.",
         "badRequestTitle": "LLM request rejected",
-        "inheritedBadRequestHint": "Check the inherited provider and model in LLM Post Processing settings.",
-        "separateBadRequestHint": "Check the provider and model in AI Replace settings.",
+        "inheritedBadRequestHint": "Check the inherited provider and model in <openSettings>LLM Post Processing settings</openSettings>.",
+        "separateBadRequestHint": "Check the provider and model in <openSettings>AI Replace settings</openSettings>.",
         "genericTitle": "AI Replace failed",
-        "genericHint": "Try again. Hover over this error for technical details.",
+        "genericHint": "Try again. Hover for details or <openSettings>check the logs</openSettings>.",
         "inheritedConfigurationTooltip": "AI Replace uses Same as Post-Processing. Configure its LLM provider, model, and API key in Settings → LLM Post Processing → API Configuration.",
         "separateConfigurationTooltip": "AI Replace uses separate LLM settings. Configure its provider, model, and API key in Settings → AI Replace → AI Replace (Text Selection)."
       },
       "rateLimited": {
         "title": "Rate limit reached",
-        "hint": "Wait a moment and try again."
+        "hint": "Wait a moment and try again, or check <openSettings>provider settings</openSettings>."
       },
       "billing": {
         "title": "Billing required",
-        "hint": "Check provider balance, quota, or subscription."
+        "hint": "Check provider balance, quota, subscription, or <openSettings>provider settings</openSettings>."
       },
       "badRequest": {
         "title": "Request rejected",
-        "hint": "Check model, server URL, or provider settings."
+        "hint": "Check model, server URL, or <openSettings>provider settings</openSettings>."
       },
       "tlsCertificate": {
         "title": "Certificate error",
-        "hint": "Check the HTTPS certificate or use a trusted server URL."
+        "hint": "Check the HTTPS certificate or use a trusted <openSettings>server URL</openSettings>."
       },
       "tlsHandshake": {
         "connectTitle": "Secure connection failed",
-        "connectHint": "Check server URL, proxy, VPN, or TLS settings.",
+        "connectHint": "Check <openSettings>server URL</openSettings>, proxy, VPN, or TLS settings.",
         "title": "Connection lost",
         "hint": "The live session stopped. Check internet and start again."
       },
       "timeout": {
         "connectTitle": "Server took too long",
-        "connectHint": "Check internet or server URL and try again.",
+        "connectHint": "Check internet or <openSettings>server URL</openSettings> and try again.",
         "title": "Request timed out",
         "hint": "Try again when the connection is stable."
       },
       "network": {
         "connectTitle": "Can't reach server",
         "title": "Connection lost",
-        "hint": "Check internet, VPN, or server URL and try again.",
+        "hint": "Check internet, VPN, or <openSettings>server URL</openSettings> and try again.",
         "streamHint": "The live session stopped. Check internet and start again."
       },
       "server": {
@@ -5798,15 +6012,15 @@
       },
       "parse": {
         "title": "Bad server response",
-        "hint": "Try again or check provider compatibility settings."
+        "hint": "Try again or check <openSettings>provider compatibility settings</openSettings>."
       },
       "extensionOffline": {
         "title": "Extension offline",
-        "hint": "Reconnect the browser extension and try again."
+        "hint": "Reconnect the <openSettings>browser extension</openSettings> and try again."
       },
       "microphone": {
         "title": "Microphone unavailable",
-        "hint": "Check mic access, selected device, or other apps using it."
+        "hint": "Check mic access, <openSettings>selected device</openSettings>, or other apps using it."
       },
       "elevenLabsZeroRetention": {
         "title": "ElevenLabs rejected Zero Retention",
@@ -5814,7 +6028,7 @@
       },
       "unknown": {
         "title": "Transcription failed",
-        "hint": "Try again. If it keeps happening, check the logs."
+        "hint": "Try again. If it keeps happening, <openSettings>check the logs</openSettings>."
       },
       "noText": {
         "title": "No transcription received",

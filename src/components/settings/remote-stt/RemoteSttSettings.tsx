@@ -230,7 +230,12 @@ function AstraFallbackRules() {
   const [profiles, setProfiles] = useState<string[]>([]);
   const [profilesReady, setProfilesReady] = useState(false);
   const [statuses, setStatuses] = useState<AstraFallbackStatusValue[]>([]);
+  const [statusesLoaded, setStatusesLoaded] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const statusRequestSeqRef = useRef(0);
+  const mountedRef = useRef(true);
   const [primaryHoursDraft, setPrimaryHoursDraft] = useState(String(globalCooldownHours));
   const [chainTimeoutDraft, setChainTimeoutDraft] = useState(String(globalChainTimeoutMinutes));
   const [stepHoursDrafts, setStepHoursDrafts] = useState<Record<string, string>>({});
@@ -255,7 +260,12 @@ function AstraFallbackRules() {
 
   useEffect(() => {
     void refreshApiKeys();
-    const refresh = () => { void refreshApiKeys(); };
+    const refresh = () => {
+      void refreshApiKeys();
+      if (!savingRef.current) {
+        void fetchLatestStatuses();
+      }
+    };
     window.addEventListener("astra-fallback-key-change", refresh);
     return () => window.removeEventListener("astra-fallback-key-change", refresh);
   }, []);
@@ -273,22 +283,41 @@ function AstraFallbackRules() {
     return () => { disposed = true; };
   }, [primaryProfileSelection, primaryCliPath]);
 
+  const fetchLatestStatuses = async () => {
+    const seq = ++statusRequestSeqRef.current;
+    try {
+      const value = await invoke<AstraFallbackStatusValue[]>("get_astra_fallback_status");
+      if (mountedRef.current && statusRequestSeqRef.current === seq) {
+        setStatuses(value);
+        setStatusesLoaded(true);
+      }
+    } catch {
+      if (mountedRef.current && statusRequestSeqRef.current === seq) {
+        setStatuses([]);
+        setStatusesLoaded(true);
+      }
+    }
+  };
+
   useEffect(() => {
-    let disposed = false;
-    const refresh = () => {
-      void invoke<AstraFallbackStatusValue[]>("get_astra_fallback_status").then(value => {
-        if (!disposed) setStatuses(value);
-      }).catch(() => {
-        if (!disposed) setStatuses([]);
-      });
-    };
-    refresh();
-    const timer = window.setInterval(refresh, 1_000);
+    mountedRef.current = true;
+    void fetchLatestStatuses();
+    const timer = window.setInterval(() => {
+      if (!savingRef.current) {
+        void fetchLatestStatuses();
+      }
+    }, 1_000);
     return () => {
-      disposed = true;
+      mountedRef.current = false;
       window.clearInterval(timer);
     };
   }, []);
+
+  useEffect(() => {
+    if (!savingRef.current) {
+      void fetchLatestStatuses();
+    }
+  }, [apiFallbackEnabled]);
 
   useEffect(() => setPrimaryHoursDraft(String(globalCooldownHours)), [globalCooldownHours]);
   useEffect(() => setChainTimeoutDraft(String(globalChainTimeoutMinutes)), [globalChainTimeoutMinutes]);
@@ -304,15 +333,22 @@ function AstraFallbackRules() {
 
   const saveChain = async (chain: AstraFallbackStepValue[]) => {
     if (saving || !chainReady) return;
+    savingRef.current = true;
     setSaving(true);
+    // Invalidate any in-flight poll and clear stale rows before mutating the chain.
+    statusRequestSeqRef.current += 1;
+    setStatuses([]);
     try {
       await invoke("change_astra_fallback_chain_setting", { chain });
       await refreshSettings();
+      await fetchLatestStatuses();
       setStepHoursDrafts({});
     } catch (error) {
       setStepHoursDrafts({});
+      await fetchLatestStatuses();
       toast.error(String(error));
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -389,30 +425,206 @@ function AstraFallbackRules() {
   const resetCooldown = async (status: AstraFallbackStatusValue) => {
     try {
       await invoke("reset_astra_fallback_cooldown", { stepId: status.step_id });
-      const latest = await invoke<AstraFallbackStatusValue[]>("get_astra_fallback_status");
-      setStatuses(latest);
+      await fetchLatestStatuses();
     } catch (error) {
       toast.error(String(error));
     }
+  };
+
+  const unavailableSummary = (status: AstraFallbackStatusValue) => {
+    const isApi = status.kind === "open_ai" || status.kind === "open_router";
+    if (isApi && status.reason === "disabled") return t(prefix + ".unavailableApiDisabled");
+    if (isApi && status.reason === "not_found") return t(prefix + ".unavailableMissingApiKey");
+    if (status.reason === "found_not_signed_in") return t(prefix + ".unavailableNotSignedIn");
+    if (status.reason === "profile_unavailable") return t(prefix + ".unavailableProfileMissing");
+    return t(prefix + ".unavailable");
   };
 
   const statusSummary = (status: AstraFallbackStatusValue | undefined) => {
     if (!status) return t(prefix + ".checking");
     const remaining = status.remaining_ms ?? 0;
     if (!status.available) {
+      const reasonText = unavailableSummary(status);
       return remaining > 0
-        ? `${t(prefix + ".unavailable")} · ${t(prefix + ".remaining", { time: formatFallbackRemaining(remaining) })}`
-        : t(prefix + ".unavailable");
+        ? `${reasonText} · ${t(prefix + ".remaining", { time: formatFallbackRemaining(remaining) })}`
+        : reasonText;
     }
     if (remaining > 0) {
       return t(prefix + ".remaining", { time: formatFallbackRemaining(remaining) });
     }
     return t(prefix + ".available");
   };
-  const primaryStatus = statuses[0];
+  const primaryStatus = statuses.find(status => status.kind === "primary_codex");
+  const openAiStatus = statuses.find(
+    status => status.step_id === "api-openai" || status.kind === "open_ai",
+  );
+  const openRouterStatus = statuses.find(
+    status => status.step_id === "api-openrouter" || status.kind === "open_router",
+  );
+  const codexProfileStatuses = statuses.filter(status => status.kind === "codex_profile");
+  const resolveStepStatus = (step: AstraFallbackStepValue, index: number) => {
+    if (step.route.type === "open_ai") return openAiStatus;
+    if (step.route.type === "open_router") return openRouterStatus;
+    const codexIndex = visibleChain
+      .slice(0, index)
+      .filter(candidate => candidate.route.type === "codex_profile").length;
+    return codexProfileStatuses[codexIndex];
+  };
+  const stepStates = visibleChain.map((step, index) => ({
+    step,
+    label: fallbackRouteLabel(step.route, key => String(t(key))),
+    status: resolveStepStatus(step, index),
+  }));
+  const savedApiRouteLabels = [
+    apiKeys?.openai ? String(t(prefix + ".open_ai")) : null,
+    apiKeys?.openrouter ? String(t(prefix + ".open_router")) : null,
+  ].filter((label): label is string => Boolean(label));
+
+  const renderFallbackStatusBanner = () => {
+    const openRulesButton = (
+      <button
+        type="button"
+        className="font-medium underline decoration-current/60 underline-offset-2 hover:decoration-current"
+        onClick={() => setRulesOpen(true)}
+      >
+        {t(prefix + ".title")}
+      </button>
+    );
+
+    if (visibleChain.length === 0) {
+      if (apiFallbackEnabled) {
+        if (apiKeys === undefined && !apiKeysCheckFailed) {
+          return (
+            <p role="status" className="mx-4 mb-1 text-xs text-text/70">
+              {t(prefix + ".summary.checking")}
+            </p>
+          );
+        }
+        if (savedApiRouteLabels.length > 0) {
+          const routes = savedApiRouteLabels.join(", ");
+          return (
+            <p role="status" className="mx-4 mb-1 text-xs text-amber-500">
+              {t(prefix + ".summary.notActiveAddSavedKeyBefore", { routes })}{" "}
+              {openRulesButton}{" "}
+              {t(prefix + ".summary.notActiveAddSavedKeyAfter", { routes })}
+            </p>
+          );
+        }
+        return (
+          <p role="status" className="mx-4 mb-1 text-xs text-amber-500">
+            {t(prefix + ".summary.notReadyNeedKeyAndRouteBefore")}{" "}
+            {openRulesButton}{" "}
+            {t(prefix + ".summary.notReadyNeedKeyAndRouteAfter")}
+          </p>
+        );
+      }
+      return (
+        <p role="status" className="mx-4 mb-1 text-xs text-text/70">
+          {t(prefix + ".summary.noneConfiguredBefore")}{" "}
+          {openRulesButton}{" "}
+          {t(prefix + ".summary.noneConfiguredAfter")}
+        </p>
+      );
+    }
+
+    if (!statusesLoaded || saving || stepStates.some(item => !item.status)) {
+      return (
+        <p role="status" className="mx-4 mb-1 text-xs text-text/70">
+          {t(prefix + ".summary.checking")}
+        </p>
+      );
+    }
+
+    const availableSteps = stepStates.filter(item => item.status?.available);
+    const readyNowSteps = availableSteps.filter(item => (item.status?.remaining_ms ?? 0) === 0);
+    const pausedSteps = availableSteps.filter(item => (item.status?.remaining_ms ?? 0) > 0);
+
+    if (readyNowSteps.length > 0) {
+      const primaryRemaining = primaryStatus?.remaining_ms ?? 0;
+      if (primaryRemaining > 0) {
+        const [firstStep, ...restSteps] = readyNowSteps;
+        return (
+          <p role="status" className="mx-4 mb-1 text-xs font-medium text-emerald-400">
+            {restSteps.length === 0
+              ? t(prefix + ".summary.primaryPausedDirect", {
+                  time: formatFallbackRemaining(primaryRemaining),
+                  firstRoute: firstStep.label,
+                })
+              : t(prefix + ".summary.primaryPausedDirectChain", {
+                  time: formatFallbackRemaining(primaryRemaining),
+                  firstRoute: firstStep.label,
+                  nextRoutes: restSteps.map(item => item.label).join(" → "),
+                })}
+          </p>
+        );
+      }
+      return (
+        <p role="status" className="mx-4 mb-1 text-xs font-medium text-emerald-400">
+          {t(prefix + ".summary.ready", {
+            routes: readyNowSteps.map(item => item.label).join(" → "),
+          })}
+        </p>
+      );
+    }
+
+    if (pausedSteps.length > 0) {
+      const nextRemaining = Math.min(
+        ...pausedSteps.map(item => item.status?.remaining_ms ?? Number.MAX_SAFE_INTEGER),
+      );
+      return (
+        <p role="status" className="mx-4 mb-1 text-xs text-amber-500">
+          {t(prefix + ".summary.allPausedBefore", {
+            time: formatFallbackRemaining(nextRemaining),
+          })}{" "}
+          {openRulesButton}{" "}
+          {t(prefix + ".summary.allPausedAfter")}
+        </p>
+      );
+    }
+
+    const disabledApiSteps = stepStates.filter(
+      item =>
+        (item.step.route.type === "open_ai" || item.step.route.type === "open_router")
+        && item.status?.reason === "disabled",
+    );
+    if (disabledApiSteps.length > 0) {
+      return (
+        <p role="status" className="mx-4 mb-1 text-xs text-amber-500">
+          {t(prefix + ".summary.notActiveToggleOff", {
+            routes: disabledApiSteps.map(item => item.label).join(", "),
+          })}
+        </p>
+      );
+    }
+
+    const missingKeyApiSteps = stepStates.filter(
+      item =>
+        (item.step.route.type === "open_ai" || item.step.route.type === "open_router")
+        && item.status?.reason === "not_found",
+    );
+    if (missingKeyApiSteps.length > 0) {
+      return (
+        <p role="status" className="mx-4 mb-1 text-xs text-amber-500">
+          {t(prefix + ".summary.notReadyMissingKey", {
+            routes: missingKeyApiSteps.map(item => item.label).join(", "),
+          })}
+        </p>
+      );
+    }
+
+    return (
+      <p role="status" className="mx-4 mb-1 text-xs text-amber-500">
+        {t(prefix + ".summary.notReadyUnavailableBefore")}{" "}
+        {openRulesButton}{" "}
+        {t(prefix + ".summary.notReadyUnavailableAfter")}
+      </p>
+    );
+  };
 
   return (
-    <SttDetails label={t(prefix + ".title")}>
+    <>
+      {renderFallbackStatusBanner()}
+      <SttDetails label={t(prefix + ".title")} open={rulesOpen} onToggle={setRulesOpen}>
       <div className="mx-4 mb-3 space-y-3 rounded-lg border border-mid-gray/30 p-3 text-sm">
         <p className="text-xs text-text/70">{t(prefix + ".description")}</p>
         {apiKeysCheckFailed && (
@@ -432,7 +644,7 @@ function AstraFallbackRules() {
           </label>
           <span className="text-xs text-text/70">{statusSummary(primaryStatus)}</span>
           {(primaryStatus?.remaining_ms ?? 0) > 0 && (
-            <Button size="sm" variant="ghost" onClick={() => primaryStatus && void resetCooldown(primaryStatus)}>
+            <Button size="sm" variant="ghost" disabled={saving} onClick={() => primaryStatus && void resetCooldown(primaryStatus)}>
               {t(prefix + ".tryNow")}
             </Button>
           )}
@@ -452,10 +664,10 @@ function AstraFallbackRules() {
         <ol className="space-y-2">
           <li className="flex flex-wrap items-center gap-2 rounded-md bg-mid-gray/5 px-2 py-2">
             <span className="font-medium">1. {t(prefix + ".primary")}</span>
-            <span className="text-xs text-text/70">{statusSummary(statuses[0])}</span>
+            <span className="text-xs text-text/70">{statusSummary(primaryStatus)}</span>
           </li>
           {visibleChain.map((step, index) => {
-            const routeStatus = statuses[index + 1];
+            const routeStatus = resolveStepStatus(step, index);
             const routeKey = fallbackRouteKey(step.route);
             const hours = stepHoursDrafts[routeKey] ?? String(step.cooldown_hours);
             return (
@@ -517,6 +729,7 @@ function AstraFallbackRules() {
         </label>
       </div>
     </SttDetails>
+    </>
   );
 }
 

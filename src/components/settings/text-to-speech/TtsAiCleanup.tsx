@@ -1,4 +1,4 @@
-import { Loader2, Plus, RefreshCcw, Trash2 } from "lucide-react";
+import { AlertTriangle, Loader2, Plus, RefreshCcw, Trash2 } from "lucide-react";
 import React, {
   useCallback,
   useEffect,
@@ -9,6 +9,8 @@ import React, {
 import { useTranslation } from "react-i18next";
 
 import { commands } from "@/bindings";
+import { navigateToSettingsAnchor } from "@/lib/anchorNavigation";
+import { useNavigationStore } from "@/stores/navigationStore";
 import { ApiKeyEditor, StoredApiKeyDisplay } from "../ApiKeyControls";
 import { ModelSelect } from "../PostProcessingSettingsApi/ModelSelect";
 import { TtsHelpDisclosure } from "./TtsHelpDisclosure";
@@ -185,6 +187,7 @@ export const TtsAiCleanup: React.FC<TtsAiCleanupProps> = ({
   const [benchmarkBusy, setBenchmarkBusy] = useState(false);
   const [hasSeparateKey, setHasSeparateKey] = useState(false);
   const [hasSharedKey, setHasSharedKey] = useState(false);
+  const [keyStatusLoaded, setKeyStatusLoaded] = useState(false);
   const [keyBusy, setKeyBusy] = useState(false);
   const [keyDraft, setKeyDraft] = useState("");
   const [editingKey, setEditingKey] = useState(false);
@@ -224,6 +227,50 @@ export const TtsAiCleanup: React.FC<TtsAiCleanupProps> = ({
   const providerDocumentationUrl =
     LLM_PROVIDER_DOCUMENTATION[value.provider_id];
 
+  const openPostProcessingApiSettings = useCallback(() => {
+    navigateToSettingsAnchor({
+      activateSection: () =>
+        useNavigationStore.getState().setSection("postprocessing"),
+      targetId: "settings-postprocess-api",
+      readyId: "settings-section-postprocessing",
+      fallbackId: "settings-section-postprocessing",
+      block: "center",
+    });
+  }, []);
+
+  const missingRequiredKey =
+    value.provider_id !== "custom" &&
+    keyStatusLoaded &&
+    !keyBusy &&
+    !effectiveKeyAvailable;
+  const missingModel = !value.model.trim();
+  const collapsedWarningMessage =
+    enabled && (missingRequiredKey || missingModel)
+      ? missingRequiredKey && missingModel
+        ? t("textToSpeech.aiCleanup.collapsedWarningKeyAndModel", {
+            provider: providerLabel,
+            defaultValue:
+              "AI cleanup is enabled, but {{provider}} is missing an API key and no model is selected. Cleanup will not run until both are configured.",
+          })
+        : missingRequiredKey
+          ? value.key_source === "shared"
+            ? t("textToSpeech.aiCleanup.collapsedWarningSharedKeyMissing", {
+                provider: providerLabel,
+                defaultValue:
+                  "AI cleanup is enabled, but no shared API key is saved for {{provider}}. Cleanup will not run until a key is configured.",
+              })
+            : t("textToSpeech.aiCleanup.collapsedWarningSeparateKeyMissing", {
+                provider: providerLabel,
+                defaultValue:
+                  "AI cleanup is enabled, but no separate API key is saved for {{provider}}. Cleanup will not run until a key is saved.",
+              })
+          : t("textToSpeech.aiCleanup.collapsedWarningModelMissing", {
+              provider: providerLabel,
+              defaultValue:
+                "AI cleanup is enabled, but no model is selected for {{provider}}. Cleanup will not run until a model is set.",
+            })
+      : null;
+
   const patch = useCallback(
     (partial: Partial<TtsLlmPreprocessingSettings>, field: string) =>
       onChange(partial, field),
@@ -235,6 +282,7 @@ export const TtsAiCleanup: React.FC<TtsAiCleanupProps> = ({
     const generation = ++keyStatusGenerationRef.current;
     const providerId = value.provider_id;
     setKeyBusy(true);
+    setKeyStatusLoaded(false);
     try {
       const [separate, shared] = await Promise.all([
         commands.ttsLlmHasApiKey(providerId),
@@ -250,8 +298,10 @@ export const TtsAiCleanup: React.FC<TtsAiCleanupProps> = ({
       }
       setHasSeparateKey(separate.data);
       setHasSharedKey(shared.data);
+      setKeyStatusLoaded(true);
     } catch (caught) {
       if (generation !== keyStatusGenerationRef.current) return;
+      setKeyStatusLoaded(false);
       setError(errorMessage(caught));
     } finally {
       if (generation === keyStatusGenerationRef.current) {
@@ -424,8 +474,9 @@ export const TtsAiCleanup: React.FC<TtsAiCleanupProps> = ({
   };
 
   return (
-    <SettingsGroup
-      id={`tts-${mode}-ai-cleanup`}
+    <div>
+      <SettingsGroup
+        id={`tts-${mode}-ai-cleanup`}
       title={t("textToSpeech.aiCleanup.title", "AI text cleanup")}
       description={t(
         "textToSpeech.aiCleanup.description",
@@ -530,6 +581,7 @@ export const TtsAiCleanup: React.FC<TtsAiCleanupProps> = ({
             if (!providerId) return;
             keyStatusGenerationRef.current += 1;
             modelsGenerationRef.current += 1;
+            setKeyStatusLoaded(false);
             setKeyBusy(true);
             setModelsBusy(false);
             setModels([]);
@@ -584,10 +636,18 @@ export const TtsAiCleanup: React.FC<TtsAiCleanupProps> = ({
         <SettingContainer
           grouped
           title={t("textToSpeech.aiCleanup.sharedKeyStatus", "Shared key")}
-          description={t(
-            "textToSpeech.aiCleanup.sharedKeyStatusDescription",
-            "Manage this credential on the LLM Post Processing page.",
-          )}
+          description={
+            <button
+              type="button"
+              onClick={openPostProcessingApiSettings}
+              className="rounded text-left text-[#d7b9ff] underline decoration-[#d7b9ff]/60 underline-offset-2 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff4d8d]/60"
+            >
+              {t("textToSpeech.aiCleanup.sharedKeyStatusDescription", {
+                defaultValue:
+                  "Manage this credential on the LLM Post Processing page.",
+              })}
+            </button>
+          }
         >
           <span
             className={`text-sm ${
@@ -1118,6 +1178,55 @@ export const TtsAiCleanup: React.FC<TtsAiCleanupProps> = ({
         cancelText={t("common.cancel")}
         variant="danger"
       />
-    </SettingsGroup>
+      </SettingsGroup>
+      {value.section_collapsed && collapsedWarningMessage && (
+        <div
+          role="alert"
+          className="mt-2 flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-amber-400/35 bg-amber-400/10 px-3.5 py-2.5 text-xs leading-relaxed text-amber-100"
+        >
+          <div className="flex min-w-0 flex-1 items-start gap-2">
+            <AlertTriangle
+              className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300"
+              aria-hidden="true"
+            />
+            <div className="min-w-0 flex-1">
+              <span className="mr-2 inline-flex items-center rounded border border-amber-300/40 bg-amber-300/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-200">
+                {t("textToSpeech.aiCleanup.collapsedWarningBadge", {
+                  defaultValue: "Setup incomplete",
+                })}
+              </span>
+              <span>{collapsedWarningMessage}</span>
+            </div>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {missingRequiredKey && value.key_source === "shared" && (
+              <button
+                type="button"
+                onClick={openPostProcessingApiSettings}
+                className="rounded-md border border-amber-300/40 bg-amber-300/15 px-2.5 py-1 text-xs font-semibold text-amber-100 transition-colors hover:bg-amber-300/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
+              >
+                {t("textToSpeech.aiCleanup.openPostProcessingAction", {
+                  defaultValue: "Open LLM Post Processing",
+                })}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() =>
+                void patch(
+                  { section_collapsed: false },
+                  "llm_preprocessing.section_collapsed",
+                )
+              }
+              className="rounded-md border border-white/15 bg-white/[0.06] px-2.5 py-1 text-xs font-semibold text-amber-50 transition-colors hover:bg-white/[0.12] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
+            >
+              {t("textToSpeech.aiCleanup.collapsedWarningExpandAction", {
+                defaultValue: "Expand to configure",
+              })}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 };

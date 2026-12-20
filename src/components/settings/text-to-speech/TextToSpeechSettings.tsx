@@ -33,7 +33,10 @@ import { scrollAndFocusAnchor } from "@/lib/anchorNavigation";
 import { getShortcutAnchorId } from "@/lib/shortcutAnchors";
 import { ApiKeyEditor, StoredApiKeyDisplay } from "../ApiKeyControls";
 import { HandyShortcut } from "../HandyShortcut";
-import { TtsFolderAutomation } from "./TtsFolderAutomation";
+import {
+  TtsFolderAutomation,
+  type TtsFolderProviderNotReadyReason,
+} from "./TtsFolderAutomation";
 import { TtsBatchConversion } from "./TtsBatchConversion";
 import { TtsBetaBanner } from "./TtsBetaBanner";
 import { TtsHelpDisclosure } from "./TtsHelpDisclosure";
@@ -3397,6 +3400,214 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
     (keySource === "separate"
       ? !hasSeparateKey
       : keyStatusLoaded && !hasEffectiveKey);
+  const isLocalRuntimeProvider =
+    tts.provider === "local_qwen" || tts.provider === "local_kokoro";
+  const localRuntimeInstalling =
+    isLocalRuntimeProvider && Boolean(localTtsStatus?.installing);
+  const localRuntimeNotInstalled =
+    isLocalRuntimeProvider &&
+    !localRuntimeInstalling &&
+    !localTtsStatus?.installed;
+  const checkingProviderReadiness =
+    providerCapabilities.requiresApiKey &&
+    tts.provider !== "openai_compatible" &&
+    keyBusy;
+  const selectedVoiceDisplayName = useMemo(() => {
+    if (tts.provider === "windows") {
+      const matched =
+        windowsCatalog?.voices.find((voice) => voice.id === voiceValue) ??
+        (!voiceValue
+          ? windowsCatalog?.voices.find((voice) => voice.is_default)
+          : undefined);
+      return (matched?.display_name ?? voiceValue).trim();
+    }
+    if (tts.provider === "local_qwen") {
+      return (
+        LOCAL_QWEN_VOICES.find((option) => option.value === voiceValue)
+          ?.label ?? voiceValue
+      ).trim();
+    }
+    if (tts.provider === "local_kokoro") {
+      return (
+        [...LOCAL_KOKORO_ENGLISH_VOICES, ...LOCAL_KOKORO_CHINESE_VOICES].find(
+          (option) => option.value === voiceValue,
+        )?.label ?? voiceValue
+      ).trim();
+    }
+    return (
+      selectedCatalogVoice?.label ??
+      cloudVoiceOptions.find((option) => option.value === voiceValue)?.label ??
+      voiceValue
+    ).trim();
+  }, [
+    cloudVoiceOptions,
+    selectedCatalogVoice,
+    tts.provider,
+    voiceValue,
+    windowsCatalog,
+  ]);
+
+  const scrollToTtsAnchor = useCallback((anchorId: string) => {
+    const target = document.getElementById(anchorId);
+    if (target) {
+      scrollAndFocusAnchor(target, "center");
+    }
+  }, []);
+
+  const providerAnchorId =
+    mode === "files" ? "tts-file-provider-settings" : "tts-provider-settings";
+
+  const folderProviderNotReadyReason: TtsFolderProviderNotReadyReason =
+    providerUnavailable
+      ? "unavailable"
+      : localRuntimeInstalling
+        ? "localInstalling"
+        : localRuntimeNotInstalled
+          ? "localNotInstalled"
+          : selectedApiKeyMissing
+            ? "missingApiKey"
+            : null;
+
+  const handleFixFolderProvider = useCallback(
+    (reason: Exclude<TtsFolderProviderNotReadyReason, null>) => {
+      if (reason === "unavailable") {
+        scrollToTtsAnchor(providerAnchorId);
+      } else if (reason === "missingApiKey") {
+        scrollToTtsAnchor("tts-api-settings");
+      } else {
+        scrollToTtsAnchor("tts-local-model");
+      }
+    },
+    [providerAnchorId, scrollToTtsAnchor],
+  );
+
+  const readinessBanner: {
+    tone: "ready" | "warning" | "checking";
+    message: string;
+    actionLabel?: string;
+    actionAnchorId?: string;
+  } = (() => {
+    if (providerUnavailable) {
+      return {
+        tone: "warning",
+        message:
+          mode === "interactive"
+            ? t("textToSpeech.readiness.providerUnavailableInteractive", {
+                provider: providerLabel,
+                defaultValue:
+                  "{{provider}} is currently unavailable. TTS cannot speak until you select an available provider.",
+              })
+            : t("textToSpeech.readiness.providerUnavailableFiles", {
+                provider: providerLabel,
+                defaultValue:
+                  "{{provider}} is currently unavailable. File conversion cannot run until you select an available provider.",
+              }),
+        actionLabel: t("textToSpeech.readiness.chooseProvider", {
+          defaultValue: "Choose provider",
+        }),
+        actionAnchorId: providerAnchorId,
+      };
+    }
+    if (mode === "interactive" && !tts.enabled) {
+      return {
+        tone: "warning",
+        message: t("textToSpeech.readiness.disabled", {
+          defaultValue:
+            "TTS playback is turned off. Turn it on to read selected text or clipboard aloud.",
+        }),
+        actionLabel: t("textToSpeech.readiness.goToEnable", {
+          defaultValue: "Turn on TTS",
+        }),
+        actionAnchorId: "tts-enable-toggle",
+      };
+    }
+    if (localRuntimeInstalling) {
+      return {
+        tone: "warning",
+        message: t("textToSpeech.readiness.localInstalling", {
+          provider: providerLabel,
+          percentage: (localTtsStatus?.percentage ?? 0).toFixed(1),
+          defaultValue:
+            "Installing the local {{provider}} runtime ({{percentage}}%). TTS will be ready once installation finishes.",
+        }),
+        actionLabel: t("textToSpeech.readiness.viewInstallProgress", {
+          defaultValue: "View progress",
+        }),
+        actionAnchorId: "tts-local-model",
+      };
+    }
+    if (localRuntimeNotInstalled) {
+      return {
+        tone: "warning",
+        message: t("textToSpeech.readiness.localNotInstalled", {
+          provider: providerLabel,
+          defaultValue:
+            "The local {{provider}} runtime is not installed yet. Install it before using text-to-speech.",
+        }),
+        actionLabel: t("textToSpeech.readiness.installLocalRuntime", {
+          defaultValue: "Install runtime",
+        }),
+        actionAnchorId: "tts-local-model",
+      };
+    }
+    if (selectedApiKeyMissing) {
+      return {
+        tone: "warning",
+        message:
+          mode === "interactive"
+            ? t("textToSpeech.readiness.missingApiKeyInteractive", {
+                provider: providerLabel,
+                defaultValue:
+                  "TTS cannot speak until an API key is saved for {{provider}}.",
+              })
+            : t("textToSpeech.readiness.missingApiKeyFiles", {
+                provider: providerLabel,
+                defaultValue:
+                  "File conversion cannot run until an API key is saved for {{provider}}.",
+              }),
+        actionLabel: t("textToSpeech.readiness.configureApiKey", {
+          defaultValue: "Configure API key",
+        }),
+        actionAnchorId: "tts-api-settings",
+      };
+    }
+    if (checkingProviderReadiness) {
+      return {
+        tone: "checking",
+        message: t("textToSpeech.readiness.checking", {
+          provider: providerLabel,
+          defaultValue: "Checking readiness for {{provider}}…",
+        }),
+      };
+    }
+    return {
+      tone: "ready",
+      message:
+        mode === "interactive"
+          ? selectedVoiceDisplayName
+            ? t("textToSpeech.readiness.readyInteractiveWithVoice", {
+                provider: providerLabel,
+                voice: selectedVoiceDisplayName,
+                defaultValue:
+                  "Ready: TTS will speak using {{provider}} ({{voice}}).",
+              })
+            : t("textToSpeech.readiness.readyInteractive", {
+                provider: providerLabel,
+                defaultValue: "Ready: TTS will speak using {{provider}}.",
+              })
+          : selectedVoiceDisplayName
+            ? t("textToSpeech.readiness.readyFilesWithVoice", {
+                provider: providerLabel,
+                voice: selectedVoiceDisplayName,
+                defaultValue:
+                  "Ready: File conversions will use {{provider}} ({{voice}}).",
+              })
+            : t("textToSpeech.readiness.readyFiles", {
+                provider: providerLabel,
+                defaultValue: "Ready: File conversions will use {{provider}}.",
+              }),
+    };
+  })();
 
   useEffect(() => {
     setOutputFormat(tts.output_format);
@@ -3436,6 +3647,46 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
   return (
     <div className="mx-auto w-full max-w-3xl space-y-6 pb-12">
       <TtsBetaBanner />
+
+      <div
+        role={readinessBanner.tone === "warning" ? "alert" : "status"}
+        className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm ${
+          readinessBanner.tone === "ready"
+            ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-100"
+            : readinessBanner.tone === "warning"
+              ? "border-amber-400/35 bg-amber-400/10 text-amber-100"
+              : "border-white/10 bg-white/[0.04] text-[#d8d8d8]"
+        }`}
+      >
+        <div className="flex min-w-0 flex-1 items-start gap-2.5">
+          {readinessBanner.tone === "ready" ? (
+            <CheckCircle2
+              className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300"
+              aria-hidden="true"
+            />
+          ) : readinessBanner.tone === "warning" ? (
+            <AlertCircle
+              className="mt-0.5 h-4 w-4 shrink-0 text-amber-300"
+              aria-hidden="true"
+            />
+          ) : (
+            <Loader2
+              className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-[#a0a0a0]"
+              aria-hidden="true"
+            />
+          )}
+          <span className="leading-relaxed">{readinessBanner.message}</span>
+        </div>
+        {readinessBanner.actionLabel && readinessBanner.actionAnchorId && (
+          <button
+            type="button"
+            onClick={() => scrollToTtsAnchor(readinessBanner.actionAnchorId!)}
+            className="shrink-0 rounded-md border border-amber-300/40 bg-amber-300/15 px-3 py-1.5 text-xs font-semibold text-amber-100 transition-colors hover:bg-amber-300/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
+          >
+            {readinessBanner.actionLabel}
+          </button>
+        )}
+      </div>
 
       {showFirstVisitNotice && (
         <div
@@ -3607,6 +3858,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
             }
           >
             <ToggleSwitch
+              id="tts-enable-toggle"
               grouped
               checked={tts.enabled}
               disabled={providerUnavailable && !tts.enabled}
@@ -6002,6 +6254,9 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
             tts={tts}
             savingField={savingField}
             updateTts={updateTts}
+            providerLabel={providerLabel}
+            providerNotReadyReason={folderProviderNotReadyReason}
+            onFixProvider={handleFixFolderProvider}
           />
         </>
       )}
