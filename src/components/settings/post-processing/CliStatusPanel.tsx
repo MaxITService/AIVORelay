@@ -14,7 +14,10 @@ export const openCliSettings = (section: "debug" | "postprocessing" | "models") 
   navigateToSettingsAnchor({
     activateSection: () => useNavigationStore.getState().setSection(section),
     targetId: { debug: "settings-beta-cli-post-processing", postprocessing: "post_processing-llm-provider",
-      models: "settings-astra-codex-mode" }[section],
+      models: "settings-astra-cli-path" }[section],
+    readyId: section === "models" ? "settings-astra-stt" : undefined,
+    fallbackId: section === "models" ? "settings-astra-stt" : undefined,
+    block: section === "models" ? "center" : "start",
   });
 
 export const CliStatusPanel = ({ kind, surface, path, draft, change, profile, folder, changeFolder }: {
@@ -99,7 +102,8 @@ export const CliStatusPanel = ({ kind, surface, path, draft, change, profile, fo
     <SttDetails inline={surface !== "astra"} label={translate("settings.advanced.remoteStt.sections.cli")}>
     {kind !== "antigravity" && picker(draft, choices[0], change, t("installation"), choices[0][0])}
     <label className="block">{t("path")}
-      <input className="mt-1 w-full rounded border border-mid-gray/40 bg-transparent p-2"
+      <input id={surface === "astra" ? "settings-astra-cli-path" : undefined}
+        className="mt-1 w-full rounded border border-mid-gray/40 bg-transparent p-2"
         placeholder={t("auto")} value={draft} onChange={event => change(event.target.value)} />
     </label>
     {/* A missing environment override can block Auto even when other folders exist. */}

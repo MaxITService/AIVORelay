@@ -56,7 +56,9 @@ export const BackgroundActivityChip: React.FC = () => {
     setOpen(false);
     navigateToSettingsAnchor({
       activateSection: () => useNavigationStore.getState().setSection(section),
-      targetId, fallbackId: owner === "astra" ? "settings-api-keys" : undefined,
+      targetId,
+      readyId: owner === "astra" ? "settings-astra-stt" : undefined,
+      fallbackId: owner === "astra" ? "settings-astra-stt" : undefined,
     });
   };
   const stop = (id?: string) => {
