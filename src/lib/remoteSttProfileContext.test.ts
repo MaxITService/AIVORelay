@@ -497,6 +497,8 @@ describe("remoteSttProfileContext", () => {
     expect(normalizeRemoteSttPreset("reson8")).toBe("reson8");
     expect(normalizeRemoteSttPreset("elevenlabs")).toBe("elevenlabs");
     expect(normalizeRemoteSttPreset("unknown_vendor")).toBe("custom");
+    expect(normalizeRemoteSttPreset("constructor")).toBe("custom");
+    expect(normalizeRemoteSttPreset("__proto__")).toBe("custom");
   });
 
   test("resolves ElevenLabs profile overrides and dedicated credential isolation without global leakage", () => {

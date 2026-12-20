@@ -231,7 +231,7 @@ export function normalizeRemoteSttPreset(
   if (!trimmed) {
     return "groq";
   }
-  return trimmed in REMOTE_STT_PRESETS
+  return Object.prototype.hasOwnProperty.call(REMOTE_STT_PRESETS, trimmed)
     ? (trimmed as RemoteSttPreset)
     : "custom";
 }
