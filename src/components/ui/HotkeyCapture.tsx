@@ -1,11 +1,13 @@
+import { t as uiText } from "i18next";
 import React, { useEffect } from "react";
 import { formatKeyCombination, type OSType } from "@/lib/utils/keyboard";
 import { useKeyboardCapture } from "@/hooks/useKeyboardCapture";
 import { holdBindingSuspension } from "@/lib/bindingSuspension";
-import { ResetButton } from "./ResetButton";
+import { ShortcutActions } from "./ShortcutActions";
 
 interface HotkeyCaptureProps {
   value: string;
+  defaultValue?: string;
   isCapturing: boolean;
   onStartCapture: () => void;
   onCaptured: (hotkey: string) => void | Promise<void>;
@@ -18,6 +20,7 @@ interface HotkeyCaptureProps {
 
 export const HotkeyCapture: React.FC<HotkeyCaptureProps> = ({
   value,
+  defaultValue = "",
   isCapturing,
   onStartCapture,
   onCaptured,
@@ -25,7 +28,7 @@ export const HotkeyCapture: React.FC<HotkeyCaptureProps> = ({
   onClear,
   disabled = false,
   osType,
-  placeholder = "Not set",
+  placeholder = uiText("interfaceDefaults.notSet"),
 }) => {
   const { containerRef, displayKeys } = useKeyboardCapture({
     isCapturing,
@@ -49,7 +52,7 @@ export const HotkeyCapture: React.FC<HotkeyCaptureProps> = ({
           aria-live="polite"
           className="px-2 py-1 text-sm font-semibold border border-logo-primary bg-logo-primary/30 rounded min-w-[120px] text-center select-none"
         >
-          {displayKeys || "Press keys..."}
+          {displayKeys || uiText("uiText.Press_keys_80b97fb")}
         </div>
       ) : (
         <button
@@ -65,12 +68,14 @@ export const HotkeyCapture: React.FC<HotkeyCaptureProps> = ({
           {formattedValue || placeholder}
         </button>
       )}
-      {onClear && (
-        <ResetButton
-          onClick={onClear}
-          disabled={disabled || !value}
-        />
-      )}
+      <ShortcutActions
+        value={value}
+        defaultValue={defaultValue}
+        osType={osType}
+        disabled={disabled || isCapturing}
+        onClear={onClear ?? (() => onCaptured(""))}
+        onReset={() => onCaptured(defaultValue)}
+      />
     </div>
   );
 };

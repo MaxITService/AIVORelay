@@ -1,10 +1,21 @@
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { AlertTriangle } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { listen } from "@tauri-apps/api/event";
 import { commands, type ModelInfo, type RemoteSttSettings, type SttModelSelection } from "@/bindings";
-import { resolveRemoteApiRow, type RemoteApiRow } from "@/lib/remoteApiModels";
+import { navigateToSettingsAnchor } from "@/lib/anchorNavigation";
+import { resolveRemoteApiSelection, type RemoteApiRow } from "@/lib/remoteApiModels";
+import {
+  buildOpenAiReadinessSelection,
+  customSttUrlError,
+  resolveActiveTranscriptionProfile,
+  resolveRemoteSttProfileContext,
+} from "@/lib/remoteSttProfileContext";
+import { sessionToast as toast } from "@/lib/sessionToast";
+import { openDefaultProfile } from "@/lib/transcriptionProfileNavigation";
 import { sttSelectionKey } from "@/lib/sttModelSelection";
 import type { ModelStateEvent } from "@/lib/types/events";
+import { useNavigationStore } from "@/stores/navigationStore";
 import { getTranslatedModelName } from "../../lib/utils/modelTranslation";
 import { getRemoteApiDisplayLabel } from "../../lib/utils/remoteSttDisplay";
 import ModelStatusButton from "./ModelStatusButton";
@@ -41,11 +52,16 @@ interface ModelDownloadFailedEvent {
 type ModelStatus =
   | "ready"
   | "loading"
-  | "downloading"
-  | "extracting"
   | "error"
   | "unloaded"
   | "none";
+
+type RemoteReadinessState =
+  | { status: "idle" }
+  | { status: "checking"; selectionKey: string }
+  | { status: "ready"; selectionKey: string }
+  | { status: "not_ready"; selectionKey: string; reason: string | null }
+  | { status: "error"; selectionKey: string };
 
 
 interface ModelSelectorProps {
@@ -76,11 +92,21 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
   const [extractingModels, setExtractingModels] = useState<Set<string>>(
     new Set(),
   );
+  const [remoteReadiness, setRemoteReadiness] = useState<RemoteReadinessState>({
+    status: "idle",
+  });
+  const readinessRequestSeqRef = useRef(0);
+  const currentSection = useNavigationStore((state) => state.currentSection);
 
   const activeProfileId = settings?.active_profile_id ?? "default";
-  const activeProfile = activeProfileId === "default"
-    ? undefined
-    : settings?.transcription_profiles?.find((profile) => profile.id === activeProfileId);
+  const activeProfile = useMemo(
+    () => resolveActiveTranscriptionProfile(settings),
+    [settings],
+  );
+  const remoteProfileContext = useMemo(
+    () => resolveRemoteSttProfileContext(settings, activeProfile),
+    [settings, activeProfile],
+  );
   const profileModelSelection = activeProfile?.stt_model_selection_override;
   const profileModelSelectionKey = profileModelSelection
     ? sttSelectionKey(profileModelSelection)
@@ -109,7 +135,125 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
     transcriptionProvider === "remote_soniox" ||
     transcriptionProvider === "remote_deepgram";
 
+  const activeRemoteSelection = useMemo<SttModelSelection | null>(() => {
+    if (!isRemoteProvider) return null;
+    if (transcriptionProvider === "remote_soniox") {
+      return {
+        provider: "remote_soniox",
+        model_id: remoteProfileContext.effectiveSonioxModel,
+        provider_preset: "",
+      };
+    }
+    if (transcriptionProvider === "remote_deepgram") {
+      return {
+        provider: "remote_deepgram",
+        model_id: remoteProfileContext.effectiveDeepgramModel,
+        provider_preset: "",
+      };
+    }
+    return buildOpenAiReadinessSelection({
+      remotePreset: remoteProfileContext.remotePreset,
+      effectiveRemoteModelId: remoteProfileContext.effectiveRemoteModelId,
+    });
+  }, [
+    isRemoteProvider,
+    transcriptionProvider,
+    remoteProfileContext.effectiveSonioxModel,
+    remoteProfileContext.effectiveDeepgramModel,
+    remoteProfileContext.remotePreset,
+    remoteProfileContext.effectiveRemoteModelId,
+  ]);
+  const activeRemoteSelectionKey = activeRemoteSelection
+    ? sttSelectionKey(activeRemoteSelection)
+    : null;
+
   const dropdownRef = useRef<HTMLDivElement>(null);
+
+  const refreshRemoteReadiness = useCallback(async () => {
+    const requestSeq = ++readinessRequestSeqRef.current;
+    if (!activeRemoteSelection || !activeRemoteSelectionKey) {
+      setRemoteReadiness({ status: "idle" });
+      return;
+    }
+
+    // Avoid falsely flashing amber while checking a newly selected remote provider.
+    setRemoteReadiness((previous) =>
+      "selectionKey" in previous && previous.selectionKey === activeRemoteSelectionKey
+        ? previous
+        : { status: "checking", selectionKey: activeRemoteSelectionKey },
+    );
+
+    try {
+      const results = await commands.sttModelSelectionsReadiness([
+        activeRemoteSelection,
+      ]);
+      if (readinessRequestSeqRef.current !== requestSeq) return;
+      const entry = results[0];
+      if (!entry) {
+        setRemoteReadiness({
+          status: "error",
+          selectionKey: activeRemoteSelectionKey,
+        });
+        return;
+      }
+      if (entry.ready) {
+        setRemoteReadiness({
+          status: "ready",
+          selectionKey: activeRemoteSelectionKey,
+        });
+      } else {
+        setRemoteReadiness({
+          status: "not_ready",
+          selectionKey: activeRemoteSelectionKey,
+          reason: entry.reason ?? null,
+        });
+      }
+    } catch (error) {
+      if (readinessRequestSeqRef.current !== requestSeq) return;
+      console.warn("Failed to check active remote STT readiness:", error);
+      setRemoteReadiness({
+        status: "error",
+        selectionKey: activeRemoteSelectionKey,
+      });
+    }
+  }, [activeRemoteSelection, activeRemoteSelectionKey]);
+
+  useEffect(() => {
+    void refreshRemoteReadiness();
+    return () => {
+      readinessRequestSeqRef.current += 1;
+    };
+  }, [
+    refreshRemoteReadiness,
+    activeProfileId,
+    globalRemoteStt?.provider_preset,
+    globalRemoteStt?.base_url,
+    globalRemoteStt?.allow_insecure_http,
+    globalRemoteStt?.model_id,
+    settings?.post_process_cli?.codex?.path,
+    settings?.post_process_cli?.codex?.profile,
+    currentSection,
+  ]);
+
+  useEffect(() => {
+    if (!isRemoteProvider) return;
+    const handleRefresh = () => {
+      void refreshRemoteReadiness();
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void refreshRemoteReadiness();
+      }
+    };
+    window.addEventListener("astra-fallback-key-change", handleRefresh);
+    window.addEventListener("focus", handleRefresh);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      window.removeEventListener("astra-fallback-key-change", handleRefresh);
+      window.removeEventListener("focus", handleRefresh);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [isRemoteProvider, refreshRemoteReadiness]);
 
   useEffect(() => {
     if (downloadStats.size === 0) return;
@@ -188,7 +332,6 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
           newMap.set(progress.model_id, progress);
           return newMap;
         });
-        setModelStatus("downloading");
       },
     );
 
@@ -273,7 +416,12 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
         });
         // The detector downloads beside a model; its end says nothing about the model.
         if (modelId === LANGUAGE_DETECTOR_ID) return;
-        setModelStatus("unloaded");
+        // A cancelled extraction emits only model-download-cancelled.
+        setExtractingModels((prev) => {
+          const next = new Set(prev);
+          next.delete(modelId);
+          return next;
+        });
         loadModels(); // Refresh models list to show "Download" button again
       },
     );
@@ -283,8 +431,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
       "model-extraction-started",
       (event) => {
         const modelId = event.payload;
-        setExtractingModels((prev) => new Set(prev.add(modelId)));
-        setModelStatus("extracting");
+        setExtractingModels((prev) => new Set(prev).add(modelId));
       },
     );
 
@@ -597,12 +744,6 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
               modelName: getTranslatedModelName(currentModel, t),
             })
           : t("modelSelector.loadingGeneric");
-      case "extracting":
-        return currentModel
-          ? t("modelSelector.extracting", {
-              modelName: getTranslatedModelName(currentModel, t),
-            })
-          : t("modelSelector.extractingGeneric");
       case "error":
         return modelError || t("modelSelector.modelError");
       case "unloaded":
@@ -622,19 +763,23 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
     try {
       invalidateModelDownloadActivationIntent();
       setShowModelDropdown(false);
-      const { preset, modelId } = resolveRemoteApiRow(
-        row,
-        remoteStt?.provider_preset,
-      );
-      if (await setActiveProfileModelSelection({
-        provider: "remote_openai_compatible",
-        model_id: modelId || (globalRemoteStt?.provider_preset === "custom"
-          ? globalRemoteStt.model_id
-          : "gpt-transcribe"),
-        provider_preset: preset,
-      })) return;
-      // Reapplying a preset resets its endpoint and model, including Custom API.
-      if (preset !== remoteStt?.provider_preset) {
+      const plan = resolveRemoteApiSelection(row, {
+        isCustomProfile: activeProfileId !== "default",
+        currentEffectivePreset: remoteStt?.provider_preset,
+        globalRemoteStt,
+      });
+      if (plan.target === "blocked") {
+        toast.info(t("modelSelector.profileRemoteCustomGuard"), {
+          action: { label: t("modelSelector.openDefaultProfile"), onClick: openDefaultProfile },
+        });
+        return;
+      }
+      if (plan.target === "profile") {
+        await setActiveProfileModelSelection(plan.selection);
+        return;
+      }
+      const { preset, modelId } = plan;
+      if (preset) {
         const result = await commands.changeRemoteSttProviderPresetSetting(preset);
         if (result.status === "error") throw new Error(result.error);
       }
@@ -688,35 +833,160 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
     setModelError(null);
   };
 
+  // Transfer events do not change which model is loaded. Keep its status
+  // when auto-activation is skipped, including during an active recording.
+  const transferStatus = extractingModels.size > 0
+    ? "extracting"
+    : modelDownloadProgress.size > 0 ? "downloading" : null;
   const allDownloadProgress = new Map(modelDownloadProgress);
   if (detectorDownload.status?.progress) {
     allDownloadProgress.set(LANGUAGE_DETECTOR_ID, detectorDownload.status.progress);
   }
 
+  const openRemoteApiKeysSettings = useCallback(() => {
+    setShowModelDropdown(false);
+    onInteraction?.();
+    navigateToSettingsAnchor({
+      activateSection: () => useNavigationStore.getState().setSection("models"),
+      targetId: "settings-api-keys",
+      readyId: "settings-section-models",
+      fallbackId: "settings-section-models",
+      block: "start",
+    });
+  }, [onInteraction]);
+
+  const displayText = getModelDisplayText();
+  const isRemoteNotReady =
+    isRemoteProvider &&
+    modelStatus !== "error" &&
+    remoteReadiness.status === "not_ready" &&
+    remoteReadiness.selectionKey === activeRemoteSelectionKey;
+
+  const remoteNotReadyReason = useMemo(() => {
+    if (!isRemoteNotReady || remoteReadiness.status !== "not_ready") {
+      return "";
+    }
+    if (
+      remoteProfileContext.provider === "remote_openai_compatible" &&
+      remoteProfileContext.remotePreset === "custom" &&
+      remoteProfileContext.canEditCustomEndpoint &&
+      customSttUrlError(
+        remoteProfileContext.effectiveRemoteBaseUrl,
+        remoteProfileContext.allowInsecureHttp,
+      )
+    ) {
+      return t("modelSelector.remoteSetupNeededCustomUrl", {
+        defaultValue:
+          "Custom API URL is missing or invalid. Configure it in Models.",
+      });
+    }
+    if (remoteReadiness.reason === "API key is not configured in Models.") {
+      if (
+        remoteProfileContext.provider === "remote_openai_compatible" &&
+        remoteProfileContext.remotePreset === "codex"
+      ) {
+        return t("modelSelector.remoteSetupNeededCodex", {
+          defaultValue:
+            "Codex CLI is not configured or signed in. Configure it in Models.",
+        });
+      }
+      return t("settings.sttModelSelector.missingApiKey", {
+        defaultValue: "API key is not configured in Models.",
+      });
+    }
+    return (
+      remoteReadiness.reason ||
+      t("modelSelector.remoteSetupNeededGeneric", {
+        defaultValue:
+          "Remote provider setup is incomplete. Configure it in Models.",
+      })
+    );
+  }, [isRemoteNotReady, remoteProfileContext, remoteReadiness, t]);
+
+  const remoteNotReadyTooltip = isRemoteNotReady
+    ? t("modelSelector.remoteNotReadyTooltip", {
+        defaultValue: "{{model}} — {{reason}}",
+        model: displayText,
+        reason: remoteNotReadyReason,
+      })
+    : undefined;
+  const remoteNotReadyActionTooltip = isRemoteNotReady
+    ? t("modelSelector.remoteSetupActionTooltip", {
+        defaultValue:
+          "{{reason}}\nClick to configure in Models > Remote API.",
+        reason: remoteNotReadyReason,
+      })
+    : undefined;
+
+  const handleStatusButtonClick = () => {
+    onInteraction?.();
+    const willOpen = !showModelDropdown;
+    setShowModelDropdown(willOpen);
+    if (willOpen && isRemoteProvider) {
+      void refreshRemoteReadiness();
+    }
+  };
+
   return (
     <>
       {/* Model Status and Switcher */}
-      <div className="relative" ref={dropdownRef}>
-        <ModelStatusButton
-          status={
-            modelStatus === "error"
-              ? "error"
-              : isRemoteProvider
-                ? "ready"
-                : displayModelStatus
-          }
-          displayText={getModelDisplayText()}
-          nativeStreaming={currentModelSupportsNativeStreaming}
-          nativeStreamingTitle={nativeStreamingTitle}
-          isDropdownOpen={showModelDropdown}
-          onClick={() => {
-            onInteraction?.();
-            setShowModelDropdown(!showModelDropdown);
-          }}
-          disabled={false}
-          isRemote={isRemoteProvider}
-          remoteProvider={isRemoteProvider ? transcriptionProvider : undefined}
-        />
+      <div className="relative flex min-w-0 items-center gap-2" ref={dropdownRef}>
+        {isRemoteNotReady ? (
+          <button
+            type="button"
+            onClick={handleStatusButtonClick}
+            className="flex min-w-0 items-center gap-2 text-amber-300 transition-colors hover:text-amber-200"
+            title={remoteNotReadyTooltip}
+          >
+            <div className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
+            <span className="max-w-40 sm:max-w-56 md:max-w-72 truncate">{displayText}</span>
+            <svg
+              className={`w-3 h-3 shrink-0 transition-transform ${showModelDropdown ? "rotate-180" : ""}`}
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M19 9l-7 7-7-7"
+              />
+            </svg>
+          </button>
+        ) : (
+          <ModelStatusButton
+            status={
+              isRemoteProvider
+                ? modelStatus === "error" ? "error" : "ready"
+                : transferStatus ?? displayModelStatus
+            }
+            displayText={displayText}
+            nativeStreaming={currentModelSupportsNativeStreaming}
+            nativeStreamingTitle={nativeStreamingTitle}
+            isDropdownOpen={showModelDropdown}
+            onClick={handleStatusButtonClick}
+            disabled={false}
+            isRemote={isRemoteProvider && modelStatus !== "error"}
+            remoteProvider={isRemoteProvider ? transcriptionProvider : undefined}
+          />
+        )}
+
+        {isRemoteNotReady && (
+          <button
+            type="button"
+            onClick={openRemoteApiKeysSettings}
+            title={remoteNotReadyActionTooltip}
+            className="inline-flex shrink-0 items-center gap-1 rounded border border-amber-500/35 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-300 transition-colors hover:border-amber-400/50 hover:bg-amber-500/20 hover:text-amber-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber-400/70"
+          >
+            <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+            <span>
+              {t("modelSelector.remoteSetupNeeded", {
+                defaultValue: "Setup needed",
+              })}
+            </span>
+          </button>
+        )}
 
         {/* Model Dropdown */}
         {modelDropdownPresence.isMounted && (

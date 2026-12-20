@@ -72,6 +72,7 @@ impl RemoteModel {
         matches!(slot, ExtSlot::Stream) && self.info.accepted_stream_extensions.contains(&kind)
     }
     pub fn bound_device(&self) -> &str { &self.info.device }
+    pub fn bound_device_uuid(&self) -> Option<&str> { self.info.device_uuid.as_deref() }
     pub fn session(&self) -> Result<RemoteSession> { Ok(RemoteSession { model: self.clone() }) }
 }
 

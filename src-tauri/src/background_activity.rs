@@ -100,8 +100,9 @@ fn targets(snapshot: &ActivitySnapshot, id: Option<&str>) -> Vec<(CliKind, u64)>
 #[specta::specta]
 pub(crate) async fn stop_background_activity(app: AppHandle, id: String) -> Result<ActivitySnapshot, String> {
     let snapshot = get_background_activity(app.clone());
-    if let Some((kind, instance)) = targets(&snapshot, Some(&id)).first() {
-        pool::stop_temporary(*kind, Some(*instance));
+    let selected = targets(&snapshot, Some(&id));
+    if !selected.is_empty() {
+        pool::stop_instances(&selected);
     } else if snapshot.items.iter().any(|a| a.kind.is_none() && a.id == id) {
         if let Some(generation) = id.strip_prefix("mic:").and_then(|s| s.parse().ok()) {
             let audio = app.try_state::<Arc<AudioRecordingManager>>()

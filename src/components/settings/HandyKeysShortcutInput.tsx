@@ -9,7 +9,7 @@ import {
   type OSType,
 } from "../../lib/utils/keyboard";
 import { useSettings } from "../../hooks/useSettings";
-import { ResetButton } from "../ui/ResetButton";
+import { ShortcutActions } from "../ui/ShortcutActions";
 import { SettingContainer } from "../ui/SettingContainer";
 import { sessionToast as toast } from "@/lib/sessionToast";
 import { showShortcutSetErrorToast } from "../../lib/utils/shortcutEngineErrorToast";
@@ -49,7 +49,6 @@ export const HandyKeysShortcutInput: React.FC<HandyKeysShortcutInputProps> = ({
     useSettings();
   const [isRecording, setIsRecording] = useState(false);
   const [currentKeys, setCurrentKeys] = useState("");
-  const [originalBinding, setOriginalBinding] = useState("");
   const [osType, setOsType] = useState<OSType>("unknown");
   const shortcutRef = useRef<HTMLDivElement | null>(null);
   const unlistenRef = useRef<(() => void) | null>(null);
@@ -98,28 +97,7 @@ export const HandyKeysShortcutInput: React.FC<HandyKeysShortcutInputProps> = ({
     if (!isRecording) return;
 
     await stopRecordingSession();
-
-    if (originalBinding) {
-      try {
-        await updateBinding(shortcutId, originalBinding);
-      } catch (error) {
-        toast.error(
-          t("settings.general.shortcut.errors.restore", {
-            error: String(error),
-          }),
-        );
-      }
-    }
-
-    setOriginalBinding("");
-  }, [
-    isRecording,
-    originalBinding,
-    shortcutId,
-    stopRecordingSession,
-    t,
-    updateBinding,
-  ]);
+  }, [isRecording, stopRecordingSession]);
 
   useEffect(() => {
     if (!isRecording) return;
@@ -161,22 +139,9 @@ export const HandyKeysShortcutInput: React.FC<HandyKeysShortcutInputProps> = ({
               }
             } catch (error) {
               showShortcutSetErrorToast(error, configuredShortcutEngine, t);
-
-              if (originalBinding) {
-                try {
-                  await updateBinding(shortcutId, originalBinding);
-                } catch (resetError) {
-                  toast.error(
-                    t("settings.general.shortcut.errors.reset", {
-                      error: String(resetError),
-                    }),
-                  );
-                }
-              }
             }
 
             await stopRecordingSession();
-            setOriginalBinding("");
           }
         },
       );
@@ -206,7 +171,6 @@ export const HandyKeysShortcutInput: React.FC<HandyKeysShortcutInputProps> = ({
     cancelRecording,
     isDraft,
     isRecording,
-    originalBinding,
     osType,
     shortcutId,
     stopRecordingSession,
@@ -228,14 +192,12 @@ export const HandyKeysShortcutInput: React.FC<HandyKeysShortcutInputProps> = ({
     if (isRecording) return;
 
     try {
-      setOriginalBinding(bindings[shortcutId]?.current_binding || "");
       await invoke("start_handy_keys_recording", { bindingId: shortcutId });
       setIsRecording(true);
       setCurrentKeys("");
       currentKeysRef.current = "";
     } catch (error) {
       await invoke("resume_all_bindings").catch(console.error);
-      setOriginalBinding("");
       showShortcutSetErrorToast(error, configuredShortcutEngine, t);
     }
   };
@@ -278,7 +240,7 @@ export const HandyKeysShortcutInput: React.FC<HandyKeysShortcutInputProps> = ({
   }
 
   const binding = isDraft
-    ? { name: title ?? "", description: description ?? "", current_binding: draftBinding ?? "" }
+    ? { name: title ?? "", description: description ?? "", current_binding: draftBinding ?? "", default_binding: "" }
     : bindings[shortcutId];
   if (!binding) {
     return (
@@ -335,9 +297,15 @@ export const HandyKeysShortcutInput: React.FC<HandyKeysShortcutInputProps> = ({
               : t("settings.general.shortcut.notSet")}
           </button>
         )}
-        <ResetButton
-          onClick={() => onDraftBindingChange ? onDraftBindingChange("") : resetBinding(shortcutId)}
-          disabled={isDraft ? !draftBinding : isUpdating(`binding_${shortcutId}`)}
+        <ShortcutActions
+          value={binding.current_binding}
+          defaultValue={binding.default_binding}
+          osType={osType}
+          disabled={disabled || isRecording || isUpdating(`binding_${shortcutId}`)}
+          onClear={() => onDraftBindingChange
+            ? onDraftBindingChange("")
+            : updateBinding(shortcutId, "").catch(error => showShortcutSetErrorToast(error, configuredShortcutEngine, t))}
+          onReset={() => resetBinding(shortcutId).catch(error => showShortcutSetErrorToast(error, configuredShortcutEngine, t))}
         />
       </div>
     </SettingContainer>

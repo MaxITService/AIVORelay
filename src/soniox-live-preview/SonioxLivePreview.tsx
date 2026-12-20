@@ -1,3 +1,4 @@
+import { t as uiText } from "i18next";
 import { syncLanguageFromSettings } from "../i18n";
 import { useRecordingModelLoading } from "../hooks/useRecordingModelLoading";
 import { useTranslation } from "react-i18next";
@@ -5,6 +6,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent,
   useRef,
   useState,
@@ -200,6 +202,20 @@ const THEME_PRESETS: Record<string, ThemePreset> = {
 
 const windowRef = getCurrentWindow();
 type PreviewResizeDirection = Parameters<typeof windowRef.startResizeDragging>[0];
+const PREVIEW_ERROR_SETTINGS_LINK_STYLE: CSSProperties = {
+  appearance: "none",
+  display: "inline",
+  marginLeft: "6px",
+  padding: 0,
+  border: 0,
+  background: "transparent",
+  color: "#bfdbfe",
+  font: "inherit",
+  fontWeight: 600,
+  textDecoration: "underline",
+  textUnderlineOffset: "2px",
+  cursor: "pointer",
+};
 
 const RESIZE_HANDLES: ReadonlyArray<{
   direction: PreviewResizeDirection;
@@ -324,10 +340,10 @@ function renderTextWithHighlights(
       }
       nodes.push(
         <span
-          aria-label="Deleted text"
+          aria-label={uiText("uiText.Deleted_text_f03b9d6")}
           className="soniox-live-preview-deletion"
           key={`delete-${key++}`}
-          title="Deleted text"
+          title={uiText("uiText.Deleted_text_f03b9d6")}
         >
           |
         </span>,
@@ -1068,6 +1084,20 @@ export default function SonioxLivePreview() {
     void invokePreviewAction("preview_delete_last_word_action");
   };
 
+  const handleOpenModelSettings = (
+    event: ReactMouseEvent<HTMLButtonElement>,
+  ) => {
+    event.stopPropagation();
+    void invoke("open_settings_section", {
+      section: "models",
+      targetId: "settings-api-keys",
+      readyId: "settings-section-models",
+      fallbackId: "settings-section-models",
+    }).catch((error) => {
+      console.error("Failed to open model settings from live preview:", error);
+    });
+  };
+
   const handleDragGripPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0) {
       return;
@@ -1307,8 +1337,8 @@ export default function SonioxLivePreview() {
           <button
             type="button"
             className="soniox-live-preview-grip"
-            aria-label="Drag to move window"
-            title="Drag to move window"
+            aria-label={uiText("uiText.Drag_to_move_window_92f1e8b")}
+            title={uiText("uiText.Drag_to_move_window_92f1e8b")}
             onPointerDown={handleDragGripPointerDown}
             onPointerUp={handleDragGripPointerEnd}
             onPointerCancel={handleDragGripPointerEnd}
@@ -1332,7 +1362,17 @@ export default function SonioxLivePreview() {
         )}
       </div>
       {workflowState.errorMessage && (
-        <div className="soniox-live-preview-error">{workflowState.errorMessage}</div>
+        <div className="soniox-live-preview-error" role="alert">
+          <span>{workflowState.errorMessage}</span>
+          <button
+            type="button"
+            style={PREVIEW_ERROR_SETTINGS_LINK_STYLE}
+            onPointerDown={(event) => event.stopPropagation()}
+            onClick={handleOpenModelSettings}
+          >
+            {t("overlay.errors.openSettings", "Open settings")}
+          </button>
+        </div>
       )}
       {processingStatusText && (
         <div className="soniox-live-preview-processing">

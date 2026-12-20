@@ -1,3 +1,5 @@
+import { navigateToSettingsAnchor } from "@/lib/anchorNavigation";
+import { shortcutMessage } from "@/lib/utils/shortcutEngineErrorToast";
 import { useProviderModels } from "@/lib/subscriptionCli";
 import React, { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -149,6 +151,9 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
   const languageLabel = useMemo(() => {
     if (spokenAuto) return spokenAutoLabel;
     if (!isGeminiProvider) {
+      if (profile.language === "auto") return t("settings.general.language.auto");
+      if (profile.language === "os_input") return t("settings.general.language.followOsInput");
+      if (i18n.language === "de") return getLocalizedLanguageLabel(profile.language, "de");
       return (
         LANGUAGES.find(option => option.value === profile.language)?.label ??
         RESON8_ADDITIONAL_LANGUAGE_OPTIONS.find(option => option.value === profile.language)?.label ??
@@ -504,7 +509,6 @@ export const TranscriptionProfiles: React.FC = () => {
   const [duplicateSourceName, setDuplicateSourceName] = useWindowState("profile-new-duplicate-source", draftAdditionalSettings?.sourceName ?? "");
   const [draftRevision, setDraftRevision] = useWindowState("profile-new-form-revision", 0);
   const [newFormValidationReasons, setNewFormValidationReasons] = useState<ProfileValidationReason[]>([]);
-  const newFormInvalid = newFormValidationReasons.length > 0;
   const [newFormValues, setNewFormValues] = useWindowState<Partial<ExtendedTranscriptionProfile>>("profile-new-settings-form", {});
   const profileCommitQueues = useRef(new Map<string, Promise<void>>());
   const [newAutomaticAppRules, setNewAutomaticAppRules] = useWindowState("profile-new-app-rules", "");
@@ -699,10 +703,46 @@ export const TranscriptionProfiles: React.FC = () => {
   };
 
   const newNameError = profileNameErrorMessage(getProfileNameError(newName, profiles) ?? newBackendNameError, t);
+  const shortcutRequest = useMemo(() => ({
+    binding: newShortcut,
+    pushToTalk: newProfileDraft.push_to_talk,
+    auto: newProfileDraft.auto_shortcut_activation ?? false,
+  }), [newShortcut, newProfileDraft.push_to_talk, newProfileDraft.auto_shortcut_activation]);
+  const [shortcutCheck, setShortcutCheck] = useState<{
+    openDebug: boolean;
+    request: typeof shortcutRequest;
+    snapshot: typeof settings;
+    message: string;
+  } | null>(null);
+  useEffect(() => {
+    if (!shortcutRequest.binding) {
+      setShortcutCheck(null);
+      return;
+    }
+    let active = true;
+    const finish = (message: string, openDebug = false) => {
+      if (active) setShortcutCheck({ openDebug, request: shortcutRequest, snapshot: settings, message });
+    };
+    void invoke<[string, string, string] | null>("draft_profile_shortcut_conflict", shortcutRequest)
+      .then(other => {
+        if (!other) return finish("");
+        const [id, name, reason] = other;
+        const owner = id === "transcribe" ? t("settings.transcriptionProfiles.transcribeActiveProfile") : name;
+        const advice = t(`sharedShortcut.${reason}`, { defaultValue: t("sharedShortcut.conflict") });
+        finish(t("sharedShortcut.occupied", { owner }) + " " + advice, reason === "sharingOff");
+      })
+      .catch(error => finish(shortcutMessage(error, t)));
+    return () => { active = false; };
+  }, [shortcutRequest, settings, t]);
+  const shortcutPending = !!newShortcut &&
+    (shortcutCheck?.request !== shortcutRequest || shortcutCheck.snapshot !== settings);
+  const shortcutWarning = newShortcut && !shortcutPending ? shortcutCheck?.message : "";
   const createUnavailableReasons = isCreating
     ? [t("settings.transcriptionProfiles.creatingProfile", "Creating profile…")]
     : [
         ...(newNameError ? [newNameError] : []),
+        ...(shortcutPending ? [t("sharedShortcut.checking")] : []),
+        ...(shortcutWarning ? [shortcutWarning] : []),
         ...newFormValidationReasons.map(reason => {
           switch (reason) {
             case "system_prompt": return t("settings.transcriptionProfiles.shortenSystemPrompt", "Shorten the voice model prompt.");
@@ -771,8 +811,7 @@ export const TranscriptionProfiles: React.FC = () => {
   };
 
   const handleCreate = async () => {
-    if (isCreating || newNameError) return;
-    if (newFormInvalid) return;
+    if (createDisabled) return;
     const draft = newProfileDraftRef.current;
     setNewProfileError(null);
     setIsCreating(true);
@@ -795,7 +834,7 @@ export const TranscriptionProfiles: React.FC = () => {
           await updateBinding(`transcribe_${newProfile.id}`, newShortcut);
         } catch (error) {
           toast.error(t("settings.transcriptionProfiles.shortcutAssignFailed", {
-            error: error instanceof Error ? error.message : String(error),
+            error: shortcutMessage(error, t),
           }));
         }
       }
@@ -856,7 +895,7 @@ export const TranscriptionProfiles: React.FC = () => {
       } else await refreshSettings();
     } catch (error) {
       const nameError = profileNameErrorFromBackend(error);
-      if (!nameError || !("name" in patch)) toast.error(profileNameErrorMessage(nameError, t) ?? String(error));
+      if (!nameError || !("name" in patch)) toast.error(profileNameErrorMessage(nameError, t) ?? shortcutMessage(error, t));
       throw error;
     }
   });
@@ -900,7 +939,7 @@ export const TranscriptionProfiles: React.FC = () => {
       await refreshSettings();
     } catch (error) {
       await refreshSettings();
-      toast.error(String(error));
+      toast.error(shortcutMessage(error, t));
       throw error;
     }
   });
@@ -924,7 +963,7 @@ export const TranscriptionProfiles: React.FC = () => {
           "Could not delete profile.",
         ),
         {
-          description: error instanceof Error ? error.message : String(error),
+          description: shortcutMessage(error, t),
         },
       );
     }
@@ -1210,7 +1249,7 @@ export const TranscriptionProfiles: React.FC = () => {
             <p className="text-xs text-text/80 leading-relaxed">
               {t(
                 "settings.transcriptionProfiles.automaticApps.sectionHelp",
-                "Turn this on, then open any profile above: it gets a new blue box, “Automatically use this profile in applications”, where you list the applications for that profile, for example chrome.exe. When you start dictating in one of them, that profile is used automatically. Other applications use the profile you selected manually. While this is off, AivoRelay does not check which application is active.",
+                "Enable this option, then open a profile above and add application rules such as chrome.exe. Only “Transcribe with Active Profile” uses these rules. If no rule matches, it uses the manually selected profile.",
               )}
             </p>
           </div>
@@ -1227,7 +1266,7 @@ export const TranscriptionProfiles: React.FC = () => {
               <span className="text-xs text-mid-gray leading-snug">
                 {t(
                   "settings.transcriptionProfiles.automaticApps.masterToggleDescription",
-                  "Enable application detection for the main Transcribe hotkey. The floating Voice Activation Button continues to use the profile selected manually.",
+                  "Direct shortcuts always use their assigned profile. With a shared shortcut, tap selects the toggle profile and hold selects the Push to Talk profile, regardless of the application. The floating Voice Activation Button uses the manually selected profile.",
                 )}
               </span>
             </div>
@@ -1371,6 +1410,17 @@ export const TranscriptionProfiles: React.FC = () => {
             shortcut={<HandyShortcut shortcutId="transcribe_new_profile" grouped={true} disabled={isCreating}
               title={newName.trim() || t("settings.transcriptionProfiles.draft", "Draft")} description={newName.trim() || t("settings.transcriptionProfiles.draft", "Draft")}
               draftBinding={newShortcut} onDraftBindingChange={setNewShortcut} />} />
+          {shortcutWarning && (
+            <p role="alert" className="text-xs text-red-400">
+              {shortcutWarning}
+              {shortcutCheck?.openDebug && (
+                <>{" "}<button type="button" className="underline" onClick={() => navigateToSettingsAnchor({
+                  activateSection: () => useNavigationStore.getState().setSection("debug"),
+                  targetId: "settings-shared-shortcut",
+                })}>{t("settings.debug.title")} → {t("sharedShortcut.title")}</button></>
+              )}
+            </p>
+          )}
 
           {newProfileError && (
             <p className="text-xs text-red-400">{newProfileError}</p>

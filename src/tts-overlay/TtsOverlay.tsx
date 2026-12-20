@@ -6,6 +6,7 @@ import {
   type ChangeEvent,
   type CSSProperties,
   type DragEvent as ReactDragEvent,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
@@ -102,6 +103,20 @@ type TtsOverlayNotice = {
 
 const overlayWindow = getCurrentWindow();
 const OVERLAY_NOTICE_DURATION_MS = 8_000;
+const TTS_ERROR_SETTINGS_LINK_STYLE: CSSProperties = {
+  appearance: "none",
+  display: "inline",
+  marginLeft: "6px",
+  padding: 0,
+  border: 0,
+  background: "transparent",
+  color: "#bfdbfe",
+  font: "inherit",
+  fontWeight: 600,
+  textDecoration: "underline",
+  textUnderlineOffset: "2px",
+  cursor: "pointer",
+};
 
 const EMPTY_STATE: TtsOverlayState = {
   operationId: "",
@@ -778,6 +793,21 @@ export default function TtsOverlay() {
     });
   }, [stopPlayback]);
 
+  const openTtsSettings = useCallback(
+    (event: ReactMouseEvent<HTMLButtonElement>) => {
+      event.stopPropagation();
+      void invoke("open_settings_section", {
+        section: "textToSpeech",
+        targetId: "settings-section-textToSpeech",
+        readyId: "settings-section-textToSpeech",
+        fallbackId: "settings-section-textToSpeech",
+      }).catch((error) => {
+        console.error("Unable to open Text-to-Speech settings:", error);
+      });
+    },
+    [],
+  );
+
   useEffect(() => {
     let disposed = false;
     let unlisten: (() => void) | undefined;
@@ -1356,7 +1386,15 @@ export default function TtsOverlay() {
 
           {queueError && (
             <div className="tts-overlay__queue-error" role="alert">
-              {queueError}
+              <span>{queueError}</span>
+              <button
+                type="button"
+                style={TTS_ERROR_SETTINGS_LINK_STYLE}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={openTtsSettings}
+              >
+                {t("textToSpeech.overlayPlayer.openSettings", "Open TTS settings")}
+              </button>
             </div>
           )}
 
@@ -1655,7 +1693,15 @@ export default function TtsOverlay() {
 
         {visibleError && (
           <div className="tts-overlay__error" role="alert">
-            {visibleError}
+            <span>{visibleError}</span>
+            <button
+              type="button"
+              style={TTS_ERROR_SETTINGS_LINK_STYLE}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={openTtsSettings}
+            >
+              {t("textToSpeech.overlayPlayer.openSettings", "Open TTS settings")}
+            </button>
           </div>
         )}
 

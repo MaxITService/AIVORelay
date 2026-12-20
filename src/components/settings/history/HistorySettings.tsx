@@ -2274,10 +2274,21 @@ type HistoryRoute = {
   fallback_to: string | null;
   fallback_reason: string | null;
   error: string | null;
+  attempted_routes?: string[];
 };
 
 const routeLabels: Record<string, string> = {
-  api: "API", cli_codex: "Codex", cli_claude: "Claude Code", cli_antigravity: "Antigravity",
+  api: "API", api_openai: "OpenAI API", api_openrouter: "OpenRouter API",
+  cli_codex: "Codex", cli_claude: "Claude Code", cli_antigravity: "Antigravity",
+};
+
+const historyRouteLabel = (route: string, t: any) => {
+  if (route.startsWith("cli_codex_profile_")) {
+    return t("settings.history.postProcess.codexProfileAttempt", {
+      id: route.slice("cli_codex_profile_".length),
+    });
+  }
+  return routeLabels[route] ?? route;
 };
 
 function RouteDetails({ label, route }: { label: string; route: HistoryRoute }) {
@@ -2287,7 +2298,7 @@ function RouteDetails({ label, route }: { label: string; route: HistoryRoute }) 
   const limitsUrl = providerLimitsUrl(provider);
   return (
     <div className="flex flex-wrap gap-x-4 gap-y-1 break-words">
-      <span>{label}: {routeLabels[route.route] ?? route.route}
+      <span>{label}: {historyRouteLabel(route.route, t)}
         {route.route === "api" && ` · ${route.provider}`}
       </span>
       {route.key_name && (
@@ -2295,9 +2306,12 @@ function RouteDetails({ label, route }: { label: string; route: HistoryRoute }) 
           ? t("settings.history.postProcess.unnamedKey") : route.key_name}</span>
       )}
       {route.fallback_from && route.fallback_to && (
-        <span>{t("settings.history.postProcess.fallback")}: {routeLabels[route.fallback_from]} → {routeLabels[route.fallback_to]}
+        <span>{t("settings.history.postProcess.fallback")}: {historyRouteLabel(route.fallback_from, t)} → {historyRouteLabel(route.fallback_to, t)}
           {route.fallback_reason && ` (${t(`errors.cli.${route.fallback_reason}`)})`}
         </span>
+      )}
+      {(route.attempted_routes?.length ?? 0) > 1 && (
+        <span>{t("settings.history.postProcess.attemptedRoutes")}: {route.attempted_routes?.map(item => historyRouteLabel(item, t)).join(" → ")}</span>
       )}
       {limitsUrl && (
         <button type="button" className="underline" onClick={() => void openUrl(limitsUrl)}>

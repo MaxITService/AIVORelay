@@ -1,3 +1,4 @@
+import { t as uiText } from "i18next";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { useSettings } from "../../../hooks/useSettings";
@@ -47,32 +48,32 @@ export const AiReplaceSettings: React.FC<AiReplaceSettingsProps> = ({
       <TellMeMore title={t("settings.advanced.aiReplace.tellMeMore.title", "Tell me more: How to use AI Replace")}>
         <div className="space-y-3">
           <p>
-            <strong>Think of this as your magic editing wand.</strong>
+            <strong>{uiText("uiText.Think_of_this_as_your_06654d1")}</strong>
           </p>
           <ol className="list-decimal list-inside space-y-1 ml-1 opacity-90">
-            <li><strong>Select Text:</strong> Highlight any text in any app (Word, Email, Browser).</li>
-            <li><strong>Trigger:</strong> Press your AI Replace shortcut (Default: <code>Ctrl+Shift+Insert</code>).</li>
-            <li><strong>Speak:</strong> Tell the AI what to change.
+            <li><strong>{uiText("uiText.Select_Text_26b6374")}</strong> {uiText("uiText.Highlight_any_text_in_any_f95ac95")}</li>
+            <li><strong>{uiText("uiText.Trigger_0e84bec")}</strong> {uiText("uiText.Press_your_AI_Replace_shortcut_46f6fae")} <code>Ctrl+Shift+Insert</code>).</li>
+            <li><strong>{uiText("uiText.Speak_e331420")}</strong> {uiText("uiText.Tell_the_AI_what_to_8cbc08c")}
               <ul className="list-disc list-inside ml-5 mt-1 text-text/80 text-xs">
-                <li><em>"Fix the grammar"</em></li>
-                <li><em>"Make this sound more professional"</em></li>
-                <li><em>"Translate to French"</em></li>
+                <li><em>{uiText("uiText.Fix_the_grammar_a8276fc")}</em></li>
+                <li><em>{uiText("uiText.Make_this_sound_more_professional_61e9940")}</em></li>
+                <li><em>{uiText("uiText.Translate_to_French_dbfb7cb")}</em></li>
               </ul>
             </li>
-            <li><strong>Watch:</strong> The text disappears and is re-typed with the improvements!</li>
+            <li><strong>{uiText("uiText.Watch_1e46998")}</strong> {uiText("uiText.The_text_disappears_and_is_d468c31")}</li>
           </ol>
           
           <div className="mt-4 p-3 bg-red-500/10 border border-red-500/20 rounded-md">
-            <p className="font-semibold text-red-300 mb-1">⚠️ Configuration Required</p>
+            <p className="font-semibold text-red-300 mb-1">{uiText("uiText.Configuration_Required_7d2543b")}</p>
             <p className="text-xs">
-              This feature requires an active <strong>LLM API</strong> connection to process instructions. Local speech models only handle speech-to-text conversion.<br/><br/>
-              Please configure an API Key (OpenAI, Groq, Anthropic) in the <span className="font-bold text-accent">LLM API Relay</span> settings.
+              {uiText("uiText.This_feature_requires_an_active_b7ff593")} <strong>LLM API</strong> {uiText("uiText.connection_to_process_instructions_Local_b7446fa")}<br/><br/>
+              {uiText("uiText.Please_configure_an_API_Key_05831a8")} <span className="font-bold text-accent">{uiText("uiText.LLM_API_Relay_824d412")}</span> {uiText("uiText.settings_4fd2f8c")}
             </p>
           </div>
 
           <p className="pt-2">
-            <strong>💡 Pro Tip: Generating New Text</strong><br/>
-            If you <strong>don't</strong> select any text, you can just ask the AI to write something from scratch (e.g., <em>"Write a friendly out-of-office email"</em>).
+            <strong>{uiText("uiText.Pro_Tip_Generating_New_Text_291ad90")}</strong><br/>
+            {uiText("uiText.If_you_0ac5232")} <strong>{uiText("uiText.dont_b0d1d89")}</strong> {uiText("uiText.select_any_text_you_can_fb3c7b4")} <em>{uiText("uiText.Write_a_friendly_outofoffice_email_07dab66")}</em>).
           </p>
         </div>
       </TellMeMore>

@@ -376,6 +376,14 @@ impl Pool {
         self.active.values().any(|a| a.reason.owner == owner)
     }
 
+    fn auth_restored(&mut self, owner: Owner) {
+        match owner {
+            Owner::Astra => self.signed_out = false,
+            Owner::PostProcess => self.text_signed_out = false,
+        }
+        self.refill_failed = false;
+    }
+
     fn press(&mut self, owner: Owner) {
         if self.shut_down {
             return;
@@ -473,16 +481,16 @@ impl Pool {
         -> (Option<(u64, Worker)>, Option<Pending<Worker>>)
     {
         let selected = |id| targets.contains(&(kind, id));
-        // A new reservation may have arrived after the snapshot. Its press
-        // already rearmed retention, so only drain the captured workers.
-        let newer = self.active.keys().any(|id| !selected(*id))
+        // Preserve other workers, including reservations made after the snapshot.
+        // Already draining workers must not rearm the pool after the last stop.
+        let keep_running = self.active.iter().any(|(id, active)| !active.drain && !selected(*id))
             || self.idle.as_ref().is_some_and(|w| !selected(w.0))
             || self.refill.as_ref().is_some_and(|r| !selected(r.id));
         for &(_, id) in targets.iter().filter(|(k, _)| *k == kind) {
             if self.one_shots.contains(&id) {
                 self.phase(id, ActivityState::Stopping);
             } else if self.processes.contains_key(&id) {
-                if newer {
+                if keep_running {
                     if let Some(active) = self.active.get_mut(&id) { active.drain = true; }
                 } else {
                     self.stop(Some(id));
@@ -531,11 +539,8 @@ pub(crate) fn text_auth_failed(kind: CliKind) {
     state(kind, |p| p.text_signed_out = true);
 }
 
-pub(crate) fn text_auth_restored(kind: CliKind) {
-    state(kind, |p| {
-        p.text_signed_out = false;
-        p.refill_failed = false;
-    });
+pub(crate) fn auth_restored(kind: CliKind, owner: Owner) {
+    state(kind, |p| p.auth_restored(owner));
     reconcile(kind, None);
 }
 
@@ -558,22 +563,6 @@ pub(crate) fn stop_instances(targets: &[(CliKind, u64)]) {
     drop(retired);
 }
 
-pub(crate) fn stop_temporary(kind: CliKind, instance: Option<u64>) -> bool {
-    let retired = state(kind, |p| {
-        if let Some(id) = instance.filter(|id| p.one_shots.contains(id)) {
-            p.phase(id, ActivityState::Stopping);
-            return Some((None, None));
-        }
-        if instance.is_some_and(|id| !p.processes.contains_key(&id)) {
-            #[cfg(test)]
-            if p.fake { return p.stop(instance).then(|| p.retire()); }
-            return None;
-        }
-        p.stop(instance).then(|| p.retire())
-    });
-    retired.is_some()
-}
-
 pub(crate) fn invalidate_codex_path() {
     invalidate_path(CliKind::Codex);
 }
@@ -586,6 +575,7 @@ pub(super) fn invalidate_path(kind: CliKind) {
         p.refill_failed = false;
         (p.retire(), std::mem::take(&mut p.pending))
     }));
+    AVAILABLE.notify_waiters();
     reconcile(kind, None);
 }
 
@@ -661,7 +651,7 @@ async fn start(
             .map_err(super::codex::TextError)?;
         exe.path
     };
-    let login = if audio { check_login_with(&exe).await } else { Ok(()) };
+    let login = if audio { check_login_with(&exe).await.map(Some) } else { Ok(None) };
     state(kind, |p| {
         if audio && p.exe_generation == generation && (p.active.contains_key(&id)
             || p.refill.as_ref().is_some_and(|r| r.id == id))
@@ -669,7 +659,7 @@ async fn start(
             p.signed_out = login.is_err();
         }
     });
-    login?;
+    let checked = login?;
     let id = if let Some((mut worker, slot)) = idle {
         let suitable = match &worker {
             Worker::Claude(s) => model == Some(s.model.as_str()),
@@ -704,8 +694,8 @@ async fn start(
     }
     // Audio can reuse a running text worker. A new Astra process must start
     // independently of the text-only flags, even when both features are on.
-    let mut session = if audio {
-        Session::start(&exe, Some(id)).await?
+    let mut session = if let Some(checked) = checked {
+        Session::start(&checked, Some(id)).await?
     } else {
         Session::start_text(&exe, id).await?
     };
@@ -844,14 +834,29 @@ pub(super) fn cancel_kind(kind: CliKind, owner: Owner) {
 pub(crate) async fn acquire(
     key: Option<WarmKey>, spec: SessionSpec, reason: StartReason, cancel: CancellationToken,
 ) -> Result<Lease> {
+    let (kind, generation) = (spec.kind, spec.exe_generation);
     tokio::select! {
         biased;
-        _ = cancel.cancelled() => bail!("Codex request cancelled"),
+        _ = cancel.cancelled() => Err(super::codex::TextError(super::catalog::CliError::Cancelled).into()),
         result = checkout(key, spec, reason) => {
-            let lease = result?;
-            state(lease.reservation.kind, |p| p.phase(lease.reservation.id, ActivityState::Busy));
-            Ok(lease)
+            state(kind, |p| {
+                p.ensure_current(generation)?;
+                if let Ok(lease) = &result {
+                    p.phase(lease.reservation.id, ActivityState::Busy);
+                }
+                Ok::<_, super::codex::TextError>(())
+            })?;
+            result
         },
+    }
+}
+
+impl Pool {
+    fn ensure_current(&self, generation: u64) -> Result<(), super::codex::TextError> {
+        if self.shut_down || self.exe_generation != generation {
+            return Err(super::codex::TextError(super::catalog::CliError::Cancelled));
+        }
+        Ok(())
     }
 }
 
@@ -887,10 +892,8 @@ async fn checkout(key: Option<WarmKey>, spec: SessionSpec, reason: StartReason) 
         }
         let notified = AVAILABLE.notified();
         let slot = state(kind, |p| {
-            if p.shut_down || spec.exe_generation != p.exe_generation {
-                bail!("Codex configuration changed or app is closing");
-            }
-            Ok((!p.busy(owner)).then(|| p.reserve(kind, reason.take().unwrap())))
+            p.ensure_current(spec.exe_generation)?;
+            Ok::<_, super::codex::TextError>((!p.busy(owner)).then(|| p.reserve(kind, reason.take().unwrap())))
         })?;
         if let Some((reservation, source)) = slot {
             return prepare(reservation, source, spec).await;
@@ -998,17 +1001,19 @@ mod tests {
         assert!(!p.accepts(7, 0));
     }
 
+    fn register_test_worker(p: &mut Pool, id: u64) {
+        p.processes.insert(id, Activity {
+            id: format!("cli:{id}"), kind: Some(KIND), state: ActivityState::Busy,
+            started_ms: 10, started_by: Some(Astra), trigger: Trigger::Dictation,
+            active_owner: None, profile: None, pid: None, ram_bytes: None, policies: vec![],
+        });
+    }
+
     #[test]
     fn background_activity_stop_all_excludes_new_workers_and_stale_ids() {
         let mut p = Pool::default();
         p.configure(Astra, Always, true);
-        for id in [1, 2] {
-            p.processes.insert(id, Activity {
-                id: format!("cli:{id}"), kind: Some(KIND), state: ActivityState::Busy,
-                started_ms: 10, started_by: Some(Astra), trigger: Trigger::Dictation,
-                active_owner: None, profile: None, pid: None, ram_bytes: None, policies: vec![],
-            });
-        }
+        for id in [1, 2] { register_test_worker(&mut p, id); }
         p.active.insert(1, Active { reason: reason(Astra), drain: false });
         p.idle = Some((2, Worker::Fake(CancellationToken::new(), 0)));
         assert!(p.stop_snapshot(KIND, &[(KIND, 1), (KIND, 3)]).0.is_none());
@@ -1016,6 +1021,43 @@ mod tests {
         assert!(p.wants_idle());
         assert_eq!(p.stop_snapshot(KIND, &[(KIND, 1), (KIND, 2)]).0.unwrap().0, 2);
         assert!(p.paused_until_press);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn single_stop_preserves_other_idle_worker_and_timer_until_last_stop() {
+        let mut p = Pool::default();
+        p.configure(PostProcess, IdleTimeout(Duration::from_secs(60)), true);
+        p.press(PostProcess);
+        let (_, deadline) = p.timer(PostProcess).unwrap();
+        for id in [1, 2] { register_test_worker(&mut p, id); }
+        p.active.insert(1, Active { reason: reason(Astra), drain: false });
+        p.idle = Some((2, Worker::Fake(CancellationToken::new(), 0)));
+        assert!(p.stop_snapshot(KIND, &[(KIND, 1)]).0.is_none());
+        assert!(p.active[&1].drain && p.wants_idle());
+        assert_eq!(p.policies[&PostProcess].deadline, Some(deadline));
+        assert_eq!(p.stop_snapshot(KIND, &[(KIND, 2)]).0.unwrap().0, 2);
+        assert!(p.paused_until_press);
+    }
+
+    #[test]
+    fn stopping_busy_workers_individually_pauses_only_after_the_last_one() {
+        let mut p = Pool::default();
+        p.configure(PostProcess, Always, true);
+        for (id, owner) in [(1, Astra), (2, PostProcess)] {
+            register_test_worker(&mut p, id);
+            p.active.insert(id, Active { reason: reason(owner), drain: false });
+        }
+        drop(p.stop_snapshot(KIND, &[(KIND, 1)]));
+        assert!(!p.accepts(1, 0));
+        assert!(p.accepts(2, 0));
+        drop(p.stop_snapshot(KIND, &[(KIND, 2)]));
+        assert!(p.paused_until_press && p.active[&2].drain);
+    }
+
+    fn stop_test_worker(id: u64) {
+        state(KIND, |p| register_test_worker(p, id));
+        stop_instances(&[(KIND, id)]);
+        assert!(state(KIND, |p| p.active[&id].drain));
     }
 
     fn reason(owner: Owner) -> StartReason {
@@ -1078,6 +1120,21 @@ mod tests {
         let cancel = pending.cancel.clone();
         drop(pending);
         assert!(cancel.is_cancelled());
+    }
+
+    #[test]
+    fn astra_recheck_recovers_failed_refills_without_undoing_stop_or_text_signout() {
+        let mut p = Pool::default();
+        p.configure(Astra, Always, true);
+        p.signed_out = true;
+        p.text_signed_out = true;
+        p.refill_failed = true;
+        assert!(!p.wants_idle());
+        p.auth_restored(Astra);
+        assert!(p.wants_idle() && !p.refill_failed && p.text_signed_out);
+        assert!(p.stop(None));
+        p.auth_restored(Astra);
+        assert!(!p.wants_idle());
     }
 
     #[test]
@@ -1159,12 +1216,12 @@ mod tests {
         let next = claim(PostProcess, "c").await;
         assert_eq!(next.reservation.id, warm);
         assert_eq!(next.prepared.session_id.as_deref(), Some("2"));
-        assert!(stop_temporary(KIND, Some(warm)));
+        stop_test_worker(warm);
         begin(key(Astra), spec("new"), reason(Astra));
         recycle(next).await;
         assert!(state(KIND, |p| p.idle.is_none()));
         let id = state(KIND, |p| *p.active.keys().next().unwrap());
-        assert!(stop_temporary(KIND, Some(id)));
+        stop_test_worker(id);
         let warming = claim(Astra, "new").await;
         assert_eq!(warming.reservation.id, id);
         recycle(warming).await;
@@ -1189,7 +1246,7 @@ mod tests {
             _ = &mut recycling => panic!("expected pending unsubscribe"),
             _ = std::future::ready(()) => {}
         }
-        assert!(stop_temporary(KIND, Some(100)));
+        stop_test_worker(100);
         begin(key(PostProcess), spec("other"), reason(PostProcess));
         recycling.await;
         assert!(state(KIND, |p| p.idle.is_none() && !p.paused_until_press));
@@ -1214,6 +1271,15 @@ mod tests {
         recycle(first).await;
         let other = acquire(Some(text_key(42)), preview, reason(PostProcess), CancellationToken::new()).await.unwrap();
         assert_eq!(other.reservation.id, id);
+        // A waiter must not wait for the old profile's turn to finish, or
+        // turn a profile switch into a retryable protocol error.
+        let waiting = acquire(None, spec("stale"), reason(PostProcess), CancellationToken::new());
+        tokio::pin!(waiting);
+        assert!(tokio::time::timeout(Duration::from_millis(5), &mut waiting).await.is_err());
+        invalidate_path(KIND);
+        let error = tokio::time::timeout(Duration::from_secs(1), &mut waiting).await.unwrap().err().unwrap();
+        assert_eq!(error.downcast_ref::<super::super::codex::TextError>().unwrap().0,
+            super::super::catalog::CliError::Cancelled);
         state(KIND, |p| p.shut_down = true);
         recycle(other).await;
         begin(key(Astra), spec("late"), reason(Astra));

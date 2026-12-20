@@ -1,3 +1,4 @@
+import { t as uiText } from "i18next";
 import React, {
   useCallback,
   useEffect,
@@ -33,7 +34,10 @@ import { scrollAndFocusAnchor } from "@/lib/anchorNavigation";
 import { getShortcutAnchorId } from "@/lib/shortcutAnchors";
 import { ApiKeyEditor, StoredApiKeyDisplay } from "../ApiKeyControls";
 import { HandyShortcut } from "../HandyShortcut";
-import { TtsFolderAutomation } from "./TtsFolderAutomation";
+import {
+  TtsFolderAutomation,
+  type TtsFolderProviderNotReadyReason,
+} from "./TtsFolderAutomation";
 import { TtsBatchConversion } from "./TtsBatchConversion";
 import { TtsBetaBanner } from "./TtsBetaBanner";
 import { TtsHelpDisclosure } from "./TtsHelpDisclosure";
@@ -64,6 +68,11 @@ import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { sessionToast as toast } from "@/lib/sessionToast";
 import type { OSType } from "@/lib/utils/keyboard";
+import {
+  isSavedTtsProviderUnavailable,
+  isTtsProviderUnavailable,
+  ttsSelectionOption,
+} from "@/lib/tts/ttsAvailability";
 import {
   AIVORELAY_TTS_GUIDE_URL,
   CARTESIA_MODEL_OPTIONS,
@@ -946,8 +955,8 @@ const LOCAL_KOKORO_CHINESE_VOICES: SelectOption[] = [
 ].map((value) => ({ value, label: value }));
 
 const LOCAL_KOKORO_LANGUAGES: SelectOption[] = [
-  { value: "English", label: "English" },
-  { value: "Chinese", label: "Chinese" },
+  { value: "English", get label() { return uiText("uiText.English_649df08"); } },
+  { value: "Chinese", get label() { return uiText("uiText.Chinese_15dc188"); } },
 ];
 
 const SONIOX_LANGUAGE_SELECT_OPTIONS: SelectOption[] =
@@ -1871,7 +1880,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
         { id: "openrouter", label: "OpenRouter" },
         { id: "anthropic", label: "Anthropic" },
         { id: "groq", label: "Groq" },
-        { id: "custom", label: "Custom" },
+        { id: "custom", get label() { return uiText("uiText.Custom_081ae3f"); } },
       ],
     [settings],
   );
@@ -1975,10 +1984,13 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
     !tts.openai_model.trim() ||
     tts.openai_model.trim().startsWith("gpt-4o-mini-tts");
   const voiceResources = TTS_PROVIDER_DOCUMENTATION[tts.provider];
+  const providerUnavailable = isTtsProviderUnavailable(tts.provider);
+  const unavailableMessage = t("textToSpeech.edge.unavailable");
   const providerSelectOptions = useMemo<SelectOption[]>(
     () =>
       TTS_PROVIDER_OPTIONS.map((option) => ({
         ...option,
+        ...ttsSelectionOption(option.value, option.label, unavailableMessage),
         group:
           option.group === "Cloud"
             ? t("textToSpeech.providerGroups.cloud")
@@ -1988,10 +2000,10 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
                 ? t("textToSpeech.providerGroups.onDevice")
                 : t("textToSpeech.providerGroups.system"),
       })),
-    [t],
+    [t, unavailableMessage],
   );
   const providerLabel =
-    providerSelectOptions.find((option) => option.value === tts.provider)
+    TTS_PROVIDER_OPTIONS.find((option) => option.value === tts.provider)
       ?.label ?? tts.provider;
   const providerHelpLinks = [
     {
@@ -2225,6 +2237,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
 
   const refreshVoiceCatalog = useCallback(async () => {
     const provider = ttsRef.current.provider;
+    if (isTtsProviderUnavailable(provider)) return false;
     const murfModel = provider === "murf" ? ttsRef.current.murf_model : null;
     const openaiModel =
       provider === "openai" ? ttsRef.current.openai_model : null;
@@ -2281,7 +2294,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
     setVoiceCatalogError(null);
     setVoiceCatalogBusy(false);
     if (
-      tts.provider === "edge" ||
+      (tts.provider === "edge" && !providerUnavailable) ||
       tts.provider === "openai" ||
       ([
         "soniox",
@@ -2298,6 +2311,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
   }, [
     hasEffectiveKey,
     keyStatusLoaded,
+    providerUnavailable,
     refreshVoiceCatalog,
     tts.murf_model,
     tts.openai_model,
@@ -2431,6 +2445,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
 
   const applyGalleryVoice = useCallback(
     async (entry: TtsVoiceGalleryEntry) => {
+      if (isTtsProviderUnavailable(entry.provider)) return;
       if (pendingSettingsWritesRef.current !== 0) return;
       setGalleryApplyingId(entry.id);
       setGalleryAppliedId(null);
@@ -2502,6 +2517,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
   }, [updateTts]);
 
   const runVoicePreview = useCallback(async () => {
+    if (isTtsProviderUnavailable(ttsRef.current.provider)) return;
     const text = voicePreviewText.trim();
     if (!text) {
       setVoicePreviewError(t("textToSpeech.voice.previewEmpty"));
@@ -2514,6 +2530,10 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
     setVoicePreviewError(null);
     try {
       await flushPendingSettingsWrites();
+      if (await isSavedTtsProviderUnavailable("interactive")) {
+        setVoicePreviewError(t("textToSpeech.edge.unavailable"));
+        return;
+      }
       if (voicePreviewCancelRequestedRef.current) {
         return;
       }
@@ -2695,6 +2715,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
   }, [t]);
 
   const chooseProvider = async (provider: TtsProvider) => {
+    if (isTtsProviderUnavailable(provider)) return;
     await updateTts({ provider }, "provider");
   };
 
@@ -3017,6 +3038,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
       setSettingsError(t("textToSpeech.synthesisPresets.missing"));
       return;
     }
+    if (isTtsProviderUnavailable(preset.config.provider)) return;
     setSynthesisPresetName(preset.name);
     const scopeKey = scopeSettingsKey(mode);
     const config = synthesisPresetConfigForMode(tts, preset, mode);
@@ -3232,6 +3254,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
   };
 
   const convertFile = async () => {
+    if (isTtsProviderUnavailable(ttsRef.current.provider)) return;
     if (!inputPath || !outputPath || !inspection) return;
     setConversionBusy(true);
     setConversionError(null);
@@ -3242,6 +3265,10 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
     conversionBusyRef.current = true;
     try {
       await flushPendingSettingsWrites();
+      if (await isSavedTtsProviderUnavailable("file")) {
+        setConversionError(unavailableMessage);
+        return;
+      }
       const result = await invoke<{
         jobId: string;
         conversion: {
@@ -3374,6 +3401,214 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
     (keySource === "separate"
       ? !hasSeparateKey
       : keyStatusLoaded && !hasEffectiveKey);
+  const isLocalRuntimeProvider =
+    tts.provider === "local_qwen" || tts.provider === "local_kokoro";
+  const localRuntimeInstalling =
+    isLocalRuntimeProvider && Boolean(localTtsStatus?.installing);
+  const localRuntimeNotInstalled =
+    isLocalRuntimeProvider &&
+    !localRuntimeInstalling &&
+    !localTtsStatus?.installed;
+  const checkingProviderReadiness =
+    providerCapabilities.requiresApiKey &&
+    tts.provider !== "openai_compatible" &&
+    keyBusy;
+  const selectedVoiceDisplayName = useMemo(() => {
+    if (tts.provider === "windows") {
+      const matched =
+        windowsCatalog?.voices.find((voice) => voice.id === voiceValue) ??
+        (!voiceValue
+          ? windowsCatalog?.voices.find((voice) => voice.is_default)
+          : undefined);
+      return (matched?.display_name ?? voiceValue).trim();
+    }
+    if (tts.provider === "local_qwen") {
+      return (
+        LOCAL_QWEN_VOICES.find((option) => option.value === voiceValue)
+          ?.label ?? voiceValue
+      ).trim();
+    }
+    if (tts.provider === "local_kokoro") {
+      return (
+        [...LOCAL_KOKORO_ENGLISH_VOICES, ...LOCAL_KOKORO_CHINESE_VOICES].find(
+          (option) => option.value === voiceValue,
+        )?.label ?? voiceValue
+      ).trim();
+    }
+    return (
+      selectedCatalogVoice?.label ??
+      cloudVoiceOptions.find((option) => option.value === voiceValue)?.label ??
+      voiceValue
+    ).trim();
+  }, [
+    cloudVoiceOptions,
+    selectedCatalogVoice,
+    tts.provider,
+    voiceValue,
+    windowsCatalog,
+  ]);
+
+  const scrollToTtsAnchor = useCallback((anchorId: string) => {
+    const target = document.getElementById(anchorId);
+    if (target) {
+      scrollAndFocusAnchor(target, "center");
+    }
+  }, []);
+
+  const providerAnchorId =
+    mode === "files" ? "tts-file-provider-settings" : "tts-provider-settings";
+
+  const folderProviderNotReadyReason: TtsFolderProviderNotReadyReason =
+    providerUnavailable
+      ? "unavailable"
+      : localRuntimeInstalling
+        ? "localInstalling"
+        : localRuntimeNotInstalled
+          ? "localNotInstalled"
+          : selectedApiKeyMissing
+            ? "missingApiKey"
+            : null;
+
+  const handleFixFolderProvider = useCallback(
+    (reason: Exclude<TtsFolderProviderNotReadyReason, null>) => {
+      if (reason === "unavailable") {
+        scrollToTtsAnchor(providerAnchorId);
+      } else if (reason === "missingApiKey") {
+        scrollToTtsAnchor("tts-api-settings");
+      } else {
+        scrollToTtsAnchor("tts-local-model");
+      }
+    },
+    [providerAnchorId, scrollToTtsAnchor],
+  );
+
+  const readinessBanner: {
+    tone: "ready" | "warning" | "checking";
+    message: string;
+    actionLabel?: string;
+    actionAnchorId?: string;
+  } = (() => {
+    if (providerUnavailable) {
+      return {
+        tone: "warning",
+        message:
+          mode === "interactive"
+            ? t("textToSpeech.readiness.providerUnavailableInteractive", {
+                provider: providerLabel,
+                defaultValue:
+                  "{{provider}} is currently unavailable. TTS cannot speak until you select an available provider.",
+              })
+            : t("textToSpeech.readiness.providerUnavailableFiles", {
+                provider: providerLabel,
+                defaultValue:
+                  "{{provider}} is currently unavailable. File conversion cannot run until you select an available provider.",
+              }),
+        actionLabel: t("textToSpeech.readiness.chooseProvider", {
+          defaultValue: "Choose provider",
+        }),
+        actionAnchorId: providerAnchorId,
+      };
+    }
+    if (mode === "interactive" && !tts.enabled) {
+      return {
+        tone: "warning",
+        message: t("textToSpeech.readiness.disabled", {
+          defaultValue:
+            "TTS playback is turned off. Turn it on to read selected text or clipboard aloud.",
+        }),
+        actionLabel: t("textToSpeech.readiness.goToEnable", {
+          defaultValue: "Turn on TTS",
+        }),
+        actionAnchorId: "tts-enable-toggle",
+      };
+    }
+    if (localRuntimeInstalling) {
+      return {
+        tone: "warning",
+        message: t("textToSpeech.readiness.localInstalling", {
+          provider: providerLabel,
+          percentage: (localTtsStatus?.percentage ?? 0).toFixed(1),
+          defaultValue:
+            "Installing the local {{provider}} runtime ({{percentage}}%). TTS will be ready once installation finishes.",
+        }),
+        actionLabel: t("textToSpeech.readiness.viewInstallProgress", {
+          defaultValue: "View progress",
+        }),
+        actionAnchorId: "tts-local-model",
+      };
+    }
+    if (localRuntimeNotInstalled) {
+      return {
+        tone: "warning",
+        message: t("textToSpeech.readiness.localNotInstalled", {
+          provider: providerLabel,
+          defaultValue:
+            "The local {{provider}} runtime is not installed yet. Install it before using text-to-speech.",
+        }),
+        actionLabel: t("textToSpeech.readiness.installLocalRuntime", {
+          defaultValue: "Install runtime",
+        }),
+        actionAnchorId: "tts-local-model",
+      };
+    }
+    if (selectedApiKeyMissing) {
+      return {
+        tone: "warning",
+        message:
+          mode === "interactive"
+            ? t("textToSpeech.readiness.missingApiKeyInteractive", {
+                provider: providerLabel,
+                defaultValue:
+                  "TTS cannot speak until an API key is saved for {{provider}}.",
+              })
+            : t("textToSpeech.readiness.missingApiKeyFiles", {
+                provider: providerLabel,
+                defaultValue:
+                  "File conversion cannot run until an API key is saved for {{provider}}.",
+              }),
+        actionLabel: t("textToSpeech.readiness.configureApiKey", {
+          defaultValue: "Configure API key",
+        }),
+        actionAnchorId: "tts-api-settings",
+      };
+    }
+    if (checkingProviderReadiness) {
+      return {
+        tone: "checking",
+        message: t("textToSpeech.readiness.checking", {
+          provider: providerLabel,
+          defaultValue: "Checking readiness for {{provider}}…",
+        }),
+      };
+    }
+    return {
+      tone: "ready",
+      message:
+        mode === "interactive"
+          ? selectedVoiceDisplayName
+            ? t("textToSpeech.readiness.readyInteractiveWithVoice", {
+                provider: providerLabel,
+                voice: selectedVoiceDisplayName,
+                defaultValue:
+                  "Ready: TTS will speak using {{provider}} ({{voice}}).",
+              })
+            : t("textToSpeech.readiness.readyInteractive", {
+                provider: providerLabel,
+                defaultValue: "Ready: TTS will speak using {{provider}}.",
+              })
+          : selectedVoiceDisplayName
+            ? t("textToSpeech.readiness.readyFilesWithVoice", {
+                provider: providerLabel,
+                voice: selectedVoiceDisplayName,
+                defaultValue:
+                  "Ready: File conversions will use {{provider}} ({{voice}}).",
+              })
+            : t("textToSpeech.readiness.readyFiles", {
+                provider: providerLabel,
+                defaultValue: "Ready: File conversions will use {{provider}}.",
+              }),
+    };
+  })();
 
   useEffect(() => {
     setOutputFormat(tts.output_format);
@@ -3391,7 +3626,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
     [],
   );
   const playHistoryFallbackUnavailable =
-    !tts.interactive_history_enabled || !interactiveHistoryHasEntries;
+    !tts.interactive_history_enabled || !interactiveHistoryHasEntries || !tts.play_pause_hotkey.trim();
   const playHistoryFallbackDescription = !tts.interactive_history_enabled
     ? t("textToSpeech.overlay.historyFallbackRequiresHistory")
     : !interactiveHistoryHasEntries
@@ -3413,6 +3648,46 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
   return (
     <div className="mx-auto w-full max-w-3xl space-y-6 pb-12">
       <TtsBetaBanner />
+
+      <div
+        role={readinessBanner.tone === "warning" ? "alert" : "status"}
+        className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm ${
+          readinessBanner.tone === "ready"
+            ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-100"
+            : readinessBanner.tone === "warning"
+              ? "border-amber-400/35 bg-amber-400/10 text-amber-100"
+              : "border-white/10 bg-white/[0.04] text-[#d8d8d8]"
+        }`}
+      >
+        <div className="flex min-w-0 flex-1 items-start gap-2.5">
+          {readinessBanner.tone === "ready" ? (
+            <CheckCircle2
+              className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300"
+              aria-hidden="true"
+            />
+          ) : readinessBanner.tone === "warning" ? (
+            <AlertCircle
+              className="mt-0.5 h-4 w-4 shrink-0 text-amber-300"
+              aria-hidden="true"
+            />
+          ) : (
+            <Loader2
+              className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-[#a0a0a0]"
+              aria-hidden="true"
+            />
+          )}
+          <span className="leading-relaxed">{readinessBanner.message}</span>
+        </div>
+        {readinessBanner.actionLabel && readinessBanner.actionAnchorId && (
+          <button
+            type="button"
+            onClick={() => scrollToTtsAnchor(readinessBanner.actionAnchorId!)}
+            className="shrink-0 rounded-md border border-amber-300/40 bg-amber-300/15 px-3 py-1.5 text-xs font-semibold text-amber-100 transition-colors hover:bg-amber-300/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
+          >
+            {readinessBanner.actionLabel}
+          </button>
+        )}
+      </div>
 
       {showFirstVisitNotice && (
         <div
@@ -3514,7 +3789,11 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
               description={t("textToSpeech.actions.readClipboardDescription")}
               descriptionMode="inline"
             >
-              <HandyShortcut shortcutId="read_clipboard" grouped />
+              <HandyShortcut
+                shortcutId="read_clipboard"
+                grouped
+                disabled={providerUnavailable}
+              />
             </SettingContainer>
             <SettingContainer
               grouped
@@ -3523,7 +3802,11 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
               description={t("textToSpeech.actions.readSelectionDescription")}
               descriptionMode="inline"
             >
-              <HandyShortcut shortcutId="read_selection_tts" grouped />
+              <HandyShortcut
+                shortcutId="read_selection_tts"
+                grouped
+                disabled={providerUnavailable}
+              />
             </SettingContainer>
             <SettingContainer
               grouped
@@ -3539,7 +3822,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
               <HandyShortcut
                 shortcutId="read_selection_direct_tts"
                 grouped
-                disabled={osKind !== "windows"}
+                disabled={providerUnavailable || osKind !== "windows"}
               />
             </SettingContainer>
           </SettingsGroup>
@@ -3576,8 +3859,10 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
             }
           >
             <ToggleSwitch
+              id="tts-enable-toggle"
               grouped
               checked={tts.enabled}
+              disabled={providerUnavailable && !tts.enabled}
               onChange={(enabled) => void updateTts({ enabled }, "enabled")}
               isUpdating={savingField === "enabled"}
               label={t("textToSpeech.enable.label")}
@@ -3712,6 +3997,15 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
               </div>
             )}
           </SettingsGroup>
+        )}
+
+        {providerUnavailable && (
+          <div
+            role="status"
+            className="rounded-lg bg-amber-400/10 px-6 py-4 text-sm text-amber-100"
+          >
+            {unavailableMessage}
+          </div>
         )}
 
         <TtsVoiceGallery
@@ -4037,19 +4331,23 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
               <div className="flex flex-wrap items-center gap-3 px-6 py-4">
                 <ActionTooltip
                   content={
-                    conversionBusy
-                      ? t("textToSpeech.conversion.alreadyRunning")
-                      : !inputPath
-                        ? t("textToSpeech.conversion.chooseInputFirst")
-                        : inspecting || !inspection
-                          ? t("textToSpeech.conversion.waitForInspection")
-                          : !outputPath
-                            ? t("textToSpeech.conversion.chooseOutputFirst")
-                            : null
+                    providerUnavailable
+                      ? unavailableMessage
+                      : conversionBusy
+                        ? t("textToSpeech.conversion.alreadyRunning")
+                        : !inputPath
+                          ? t("textToSpeech.conversion.chooseInputFirst")
+                          : inspecting || !inspection
+                            ? t("textToSpeech.conversion.waitForInspection")
+                            : !outputPath
+                              ? t("textToSpeech.conversion.chooseOutputFirst")
+                              : null
                   }
                 >
                   <Button
-                    disabled={!inspection || !outputPath || conversionBusy}
+                    disabled={
+                      providerUnavailable || !inspection || !outputPath || conversionBusy
+                    }
                     onClick={() => void convertFile()}
                   >
                     {conversionBusy && (
@@ -4167,7 +4465,11 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
                   },
                   ...tts.synthesis_presets.map((preset) => ({
                     value: preset.id,
-                    label: preset.name,
+                    ...ttsSelectionOption(
+                      preset.config.provider,
+                      preset.name,
+                      unavailableMessage,
+                    ),
                   })),
                 ]}
                 onChange={(value) => void loadSynthesisPreset(value ?? "")}
@@ -4324,14 +4626,14 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
                     <div className="mt-1 break-all text-text/55">
                       {localTtsStatus?.model_repository ??
                         (tts.provider === "local_kokoro"
-                          ? "k2-fsa/sherpa-onnx/tts-models/kokoro-int8-multi-lang-v1_1"
-                          : "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice")}
+                          ? uiText("uiText.k2fsasherpaonnxttsmodelskokoroint8multilangv1_d5e2ddc")
+                          : uiText("uiText.QwenQwen3TTS12Hz06BCustomVoice_7015cca"))}
                     </div>
                     <div className="break-all text-text/45">
                       {localTtsStatus?.model_revision ??
                         (tts.provider === "local_kokoro"
-                          ? "tts-models:a1e94694776049035c4f2c6529f003aaece993c76aae9a78995831c3c4dcafc6"
-                          : "85e237c12c027371202489a0ec509ded67b5e4b5")}
+                          ? uiText("uiText.ttsmodelsa1e94694776049035c4f2c6529f003aaece9_e347dc0")
+                          : uiText("uiText.85e237c12c027371202489a0ec509ded67b5e4b5_b400311"))}
                     </div>
                   </dd>
 
@@ -4799,7 +5101,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
                 maxLength={
                   tts.provider === "soniox" ? SONIOX_TTS_FIELD_MAX_LENGTH : 256
                 }
-                disabled={savingField !== null}
+                disabled={providerUnavailable || savingField !== null}
                 busy={voiceCatalogBusy}
                 refreshLabel={t("textToSpeech.voice.refresh")}
                 sourceLabel={
@@ -4811,7 +5113,9 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
                 }
                 warning={
                   tts.provider === "edge"
-                    ? t("textToSpeech.edge.experimentalWarning")
+                    ? providerUnavailable
+                      ? unavailableMessage
+                      : t("textToSpeech.edge.experimentalWarning")
                     : tts.provider === "openai"
                       ? t("textToSpeech.voice.openAiCatalogWarning")
                       : tts.provider === "soniox" &&
@@ -4823,7 +5127,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
                 }
                 error={voiceCatalogError}
                 onRefresh={
-                  tts.provider === "openai"
+                  providerUnavailable || tts.provider === "openai"
                     ? undefined
                     : () => void refreshVoiceCatalog()
                 }
@@ -5498,7 +5802,8 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
                   variant="secondary"
                   disabled={
                     voicePreviewStopping ||
-                    (!voicePreviewBusy && !voicePreviewText.trim())
+                    (!voicePreviewBusy &&
+                      (providerUnavailable || !voicePreviewText.trim()))
                   }
                   onClick={() =>
                     void (voicePreviewBusy
@@ -5530,7 +5835,9 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
                   id="tts-voice-preview-note"
                   className="min-w-64 flex-1 text-xs leading-relaxed text-text/60"
                 >
-                  {t("textToSpeech.voice.previewCostDisclosure")}
+                  {providerUnavailable
+                    ? unavailableMessage
+                    : t("textToSpeech.voice.previewCostDisclosure")}
                 </p>
               </div>
               {voicePreviewError && (
@@ -5579,7 +5886,11 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
               role="status"
               className="mx-6 my-4 rounded-lg border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-xs leading-relaxed text-amber-100"
             >
-              {t("textToSpeech.prompts.localUnsupported")}
+              {t(
+                tts.provider === "local_kokoro"
+                  ? "textToSpeech.prompts.localKokoroUnsupported"
+                  : "textToSpeech.prompts.localUnsupported",
+              )}
             </div>
           )}
           {tts.provider === "openai" && (
@@ -5878,19 +6189,20 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
               >
                 <HotkeyCapture
                   value={tts.play_pause_hotkey}
+                  defaultValue={DEFAULT_TTS_SETTINGS.play_pause_hotkey}
+                  disabled={savingField === "play_pause_hotkey"}
                   isCapturing={capturingHotkey === "play_pause"}
                   onStartCapture={() => setCapturingHotkey("play_pause")}
                   onCaptured={(value) => {
                     setCapturingHotkey(null);
                     void updateTts(
-                      { play_pause_hotkey: value },
+                      value
+                        ? { play_pause_hotkey: value }
+                        : { play_pause_hotkey: "", play_history_when_overlay_closed: false },
                       "play_pause_hotkey",
                     );
                   }}
                   onCancel={() => setCapturingHotkey(null)}
-                  onClear={() =>
-                    void updateTts({ play_pause_hotkey: "" }, "play_pause_hotkey")
-                  }
                   osType={hotkeyOsType}
                 />
               </SettingContainer>
@@ -5917,6 +6229,8 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
             >
               <HotkeyCapture
                 value={tts.stop_hotkey}
+                defaultValue={DEFAULT_TTS_SETTINGS.stop_hotkey}
+                disabled={savingField === "stop_hotkey"}
                 isCapturing={capturingHotkey === "stop"}
                 onStartCapture={() => setCapturingHotkey("stop")}
                 onCaptured={(value) => {
@@ -5924,9 +6238,6 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
                   void updateTts({ stop_hotkey: value }, "stop_hotkey");
                 }}
                 onCancel={() => setCapturingHotkey(null)}
-                onClear={() =>
-                  void updateTts({ stop_hotkey: "" }, "stop_hotkey")
-                }
                 osType={hotkeyOsType}
               />
             </SettingContainer>
@@ -5937,6 +6248,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
       {mode === "files" && (
         <>
           <TtsBatchConversion
+            providerUnavailable={providerUnavailable}
             outputFormat={outputFormat}
             mp3Bitrate={mp3Bitrate}
             opusBitrate={opusBitrate}
@@ -5947,6 +6259,9 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
             tts={tts}
             savingField={savingField}
             updateTts={updateTts}
+            providerLabel={providerLabel}
+            providerNotReadyReason={folderProviderNotReadyReason}
+            onFixProvider={handleFixFolderProvider}
           />
         </>
       )}

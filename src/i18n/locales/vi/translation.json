@@ -1,4 +1,12 @@
 {
+  "shortcutActions": {
+    "clear": "Xóa phím tắt",
+    "reset": "Khôi phục phím tắt mặc định ({{shortcut}})"
+  },
+  "shortcutHoldThreshold": {
+    "title": "Ngưỡng nhấn giữ (ms)",
+    "description": "Thời gian nhấn tối thiểu để được tính là nhấn giữ ở chế độ tự động hoặc khi hai hồ sơ dùng chung phím tắt. Từ 50 đến 1000 ms, mặc định 300 ms."
+  },
   "modelCleanup": {
     "remaining": "Vẫn còn tệp",
     "unknownSize": "Chưa đo",
@@ -45,6 +53,11 @@
     "about": "Giới thiệu"
   },
   "onboarding": {
+    "mode": {
+      "remote": {
+        "astraRecommendation": "Astra là đề xuất hàng đầu của tôi: theo kinh nghiệm của tôi, Astra bắt lời nói tốt nhất và nhận dạng chính xác nhất. Tuy nhiên, đây không phải là lựa chọn nhanh nhất và có thể tốn kém hơn. Khi chọn mô hình, hãy cân nhắc điều gì quan trọng hơn với bạn: độ chính xác, tốc độ hay giá cả."
+      }
+    },
     "subtitle": "Để bắt đầu, hãy chọn một mô hình chuyển đổi giọng nói",
     "recommended": "Đề xuất",
     "download": "Tải xuống",
@@ -173,7 +186,7 @@
         "description": "Giữ để ghi âm, thả để dừng",
         "moreOptions": "Tùy chọn khác",
         "autoLabel": "Tự động: chạm / giữ",
-        "autoDescription": "Ghi âm bắt đầu ngay. Thả trong vòng 300 ms để tiếp tục ghi đến lần nhấn tiếp theo, hoặc giữ rồi thả để dừng."
+        "autoDescription": "Ghi âm bắt đầu ngay. Thả trong vòng {{holdMs}} ms để tiếp tục ghi đến lần nhấn tiếp theo, hoặc giữ rồi thả để dừng."
       }
     },
     "sound": {
@@ -317,7 +330,17 @@
         "gpuDevice": {
           "title": "Thiết bị GPU",
           "description": "Chọn GPU để sử dụng cho suy luận Whisper. Tự động chọn GPU chuyên dụng.",
-          "auto": "Tự động"
+          "auto": "Tự động",
+          "identifiers": "Mã định danh GPU",
+          "deviceId": "ID thiết bị",
+          "legacyId": "ID cũ",
+          "uuid": "UUID",
+          "pciId": "PCI ID",
+          "showDetails": "Hiển thị mã định danh GPU",
+          "closeDetails": "Đóng mã định danh",
+          "copy": "Sao chép {{label}}",
+          "copied": "Đã sao chép {{label}}",
+          "copyFailed": "Không thể sao chép {{label}}"
         }
       },
       "typingTool": {
@@ -536,7 +559,7 @@
       },
       "updateChecks": {
         "label": "Kiểm tra cập nhật",
-        "description": "Tự động kiểm tra phiên bản mới của AivoRelay",
+        "description": "AivoRelay kiểm tra bản cập nhật khi cửa sổ chính được tải (thường là lúc khởi động) và khi bạn bật tùy chọn này. Ứng dụng không kiểm tra định kỳ.",
         "lockedDescription": "Đã bị vô hiệu hóa bởi cấu hình hệ thống (AIVORELAY_DISABLE_UPDATER)"
       },
       "soundTheme": {

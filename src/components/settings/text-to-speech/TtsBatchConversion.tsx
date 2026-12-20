@@ -53,6 +53,7 @@ type TtsChunkProgress = {
 };
 
 type TtsBatchConversionProps = {
+  providerUnavailable: boolean;
   outputFormat: TtsOutputFormat;
   mp3Bitrate: number;
   opusBitrate: number;
@@ -71,6 +72,7 @@ const statusAppearance: Record<
 };
 
 export const TtsBatchConversion: React.FC<TtsBatchConversionProps> = ({
+  providerUnavailable,
   outputFormat,
   mp3Bitrate,
   opusBitrate,
@@ -307,6 +309,7 @@ export const TtsBatchConversion: React.FC<TtsBatchConversionProps> = ({
   };
 
   const startBatch = async () => {
+    if (providerUnavailable) return;
     if (!scanResult || scanResult.eligibleCount === 0 || addMode) return;
     setLocalError(null);
     setChunkProgress(null);
@@ -328,6 +331,7 @@ export const TtsBatchConversion: React.FC<TtsBatchConversionProps> = ({
   };
 
   const resumeQueue = async () => {
+    if (providerUnavailable) return;
     setLocalError(null);
     setClockMs(Date.now());
     try {
@@ -702,7 +706,7 @@ export const TtsBatchConversion: React.FC<TtsBatchConversionProps> = ({
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {!batchBusy && (
-              <Button onClick={resumeQueue}>
+              <Button disabled={providerUnavailable} onClick={resumeQueue}>
                 <Play className="mr-2 inline h-4 w-4" />
                 {t("textToSpeech.batch.queueResume")}
               </Button>
@@ -765,6 +769,11 @@ export const TtsBatchConversion: React.FC<TtsBatchConversionProps> = ({
         </div>
       )}
 
+      {providerUnavailable && (
+        <p className="px-6 py-3 text-sm text-amber-100">
+          {t("textToSpeech.edge.unavailable")}
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-3 border-t border-white/[0.05] px-6 py-4">
         <ActionTooltip
           content={
@@ -781,6 +790,7 @@ export const TtsBatchConversion: React.FC<TtsBatchConversionProps> = ({
         >
           <Button
             disabled={
+              providerUnavailable ||
               !scanResult ||
               scanResult.eligibleCount === 0 ||
               addMode ||

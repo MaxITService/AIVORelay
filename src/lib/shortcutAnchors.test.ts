@@ -5,7 +5,7 @@ describe("getShortcutSettingsSection", () => {
   it("routes known shortcut ids to their settings sidebar section", () => {
     const expectedSections = {
       ai_replace_selection: "aiReplace",
-      cancel: "debug",
+      cancel: "general",
       cycle_profile: "general",
       preview_delete_last_word: "userInterface",
       record_note: "notes",

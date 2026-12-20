@@ -157,6 +157,12 @@ fn configure_windows_manifest() -> tauri_build::Attributes {
     println!("cargo:rerun-if-changed={}", manifest.display());
     println!("cargo:rustc-link-arg=/MANIFEST:EMBED");
     println!("cargo:rustc-link-arg=/MANIFESTINPUT:{}", manifest.display());
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        // Match the 8 MiB main-thread stack reserve used on Linux and macOS.
+        // Windows defaults to 1 MiB, which unoptimized debug builds can exhaust
+        // across Tauri's invoke handler and AppSettings deserialization.
+        println!("cargo:rustc-link-arg=/STACK:8388608");
+    }
     attributes =
         attributes.windows_attributes(tauri_build::WindowsAttributes::new_without_app_manifest());
     attributes

@@ -1,4 +1,30 @@
 {
+  "shortcutActions": {
+    "clear": "清除快捷键",
+    "reset": "恢复默认快捷键 ({{shortcut}})"
+  },
+  "shortcutHoldThreshold": {
+    "title": "长按阈值（毫秒）",
+    "description": "在自动模式下或两个配置共用快捷键时，按住按键达到此时长即视为长按。范围为 50–1000 毫秒，默认 300 毫秒。"
+  },
+  "sharedShortcut": {
+    "showProfile": "在录音悬浮窗中显示配置名称",
+    "showProfileHelp": "仅适用于共享快捷键。识别出点按或长按后显示所用配置。",
+    "sharingOff": "请在调试设置中启用快捷键共享。",
+    "autoOn": "请关闭两个配置的自动模式。",
+    "turnOff": "请关闭新配置的按住说话，以便点按启动。",
+    "turnOn": "请开启新配置的按住说话，以便长按启动。",
+    "exclusive": "此操作需要独立的快捷键。",
+    "different": "请使用完全相同的组合键进行共享。",
+    "multiple": "此快捷键与多项设置冲突。请选择其他快捷键。",
+    "occupied": "此快捷键已分配给“{{owner}}”。",
+    "checking": "正在检查快捷键…",
+    "title": "点按和长按使用不同的配置",
+    "description": "点按可切换录音，长按 {{holdMs}} 毫秒可使用按住说话。按键时开始在本地缓存音频，只有长按时才会将缓存的音频加入录音。若麦克风启动较慢，仍可能丢失开头的语音。请关闭两个配置的自动模式。",
+    "conflict": "快捷键与其他设置冲突。启用共享后，只有两个配置可以共用完全相同的快捷键。请关闭两者的自动模式，并仅为其中一个开启按住说话。",
+    "disable": "请先更改其中一个配置的快捷键，再关闭共享。",
+    "busy": "请先停止录音再修改共享快捷键。"
+  },
   "notices": {
     "duplicateShortcutRemoved": "已移除一个未启用的重复快捷键。该按键仍用于触发另一项操作；您可以在设置中重新分配快捷键。",
     "active": "通知：{{count}}",
@@ -619,6 +645,7 @@
   "quickHelp": {
     "learnMore": "了解更多",
     "general": "设置日常听写所用的麦克风、快捷键和转录配置方案。",
+    "notes": "在草稿本中听写或输入内容，并将副本保存到您选择的文件夹。",
     "models": "选择用于将语音转为文字的本地或云端转录模型。",
     "advanced": "控制不属于日常设置范围的应用行为。",
     "postprocessing": "在生成转录结果后，使用 LLM 对文本进行润色整理。",
@@ -629,12 +656,15 @@
     "textReplacement": "添加在插入结果时自动执行的文本纠错规则。",
     "userInterface": "设置浮窗及其他结果界面的外观和行为。",
     "history": "查看过往转录记录并管理已保存的录音。",
-    "audioProcessing": "在语音转录前调整麦克风音频处理。",
+    "benchmark": "使用示例录音并排对比不同转录模型与音频参数的效果。",
+    "audioProcessing": "在转录前配置静音过滤与语音活动检测（VAD）灵敏度。",
     "debug": "测试功能、查看诊断信息并排查问题。",
     "liveSoundTranscription": "在电脑播放音频时进行实时转录。",
-    "transcribeFile": "将音频或视频文件转换为文字。",
+    "transcribeFile": "将受支持的音频文件转换为文字。",
     "textToSpeech": "选择服务提供商、音色和快捷键，即可在任意应用中朗读选中文字。",
-    "ttsFiles": "将文本或 Markdown 文件转换为 MP3、Opus 或 WAV，支持单个文件、多个文件或整个文件夹。"
+    "ttsFiles": "将文本或 Markdown 文件转换为 MP3、Opus 或 WAV，支持单个文件、多个文件或整个文件夹。",
+    "help": "搜索内置使用指南、常见配置步骤以及最新功能亮点。",
+    "about": "查看版本信息、更新状态、许可证与项目链接。"
   },
   "help": {
     "title": "帮助",
@@ -690,8 +720,8 @@
           "warning": "切勿分享您的 API 密钥。它是一串保密凭证，他人获取后可能会使用您的服务提供商账户并发起 API 请求，从而消耗您的资金。如果密钥泄露，请立即在服务提供商的控制台中吊销并创建新密钥。软件或网络问题也可能导致 API 额度被意外消耗。请避免向 API 账户充入大额资金，并在服务提供商支持的情况下设置消费上限或用量限制。"
         },
         "speechProcessing": {
-          "title": "改善麦克风音质。",
-          "summary": "在“语音 / 麦克风”中，可在转录前调整麦克风输入增益和降噪。当人声过小或背景噪声干扰较大时，这会很有帮助。"
+          "title": "过滤静音并调整语音检测。",
+          "summary": "在“语音处理”中启用静音过滤、选择语音活动检测（VAD）引擎，并调整语音检测灵敏度，以去除静音或减少背景噪声与口吃伪影。麦克风输入增益和降噪位于“语音 / 麦克风”页面。"
         },
         "advanced": {
           "title": "控制高级应用行为。",
@@ -706,9 +736,13 @@
         "title": "选中文字，说出修改要求，自动替换。",
         "summary": "选中文字后说出您想修改的内容，AI 会返回用于替换选中内容的文本。"
       },
+      "sendSelectedText": {
+        "title": "选中文字，保存为文件或运行命令。",
+        "summary": "在 Windows 上，“发送选中文字”可通过快捷键捕获选中的文本，保存为 Markdown 或 JSON（支持新建、追加或覆盖文件），并可选择对保存的文件运行自定义命令或脚本。"
+      },
       "transcribeFile": {
-        "title": "选择音频或视频文件，获取文字稿。",
-        "summary": "选择一个音频或视频文件，AivoRelay 会生成可保存的文字转录稿。"
+        "title": "选择音频文件，获取文字稿。",
+        "summary": "选择一个受支持的音频文件（WAV、MP3、M4A、OGG/OGA、Opus、FLAC 或 WebM），AivoRelay 会生成可保存的文字转录稿。"
       },
       "liveMonitor": {
         "title": "播放电脑音频，实时查看字幕。",
@@ -729,6 +763,10 @@
         "warning": "语音命令可通过语音输入执行任意 PowerShell 脚本或命令。错误或恶意的触发可能会更改或删除数据、损坏系统，或引发安全问题。仅在您了解 PowerShell 并会逐一审查每条命令的情况下启用此功能。",
         "enablePath": "启用路径：打开“调试 → 实验性功能 → 语音命令”并接受风险确认。然后从侧边栏打开“语音命令”并开启“启用语音命令”。"
       },
+      "notes": {
+        "title": "听写草稿并保存笔记。",
+        "summary": "“笔记”是一个实验性草稿本，您可以在其中听写或输入内容，并将副本以纯文本或 Markdown 格式保存到指定文件夹。要启用此功能，请打开“调试 → 实验性功能 → 笔记（实验性）”并接受确认。"
+      },
       "connector": {
         "title": "通过独立扩展连接 Chrome 中打开的 LLM 聊天页面。",
         "summary": "连接器可通过独立扩展将文本从 AivoRelay 发送到 Chrome 中打开的网页聊天（如 ChatGPT 或 Claude）。打开“连接器”即可配置该连接。"
@@ -740,6 +778,10 @@
       "history": {
         "title": "查找先前的转录记录。",
         "summary": "在“历史记录”中，于“搜索转录记录”框内输入内容即可查找已保存的文本，匹配项会高亮显示。如需使用当前配置方案重新识别已保存的录音，请点击其环形箭头按钮（重新转录）。实时模型同样支持此操作。"
+      },
+      "benchmark": {
+        "title": "并排对比模型和音频设置。",
+        "summary": "录制或导入示例音频片段，使用不同的转录模型、增益、降噪或 VAD 参数运行测试，并与参考文本对比转录结果与耗时。"
       },
       "userInterface": {
         "title": "自定义结果的显示方式。",
@@ -755,8 +797,11 @@
       "title": "更新亮点",
       "description": "自上一版本以来新增的主要功能：",
       "items": {
-        "subscriptionProviders": "试用 Codex、Claude Code 或 Antigravity 订阅进行文本后处理。请先安装对应的命令行工具并登录。",
-        "astraProcess": "您可以选择 GPT Astra 何时启动 Codex，以及在两次录音之间保持就绪的时长。",
+        "subscriptionProviders": "试用 Codex、Claude Code 或 Antigravity 订阅进行文本后处理。请先安装对应的命令行工具并登录（在商店或安装包版本中，还需先开启“调试 → 实验性功能 → 实验性 CLI 文本处理”）。",
+        "astraProcess": "在同一张卡片中配置 GPT Astra 的 Codex 启动与空闲生命周期、按顺序执行的 API 备用路由以及回退超时。",
+        "sharedProfileShortcuts": "多个配置方案可共享同一个快捷键（短按与长按），并可在“调试”中调整长按阈值。",
+        "cancelShortcut": "取消快捷键现已移至“语音 / 麦克风”页面的声音设置上方，方便快速配置。",
+        "billingErrors": "浮窗中的用量与配额错误现会标记为“账单”类别，并提供直达设置的可点击链接。",
         "historyLimits": "历史记录会标明因模型输出长度限制而截断的回答，并显示何时使用了备用 API。"
       }
     },
@@ -1032,6 +1077,7 @@
       "help": "使用 Windows 系统中已安装的音色，无需模型或 API 密钥。AivoRelay 不会重新分发音色。使用权限取决于已安装音色及其提供方的条款。"
     },
     "edge": {
+      "unavailable": "Edge TTS 暂时不可用。正在等待依赖库更新。",
       "experimentalWarning": "非官方集成：AivoRelay 通过原生 Rust 客户端直接连接 Microsoft Edge 的在线“大声朗读”服务。此功能未使用微软官方公开 API，服务可用性可能随时变更且恕不另行通知。无需 Python、浏览器、辅助程序或 API 密钥。"
     },
     "voice": {
@@ -1736,6 +1782,7 @@
   },
   "onboarding": {
     "macPermissions": {
+      "subtitle": "请允许访问麦克风和辅助功能以使用听写。",
       "title": "授予听写所需权限",
       "description": "麦克风权限用于录制您的语音，辅助功能权限可让 AivoRelay 使用快捷键并插入文字。",
       "microphone": "麦克风",
@@ -1756,6 +1803,7 @@
         "description": "使用已下载的模型在本机运行。"
       },
       "remote": {
+        "astraRecommendation": "我最推荐 Astra：据我的经验，它最能捕捉语音，也能最准确地识别语音。不过，它并不是速度最快的选择，而且费用可能更高。选择模型时，请考虑您更看重什么：准确度、速度还是价格。",
         "title": "远程（云端语音转文字）",
         "description": "使用远程 API 进行转录。您的服务提供商可能会按用量收费。您需自行负责密钥管理和用量控制。提示：请在云端设置用量上限。",
         "windowsOnly": "目前仅支持 Windows。"
@@ -1864,6 +1912,9 @@
       "skipWizard": "无法跳过向导，请重试。"
     },
     "remoteSttWizard": {
+      "baseUrlRequired": "请先输入服务器地址再完成设置。",
+      "baseUrlInvalid": "请输入以 https:// 或 http:// 开头的有效服务器地址。",
+      "baseUrlHttpsRequired": "请使用 HTTPS。如需在受信任的局域网中测试，可在下方允许使用 HTTP。",
       "title": "配置远程语音转文字",
       "subtitle": "输入您的 API 凭据以使用云端转录",
       "apiKeyContextChanged": "在输入 API 密钥后，服务提供商或服务器发生了变更，因此密钥未被保存。请为当前选定的服务器重新输入密钥。",
@@ -1908,10 +1959,10 @@
       "recommendation": "任何兼容 OpenAI 的语音转文字 API 均可使用。下方字段已预填 Groq 的默认配置，并附有 Groq 官网链接（便于注册免费账号），但您也可以自由使用其他服务提供商。",
       "freeTier": "请在服务提供商的网站上创建 API 密钥并在下方输入。",
       "sonioxInfo": "Soniox 提供支持流式转录的实时语音转文字服务，无免费额度。请在其网站上创建 API 密钥并在下方输入。",
-      "sonioxRealtimeWarning": "LLM 后处理不适用于实时 API，在此模式下将忽略 LLM 后处理设置。",
+      "sonioxRealtimeWarning": "边说边插入文本时会跳过 LLM 后处理。",
       "deepgramInfo": "Deepgram 使用 Nova 模型提供基于 WebSocket 的实时语音转文字服务，支持 KeepAlive / Finalize / CloseStream 控制消息。",
-      "deepgramRecommendation": "请在控制台中创建 Deepgram API 密钥并粘贴到下方。您稍后可在“高级”设置中微调 Deepgram 选项。",
-      "deepgramRealtimeWarning": "Deepgram 实时模式遵循标准实时流程，会跳过 LLM 后处理。",
+      "deepgramRecommendation": "请在控制台中创建 Deepgram API 密钥并粘贴到下方。",
+      "deepgramRealtimeWarning": "边说边插入文本时会跳过 LLM 后处理。",
       "elevenlabsInfo": "ElevenLabs Scribe v3 Live (scribe_v3_live) 通过 WebSocket 流式传输临时和最终语音转录结果（并在实时监听中支持说话人分离），同时使用配套的 scribe_v3 HTTP 接口处理已完成的录音和文件转录。",
       "elevenlabsDetails": "使用 https://api.elevenlabs.io/v1 及独立的语音转文字密钥（与文字转语音密钥分开）。实时模式会将自定义词汇作为 keyterm_library 发送；已完成录音和文件转录会将其作为 keyterms 发送（在 ElevenLabs 限制内最多 100 个词条），并在转录后于本地再次应用。不支持自由格式语音转文字提示词和英语翻译。",
       "elevenlabsApiKeyPlaceholder": "输入您的 ElevenLabs API 密钥",
@@ -1937,7 +1988,7 @@
       },
       "apiKey": {
         "label": "API 密钥",
-        "hint": "您的 API 密钥将安全存储在 Windows Credential Manager 中"
+        "hint": "密钥会为所选服务商保存，测试连接时也会保存。便携版启用文件存储后，密钥将以明文保存。"
       },
       "saveApiKey": "保存 API 密钥",
       "testConnection": "测试连接",
@@ -1967,7 +2018,8 @@
     },
     "welcome": {
       "title": "全部就绪！",
-      "modelDownloading": "模型正在下载中，您可以在底部栏查看进度。",
+      "modelDownloading": "正在下载模型…",
+      "activationSkipped": "下载完成。已跳过自动切换，听写仍使用当前模型。",
       "modelReady": "您的模型已就绪。",
       "providerReady": "您的服务提供商已配置完成，可立即使用。",
       "shortcutDescription": "按住录音，松开转录，文字将写入剪贴板。",
@@ -1989,6 +2041,10 @@
   },
   "modelSelector": {
     "remainingTime": "约剩余 {{time}}",
+    "moonshineCommunityLicense": {
+      "description": "Moonshine Community 许可证：商业使用需注册，且年收入不超过 100 万美元。重新分发时须注明来源并附上许可证副本。",
+      "fullText": "完整许可证文本"
+    },
     "remoteApiRows": {
       "groq": {
         "title": "通过 Groq 远程转录",
@@ -2789,7 +2845,7 @@
         "hideOptions": "隐藏选项",
         "autoPttDisabledHelp": "当前由“自动：轻按 / 按住”决定录制行为。关闭该选项后即可更改“按住说话”。",
         "autoLabel": "自动：轻按 / 按住",
-        "autoDescription": "录音会立即开始。请在 300 毫秒内松开以保持录音，直到下次按下；或者持续按住并在松开时停止。"
+        "autoDescription": "录音会立即开始。请在 {{holdMs}} 毫秒内松开以保持录音，直到下次按下；或者持续按住并在松开时停止。"
       },
       "transcriptionSystemPrompt": {
         "title": "语音模型提示词（可选，仅在语音转文字模型支持时生效）",
@@ -2879,9 +2935,9 @@
         "sectionTitle": "我希望在不同应用中使用不同的配置方案。",
         "clickIfYes": "如需开启请点击",
         "enabledStatus": "已启用",
-        "sectionHelp": "开启此功能后，打开上方的任意配置方案，您会看到一个新的蓝色区域“在指定应用中自动使用此配置方案”，您可以在其中列出要应用该方案的程序（例如 chrome.exe）。当您在这些程序中开始听写时，系统会自动使用对应的配置方案；其他程序则继续使用您手动选择的配置方案。关闭此功能时，AivoRelay 不会检测当前活动的应用。",
+        "sectionHelp": "开启后，在上方的配置中添加应用规则，例如 chrome.exe。只有“使用当前配置方案转录”使用这些规则。没有匹配项时使用手动选择的配置。",
         "masterToggle": "为不同应用使用不同配置方案",
-        "masterToggleDescription": "为主转录快捷键启用应用检测。悬浮语音激活按钮仍继续使用手动选择的配置方案。",
+        "masterToggleDescription": "专用快捷键始终使用指定配置。共享快捷键点按时使用切换录音的配置，长按时使用按住说话的配置，不受应用影响。悬浮语音激活按钮使用手动选择的配置。",
         "showAppInOverlay": "在录音浮窗中显示当前应用",
         "showAppInOverlayDescription": "在录音波形上方以紧凑标签显示当前活动程序的名称。",
         "title": "在指定应用中自动使用此配置方案",
@@ -3688,6 +3744,19 @@
         "windowsOnly": "远程转录目前仅支持 Windows。"
       },
       "remoteStt": {
+        "sections": {
+          "keys": "管理 API 密钥",
+          "process": "Codex 进程设置",
+          "connection": "连接详情",
+          "info": "语音识别原理",
+          "advanced": "高级设置",
+          "keywords": "关键词",
+          "prompt": "编辑提示词内容",
+          "help": "帮助与重置",
+          "debug": "诊断和日志",
+          "recording": "诊断 · 已启用日志记录（{{mode}}）",
+          "cli": "CLI 路径和版本"
+        },
         "providerPreset": {
           "title": "远程服务提供商预设",
           "description": "为 Groq 或 OpenAI 使用锁定的 HTTPS 预设。仅在需要自托管或非标准端点时才切换到自定义。",
@@ -3802,8 +3871,38 @@
             "description": "没有听写多少分钟后停止 Codex 进程（1–240）。"
           },
           "codexApiFallback": {
-            "title": "回退到 API 密钥",
-            "description": "关闭（默认）：Codex 失败时显示错误。开启：Codex 失败时，会使用您保存的 OpenAI API 密钥（如无，则使用 OpenRouter 密钥）再次发送同一段录音。API 请求会产生费用。此设置适用于所有配置方案和模型。"
+            "selected": "已保存 API 密钥：{{provider}}",
+            "missing": "未保存 API 密钥。仍可尝试已添加的 Codex 配置。",
+            "failed": "无法检查已保存的 API 密钥。",
+            "add": "添加密钥",
+            "shared": "直接使用该服务商进行语音识别时也会使用此密钥。",
+            "readonly": "请在默认配置中管理密钥。",
+            "title": "允许 API 备用路由",
+            "description": "允许在备用切换规则中明确添加的 API 路由。Codex 暂停期间，所选 API 路由可能会处理录音并产生 API 费用。"
+          },
+          "fallbackRules": {
+            "title": "备用切换规则",
+            "description": "Astra 会先尝试主要 Codex 配置，然后按此处顺序尝试其他路由。路由失败后会暂停一段时间再重试；设为 0 可关闭暂停。Codex 配置暂停期间，下一个请求可以使用下一个可用路由。明确选择的 API 路由可能会在暂停期间处理录音并产生 API 费用。",
+            "keyCheckFailed": "无法检查 API 密钥是否可用。",
+            "retry": "重试",
+            "primary": "主要 Codex 配置",
+            "primaryCooldown": "主要 Codex 暂停时间（小时）",
+            "chainTimeoutMinutes": "整条链的超时（分钟）",
+            "chainTimeoutHelp": "设为 0 可保留当前的单路由超时。设为非零值后，整条链共用一个截止时间；过期后不会启动新路由。",
+            "cooldownHours": "暂停时间（小时）",
+            "codexProfile": "Codex 配置",
+            "open_ai": "OpenAI API",
+            "open_router": "OpenRouter API",
+            "available": "已配置",
+            "unavailable": "不可用",
+            "checking": "正在检查状态…",
+            "remaining": "将在 {{time}} 后恢复",
+            "tryNow": "现在尝试",
+            "add": "添加备用路由…",
+            "limitReached": "已达到 12 条备用路由上限",
+            "moveUp": "上移路由",
+            "moveDown": "下移路由",
+            "remove": "移除路由"
           },
           "prompt": {
             "title": "Astra 系统提示词",
@@ -4223,7 +4322,17 @@
         "gpuDevice": {
           "title": "GPU 设备",
           "description": "选择用于 Whisper 推理的 GPU。自动模式会选择独立 GPU。",
-          "auto": "自动"
+          "auto": "自动",
+          "identifiers": "GPU 标识符",
+          "deviceId": "设备 ID",
+          "legacyId": "旧 ID",
+          "uuid": "UUID",
+          "pciId": "PCI ID",
+          "showDetails": "显示 GPU 标识符",
+          "closeDetails": "关闭标识符",
+          "copy": "复制{{label}}",
+          "copied": "已复制{{label}}",
+          "copyFailed": "无法复制{{label}}"
         }
       },
       "lazyStreamClose": {
@@ -4239,6 +4348,62 @@
       }
     },
     "postProcessing": {
+      "cli": {
+        "userMessageOnly": "Antigravity 会在同一条用户消息中分别接收指令和输入。指令没有系统级优先权。",
+        "experimental": "实验性功能",
+        "openProvider": "打开后处理服务设置",
+        "openAstra": "共用 CLI 和配置目录 · 打开 Astra 设置",
+        "copyInstall": "复制安装命令",
+        "installDocs": "安装指南",
+        "signIn": "在终端中手动登录",
+        "defaultModel": "CLI 默认模型",
+        "modeDescription": "选择何时保持 CLI 运行以处理文本。每次请求都会启动新会话。",
+        "idleDescription": "空闲多少分钟后释放进程（1–240）。",
+        "save": "保存",
+        "saveFailed": "无法保存。请检查 CLI 路径、配置目录和备用 API 设置。",
+        "actionFailed": "操作失败。",
+        "fallback": {
+          "title": "CLI 失败时",
+          "showError": "显示错误",
+          "useApi": "使用 API",
+          "provider": "API 服务商",
+          "model": "模型 ID",
+          "warning": "保存后，失败的请求可能会将相同文本发送到此 API 并产生费用。",
+          "invalid": "请选择已配置的 API 并输入有效的模型 ID。",
+          "used": "已使用备用 API"
+        },
+        "unavailable": "服务商不可用",
+        "openDebug": "打开调试设置",
+        "unchecked": "未检查",
+        "checking": "正在检查 CLI…",
+        "path": "CLI 可执行文件",
+        "auto": "自动检测",
+        "browse": "浏览…",
+        "installation": "已安装的 CLI",
+        "profile": "配置目录",
+        "browseProfile": "选择目录…",
+        "pending": "保存后检查所选配置。",
+        "profileUnavailable": "配置目录不可用。请选择已有目录或检查 CLI 环境变量。",
+        "resolvedPath": "实际路径",
+        "version": "版本",
+        "recheck": "重新检查",
+        "source": {
+          "manual": "手动选择",
+          "path": "PATH",
+          "npm": "npm",
+          "pnpm": "pnpm",
+          "bun": "Bun",
+          "vs_code": "VS Code",
+          "vendor": "默认安装目录"
+        },
+        "status": {
+          "not_found": "找不到 CLI。请安装或浏览并选择可执行文件。",
+          "found_not_runnable": "无法运行或验证 CLI。请浏览并选择原生可执行文件。",
+          "found_not_signed_in": "请使用支持的账号登录 CLI，然后重新检查。",
+          "version_too_old": "此 CLI 缺少必要功能。请更新后重新检查。",
+          "ready": "已就绪"
+        }
+      },
       "title": "LLM 后处理",
       "help": {
         "title": "模型配置",
@@ -4563,6 +4728,14 @@
       "delete": "删除条目",
       "deleteError": "删除条目失败，请重试。",
       "postProcess": {
+        "astraDetails": "Astra 请求详情",
+        "route": "后处理",
+        "keyName": "API 密钥",
+        "fallback": "备用路由",
+        "attemptedRoutes": "已尝试的路由",
+        "codexProfileAttempt": "Codex 配置 {{id}}",
+        "checkLimits": "查看限额",
+        "unnamedKey": "未命名密钥",
         "tooltipTitle": "已通过 LLM 后处理",
         "tooltipTextOnlyTitle": "已处理的转录文本",
         "failedTooltipTitle": "后处理失败",
@@ -4682,7 +4855,7 @@
       },
       "experimentalFeatures": {
         "title": "实验性功能",
-        "warning": "这些功能处于实验阶段，未来版本可能会变更或移除。"
+        "warning": "实验性功能可能无法正常工作，也可能在未来版本中更改或移除。"
       },
       "notes": {
         "title": "笔记（实验性）",
@@ -4844,7 +5017,7 @@
       },
       "updateChecks": {
         "label": "检查更新",
-        "description": "自动检查 AivoRelay 的新版本",
+        "description": "AivoRelay 会在主窗口加载时（通常为启动时）和开启此选项时检查更新，不会定期检查。",
         "lockedDescription": "此版本或系统配置已禁用自动更新。"
       },
       "soundTheme": {
@@ -5401,6 +5574,65 @@
     }
   },
   "footer": {
+    "background": {
+      "label": "后台",
+      "title": "后台活动",
+      "count": "后台活动 ({{count}})",
+      "tooltip": "点击停止会等待当前任务完成并保留您的设置。下次听写需要时会自动重新启动该资源。停止全部 CLI 不会关闭麦克风。",
+      "microphone": "常开麦克风",
+      "astra": "Astra（语音转文字）",
+      "postProcessing": "LLM 后处理",
+      "profile": "配置方案 {{profile}}",
+      "since": "开始于 {{time}}",
+      "process": "PID {{pid}}",
+      "ram": "{{size}} MiB 内存",
+      "idleRemaining": "空闲 {{time}} 后自动停止",
+      "never": "不会自动停止",
+      "afterWork": "当前任务完成后自动停止",
+      "afterIdle": "当前任务完成后开始空闲倒计时",
+      "stop": "停止",
+      "stopCliTooltip": "会等待当前任务完成，关闭 {{name}} 后台进程并保留您的设置。下次听写需要时会自动重新启动（首次启动可能稍慢）。",
+      "stopMicTooltip": "立即关闭后台麦克风音频流，同时保留“常开麦克风”设置。下次听写时会重新打开麦克风。",
+      "stopAllClis": "停止全部 CLI",
+      "stopAllHint": "仅会停止 CLI 进程。麦克风和本地模型将继续保持活跃。",
+      "stopFailed": "无法停止后台活动",
+      "keepRunningLabel": "运行策略：",
+      "openSettings": "设置",
+      "close": "关闭",
+      "capture": "后台麦克风音频流已打开",
+      "current": "当前正在使用：{{owner}}",
+      "state": {
+        "starting": "启动中",
+        "ready": "就绪",
+        "busy": "运行中",
+        "releasing": "清理中",
+        "idle": "空闲",
+        "stopping": "停止中"
+      },
+      "started": {
+        "app_start": "在应用启动时启动",
+        "settings_change": "在更改设置时启动",
+        "dictation": "在听写时启动",
+        "on_demand": "按需启动"
+      },
+      "startedBy": {
+        "app_start": "由 {{owner}} 在应用启动时启动",
+        "settings_change": "由 {{owner}} 在更改设置时启动",
+        "dictation": "由 {{owner}} 在听写时启动",
+        "on_demand": "由 {{owner}} 按需启动"
+      },
+      "trigger": {
+        "app_start": "应用启动",
+        "settings_change": "更改设置",
+        "dictation": "听写",
+        "on_demand": "按需"
+      },
+      "mode": {
+        "on_press": "仅在需要时启动，用完即停",
+        "idle_timeout": "使用后保持就绪 {{minutes}} 分钟",
+        "always": "持续在后台运行，直到手动停止"
+      }
+    },
     "downloadingModel": "正在下载 {{model}}...",
     "checkingUpdates": "检查更新中...",
     "updateAvailable": "有可用更新：{{version}}",
@@ -5491,6 +5723,7 @@
     "profileLanguageChangeFailed": "无法更改此配置方案的语言。",
     "loadDirectory": "加载目录时出错：{{error}}",
     "modelLoadFailed": "无法加载模型：{{model}}",
+    "modelLoadFailedSettingsRestored": "模型加载失败。已恢复之前的设置。",
     "modelLoadFailedUnknown": "未知模型",
     "settingsResetTitle": "设置已重置",
     "settingsResetDescription": "设置文件已损坏且无法恢复，已还原并保存默认设置。",
@@ -5526,6 +5759,7 @@
     "sending": "正在处理语音...",
     "thinking": "正在思考...",
     "transcribing": "正在转录...",
+    "astraFallback": "正在通过备用线路继续识别。如果等待时间过长，请按“取消”。",
     "loadingModel": "正在加载模型...",
     "finalizing": "正在完成...",
     "geminiLiveCompletion": {

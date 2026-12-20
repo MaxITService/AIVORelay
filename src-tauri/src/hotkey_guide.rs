@@ -188,6 +188,7 @@ mod tests {
             "send_to_extension_with_selection_enabled",
             "send_screenshot_to_extension_enabled",
             "voice_command_enabled",
+            "beta_notes_enabled",
             "tts.enabled",
             "tts.directSelectionEnabled",
             "tts.historyFallbackEnabled",
@@ -281,6 +282,31 @@ mod tests {
             &gates,
             "ungated_binding"
         ));
+    }
+
+    #[test]
+    fn record_note_requires_an_assigned_shortcut_and_available_enabled_notes() {
+        let mut settings = get_default_settings();
+        settings.bindings = HashMap::from([(
+            "record_note".to_string(),
+            binding("record_note", "ctrl+shift+n"),
+        )]);
+
+        settings.beta_notes_enabled = false;
+        assert!(build_hotkey_guide_sections(&settings).is_empty());
+
+        settings.beta_notes_enabled = true;
+        let sections = build_hotkey_guide_sections(&settings);
+        if crate::distribution::allows_experimental_notes() {
+            assert_eq!(sections.len(), 1);
+            assert_eq!(sections[0].bindings.len(), 1);
+            assert_eq!(sections[0].bindings[0].id, "record_note");
+        } else {
+            assert!(sections.is_empty());
+        }
+
+        settings.bindings.get_mut("record_note").unwrap().current_binding.clear();
+        assert!(build_hotkey_guide_sections(&settings).is_empty());
     }
 
     #[test]

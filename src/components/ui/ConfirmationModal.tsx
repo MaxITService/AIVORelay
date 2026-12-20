@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import React, { useEffect, useId, useRef } from "react";
 import { AlertTriangle, X } from "lucide-react";
 import { Button } from "./Button";
@@ -20,9 +21,11 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   title,
   message,
   confirmText,
-  cancelText = "Cancel",
+  cancelText: cancelLabel,
   variant = "warning",
 }) => {
+  const { t } = useTranslation();
+  const cancelText = cancelLabel ?? t("interfaceDefaults.cancel");
   const titleId = useId();
   const descriptionId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);

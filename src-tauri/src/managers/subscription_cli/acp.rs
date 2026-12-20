@@ -56,7 +56,7 @@ impl Session {
         let identity = resolved.identity()?;
         let args = ["acp", "--stdio", "--disable-telemetry", "--include-default-customizations=false",
             "--sandbox"].map(Into::into);
-        let mut child = child::spawn_owned(exe, &args, child::Purpose::Worker).await?;
+        let mut child = child::spawn_owned(&resolved, &args, child::Purpose::Worker).await?;
         let mut rpc = Rpc::new(BufReader::new(child.stdout.take().ok_or(CliError::Protocol)?),
             child.stdin.take().ok_or(CliError::Protocol)?);
         checked(rpc.initialize().await)?;

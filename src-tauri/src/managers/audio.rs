@@ -22,7 +22,16 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager};
 
+mod preroll;
+pub(crate) use preroll::PreRoll;
+
 const STREAM_IDLE_TIMEOUT: Duration = Duration::from_secs(30);
+
+fn stop_capture_result<T>(
+    result: Result<T, Box<dyn std::error::Error>>,
+) -> Result<T, String> {
+    result.map_err(|error| format!("Audio capture failed while stopping: {error}"))
+}
 
 fn set_mute(mute: bool) {
     // Expected behavior:
@@ -596,6 +605,7 @@ struct CaptureDeviceResolution {
 
 #[derive(Clone, Debug)]
 pub enum StartRecordingError {
+    Cancelled,
     AlreadyRecording,
     StreamOpenFailed {
         source: AudioCaptureSource,
@@ -613,7 +623,7 @@ pub enum StartRecordingError {
 impl StartRecordingError {
     pub fn source(&self) -> Option<AudioCaptureSource> {
         match self {
-            StartRecordingError::AlreadyRecording => None,
+            StartRecordingError::Cancelled | StartRecordingError::AlreadyRecording => None,
             StartRecordingError::StreamOpenFailed { source, .. }
             | StartRecordingError::RecorderStartFailed { source, .. }
             | StartRecordingError::RecorderUnavailable { source } => Some(*source),
@@ -628,6 +638,7 @@ impl StartRecordingError {
 impl fmt::Display for StartRecordingError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            StartRecordingError::Cancelled => write!(f, "Recording cancelled."),
             StartRecordingError::AlreadyRecording => {
                 write!(f, "Recording is already in progress.")
             }
@@ -766,6 +777,7 @@ pub struct AudioRecordingManager {
     mute_state: Arc<Mutex<MuteState>>,
     paused_media_sessions: Arc<Mutex<Vec<String>>>,
     close_generation: Arc<AtomicU64>,
+    preroll_owner: Arc<AtomicU64>,
     cancel_generation: Arc<AtomicU64>,
     active_selection: Arc<Mutex<Option<ActiveRecorderSelection>>>,
     stream_frame_callback: Arc<Mutex<Option<StreamFrameCallback>>>,
@@ -869,6 +881,7 @@ impl AudioRecordingManager {
             mute_state: Arc::new(Mutex::new(MuteState::default())),
             paused_media_sessions: Arc::new(Mutex::new(Vec::new())),
             close_generation: Arc::new(AtomicU64::new(0)),
+            preroll_owner: Arc::new(AtomicU64::new(0)),
             cancel_generation: Arc::new(AtomicU64::new(0)),
             active_selection: Arc::new(Mutex::new(None)),
             stream_frame_callback: Arc::new(Mutex::new(None)),
@@ -1181,7 +1194,7 @@ impl AudioRecordingManager {
         if self.active_selection.lock().unwrap().as_ref() != Some(&selection) {
             return Ok(());
         }
-        let reopened = self.ensure_stream_for_selection(selection, &settings, Trigger::SettingsChange)?;
+        let reopened = self.ensure_stream_for_selection(selection, &settings, Trigger::SettingsChange, None)?;
         if reopened && matches!(*self.mode.lock().unwrap(), MicrophoneMode::OnDemand) {
             if self.should_use_lazy_stream_close() {
                 self.schedule_lazy_close();
@@ -1309,7 +1322,7 @@ impl AudioRecordingManager {
 
     fn open_selection(&self, selection: ActiveRecorderSelection, settings: &AppSettings, trigger: Trigger) -> Result<(), anyhow::Error> {
         self.close_generation.fetch_add(1, Ordering::SeqCst);
-        self.ensure_stream_for_selection(selection, settings, trigger).map(|_| ())
+        self.ensure_stream_for_selection(selection, settings, trigger, None).map(|_| ())
     }
 
     /// Returns whether a stream was opened, preserving idle-close ownership
@@ -1319,6 +1332,7 @@ impl AudioRecordingManager {
         mut selection: ActiveRecorderSelection,
         settings: &AppSettings,
         trigger: Trigger,
+        preroll: Option<u64>,
     ) -> Result<bool, anyhow::Error> {
         if !self.mic.lock().unwrap().allow_open(selection.source, trigger) { return Ok(false); }
         let is_open = *self.is_open.lock().unwrap();
@@ -1397,6 +1411,10 @@ impl AudioRecordingManager {
 
         let resolve_started = Instant::now();
         let mut resolution = self.resolve_device_for_selection(&selection);
+        // Defer fallback, settings writes and retries to an admitted start.
+        if preroll.is_some() && selection.device_name.is_some() && resolution.device.is_none() {
+            return Err(anyhow::anyhow!("Selected microphone unavailable"));
+        }
         let resolve_elapsed = resolve_started.elapsed();
 
         let open_started = Instant::now();
@@ -1416,8 +1434,9 @@ impl AudioRecordingManager {
                 settings.microphone_noise_cancellation_method,
             );
             if let Err(first_err) =
-                rec.open_with_source(resolution.device.clone(), selection.source)
+                rec.open_with_preroll(resolution.device.clone(), selection.source, preroll)
             {
+                if preroll.is_some() { return Err(anyhow::anyhow!("{first_err}")); }
                 warn!("Recorder open failed ({first_err}); re-resolving device and retrying once");
                 self.invalidate_device_cache();
                 resolution = self.resolve_device_for_selection(&selection);
@@ -1564,11 +1583,12 @@ impl AudioRecordingManager {
         self.publish_mic();
     }
 
-    pub fn try_start_recording_detailed(
+    pub(crate) fn try_start_recording_detailed(
         &self,
         binding_id: &str,
         operation_id: u64,
         stream_callback: Option<StreamFrameCallback>,
+        shared: Option<&crate::platform_shortcuts::SharedPress>,
     ) -> Result<RecordingReadiness, StartRecordingError> {
         let settings = get_settings(&self.app_handle);
         let selection = self.resolve_selection_for_binding(&settings, Some(binding_id));
@@ -1592,6 +1612,11 @@ impl AudioRecordingManager {
         let mut state = self.state.lock().unwrap();
 
         if let RecordingState::Idle = *state {
+            let cancelled = || shared.is_some_and(|press| press.capture_cancelled(self));
+            if cancelled() {
+                self.discard_idle_preroll();
+                return Err(StartRecordingError::Cancelled);
+            }
             if let Some(callback) = stream_callback {
                 self.set_stream_frame_callback(callback);
             }
@@ -1605,7 +1630,8 @@ impl AudioRecordingManager {
                 });
             }
 
-            if let Some(rec) = self.recorder.lock().unwrap().as_ref() {
+            let recorder = self.recorder.lock().unwrap();
+            if let Some(rec) = recorder.as_ref() {
                 let capture_settings = get_settings(&self.app_handle);
                 rec.set_microphone_noise_cancellation(
                     capture_settings.microphone_noise_cancellation_enabled,
@@ -1613,7 +1639,15 @@ impl AudioRecordingManager {
                 );
                 #[cfg(target_os = "macos")]
                 rec.set_airpods_mode(capture_settings.airpods_mode);
-                let receiver = rec.start().map_err(|err| {
+                if cancelled() {
+                    drop(recorder);
+                    self.discard_idle_preroll();
+                    return Err(StartRecordingError::Cancelled);
+                }
+                let owner = shared.and_then(|press| press.owner(operation_id, binding_id, &capture_settings));
+                let receiver = rec.start_with_preroll(owner).map_err(|err| {
+                    drop(recorder);
+                    if shared.is_some() { self.discard_idle_preroll(); }
                     let message = err.to_string();
                     error!(
                         "Failed to start recorder for binding {binding_id}: {}",
@@ -1624,6 +1658,7 @@ impl AudioRecordingManager {
                         message,
                     }
                 })?;
+                self.preroll_owner.store(0, Ordering::Release);
                 let generation = self.capture_generation.fetch_add(1, Ordering::AcqRel) + 1;
 
                 *self.is_recording.lock().unwrap() = true;
@@ -1798,25 +1833,13 @@ impl AudioRecordingManager {
         self.capture_generation.load(Ordering::Acquire) == generation
     }
 
-    pub fn stop_recording(&self, binding_id: &str) -> Option<Vec<f32>> {
-        self.stop_recording_owned(binding_id, None)
-    }
-
     /// Claim only this operation's capture. The Stopping state prevents reuse
     /// until its worker and callback cleanup complete, without a session/UI lock.
     pub fn stop_recording_if_matches(
         &self,
         binding_id: &str,
         operation_id: u64,
-    ) -> Option<Vec<f32>> {
-        self.stop_recording_owned(binding_id, Some(operation_id))
-    }
-
-    fn stop_recording_owned(
-        &self,
-        binding_id: &str,
-        operation_id: Option<u64>,
-    ) -> Option<Vec<f32>> {
+    ) -> Result<Option<Vec<f32>>, String> {
         let cancel_generation = self.cancel_generation();
         let mut state = self.state.lock().unwrap();
 
@@ -1824,8 +1847,7 @@ impl AudioRecordingManager {
             RecordingState::Recording {
                 binding_id: ref active,
                 operation_id: active_operation_id,
-            } if active == binding_id
-                && operation_id.is_none_or(|expected| expected == active_operation_id) =>
+            } if active == binding_id && active_operation_id == operation_id =>
             {
                 self.invalidate_recording_readiness();
                 self.set_state(&mut state, RecordingState::Stopping);
@@ -1853,20 +1875,23 @@ impl AudioRecordingManager {
                     .is_some_and(|selection| selection.source == AudioCaptureSource::Microphone);
                 let mut input_silent = false;
                 let mut interruption = None;
+                let mut capture_error = None;
                 let samples = if let Some(rec) = self.recorder.lock().unwrap().as_ref() {
-                    match rec.stop_with_report() {
+                    match stop_capture_result(rec.stop_with_report()) {
                         Ok(report) => {
                             input_silent = report.input_silent;
                             interruption = report.interruption;
                             report.samples
                         },
-                        Err(e) => {
-                            error!("stop() failed: {e}");
+                        Err(message) => {
+                            capture_error = Some(message.clone());
+                            error!("{}", message);
                             Vec::new()
                         }
                     }
                 } else {
-                    error!("Recorder not available");
+                    capture_error = Some("Audio recorder is not available during stop.".to_string());
+                    error!("Audio recorder is not available");
                     Vec::new()
                 };
 
@@ -1880,7 +1905,10 @@ impl AudioRecordingManager {
 
                 if self.was_cancelled_since(cancel_generation) {
                     debug!("Recording stop cancelled; discarding captured samples");
-                    return None;
+                    return Ok(None);
+                }
+                if let Some(message) = capture_error {
+                    return Err(message);
                 }
 
                 if let Some(interruption) = interruption.filter(|_| is_microphone) {
@@ -1916,47 +1944,42 @@ impl AudioRecordingManager {
                 if live_audio.is_none() && s_len < WHISPER_SAMPLE_RATE && s_len > 0 {
                     let mut padded = samples;
                     padded.resize(WHISPER_SAMPLE_RATE * 5 / 4, 0.0);
-                    Some(padded)
+                    Ok(Some(padded))
                 } else {
-                    Some(samples)
+                    Ok(Some(samples))
                 }
             }
-            _ => None,
+            _ => Ok(None),
         }
     }
 
     pub fn flush_recording(
         &self,
         binding_id: &str,
+        operation_id: u64,
         keep_samples: usize,
         min_samples: usize,
-    ) -> Option<Vec<f32>> {
-        let is_matching_recording = {
-            let state = self.state.lock().unwrap();
-            matches!(
-                &*state,
-                RecordingState::Recording { binding_id: active, .. } if active == binding_id
-            )
-        };
-
-        if !is_matching_recording {
-            return None;
+    ) -> Result<Option<Vec<f32>>, String> {
+        let state = self.state.lock().unwrap();
+        if !matches!(
+            &*state,
+            RecordingState::Recording { binding_id: active, operation_id: owner }
+                if active == binding_id && *owner == operation_id
+        ) {
+            return Ok(None);
         }
 
-        let samples = if let Some(rec) = self.recorder.lock().unwrap().as_ref() {
-            match rec.flush(keep_samples, min_samples) {
-                Ok(buf) => buf,
-                Err(e) => {
-                    error!("flush() failed: {e}");
-                    Vec::new()
-                }
-            }
+        // Pin this recorder before Stop/Cancel can release it for another operation.
+        let recorder = self.recorder.lock().unwrap();
+        drop(state);
+        let samples = if let Some(rec) = recorder.as_ref() {
+            rec.flush(keep_samples, min_samples)
+                .map_err(|error| format!("Audio flush failed: {error}"))?
         } else {
-            error!("Recorder not available");
-            Vec::new()
+            return Err("Audio recorder is not available during flush.".to_string());
         };
 
-        Some(samples)
+        Ok(Some(samples))
     }
 
     pub fn is_recording(&self) -> bool {
@@ -2081,6 +2104,19 @@ impl AudioRecordingManager {
 #[cfg(test)]
 mod mic_retention_tests {
     use super::*;
+
+    #[test]
+    fn stop_capture_failure_stays_distinct_from_an_empty_capture() {
+        let empty_capture: Result<Vec<f32>, Box<dyn std::error::Error>> = Ok(Vec::new());
+        assert!(stop_capture_result(empty_capture).unwrap().is_empty());
+
+        let failed_capture: Result<Vec<f32>, Box<dyn std::error::Error>> = Err(Box::new(
+            std::io::Error::new(std::io::ErrorKind::Other, "stop reply timed out"),
+        ));
+        assert!(stop_capture_result(failed_capture)
+            .unwrap_err()
+            .contains("Audio capture failed while stopping"));
+    }
 
     #[test]
     fn deferred_close_survives_device_changes_and_loopback_until_next_press() {

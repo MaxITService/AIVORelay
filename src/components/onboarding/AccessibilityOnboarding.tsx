@@ -13,9 +13,14 @@ const AccessibilityOnboarding: React.FC<AccessibilityOnboardingProps> = ({
   onComplete,
 }) => {
   const { t } = useTranslation();
+  // App opens this Windows step only after detecting a denial.
   const { permissionState, openError, openSettings } =
-    useWindowsMicrophonePermission();
+    useWindowsMicrophonePermission(true);
   const completedRef = useRef(false);
+  const onCompleteRef = useRef(onComplete);
+  useEffect(() => {
+    onCompleteRef.current = onComplete;
+  }, [onComplete]);
 
   // Leave the step on its own once access is granted; the microphone is not
   // required for the rest of the app, so the user may also continue without it.
@@ -24,10 +29,13 @@ const AccessibilityOnboarding: React.FC<AccessibilityOnboardingProps> = ({
       return;
     }
 
-    completedRef.current = true;
-    const timeout = setTimeout(onComplete, GRANTED_DISMISS_DELAY_MS);
+    const timeout = setTimeout(() => {
+      if (completedRef.current) return;
+      completedRef.current = true;
+      onCompleteRef.current();
+    }, GRANTED_DISMISS_DELAY_MS);
     return () => clearTimeout(timeout);
-  }, [onComplete, permissionState]);
+  }, [permissionState]);
 
   const handleContinueWithout = () => {
     if (completedRef.current) {
@@ -108,7 +116,7 @@ const AccessibilityOnboarding: React.FC<AccessibilityOnboardingProps> = ({
       )}
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        {permissionState === "waiting" ? (
+        {permissionState === "waiting" && (
           <div className="flex items-center gap-2 text-sm text-[#a0a0a0]">
             <Loader2 className="h-4 w-4 animate-spin text-[#ff4d8d]" />
             {t(
@@ -116,15 +124,14 @@ const AccessibilityOnboarding: React.FC<AccessibilityOnboardingProps> = ({
               "Waiting for Windows microphone access...",
             )}
           </div>
-        ) : (
-          <button
-            className="rounded-xl bg-[#ff4d8d] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#ff3377]"
-            onClick={() => void openSettings()}
-            type="button"
-          >
-            {t("onboarding.permissions.openSettings", "Open Windows settings")}
-          </button>
         )}
+        <button
+          className="rounded-xl bg-[#ff4d8d] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#ff3377]"
+          onClick={() => void openSettings()}
+          type="button"
+        >
+          {t("onboarding.permissions.openSettings", "Open Windows settings")}
+        </button>
         <button
           className="text-sm font-medium text-[#a0a0a0] underline-offset-4 transition-colors hover:text-[#f5f5f5] hover:underline"
           onClick={handleContinueWithout}

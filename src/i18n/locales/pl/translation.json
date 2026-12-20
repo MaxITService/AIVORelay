@@ -1,4 +1,12 @@
 {
+  "shortcutActions": {
+    "clear": "Usuń skrót",
+    "reset": "Przywróć domyślny skrót ({{shortcut}})"
+  },
+  "shortcutHoldThreshold": {
+    "title": "Próg przytrzymania (ms)",
+    "description": "Minimalny czas przytrzymania klawisza w trybie automatycznym lub gdy dwa profile używają tego samego skrótu. Od 50 do 1000 ms, domyślnie 300 ms."
+  },
   "modelCleanup": {
     "remaining": "Pozostały pliki",
     "unknownSize": "Nie zmierzono",
@@ -44,6 +52,11 @@
     "about": "O programie"
   },
   "onboarding": {
+    "mode": {
+      "remote": {
+        "astraRecommendation": "Moim głównym wyborem jest Astra: z mojego doświadczenia najlepiej wychwytuje mowę i najdokładniej ją rozpoznaje. Nie jest jednak najszybsza i może kosztować więcej. Wybierając model, zastanów się, co jest dla Ciebie ważniejsze: dokładność, szybkość czy cena."
+      }
+    },
     "subtitle": "Aby rozpocząć, wybierz model transkrypcji",
     "recommended": "Polecane",
     "download": "Pobierz",
@@ -172,7 +185,7 @@
         "description": "Przytrzymaj, aby nagrywać, puść, aby zatrzymać",
         "moreOptions": "Więcej opcji",
         "autoLabel": "Automatycznie: stuknięcie / przytrzymanie",
-        "autoDescription": "Nagrywanie rozpoczyna się od razu. Puść w ciągu 300 ms, aby trwało do następnego naciśnięcia, albo przytrzymaj i puść, aby je zatrzymać."
+        "autoDescription": "Nagrywanie rozpoczyna się od razu. Puść w ciągu {{holdMs}} ms, aby trwało do następnego naciśnięcia, albo przytrzymaj i puść, aby je zatrzymać."
       }
     },
     "sound": {
@@ -316,7 +329,17 @@
         "gpuDevice": {
           "title": "Urządzenie GPU",
           "description": "Wybierz GPU do inferencji Whisper. Auto wybiera dedykowany GPU.",
-          "auto": "Auto"
+          "auto": "Auto",
+          "identifiers": "Identyfikatory GPU",
+          "deviceId": "ID urządzenia",
+          "legacyId": "Poprzednie ID",
+          "uuid": "UUID",
+          "pciId": "PCI ID",
+          "showDetails": "Pokaż identyfikatory GPU",
+          "closeDetails": "Zamknij identyfikatory",
+          "copy": "Kopiuj: {{label}}",
+          "copied": "Skopiowano: {{label}}",
+          "copyFailed": "Nie udało się skopiować: {{label}}"
         }
       },
       "typingTool": {
@@ -535,7 +558,7 @@
       },
       "updateChecks": {
         "label": "Sprawdzaj aktualizacje",
-        "description": "Automatycznie sprawdzaj nowe wersje AivoRelay",
+        "description": "AivoRelay sprawdza dostępność aktualizacji po załadowaniu głównego okna (zwykle przy uruchomieniu) oraz po włączeniu tej opcji. Nie sprawdza ich cyklicznie.",
         "lockedDescription": "Wyłączone przez konfigurację systemową (AIVORELAY_DISABLE_UPDATER)"
       },
       "soundTheme": {

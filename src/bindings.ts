@@ -21,6 +21,33 @@ async resetBinding(id: string) : Promise<Result<BindingResponse, string>> {
     else return { status: "error", error: e  as any };
 }
 },
+async changeAllowSharedProfileShortcuts(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_allow_shared_profile_shortcuts", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async changeSharedShortcutShowProfile(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_shared_shortcut_show_profile", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async draftProfileShortcutConflict(binding: string, pushToTalk: boolean, auto: boolean) : Promise<[string, string, string] | null> {
+    return await TAURI_INVOKE("draft_profile_shortcut_conflict", { binding, pushToTalk, auto });
+},
+async changeShortcutHoldThresholdMs(valueMs: number) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_shortcut_hold_threshold_ms", { valueMs }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async changePttSetting(enabled: boolean) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_ptt_setting", { enabled }) };
@@ -925,6 +952,25 @@ async changeTypingToolSetting(tool: string) : Promise<Result<null, string>> {
     else return { status: "error", error: e  as any };
 }
 },
+async getBackgroundActivity() : Promise<ActivitySnapshot> {
+    return await TAURI_INVOKE("get_background_activity");
+},
+async stopBackgroundActivity(id: string) : Promise<Result<ActivitySnapshot, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("stop_background_activity", { id }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async stopAllBackgroundClis() : Promise<Result<ActivitySnapshot, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("stop_all_background_clis") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async getActiveNotices() : Promise<NoticeSnapshot> {
     return await TAURI_INVOKE("get_active_notices");
 },
@@ -1071,6 +1117,29 @@ async changeAstraCodexIdleTimeoutSetting(minutes: number) : Promise<Result<null,
 }
 },
 /**
+ * Global cooldown length for the primary Codex Astra profile.
+ */
+async changeAstraCodexFallbackCooldownSetting(hours: number) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_astra_codex_fallback_cooldown_setting", { hours }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Global absolute timeout for the complete Astra route chain. Zero preserves
+ * the existing per-request timeout behavior.
+ */
+async changeAstraFallbackChainTimeoutSetting(minutes: number) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_astra_fallback_chain_timeout_setting", { minutes }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Global preference: request the faster service tier on every Astra route.
  */
 async changeAstraFastModeSetting(enabled: boolean) : Promise<Result<null, string>> {
@@ -1082,11 +1151,45 @@ async changeAstraFastModeSetting(enabled: boolean) : Promise<Result<null, string
 }
 },
 /**
- * Global preference: retry a failed Codex Astra request with a saved API key.
+ * Global permission for explicitly selected Astra API fallback routes.
  */
 async changeAstraCodexApiFallbackSetting(enabled: boolean) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_astra_codex_api_fallback_setting", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Stores the user-ordered, explicitly selected fallback route chain.
+ */
+async changeAstraFallbackChainSetting(chain: AstraFallbackStep[]) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_astra_fallback_chain_setting", { chain }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Returns safe route availability and remaining cooldown time for the Astra UI.
+ */
+async getAstraFallbackStatus() : Promise<FallbackStatus[]> {
+    return await TAURI_INVOKE("get_astra_fallback_status");
+},
+/**
+ * Available Codex profiles except the configured primary profile.
+ */
+async getAstraCodexFallbackProfiles() : Promise<string[]> {
+    return await TAURI_INVOKE("get_astra_codex_fallback_profiles");
+},
+/**
+ * Clears one route's cooldown so the next Astra request can try it.
+ */
+async resetAstraFallbackCooldown(stepId: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("reset_astra_fallback_cooldown", { stepId }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -1776,6 +1879,49 @@ async changePostProcessApiKeySetting(providerId: string, apiKey: string) : Promi
 async changePostProcessModelSetting(providerId: string, model: string) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_post_process_model_setting", { providerId, model }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async cliRequiresOptIn() : Promise<boolean> {
+    return await TAURI_INVOKE("cli_requires_opt_in");
+},
+async changeBetaCliPostProcessingEnabledSetting(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_beta_cli_post_processing_enabled_setting", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async setPostProcessCliOptions(kind: CliKind, options: CliOptions) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_post_process_cli_options", { kind, options }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async setAstraCodexPath(path: string | null, profile: string | null) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_astra_codex_path", { path, profile }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async discoverSubscriptionCli(surface: CliSurface, kind: CliKind) : Promise<Result<[string[], string[]], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("discover_subscription_cli", { surface, kind }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async checkSubscriptionCli(surface: CliSurface, kind: CliKind, force: boolean) : Promise<Result<CliReport, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("check_subscription_cli", { surface, kind, force }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -3093,6 +3239,18 @@ async openAppDataDir() : Promise<Result<null, string>> {
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Opens the main window and asks the frontend to navigate to a validated settings section
+ * and optional DOM anchor IDs.
+ */
+async openSettingsSection(section: string, targetId: string | null, readyId: string | null, fallbackId: string | null) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("open_settings_section", { section, targetId, readyId, fallbackId }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async remoteSttHasApiKey() : Promise<Result<boolean, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("remote_stt_has_api_key") };
@@ -3120,6 +3278,19 @@ async sttModelSelectionsReadiness(selections: SttModelSelection[]) : Promise<Stt
 async remoteSttSetApiKey(apiKey: string, providerPreset: string, baseUrl: string, keyName: string | null) : Promise<Result<KeyLabel, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("remote_stt_set_api_key", { apiKey, providerPreset, baseUrl, keyName }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Saves the Remote STT wizard's provider settings and its key under the same
+ * settings and credential locks. The credential destination is checked against
+ * the exact provider/server supplied by the wizard before anything is written.
+ */
+async remoteSttSaveWizard(providerPreset: string, baseUrl: string, modelId: string, allowInsecureHttp: boolean, apiKey: string, keyName: string | null) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("remote_stt_save_wizard", { providerPreset, baseUrl, modelId, allowInsecureHttp, apiKey, keyName }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -5054,8 +5225,11 @@ async isLaptop() : Promise<Result<boolean, string>> {
 /** user-defined types **/
 
 export type ActiveTtsBatchSnapshot = { progress: TtsBatchProgress; scan: TtsBatchScanResult; files: TtsBatchFileResult[] }
+export type Activity = { id: string; kind: CliKind | null; state: ActivityState; trigger: Trigger; started_ms: number; started_by: Owner | null; profile: string | null; active_owner: Owner | null; policies: Retention[]; pid: number | null; ram_bytes: number | null }
+export type ActivitySnapshot = { revision: number; items: Activity[] }
+export type ActivityState = "starting" | "ready" | "busy" | "releasing" | "idle" | "stopping"
 export type AddTranscriptionProfilePayload = { name: string; language: string; spokenLanguages?: string[]; languageDetection?: LanguageDetectionMode; languageDetectionWindowSecs?: number; translateToEnglish: boolean; automaticAppRules?: string[] | null; systemPrompt: string; sttPromptOverrideEnabled?: boolean; astraPromptMode?: AstraPromptMode; astraPromptId?: string | null; astraCustomPrompt?: string; sttModelSelectionOverride?: SttModelSelection | null; pushToTalk: boolean; autoShortcutActivation?: boolean; previewOutputOnlyEnabled?: boolean; sonioxLanguageHintsStrict?: boolean | null; geminiLanguageCodeOverride?: string | null; geminiCustomVocabularyOverride?: string[] | null; includeInCycle: boolean | null; llmSettings: ProfileLlmSettings | null; sonioxContextGeneralJson: string | null; sonioxContextText: string | null; sonioxContextTerms: string[] | null; chineseScript?: ChineseScript | null; outputSettings?: ProfileOutputSettings }
-export type AppSettings = { bindings: Partial<{ [key in string]: ShortcutBinding }>; push_to_talk: boolean; auto_shortcut_activation?: boolean; preview_output_only_enabled?: boolean; audio_feedback: boolean; result_ready_audio_feedback?: boolean; audio_feedback_volume?: number; sound_theme?: SoundTheme; start_hidden?: boolean; first_start_wizard_skipped?: boolean; never_launch_webview?: boolean; show_speech_only_mode_in_tray?: boolean; autostart_enabled?: boolean; autostart_as_admin_enabled?: boolean;
+export type AppSettings = { bindings: Partial<{ [key in string]: ShortcutBinding }>; push_to_talk: boolean; auto_shortcut_activation?: boolean; allow_shared_profile_shortcuts?: boolean; shortcut_hold_threshold_ms?: number; preview_output_only_enabled?: boolean; audio_feedback: boolean; result_ready_audio_feedback?: boolean; audio_feedback_volume?: number; sound_theme?: SoundTheme; start_hidden?: boolean; first_start_wizard_skipped?: boolean; never_launch_webview?: boolean; show_speech_only_mode_in_tray?: boolean; autostart_enabled?: boolean; autostart_as_admin_enabled?: boolean;
 /**
  * Hide "(Administrator)" from the main window title while administrator
  * autostart is on. The tray always shows it.
@@ -5106,10 +5280,27 @@ astra_codex_idle_timeout_minutes?: number;
  */
 astra_fast_mode?: boolean;
 /**
- * When the Codex sign-in route fails, retry once with a saved OpenAI
- * (then OpenRouter) API key (global, default off).
+ * Allows explicitly selected Astra API fallback routes (global, default off).
  */
 astra_codex_api_fallback?: boolean;
+/**
+ * Ordered, explicitly selected fallback routes after the primary Codex
+ * profile. None preserves the pre-chain API fallback selection.
+ */
+astra_fallback_chain?: AstraFallbackStep[] | null;
+/**
+ * Optional absolute timeout for the complete Astra route chain. None
+ * keeps the existing per-request timeout behavior.
+ */
+astra_fallback_chain_timeout_minutes?: number | null;
+/**
+ * Cooldown for the primary Codex profile and legacy API fallback route.
+ */
+astra_codex_fallback_cooldown_hours?: number;
+/**
+ * Secret-free failure timestamps keyed by opaque route fingerprints.
+ */
+astra_fallback_cooldowns: AstraFallbackCooldown[];
 /**
  * Independent model choice for Transcribe File. None inherits the current
  * Speech / Mic selection until the user chooses a file-specific model.
@@ -5233,7 +5424,7 @@ convert_lf_to_crlf?: boolean; clipboard_handling?: ClipboardHandling; clipboard_
 /**
  * Insert the streamed LLM answer live into the target window while it is generated.
  */
-post_process_live_stream_insert?: boolean; post_process_provider_id?: string; post_process_providers?: PostProcessProvider[]; post_process_api_keys?: SecretMap; post_process_models?: Partial<{ [key in string]: string }>; post_process_prompts?: LLMPrompt[]; post_process_selected_prompt_id?: string | null; post_process_benchmark_collapsed?: boolean; post_process_benchmark_system_prompt?: string; post_process_benchmark_user_message?: string; post_process_benchmark_log?: LlmPostProcessBenchmarkResult[];
+post_process_live_stream_insert?: boolean; beta_cli_post_processing_enabled?: boolean; post_process_cli?: CliSettings; post_process_provider_id?: string; post_process_providers?: PostProcessProvider[]; post_process_api_keys?: SecretMap; post_process_models?: Partial<{ [key in string]: string }>; post_process_prompts?: LLMPrompt[]; post_process_selected_prompt_id?: string | null; post_process_benchmark_collapsed?: boolean; post_process_benchmark_system_prompt?: string; post_process_benchmark_user_message?: string; post_process_benchmark_log?: LlmPostProcessBenchmarkResult[];
 /**
  * When true, the benchmark uses the currently selected post-processing prompt as the system
  * prompt instead of the separate custom benchmark system prompt field.
@@ -5358,7 +5549,7 @@ automatic_app_profiles_enabled?: boolean;
 /**
  * Whether to display the active foreground application in the recording overlay
  */
-recording_overlay_show_app?: boolean; send_selected_text?: SendSelectedTextSettings;
+recording_overlay_show_app?: boolean; shared_shortcut_show_profile?: boolean; send_selected_text?: SendSelectedTextSettings;
 /**
  * Whether the Voice Command feature is enabled
  */
@@ -5643,6 +5834,16 @@ export type AstraCodexProcessMode =
  * Start with the app and keep running.
  */
 "always"
+/**
+ * Persisted cooldown metadata contains only a route fingerprint, timestamps,
+ * and the safe CLI error category. It never contains audio, text, paths, or keys.
+ */
+export type AstraFallbackCooldown = { step_id: string; failed_at_ms: number; reset_at_ms?: number | null; reason: CliError }
+/**
+ * A user-selected Astra route after the primary Codex profile.
+ */
+export type AstraFallbackRoute = { type: "codex_profile"; profile: string } | { type: "open_ai" } | { type: "open_router" }
+export type AstraFallbackStep = { route: AstraFallbackRoute; cooldown_hours?: number }
 export type AstraPromptMode = "inherit" | "preset" | "custom"
 export type AudioDevice = { index: string; name: string; is_default: boolean }
 export type AutoSubmitKey = "enter" | "ctrl_enter" | "cmd_enter"
@@ -5679,6 +5880,15 @@ recordingStarting: boolean }
 export type BindingResponse = { success: boolean; binding: ShortcutBinding | null; error: string | null }
 export type BundledExtensionExportResult = { exportPath: string; extensionId: string; configuredOrigin: string; generatedPassword: string; reusedExistingId: boolean; replacedExistingExport: boolean }
 export type ChineseScript = "as_transcribed" | "simplified" | "traditional" | "traditional_tw" | "traditional_hk"
+export type CliApiFallback = { provider_id: string; model: string }
+export type CliError = "disabled" | "not_found" | "found_not_runnable" | "profile_unavailable" | "found_not_signed_in" | "version_too_old" | "timeout" | "rate_limited" | "quota_exceeded" | "spend_limit" | "retry_limit" | "empty" | "protocol" | "unsafe" | "cancelled" | "api_failed"
+export type CliKind = "codex" | "claude" | "antigravity"
+export type CliOptions = { profile: string | null; path: string | null; process_mode: AstraCodexProcessMode; idle_timeout_minutes: number; api_fallback: CliApiFallback | null }
+export type CliReport = { kind: CliKind; status: CliStatus; path: string | null; profile: string | null; source: CliSource | null; version: string | null; reason: CliError | null }
+export type CliSettings = { codex: CliOptions; claude: CliOptions; antigravity: CliOptions }
+export type CliSource = "manual" | "path" | "npm" | "pnpm" | "bun" | "vendor" | "vs_code"
+export type CliStatus = "not_found" | "found_not_runnable" | "found_not_signed_in" | "version_too_old" | "ready"
+export type CliSurface = "post_processing" | "astra"
 export type ClipboardHandling =
 /**
  * Do nothing after pasting: the transcript stays in the clipboard and
@@ -5773,6 +5983,7 @@ export type ExtensionStatus =
  * Server is starting up, status unknown
  */
 "unknown"
+export type FallbackStatus = { step_id: string; kind: string; available: boolean; remaining_ms: number | null; reason: CliError | null }
 export type FileTranscriptionChunkTraceEntry = { chunkIndex: number; startSecs: number; endSecs: number; durationSecs: number; reason: string }
 export type FileTranscriptionChunkingMode = "auto" | "off" | "custom"
 /**
@@ -5814,7 +6025,7 @@ export type FileTranscriptionSpeaker = { speaker_id: number; default_name: strin
 export type FileTranscriptionSpeakerNameInput = { speaker_id: number; name: string }
 export type FileTranscriptionSpeakerSession = { artifact_path: string; provider: DiarizedTranscriptProvider; speakers: FileTranscriptionSpeaker[] }
 export type GeminiTranscriptionMode = "smart" | "verbatim"
-export type GpuDeviceOption = { id: string; name: string; total_vram_mb: number }
+export type GpuDeviceOption = { id: string; legacy_id: string | null; device_uuid: string | null; pci_id: string | null; name: string; total_vram_mb: number }
 export type GpuVramStatus = { is_supported: boolean; adapter_name: string | null; used_bytes: number; budget_bytes: number; system_used_bytes: number; system_free_bytes: number; total_vram_bytes: number; updated_at_unix_ms: number; error: string | null }
 export type HistoryEntry = { id: number; file_name: string; timestamp: number; saved: boolean; title: string; transcription_text: string; post_processed_text: string | null; post_process_prompt: string | null; post_process_requested: boolean;
 /**
@@ -5832,7 +6043,7 @@ ai_response: string | null; language: string | null; language_source: string | n
 /**
  * Set when LLM post-processing failed or was interrupted; `None` on older rows.
  */
-post_process_status: PostProcessHistoryStatus | null }
+post_process_status: PostProcessHistoryStatus | null; post_process_route?: RequestRoute | null; astra_route?: RequestRoute | null }
 export type KeyLabel = { number: number; name: string }
 export type LLMPrompt = { id: string; name: string; prompt: string }
 export type LanguageDetectionConfig = { spoken_languages: string[]; mode: LanguageDetectionMode; window_secs: number }
@@ -6002,6 +6213,7 @@ export type OutputFormat =
 "vtt"
 export type OutputWhitespaceMode = "preserve" | "remove_if_present" | "add_if_missing"
 export type OverlayPosition = "none" | "top" | "top_left" | "top_right" | "bottom" | "bottom_left" | "bottom_right"
+export type Owner = "astra" | "post_process"
 export type PaginatedHistory = { entries: HistoryEntry[]; has_more: boolean }
 export type PasteMethod = "ctrl_v" | "direct" | "none" | "shift_insert" | "ctrl_shift_v" |
 /**
@@ -6147,6 +6359,8 @@ export type RemoteSttSettings = { base_url: string; provider_preset?: string; al
  * This is intentionally opt-in and disabled by default.
  */
 unsafe_log_secrets?: boolean }
+export type RequestRoute = { route: string; provider: string; key_name: string | null; fallback_from: string | null; fallback_to: string | null; fallback_reason: CliError | null; error: CliError | null; attempted_routes: string[] }
+export type Retention = { owner: Owner; mode: AstraCodexProcessMode; minutes: number | null; deadline_ms: number | null }
 export type SaveNoteResult = { saved_in_app: boolean; file_name: string | null; file_path: string | null; copy_id: number }
 export type SavedNoteCopy = { id: number; note_id: string; created_at_ms: number; title: string; format: NoteFormat; is_internal: boolean; folder_path: string | null; file_name: string | null; file_path: string | null; unavailable: boolean; unreadable_error: string | null }
 export type ScreenshotCaptureMethod = "external_program" | "native"
@@ -6406,6 +6620,7 @@ soniox_context_text?: string;
  */
 soniox_context_terms?: string[] }
 export type TranscriptionProvider = "local" | "remote_openai_compatible" | "remote_soniox" | "remote_deepgram"
+export type Trigger = "app_start" | "settings_change" | "dictation" | "on_demand"
 export type TtsBatchFilePlan = { inputPath: string; relativePath: string; outputPath: string; sourceCharacters: number; scanError: string | null }
 export type TtsBatchFileResult = { index: number; inputPath: string; relativePath: string; outputPath: string; status: TtsBatchFileStatus; error: string | null; warning: string | null; operationId: string | null; resumedChunks: number }
 export type TtsBatchFileStatus = "queued" | "processing" | "completed" | "skipped" | "failed"

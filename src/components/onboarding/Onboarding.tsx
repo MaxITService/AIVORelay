@@ -1,8 +1,9 @@
+import { AppLanguageSelector } from "../settings/AppLanguageSelector";
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { type } from "@tauri-apps/plugin-os";
 import { ArrowLeft, ArrowRight, Sparkles } from "lucide-react";
-import { commands, type ModelInfo } from "@/bindings";
+import { commands, type DownloadProgress, type ModelInfo } from "@/bindings";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
@@ -28,9 +29,55 @@ import { readModelLanguagePreference, saveModelLanguagePreference, suggestedMode
 import { languageIdentity } from "@handy-computer/models";
 import { recommendedModels } from "./modelRecommendations";
 import { isSlowLocalDictation } from "./practiceTiming";
+import { cancelModelDownloadAndWaitForWorker } from "./cancelModelDownload";
 
 type WelcomeVariant = "local" | "remote";
 type OnboardingMode = "permissions" | "select" | "local" | "welcome";
+type DownloadAttempt = {
+  dispatched: boolean;
+  finished: boolean;
+  cancelRequested: boolean;
+  completion: Promise<Awaited<ReturnType<typeof commands.downloadModel>>> | null;
+};
+
+const readActiveProfileId = async () => {
+  const result = await commands.getAppSettings();
+  if (result.status === "error") throw result.error;
+  return result.data.active_profile_id ?? "default";
+};
+
+const activateLocalModel = (modelId: string, profileId: string) =>
+  profileId === "default"
+    ? commands.setActiveModel(modelId)
+    : commands.changeActiveProfileSttModelSelectionOverride({
+        provider: "local", model_id: modelId, provider_preset: "",
+      });
+
+const ModelDownloadStatus = ({ modelId }: { modelId: string }) => {
+  const { t } = useTranslation();
+  const [percent, setPercent] = useState<number>();
+  useEffect(() => {
+    let active = true;
+    let unlisten: (() => void) | undefined;
+    void listen<DownloadProgress>("model-download-progress", ({ payload }) => {
+      if (!active || payload.model_id !== modelId) return;
+      setPercent(payload.total > 0
+        ? Math.max(0, Math.min(100, Math.floor(payload.percentage)))
+        : undefined);
+    }).then((dispose) => {
+      if (active) unlisten = dispose;
+      else dispose();
+    }).catch((error) => console.warn("Could not listen for model download progress", error));
+    return () => { active = false; unlisten?.(); };
+  }, [modelId]);
+
+  return (
+    <label className="flex w-full max-w-sm flex-col gap-2">
+      <span>{t("onboarding.welcome.modelDownloading")}{percent !== undefined && ` ${percent}%`}</span>
+      <progress className="h-2 w-full accent-[#ff4d8d]" max={100} value={percent} />
+    </label>
+  );
+};
 
 interface OnboardingProps {
   onModelSelected: () => void;
@@ -52,7 +99,9 @@ const Onboarding: React.FC<OnboardingProps> = ({
 }) => {
   const { t } = useTranslation();
   const settings = useSettingsStore((state) => state.settings);
+  const refreshSettings = useSettingsStore((state) => state.refreshSettings);
   const refreshAudioDevices = useSettingsStore((state) => state.refreshAudioDevices);
+  const setTranscriptionProvider = useSettingsStore((state) => state.setTranscriptionProvider);
   const shortcutMode = getShortcutGuideMode(settings);
   const isWindows = type() === "windows";
   const isMacOS = type() === "macos";
@@ -61,7 +110,9 @@ const Onboarding: React.FC<OnboardingProps> = ({
   const initialProgress = resolveOnboardingProgress(savedProgress, needsPermissions);
   const [availableModels, setAvailableModels] = useState<ModelInfo[]>([]);
   const [downloading, setDownloading] = useState(false);
-  const downloadAttempt = useRef<{ dispatched: boolean } | null>(null);
+  const [cancelRequested, setCancelRequested] = useState(false);
+  const [activationSkipped, setActivationSkipped] = useState(false);
+  const downloadAttempt = useRef<DownloadAttempt | null>(null);
   const [downloadingModelId, setDownloadingModelId] = useState<string | null>(
     null,
   );
@@ -75,6 +126,7 @@ const Onboarding: React.FC<OnboardingProps> = ({
   const [welcomeVariant, setWelcomeVariant] = useState<WelcomeVariant>(initialProgress.welcomeVariant);
   const [showRemoteWizard, setShowRemoteWizard] = useState(initialProgress.showRemoteWizard);
   const [isSkipping, setIsSkipping] = useState(false);
+  const [selectingLocal, setSelectingLocal] = useState(false);
   const [storedModelLanguages] = useState(readModelLanguagePreference);
   const [modelLanguages, setModelLanguages] = useState<string[]>(() =>
     storedModelLanguages ?? suggestedModelLanguages(typeof navigator === "undefined" ? [] : navigator.languages),
@@ -175,11 +227,16 @@ const Onboarding: React.FC<OnboardingProps> = ({
 
   const handleModelSelection = async (model: ModelInfo) => {
     setSelectedModelId(model.id);
+    setActivationSkipped(false);
+    setError(null);
     if (model.is_downloaded) {
+      setSelectingLocal(true);
       try {
         invalidateModelDownloadActivationIntent();
-        const result = await commands.setActiveModel(model.id);
+        const profileId = await readActiveProfileId();
+        const result = await activateLocalModel(model.id, profileId);
         if (result.status === "ok") {
+          await refreshSettings();
           setWelcomeVariant("local");
           setMode("welcome");
           return;
@@ -187,15 +244,22 @@ const Onboarding: React.FC<OnboardingProps> = ({
         setError(t("onboarding.errors.selectModel", { error: result.error }));
       } catch (err) {
         setError(t("onboarding.errors.selectModel", { error: String(err) }));
+      } finally {
+        setSelectingLocal(false);
       }
       return;
     }
 
-    const attempt = { dispatched: false };
+    const attempt: DownloadAttempt = {
+      dispatched: false,
+      finished: false,
+      cancelRequested: false,
+      completion: null,
+    };
     downloadAttempt.current = attempt;
     setDownloading(true);
+    setCancelRequested(false);
     setDownloadingModelId(model.id);
-    setError(null);
 
     // Start download in background, show welcome screen
     setWelcomeVariant("local");
@@ -205,94 +269,95 @@ const Onboarding: React.FC<OnboardingProps> = ({
       await beginModelDownloadActivationIntent(model.id);
       if (downloadAttempt.current !== attempt) return;
       attempt.dispatched = true;
-      const result = await commands.downloadModel(model.id);
+      attempt.completion = commands.downloadModel(model.id);
+      const result = await attempt.completion;
       if (downloadAttempt.current !== attempt) return;
-      if (result.status === "error") {
+      if (result.status === "error") throw result.error;
+      // The worker has finished. Cancellation no longer applies during activation.
+      attempt.finished = true;
+      setDownloadingModelId(null);
+      const models = await commands.getAvailableModels();
+      if (downloadAttempt.current !== attempt) return;
+      if (models.status === "error") throw models.error;
+      const downloaded = models.data.find((candidate) => candidate.id === model.id && candidate.is_downloaded);
+      if (!downloaded) {
         cancelModelDownloadActivationIntent(model.id);
-        console.error("Download failed:", result.error);
-        setError(t("onboarding.errors.downloadModel", { error: result.error }));
-        setDownloading(false);
-        setDownloadingModelId(null);
         setMode("local");
-      } else {
-        const models = await commands.getAvailableModels();
-        if (downloadAttempt.current !== attempt) return;
-        if (models.status === "error") throw models.error;
-        if (!models.data.some((candidate) => candidate.id === model.id && candidate.is_downloaded)) {
-          cancelModelDownloadActivationIntent(model.id);
-          setDownloading(false);
-          setDownloadingModelId(null);
-          setMode("local");
-          return;
-        }
-        // The normal footer activation listener is not mounted during onboarding.
-        // Reuse its intent guards so a later manual selection still takes priority.
-        const recording = await commands.isRecording();
-        if (downloadAttempt.current !== attempt) return;
-        if (recording) {
-          cancelModelDownloadActivationIntent(model.id);
-          setDownloading(false);
-          setDownloadingModelId(null);
-          return;
-        }
-        const settingsResult = await commands.getAppSettings();
-        if (downloadAttempt.current !== attempt) return;
-        if (settingsResult.status === "error") throw settingsResult.error;
-        const profileId = settingsResult.data.active_profile_id ?? "default";
-        const activation = await prepareModelDownloadAutoActivation(model.id, profileId);
-        if (downloadAttempt.current !== attempt) return;
-        if (activation !== null && consumeModelDownloadAutoActivation(model.id, activation)) {
-          const selected = profileId === "default"
-            ? await commands.setActiveModel(model.id)
-            : await commands.changeActiveProfileSttModelSelectionOverride({ provider: "local", model_id: model.id, provider_preset: "" });
-          if (downloadAttempt.current !== attempt) return;
-          if (selected.status === "error") {
-            setError(t("onboarding.errors.selectModel", { error: selected.error }));
-            setDownloading(false);
-            setDownloadingModelId(null);
-            setMode("local");
-            return;
-          }
-        }
-        setDownloading(false);
-        setDownloadingModelId(null);
+        return;
       }
+      setAvailableModels((current) => current.map((item) => item.id === model.id ? downloaded : item));
+      // The footer is not mounted during onboarding. Respect the same activation guards.
+      const recording = await commands.isRecording();
+      if (downloadAttempt.current !== attempt) return;
+      if (recording) {
+        cancelModelDownloadActivationIntent(model.id);
+        setActivationSkipped(true);
+        return;
+      }
+      const profileId = await readActiveProfileId();
+      if (downloadAttempt.current !== attempt) return;
+      const activation = await prepareModelDownloadAutoActivation(model.id, profileId);
+      if (downloadAttempt.current !== attempt) return;
+      if (activation === null || !consumeModelDownloadAutoActivation(model.id, activation)) {
+        setActivationSkipped(true);
+        return;
+      }
+      const selected = await activateLocalModel(model.id, profileId);
+      if (selected.status === "error") throw selected.error;
+      // The user may already be in the main window by the time activation finishes.
+      await refreshSettings();
     } catch (err) {
       if (downloadAttempt.current !== attempt) return;
       cancelModelDownloadActivationIntent(model.id);
-      console.error("Download failed:", err);
-      setError(t("onboarding.errors.downloadModel", { error: String(err) }));
-      setDownloading(false);
-      setDownloadingModelId(null);
+      console.error("Model setup failed:", err);
+      setError(t(attempt.finished ? "onboarding.errors.selectModel" : "onboarding.errors.downloadModel", { error: String(err) }));
       setMode("local");
+    } finally {
+      if (downloadAttempt.current === attempt) {
+        downloadAttempt.current = null;
+        setDownloading(false);
+        setCancelRequested(false);
+        setDownloadingModelId(null);
+      }
     }
   };
 
   const handleCancelDownload = async () => {
-    if (!downloadingModelId) return;
+    const attempt = downloadAttempt.current;
+    if (!downloadingModelId || !attempt || attempt.finished || attempt.cancelRequested) return;
 
-    if (!downloadAttempt.current?.dispatched) {
+    if (!attempt.dispatched) {
       downloadAttempt.current = null;
       invalidateModelDownloadActivationIntent();
       setDownloading(false);
+      setCancelRequested(false);
       setDownloadingModelId(null);
       setSelectedModelId(null);
       setMode("local");
       return;
     }
 
-    const result = await commands.cancelDownload(downloadingModelId);
-    if (result.status === "error") {
-      setError(result.error);
+    attempt.cancelRequested = true;
+    setCancelRequested(true);
+    try {
+      await cancelModelDownloadAndWaitForWorker(
+        () => commands.cancelDownload(downloadingModelId),
+        attempt.completion ?? Promise.resolve(),
+      );
+      if (downloadAttempt.current !== attempt || attempt.finished) return;
+    } catch (err) {
+      if (downloadAttempt.current === attempt && !attempt.finished) {
+        attempt.cancelRequested = false;
+        setCancelRequested(false);
+        setError(String(err));
+      }
       return;
     }
 
-    downloadAttempt.current = null;
-    cancelModelDownloadActivationIntent(downloadingModelId);
-    setDownloading(false);
-    setDownloadingModelId(null);
-    setSelectedModelId(null);
-    setMode("local");
+    // The backend acknowledges cancellation before its worker has necessarily
+    // stopped using the partial file. Keep this attempt active until the
+    // original download command settles; its finally block releases the UI.
+    await attempt.completion?.then(() => undefined, () => undefined);
   };
 
   const getRecommendedBadge = (model: ModelInfo): boolean => {
@@ -300,28 +365,23 @@ const Onboarding: React.FC<OnboardingProps> = ({
   };
 
   const handleSelectLocal = async () => {
+    setSelectingLocal(true);
     try {
-      invalidateModelDownloadActivationIntent();
-      await commands.changeTranscriptionProviderSetting("local");
+      if ((await readActiveProfileId()) === "default") {
+        await setTranscriptionProvider("local");
+      }
       setMode("local");
     } catch (err) {
       console.error("Failed to select local mode:", err);
       setError(t("onboarding.errors.selectLocal"));
+    } finally {
+      setSelectingLocal(false);
     }
   };
 
-  const handleSelectRemote = async () => {
-    try {
-      invalidateModelDownloadActivationIntent();
-      await commands.changeTranscriptionProviderSetting(
-        "remote_openai_compatible",
-      );
-      // Show wizard instead of navigating directly
-      setShowRemoteWizard(true);
-    } catch (err) {
-      console.error("Failed to select remote mode:", err);
-      setError(t("onboarding.errors.selectRemote"));
-    }
+  const handleSelectRemote = () => {
+    // RemoteSttWizard switches providers only when setup is finished.
+    setShowRemoteWizard(true);
   };
 
   const handleRemoteWizardComplete = () => {
@@ -332,14 +392,6 @@ const Onboarding: React.FC<OnboardingProps> = ({
 
   const handleRemoteWizardClose = () => {
     setShowRemoteWizard(false);
-    // Selecting Remote switched the provider before any key was entered. On first
-    // run, closing the dialog must not leave a remote provider without a key.
-    // The debug re-run keeps the user's existing configuration.
-    if (!showFullCatalog) {
-      void commands.changeTranscriptionProviderSetting("local").catch((err) => {
-        console.error("Failed to restore local provider:", err);
-      });
-    }
   };
 
   const handleBackToModeSelect = () => {
@@ -393,7 +445,7 @@ const Onboarding: React.FC<OnboardingProps> = ({
         <button
           type="button"
           onClick={() => void handleSkipWizard()}
-          disabled={isSkipping}
+          disabled={isSkipping || selectingLocal || showRemoteWizard}
           className="group relative inline-flex items-center gap-2 overflow-hidden rounded-full border border-fuchsia-300/40 bg-gradient-to-r from-[#ff4d8d] via-[#b14cff] to-[#6d5dfc] px-6 py-3 text-sm font-semibold text-white shadow-[0_0_30px_rgba(177,76,255,0.35)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_0_38px_rgba(255,77,141,0.5)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff8fba] focus-visible:ring-offset-2 focus-visible:ring-offset-[#121212] disabled:cursor-wait disabled:opacity-60"
         >
           <span className="absolute inset-0 translate-x-[-120%] bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-700 group-hover:translate-x-[120%]" />
@@ -417,6 +469,7 @@ const Onboarding: React.FC<OnboardingProps> = ({
             width={220}
             className="drop-shadow-[0_0_20px_rgba(255,107,157,0.4)]"
           />
+          {mode === "select" && <AppLanguageSelector grouped />}
           {getSubtitle() && (
             <p className="text-[#a0a0a0] max-w-md font-medium mx-auto text-center">
               {getSubtitle()}
@@ -445,18 +498,23 @@ const Onboarding: React.FC<OnboardingProps> = ({
                 </h2>
 
                 {/* Status message */}
-                <p className="text-[#a0a0a0] text-sm">
-                  {welcomeVariant === "local"
-                    ? downloading
-                      ? t("onboarding.welcome.modelDownloading")
-                      : t("onboarding.welcome.modelReady", "Your model is ready.")
-                    : t("onboarding.welcome.providerReady")}
-                </p>
+                <div className="flex w-full justify-center text-[#a0a0a0] text-sm">
+                  {welcomeVariant === "remote"
+                    ? t("onboarding.welcome.providerReady")
+                    : downloadingModelId
+                      ? <ModelDownloadStatus key={downloadingModelId} modelId={downloadingModelId} />
+                      : downloading
+                        ? t("overlay.loadingModel")
+                        : activationSkipped
+                          ? t("onboarding.welcome.activationSkipped")
+                          : t("onboarding.welcome.modelReady", "Your model is ready.")}
+                </div>
 
                 {welcomeVariant === "local" && downloadingModelId && (
                   <button
                     className="px-5 py-2 rounded-lg border border-[#4a4a4a] text-[#d0d0d0] text-sm hover:border-[#ff4d8d] hover:text-white transition-colors"
                     onClick={() => void handleCancelDownload()}
+                    disabled={cancelRequested}
                     type="button"
                   >
                     {t("common.cancel")}
@@ -539,6 +597,7 @@ const Onboarding: React.FC<OnboardingProps> = ({
                 <button
                   className="glass-panel-interactive flex justify-between items-center gap-4 rounded-xl p-5 text-left group"
                   onClick={handleSelectLocal}
+                  disabled={isSkipping || selectingLocal || showRemoteWizard}
                 >
                   <div>
                     <h3 className="text-lg font-semibold text-[#f5f5f5] group-hover:text-[#ff4d8d] transition-colors">
@@ -567,6 +626,7 @@ const Onboarding: React.FC<OnboardingProps> = ({
                 <button
                   className="glass-panel-interactive flex justify-between items-center gap-4 rounded-xl p-5 text-left group"
                   onClick={handleSelectRemote}
+                  disabled={isSkipping || selectingLocal || showRemoteWizard}
                 >
                   <div>
                     <h3 className="text-lg font-semibold text-[#f5f5f5] group-hover:text-[#ff4d8d] transition-colors">
@@ -574,6 +634,9 @@ const Onboarding: React.FC<OnboardingProps> = ({
                     </h3>
                     <p className="text-[#a0a0a0] text-sm mt-1">
                       {t("onboarding.mode.remote.description")}
+                    </p>
+                    <p className="text-[#a0a0a0] text-sm mt-1">
+                      {t("onboarding.mode.remote.astraRecommendation")}
                     </p>
                   </div>
                   {(
@@ -604,7 +667,7 @@ const Onboarding: React.FC<OnboardingProps> = ({
                 <button
                   type="button"
                   onClick={handleBackToModeSelect}
-                  disabled={downloading}
+                  disabled={downloading || selectingLocal || isSkipping}
                   className="self-start inline-flex items-center gap-1 text-sm text-[#a0a0a0] hover:text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <ArrowLeft className="h-4 w-4" aria-hidden="true" />
@@ -657,7 +720,7 @@ const Onboarding: React.FC<OnboardingProps> = ({
                       variant="featured"
                       recommendationRole={recommendations.get(model.id)}
                       modelLanguages={modelLanguages}
-                      disabled={downloading}
+                      disabled={downloading || selectingLocal || isSkipping}
                       onSelect={handleModelSelection}
                     />
                   ))}
@@ -670,7 +733,7 @@ const Onboarding: React.FC<OnboardingProps> = ({
                       key={model.id}
                       model={model}
                       modelLanguages={modelLanguages}
-                      disabled={downloading}
+                      disabled={downloading || selectingLocal || isSkipping}
                       onSelect={handleModelSelection}
                     />
                   ))}

@@ -63,6 +63,13 @@ type TtsBackgroundStatePayload = {
   message?: string | null;
 };
 
+type OpenSettingsSectionPayload = {
+  section: string;
+  targetId?: string | null;
+  readyId?: string | null;
+  fallbackId?: string | null;
+};
+
 const renderSettingsContent = (section: SidebarSection) => {
   const ActiveComponent =
     SECTIONS_CONFIG[section]?.component || SECTIONS_CONFIG.general.component;
@@ -392,18 +399,19 @@ function App() {
 
         if (error_type === "microphone_permission_denied") {
           toast.error(t("errors.microphonePermissionDeniedTitle"), {
+            id: "microphone-permission-denied",
             duration: ERROR_TOAST_DURATION_MS,
             description: t("errors.microphonePermissionDenied"),
             action: {
               label: t("onboarding.permissions.openSettings"),
-              onClick: () => {
-                commands.openMicrophonePrivacySettings().then((result) => {
-                  if (result.status === "error") {
-                    toast.error(
-                      t("onboarding.permissions.errors.openSettingsFailed"),
-                    );
-                  }
-                });
+              onClick: async () => {
+                try {
+                  const result = await commands.openMicrophonePrivacySettings();
+                  if (result.status === "error") throw result.error;
+                } catch (error) {
+                  console.error("Failed to open microphone privacy settings:", error);
+                  toast.error(t("onboarding.permissions.errors.openSettingsFailed"));
+                }
               },
             },
           });
@@ -464,6 +472,26 @@ function App() {
         block: "nearest",
       });
     });
+    const unlistenOpenSettingsSection = listen<OpenSettingsSectionPayload>(
+      "open-settings-section",
+      ({ payload }) => {
+        const rawSection = payload?.section;
+        if (
+          typeof rawSection !== "string" ||
+          !Object.prototype.hasOwnProperty.call(SECTIONS_CONFIG, rawSection)
+        ) {
+          return;
+        }
+        const section = rawSection as SidebarSection;
+        const sectionAnchorId = `settings-section-${section}`;
+        navigateToSettingsAnchor({
+          activateSection: () => setCurrentSection(section),
+          targetId: payload.targetId || sectionAnchorId,
+          readyId: payload.readyId || sectionAnchorId,
+          fallbackId: payload.fallbackId || sectionAnchorId,
+        });
+      },
+    );
     const unlistenRecordingBlockedByDetector = listen<{ downloading: boolean }>("recording-blocked-language-detector", ({ payload }) => {
       toast.warning(t(payload.downloading ? "settings.spokenLanguage.blockedDownloadingTitle" : "settings.spokenLanguage.blockedMissingTitle"), {
         id: "recording-blocked-language-detector",
@@ -501,12 +529,25 @@ function App() {
               event.payload.model_name || t("errors.modelLoadFailedUnknown"),
           }),
           {
+            id: "model-load-failure",
             duration: ERROR_TOAST_DURATION_MS,
             description: event.payload.error,
             retainActive: false,
             recordHistory: false,
           },
         );
+      },
+    );
+    const unlistenModelLoadSettingsRestored = listen<string>(
+      "model-load-failed-settings-restored",
+      ({ payload }) => {
+        toast.warning(t("errors.modelLoadFailedSettingsRestored"), {
+          id: "model-load-failure",
+          duration: ERROR_TOAST_DURATION_MS,
+          description: payload,
+          retainActive: false,
+          recordHistory: false,
+        });
       },
     );
     const unlistenModelDownloadFailed = listen<{
@@ -599,7 +640,9 @@ function App() {
       unlistenRecordingBlockedByDetector.then((unlisten) => unlisten());
       unlistenOpenModelDownloads.then((unlisten) => unlisten());
       unlistenOpenElevenLabsSettings.then((unlisten) => unlisten());
+      unlistenOpenSettingsSection.then((unlisten) => unlisten());
       unlistenModelState.then((unlisten) => unlisten());
+      unlistenModelLoadSettingsRestored.then((unlisten) => unlisten());
       unlistenModelDownloadFailed.then((unlisten) => unlisten());
       unlistenOnDemandModelDownload.then((unlisten) => unlisten());
       unlistenModelDownloadProgress.then((unlisten) => unlisten());
@@ -607,7 +650,7 @@ function App() {
       unlistenModelDownloadComplete.then((unlisten) => unlisten());
       unlistenAuthFailed.then((unlisten) => unlisten());
     };
-  }, [t]);
+  }, [setCurrentSection, t]);
 
   // Keep profile-scoped tray language changes and their settings links in sync.
   useEffect(() => {

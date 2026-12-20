@@ -10,6 +10,7 @@ const isWindows = (() => {
 })();
 
 export const debugSearchEntries = [
+  { id: "shortcut-hold-threshold", section: "debug", anchor: "settings-shortcut-hold-threshold", labelKey: "shortcutHoldThreshold.title", fallbackLabel: "Hold threshold (ms)", keywords: ["tap", "hold", "push to talk", "auto", "shared shortcut", "порог удержания", "нажатие", "общая клавиша", "авто"] },
   { id: "dictation-quick-tap", section: "debug", anchor: "settings-dictation-quick-tap-threshold", labelKey: "settings.debug.dictationQuickTap.title", fallbackLabel: "Short press threshold (ms)", keywords: ["quick tap", "short press", "empty transcription", "no text", "threshold", "короткое нажатие", "нет текста", "порог"] },
   { id: "debug", section: "debug", labelKey: "settingsSearch.items.debug", fallbackLabel: "Debug and logs", keywords: ["debug", "logs", "diagnostics", "troubleshoot", "логи", "диагностика"] },
   { id: "settings-directory", section: "debug", anchor: "settings-settings-directory", labelKey: "settings.debug.settingsDirectoryTitle", fallbackLabel: "Settings Directory", keywords: ["settings folder","configuration file","settings.json","папка настроек","файл настроек"] },

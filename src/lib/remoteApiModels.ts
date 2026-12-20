@@ -15,6 +15,7 @@ export type RemoteApiRowId =
   | "openai_realtime2"
   | "openai_realtime2_1"
   | "openai_translate"
+  | "openai_other"
   | "custom";
 
 export type RemoteApiRow = {
@@ -193,7 +194,8 @@ export type RemoteApiGlobalCustomSettings = Pick<
 export type RemoteApiSelectionPlan =
   | {
       target: "global";
-      preset: RemoteApiRow["preset"];
+      // Reapplying a preset resets the endpoint, HTTP preference and model.
+      preset: RemoteApiRow["preset"] | null;
       modelId?: string;
     }
   | {
@@ -233,7 +235,11 @@ export const resolveRemoteApiSelection = (
 ): RemoteApiSelectionPlan => {
   const { preset, modelId } = resolveRemoteApiRow(row, currentEffectivePreset);
   if (!isCustomProfile) {
-    return { target: "global", preset, modelId };
+    return {
+      target: "global",
+      preset: globalRemoteStt?.provider_preset === preset ? null : preset,
+      modelId,
+    };
   }
 
   if (row.id === "custom") {

@@ -88,6 +88,73 @@ pub fn remote_stt_set_api_key(
         api_key.trim(), key_name.as_deref()).map_err(|e| e.to_string())
 }
 
+/// Saves the Remote STT wizard's provider settings and its key under the same
+/// settings and credential locks. The credential destination is checked against
+/// the exact provider/server supplied by the wizard before anything is written.
+#[tauri::command]
+#[specta::specta]
+pub fn remote_stt_save_wizard(
+    app: AppHandle,
+    provider_preset: String,
+    base_url: String,
+    model_id: String,
+    allow_insecure_http: bool,
+    api_key: String,
+    key_name: Option<String>,
+) -> Result<(), String> {
+    let _settings_guard =
+        crate::settings::lock_settings_mutation("saving Remote STT wizard settings")?;
+    if api_key.trim().is_empty() {
+        return Err("Remote STT API key is empty".to_string());
+    }
+    if !matches!(
+        provider_preset.as_str(),
+        "soniox" | "deepgram" | "groq" | "openai" | "vercel" | "google" | "reson8" | "elevenlabs" | "custom"
+    ) {
+        return Err("Unknown Remote STT wizard provider.".to_string());
+    }
+    let mut settings = get_settings(&app);
+    let current_remote = settings.remote_stt.clone();
+    let dedicated_provider = matches!(provider_preset.as_str(), "soniox" | "deepgram");
+    let mut desired_remote = current_remote.clone();
+
+    if !dedicated_provider {
+        if provider_preset != "custom"
+            && crate::url_security::remote_stt_base_url_for_preset(&provider_preset).is_none()
+        {
+            return Err("Unknown Remote STT provider preset.".to_string());
+        }
+        if model_id.trim().is_empty() {
+            return Err("Remote STT model ID is empty".to_string());
+        }
+
+        desired_remote.provider_preset = provider_preset.clone();
+        desired_remote.allow_insecure_http = provider_preset == "custom" && allow_insecure_http;
+        desired_remote.model_id = model_id.trim().to_string();
+        let normalized_base_url = crate::url_security::validate_remote_stt_base_url(
+            &desired_remote,
+            Some(&base_url),
+        )?;
+        desired_remote.base_url = normalized_base_url;
+    }
+
+    remote_stt_keys::save_wizard_configuration(
+        &desired_remote,
+        &provider_preset,
+        &base_url,
+        api_key.trim(),
+        key_name.as_deref(),
+        |remote_settings| {
+            if dedicated_provider {
+                return Ok(());
+            }
+            settings.remote_stt = remote_settings.clone();
+            crate::settings::write_settings_checked(&app, settings)
+        },
+    )
+    .map_err(|error| error.to_string())
+}
+
 #[tauri::command]
 #[specta::specta]
 pub fn remote_stt_key_label(

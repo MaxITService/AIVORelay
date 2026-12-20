@@ -1,4 +1,12 @@
 {
+  "shortcutActions": {
+    "clear": "Rimuovi scorciatoia",
+    "reset": "Ripristina scorciatoia predefinita ({{shortcut}})"
+  },
+  "shortcutHoldThreshold": {
+    "title": "Soglia di pressione prolungata (ms)",
+    "description": "Durata minima di una pressione prolungata in modalità automatica o quando due profili condividono una scorciatoia. Da 50 a 1000 ms, con 300 ms come valore predefinito."
+  },
   "modelCleanup": {
     "remaining": "Restano dei file",
     "unknownSize": "Non misurato",
@@ -44,6 +52,11 @@
     "about": "Informazioni"
   },
   "onboarding": {
+    "mode": {
+      "remote": {
+        "astraRecommendation": "La mia raccomandazione principale è Astra: per esperienza, coglie il parlato meglio di qualsiasi altro modello e lo trascrive con la massima precisione. Non è però la più veloce e può costare di più. Quando scegli un modello, valuta cosa conta di più per te: precisione, velocità o prezzo."
+      }
+    },
     "subtitle": "Per cominciare, scegli un modello di riconoscimento vocale",
     "recommended": "Raccomandato",
     "download": "Scaricare",
@@ -172,7 +185,7 @@
         "description": "Tieni premuto per parlare, rilascia per interrompere",
         "moreOptions": "Altre opzioni",
         "autoLabel": "Automatico: tocco / pressione",
-        "autoDescription": "La registrazione inizia subito. Rilascia entro 300 ms per mantenerla attiva fino alla pressione successiva, oppure tieni premuto e rilascia per interromperla."
+        "autoDescription": "La registrazione inizia subito. Rilascia entro {{holdMs}} ms per mantenerla attiva fino alla pressione successiva, oppure tieni premuto e rilascia per interromperla."
       }
     },
     "sound": {
@@ -316,7 +329,17 @@
         "gpuDevice": {
           "title": "Dispositivo GPU",
           "description": "Seleziona quale GPU utilizzare per l'inferenza Whisper. Auto sceglie la GPU dedicata.",
-          "auto": "Auto"
+          "auto": "Auto",
+          "identifiers": "Identificatori GPU",
+          "deviceId": "ID dispositivo",
+          "legacyId": "ID precedente",
+          "uuid": "UUID",
+          "pciId": "PCI ID",
+          "showDetails": "Mostra gli identificatori GPU",
+          "closeDetails": "Chiudi identificatori",
+          "copy": "Copia {{label}}",
+          "copied": "{{label}} copiato",
+          "copyFailed": "Impossibile copiare {{label}}"
         }
       },
       "typingTool": {
@@ -535,7 +558,7 @@
       },
       "updateChecks": {
         "label": "Controlla aggiornamenti",
-        "description": "Controlla automaticamente la disponibilità di nuove versioni di AivoRelay",
+        "description": "AivoRelay cerca aggiornamenti quando si carica la finestra principale (di solito all’avvio) e quando attivi questa opzione. Non sono previsti controlli periodici.",
         "lockedDescription": "Disabilitato dalla configurazione di sistema (AIVORELAY_DISABLE_UPDATER)"
       },
       "soundTheme": {

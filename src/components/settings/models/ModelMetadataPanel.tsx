@@ -13,6 +13,7 @@ import { getModelPromptInfo } from "../TranscriptionSystemPrompt";
 import { ProfileScopedSttSettingsNotice } from "./ProfileScopedSttSettingsNotice";
 import { ModelCapabilityBadges } from "./ModelCapabilityBadges";
 import { WhisperChunkingSettings } from "./WhisperChunkingSettings";
+import { MoonshineCommunityLicenseNotice } from "@/components/shared/MoonshineCommunityLicenseNotice";
 
 const NATIVE_STREAMING_LATENCY_PRESETS: NativeStreamingLatencyPreset[] = [
   "fastest",
@@ -252,6 +253,7 @@ function normalizeLanguageCode(
 
 export function getLocalizedLanguageLabel(code: string, locale: string): string {
   if (code === "zh") {
+    if (locale.startsWith("de")) return "Chinesisch (Mandarin)";
     return locale.startsWith("ru")
       ? "Китайский (мандарин)"
       : "Chinese (Mandarin)";
@@ -493,6 +495,7 @@ export const ModelMetadataPanel: React.FC<{
 
   return (
     <div className="mt-3 space-y-3">
+      <MoonshineCommunityLicenseNotice model={model} />
       <div className="flex flex-wrap gap-2">
         {metadata.badges.map((badge) => (
           <span

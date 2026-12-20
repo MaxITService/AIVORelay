@@ -1,4 +1,12 @@
 {
+  "shortcutActions": {
+    "clear": "Supprimer le raccourci",
+    "reset": "Rétablir le raccourci par défaut ({{shortcut}})"
+  },
+  "shortcutHoldThreshold": {
+    "title": "Seuil d’appui long (ms)",
+    "description": "Durée minimale d’un appui long en mode automatique ou lorsque deux profils partagent un raccourci. De 50 à 1000 ms, avec 300 ms par défaut."
+  },
   "modelCleanup": {
     "remaining": "Des fichiers restent",
     "unknownSize": "Non mesuré",
@@ -45,6 +53,11 @@
     "about": "À propos"
   },
   "onboarding": {
+    "mode": {
+      "remote": {
+        "astraRecommendation": "Ma recommandation principale est Astra : d’après mon expérience, c’est le modèle qui capte le mieux la parole et la transcrit avec le plus de précision. Elle n’est toutefois pas la plus rapide et peut coûter plus cher. Pour choisir un modèle, déterminez ce qui compte le plus pour vous : la précision, la vitesse ou le prix."
+      }
+    },
     "subtitle": "Pour commencer, choisissez un modèle de transcription",
     "recommended": "Recommandé",
     "download": "Télécharger",
@@ -173,7 +186,7 @@
         "description": "Maintenez pour enregistrer, relâchez pour arrêter",
         "moreOptions": "Plus d’options",
         "autoLabel": "Automatique : appui bref / maintien",
-        "autoDescription": "L’enregistrement démarre immédiatement. Relâchez avant 300 ms pour qu’il continue jusqu’au prochain appui, ou maintenez puis relâchez pour l’arrêter."
+        "autoDescription": "L’enregistrement démarre immédiatement. Relâchez avant {{holdMs}} ms pour qu’il continue jusqu’au prochain appui, ou maintenez puis relâchez pour l’arrêter."
       }
     },
     "sound": {
@@ -317,7 +330,17 @@
         "gpuDevice": {
           "title": "Appareil GPU",
           "description": "Sélectionnez le GPU à utiliser pour l'inférence Whisper. Auto choisit le GPU dédié.",
-          "auto": "Auto"
+          "auto": "Auto",
+          "identifiers": "Identifiants du GPU",
+          "deviceId": "ID de l’appareil",
+          "legacyId": "Ancien ID",
+          "uuid": "UUID",
+          "pciId": "PCI ID",
+          "showDetails": "Afficher les identifiants du GPU",
+          "closeDetails": "Fermer les identifiants",
+          "copy": "Copier {{label}}",
+          "copied": "{{label}} copié",
+          "copyFailed": "Impossible de copier {{label}}"
         }
       },
       "typingTool": {
@@ -542,7 +565,7 @@
       },
       "updateChecks": {
         "label": "Vérifier les mises à jour",
-        "description": "Vérifier automatiquement les nouvelles versions de AivoRelay",
+        "description": "AivoRelay recherche les mises à jour au chargement de la fenêtre principale (généralement au démarrage) et quand vous activez cette option. Aucune vérification périodique n’est effectuée.",
         "lockedDescription": "Désactivé par la configuration système (AIVORELAY_DISABLE_UPDATER)"
       },
       "soundTheme": {

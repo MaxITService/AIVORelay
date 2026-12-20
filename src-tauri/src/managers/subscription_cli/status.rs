@@ -1,10 +1,9 @@
 use super::catalog::{self, CliError};
-use super::discovery::{resolve, CliSource, Identity, ResolvedExe};
+use super::discovery::{configured, CliSource, Identity, ResolvedExe};
 use crate::settings::{AppSettings, CliKind, TranscriptionProvider};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::future::Future;
-use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::OnceCell;
@@ -33,6 +32,7 @@ pub struct CliReport {
     pub kind: CliKind,
     pub status: CliStatus,
     pub path: Option<String>,
+    pub profile: Option<String>,
     pub source: Option<CliSource>,
     pub version: Option<String>,
     pub reason: Option<CliError>,
@@ -49,7 +49,8 @@ impl CliReport {
         };
         Self {
             kind, status, reason,
-            path: exe.map(|e| e.path.to_string_lossy().into_owned()),
+            path: exe.map(|e| super::discovery::display_path(&e.path)),
+            profile: exe.and_then(|e| e.profile.as_ref()).map(|p| super::discovery::display_path(&p.path)),
             source: exe.map(|e| e.source),
             version: None,
         }
@@ -68,10 +69,10 @@ pub struct Output {
 type Args = &'static [&'static str];
 
 pub trait Runner: Sync {
-    fn run(&self, exe: &Path, args: Args) -> impl Future<Output = Result<Output, CliError>> + Send;
+    fn run(&self, exe: &ResolvedExe, args: Args) -> impl Future<Output = Result<Output, CliError>> + Send;
 }
 
-async fn run(runner: &impl Runner, exe: &Path, args: Args, seconds: u64) -> Result<Output, CliError> {
+async fn run(runner: &impl Runner, exe: &ResolvedExe, args: Args, seconds: u64) -> Result<Output, CliError> {
     let output = timeout(Duration::from_secs(seconds), runner.run(exe, args))
         .await.map_err(|_| CliError::Timeout)??;
     if output.stdout.len() + output.stderr.len() > OUTPUT_LIMIT {
@@ -80,21 +81,13 @@ async fn run(runner: &impl Runner, exe: &Path, args: Args, seconds: u64) -> Resu
     Ok(output)
 }
 
-fn version(output: &Output) -> Result<[u32; 3], CliError> {
+fn version(output: &Output) -> Result<semver::Version, CliError> {
     if output.code != Some(0) {
         return Err(CliError::FoundNotRunnable);
     }
     for word in output.stdout.split_whitespace().chain(output.stderr.split_whitespace()) {
-        let mut fields = word.strip_prefix('v').unwrap_or(word).split('.');
-        let mut number = || {
-            let field = fields.next()?;
-            if !field.bytes().all(|b| b.is_ascii_digit()) {
-                return None;
-            }
-            field.parse::<u32>().ok()
-        };
-        if let (Some(a), Some(b), Some(c), None) = (number(), number(), number(), fields.next()) {
-            return Ok([a, b, c]);
+        if let Ok(parsed) = semver::Version::parse(word.strip_prefix('v').unwrap_or(word)) {
+            return Ok(parsed);
         }
     }
     Err(CliError::Protocol)
@@ -124,17 +117,17 @@ fn requirements(kind: CliKind) -> ([u32; 3], &'static [(Args, Args)]) {
 }
 
 async fn capabilities(
-    runner: &impl Runner, exe: &Path, kind: CliKind, surface: CliSurface,
+    runner: &impl Runner, exe: &ResolvedExe, kind: CliKind, surface: CliSurface,
     parsed: &mut Option<String>,
 ) -> Result<(), CliError> {
     let numbers = version(&run(runner, exe, &["--version"], 5).await?)?;
-    let [a, b, c] = numbers;
-    *parsed = Some(format!("{a}.{b}.{c}"));
+    *parsed = Some(numbers.to_string());
     if surface == CliSurface::Astra {
         return Ok(());
     }
     let (floor, checks) = requirements(kind);
-    if numbers < floor {
+    let [a, b, c] = floor;
+    if numbers.cmp_precedence(&semver::Version::new(a.into(), b.into(), c.into())).is_lt() {
         return Err(CliError::VersionTooOld);
     }
     for &(args, flags) in checks {
@@ -154,7 +147,7 @@ async fn capabilities(
     Ok(())
 }
 
-fn login(kind: CliKind, output: Output) -> Result<(), CliError> {
+pub(super) fn login(kind: CliKind, output: Output) -> Result<(), CliError> {
     let success = output.code == Some(0);
     let signed_in = match kind {
         CliKind::Codex => {
@@ -208,14 +201,14 @@ async fn probe(runner: &impl Runner, exe: &ResolvedExe, kind: CliKind, surface: 
     let mut parsed = None;
     let mut text_supported = false;
     let result = timeout(Duration::from_secs(30), async {
-        capabilities(runner, &exe.path, kind, surface, &mut parsed).await?;
+        capabilities(runner, exe, kind, surface, &mut parsed).await?;
         text_supported = surface == CliSurface::PostProcessing;
         let args: Args = match kind {
             CliKind::Codex => &["login", "status"],
             CliKind::Claude => &["auth", "status", "--json"],
             CliKind::Antigravity => &["login", "--status"],
         };
-        login(kind, run(runner, &exe.path, args, 15).await?)
+        login(kind, run(runner, exe, args, 15).await?)
     }).await.unwrap_or(Err(CliError::Timeout));
     let mut report = CliReport::new(kind, Some(exe), result.err());
     report.version = parsed;
@@ -236,7 +229,7 @@ pub(super) async fn live_preflight(kind: CliKind) -> Result<ResolvedExe, CliErro
     Ok(exe)
 }
 
-pub(crate) fn selected(s: &AppSettings, surface: CliSurface, kind: CliKind) -> Result<Option<&Path>, CliError> {
+pub(crate) fn selected(s: &AppSettings, surface: CliSurface, kind: CliKind) -> Result<&crate::settings::CliOptions, CliError> {
     let allowed = match surface {
         CliSurface::PostProcessing => catalog::kind(&s.post_process_provider_id) == Some(kind)
             && catalog::allowed(s, kind),
@@ -252,7 +245,7 @@ pub(crate) fn selected(s: &AppSettings, surface: CliSurface, kind: CliKind) -> R
         CliKind::Claude => &s.post_process_cli.claude,
         CliKind::Antigravity => &s.post_process_cli.antigravity,
     };
-    Ok(options.path.as_deref().map(Path::new))
+    Ok(options)
 }
 
 struct Entry {
@@ -286,7 +279,7 @@ pub struct Checks {
 }
 
 impl Checks {
-    // Reuse the short-lived sign-in check, never the binary-only capability cache.
+    // Reuse the short-lived sign-in check, never the capability cache.
     pub(crate) async fn require_text_login(
         &self, settings: impl FnOnce() -> AppSettings, kind: CliKind, runner: &impl Runner,
     ) -> Result<(), CliError> {
@@ -308,7 +301,7 @@ impl Checks {
             }
         }
         let mut parsed = None;
-        capabilities(runner, &exe.path, kind, CliSurface::PostProcessing, &mut parsed).await?;
+        capabilities(runner, exe, kind, CliSurface::PostProcessing, &mut parsed).await?;
         if exe.identity()? != identity {
             return Err(CliError::Cancelled);
         }
@@ -330,9 +323,9 @@ impl Checks {
         force: bool, runner: &impl Runner,
     ) -> Result<CliReport, CliError> {
         let generation = self.slots.lock().unwrap().entry(surface).or_default().generation;
-        let manual = selected(&settings(), surface, kind)?.map(Path::to_owned);
+        let options = selected(&settings(), surface, kind)?.clone();
         let resolved = tokio::task::spawn_blocking(move || {
-            let exe = resolve(kind, manual.as_deref())?;
+            let exe = configured(kind, &options)?;
             let identity = exe.identity()?;
             Ok((exe, identity))
         }).await.map_err(|_| CliError::Cancelled)?;
@@ -412,6 +405,7 @@ mod tests {
             (output(0, "Logged in using ChatGPT", ""), None),
             (output(1, "", "Not logged in"), Some(CliError::FoundNotSignedIn)),
             (output(0, "Logged in using an API key", ""), Some(CliError::FoundNotSignedIn)),
+            (output(0, "Logged in using an API key", "Sign in with ChatGPT instead"), Some(CliError::FoundNotSignedIn)),
             (output(2, "", "I/O error"), Some(CliError::FoundNotRunnable)),
             (output(0, "", ""), Some(CliError::Protocol)),
         ] {
@@ -440,7 +434,7 @@ mod tests {
     }
 
     impl Runner for Fake<'_> {
-        async fn run(&self, _: &Path, args: Args) -> Result<Output, CliError> {
+        async fn run(&self, _: &ResolvedExe, args: Args) -> Result<Output, CliError> {
             let n = self.calls.fetch_add(1, Ordering::SeqCst);
             tokio::time::sleep(Duration::from_secs(self.delays[n % 4])).await;
             Ok(match args {
@@ -474,6 +468,7 @@ mod tests {
             let mut s = get_default_settings();
             s.post_process_provider_id = id.into();
             s.beta_cli_post_processing_enabled = true;
+            s.post_process_cli.claude.profile = Some(temp.path().to_string_lossy().into_owned());
             s.post_process_cli.claude.path = Some(path.to_string_lossy().into_owned());
             s.post_process_cli.antigravity.path = s.post_process_cli.claude.path.clone();
             let help = requirements(kind).1[0].1.join(" ");
@@ -492,18 +487,21 @@ mod tests {
         let without_settings = flags.iter().copied().filter(|flag| *flag != "--settings")
             .collect::<Vec<_>>().join(" ");
         let fake = Fake { version: Some("2.1.351"), help: Some(&without_settings), ..Fake::default() };
-        assert_eq!(capabilities(&fake, Path::new("fake"), Claude, PostProcessing, &mut None).await,
+        assert_eq!(capabilities(&fake, &ResolvedExe { profile: None, path: "fake".into(), source: CliSource::Manual }, Claude, PostProcessing, &mut None).await,
             Err(CliError::VersionTooOld));
         let help = flags.join(" ");
         let supported = Fake { help: Some(&help), ..fake };
-        assert_eq!(capabilities(&supported, Path::new("fake"), Claude, PostProcessing, &mut None).await, Ok(()));
+        assert_eq!(capabilities(&supported, &ResolvedExe { profile: None, path: "fake".into(), source: CliSource::Manual }, Claude, PostProcessing, &mut None).await, Ok(()));
     }
 
     #[tokio::test(start_paused = true)]
     async fn text_requirements_redaction_and_deadlines() {
-        let exe = ResolvedExe { path: "fake".into(), source: CliSource::Manual };
+        let exe = ResolvedExe { profile: None, path: "fake".into(), source: CliSource::Manual };
         for (fake, expected, calls) in [
             (Fake::default(), None, 4),
+            (Fake { version: Some("codex-cli 0.179.0-alpha.5.1+build"), ..Fake::default() }, None, 4),
+            (Fake { version: Some("v0.178.0+build"), ..Fake::default() }, None, 4),
+            (Fake { version: Some("0.178.0-alpha.5.1+build"), ..Fake::default() }, Some(CliError::VersionTooOld), 1),
             (Fake { version: Some("0.177.99"), ..Fake::default() }, Some(CliError::VersionTooOld), 1),
             (Fake { version: Some("0.178"), ..Fake::default() }, Some(CliError::Protocol), 1),
             (Fake { help: Some("-c --stdio-other"), ..Fake::default() }, Some(CliError::VersionTooOld), 2),
@@ -521,7 +519,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn login_timeout_preserves_text_support_and_astra_never_grants_it() {
-        let exe = ResolvedExe { path: "fake".into(), source: CliSource::Manual };
+        let exe = ResolvedExe { profile: None, path: "fake".into(), source: CliSource::Manual };
         let fake = Fake { delays: [0, 0, 0, 16], ..Fake::default() };
         let text = probe(&fake, &exe, Codex, PostProcessing).await;
         assert_eq!(text.report.reason, Some(CliError::Timeout));
@@ -534,7 +532,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn cold_capabilities_skip_login_and_expire_on_replacement() {
         let temp = tempfile::tempdir().unwrap();
-        let exe = ResolvedExe { path: temp.path().join("fake.exe"), source: CliSource::Manual };
+        let mut exe = ResolvedExe { profile: None, path: temp.path().join("fake.exe"), source: CliSource::Manual };
         let checks = Checks::default();
         let fake = Fake::default();
         std::fs::write(&exe.path, b"first").unwrap();
@@ -545,6 +543,9 @@ mod tests {
         std::fs::write(&exe.path, b"second").unwrap();
         checks.text_capabilities(Codex, &exe, &fake).await.unwrap();
         assert_eq!(fake.calls.load(Ordering::SeqCst), 6);
+        exe.profile = super::super::profiles::resolve(Codex, temp.path().to_str()).unwrap();
+        checks.text_capabilities(Codex, &exe, &fake).await.unwrap();
+        assert_eq!(fake.calls.load(Ordering::SeqCst), 9);
     }
 
     #[tokio::test(start_paused = true)]
@@ -564,10 +565,11 @@ mod tests {
         let mut s = get_default_settings();
         s.transcription_provider = TranscriptionProvider::RemoteOpenAiCompatible;
         s.remote_stt.provider_preset = "codex".into();
+        s.post_process_cli.codex.profile = Some(temp.path().to_string_lossy().into_owned());
         s.post_process_cli.codex.path = Some(path.to_string_lossy().into_owned());
         s.post_process_provider_id = "cli_codex".into();
         s.beta_cli_post_processing_enabled = true;
-        assert_eq!(selected(&s, PostProcessing, Codex).unwrap(), Some(path.as_path()));
+        assert_eq!(selected(&s, PostProcessing, Codex).unwrap().path.as_deref(), path.to_str());
         for (surface, kind) in [(Astra, Claude), (PostProcessing, Antigravity), (PostProcessing, Claude)] {
             assert_eq!(checks.check(|| s.clone(), surface, kind, false, &fake).await.unwrap_err(), CliError::Disabled);
         }

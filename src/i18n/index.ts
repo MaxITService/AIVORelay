@@ -92,6 +92,24 @@ export const syncLanguageFromSettings = async () => {
   }
 };
 
+// A language selection applies to open companion windows as well as future ones.
+const languageKey = "aivorelay.interface.language";
+const applyDocumentLanguage = (language: string) => {
+  document.documentElement.lang = language;
+  document.documentElement.dir = i18n.dir(language);
+};
+applyDocumentLanguage(i18n.language);
+i18n.on("languageChanged", applyDocumentLanguage);
+export function selectAppLanguage(language: string) {
+  void i18n.changeLanguage(language);
+  try { localStorage.setItem(languageKey, language); } catch { /* Settings remain authoritative. */ }
+}
+window.addEventListener("storage", (event) => {
+  if (event.key !== languageKey) return;
+  const language = getSupportedLanguage(event.newValue);
+  if (language && language !== i18n.language) void i18n.changeLanguage(language);
+});
+
 // Run language sync on init
 syncLanguageFromSettings();
 

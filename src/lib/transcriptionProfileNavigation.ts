@@ -17,10 +17,13 @@ export const openDefaultProfileOutputSettings = (): void => {
   });
 };
 
-export const openActiveTranscriptionProfile = (): void => {
-  const activeProfileId =
-    useSettingsStore.getState().settings?.active_profile_id || "default";
-  const anchorId = getTranscriptionProfileAnchorId(activeProfileId);
+export const openDefaultProfile = (): void => openTranscriptionProfile("default");
+
+export const openActiveTranscriptionProfile = (): void =>
+  openTranscriptionProfile(useSettingsStore.getState().settings?.active_profile_id || "default");
+
+const openTranscriptionProfile = (profileId: string): void => {
+  const anchorId = getTranscriptionProfileAnchorId(profileId);
 
   navigateToSettingsAnchor({
     activateSection: () =>

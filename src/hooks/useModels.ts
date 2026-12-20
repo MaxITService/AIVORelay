@@ -120,7 +120,7 @@ export const useModels = () => {
   const downloadModel = async (modelId: string) => {
     try {
       setError(null);
-      setDownloadingModels((prev) => new Set(prev.add(modelId)));
+      setDownloadingModels((prev) => new Set(prev).add(modelId));
       await beginModelDownloadActivationIntent(modelId);
       const result = await commands.downloadModel(modelId);
       if (result.status === "ok") {
@@ -244,7 +244,7 @@ export const useModels = () => {
       "model-download-progress",
       (event) => {
         setDownloadProgress(
-          (prev) => new Map(prev.set(event.payload.model_id, event.payload)),
+          (prev) => new Map(prev).set(event.payload.model_id, event.payload),
         );
       },
     );
@@ -299,7 +299,7 @@ export const useModels = () => {
       "model-extraction-started",
       (event) => {
         const modelId = event.payload;
-        setExtractingModels((prev) => new Set(prev.add(modelId)));
+        setExtractingModels((prev) => new Set(prev).add(modelId));
       },
     );
 

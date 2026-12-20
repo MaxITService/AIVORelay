@@ -1,0 +1,275 @@
+use crate::settings::{AppSettings, AstraFallbackCooldown, AstraFallbackRoute, AstraFallbackStep};
+use crate::managers::subscription_cli::catalog::CliError;
+use tauri::AppHandle;
+use sha2::{Digest, Sha256};
+
+const MAX_RATE_RESET_AHEAD_MS: i64 = 30 * 24 * 60 * 60 * 1000;
+const MAX_STORED_COOLDOWNS: usize = 32;
+const COOLDOWN_HOUR_MS: i64 = 60 * 60 * 1000;
+
+#[derive(serde::Serialize, specta::Type)]
+pub(crate) struct FallbackStatus {
+    pub step_id: String,
+    pub kind: String,
+    pub available: bool,
+    pub remaining_ms: Option<u64>,
+    pub reason: Option<CliError>,
+}
+
+pub(crate) fn primary_step_id(settings: &AppSettings) -> String {
+    let options = &settings.post_process_cli.codex;
+    let path = options.path.as_deref().unwrap_or_default();
+    let profile = options.profile.clone()
+        .or_else(|| crate::managers::subscription_cli::profiles::resolve(
+            crate::settings::CliKind::Codex,
+            None,
+        ).ok().flatten().map(|profile| profile.path.to_string_lossy().into_owned()))
+        .or_else(|| std::env::var("CODEX_HOME").ok())
+        .unwrap_or_default();
+    fingerprint(&format!("primary\0{}\0{}", normalize_identity(path), normalize_identity(&profile)))
+}
+
+pub(crate) fn step_id(settings: &AppSettings, route: &AstraFallbackRoute) -> String {
+    match route {
+        AstraFallbackRoute::CodexProfile { profile } => {
+            let path = settings.post_process_cli.codex.path.as_deref().unwrap_or_default();
+            fingerprint(&format!("codex-profile\0{}\0{}", normalize_identity(path), normalize_identity(profile)))
+        }
+        AstraFallbackRoute::OpenAi => "api-openai".into(),
+        AstraFallbackRoute::OpenRouter => "api-openrouter".into(),
+    }
+}
+
+fn fingerprint(value: &str) -> String {
+    let digest = Sha256::digest(value.as_bytes());
+    format!("route-{}", digest[..12].iter().map(|byte| format!("{byte:02x}")).collect::<String>())
+}
+
+fn normalize_identity(value: &str) -> String {
+    if value.is_empty() {
+        return String::new();
+    }
+    let path = std::path::Path::new(value);
+    let normalized = path.canonicalize().unwrap_or_else(|_| path.to_owned())
+        .to_string_lossy().replace('\\', "/");
+    if cfg!(windows) { normalized.to_lowercase() } else { normalized }
+}
+
+pub(crate) fn cooldown_until_ms(cooldown: &AstraFallbackCooldown, hours: u32) -> Option<i64> {
+    if hours == 0 {
+        return None;
+    }
+    if matches!(cooldown.reason, CliError::RateLimited | CliError::QuotaExceeded) {
+        if let Some(reset) = cooldown.reset_at_ms.filter(|reset| {
+            *reset > cooldown.failed_at_ms
+                && reset.saturating_sub(cooldown.failed_at_ms) <= MAX_RATE_RESET_AHEAD_MS
+        }) {
+            return Some(reset);
+        }
+    }
+    Some(cooldown.failed_at_ms.saturating_add(i64::from(hours).saturating_mul(COOLDOWN_HOUR_MS)))
+}
+
+pub(crate) fn cooldown_for<'a>(
+    settings: &'a AppSettings,
+    step_id: &str,
+) -> Option<&'a AstraFallbackCooldown> {
+    settings.astra_fallback_cooldowns.iter().find(|item| item.step_id == step_id)
+}
+
+pub(crate) fn remaining_ms(
+    settings: &AppSettings,
+    step_id: &str,
+    hours: u32,
+    now_ms: i64,
+) -> Option<u64> {
+    let cooldown = cooldown_for(settings, step_id)?;
+    let remaining = cooldown_until_ms(cooldown, hours)?.saturating_sub(now_ms);
+    (remaining > 0).then_some(remaining as u64)
+}
+
+pub(crate) fn failure_record(
+    settings: &mut AppSettings,
+    step_id: &str,
+    hours: u32,
+    reason: CliError,
+    reset_at_ms: Option<i64>,
+    now_ms: i64,
+) -> bool {
+    if hours == 0 || reason == CliError::Cancelled {
+        return false;
+    }
+    if remaining_ms(settings, step_id, hours, now_ms).is_some() {
+        return false;
+    }
+
+    settings.astra_fallback_cooldowns.retain(|entry| entry.step_id != step_id);
+    settings.astra_fallback_cooldowns.push(AstraFallbackCooldown {
+        step_id: step_id.to_owned(),
+        failed_at_ms: now_ms,
+        reset_at_ms,
+        reason,
+    });
+    settings.astra_fallback_cooldowns.sort_by_key(|entry| entry.failed_at_ms);
+    if settings.astra_fallback_cooldowns.len() > MAX_STORED_COOLDOWNS {
+        let excess = settings.astra_fallback_cooldowns.len() - MAX_STORED_COOLDOWNS;
+        settings.astra_fallback_cooldowns.drain(..excess);
+    }
+    true
+}
+
+pub(crate) fn persist_failure(
+    app: &AppHandle,
+    step_id: &str,
+    hours: u32,
+    reason: CliError,
+    reset_at_ms: Option<i64>,
+) -> Result<(), String> {
+    if hours == 0 || reason == CliError::Cancelled {
+        return Ok(());
+    }
+    let _guard = crate::settings::lock_settings_mutation("recording an Astra fallback cooldown")?;
+    let mut settings = crate::settings::get_settings(app);
+    let now_ms = chrono::Utc::now().timestamp_millis();
+    if failure_record(&mut settings, step_id, hours, reason, reset_at_ms, now_ms) {
+        crate::settings::write_settings_checked(app, settings)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn reset(app: &AppHandle, step_id: &str) -> Result<(), String> {
+    let _guard = crate::settings::lock_settings_mutation("resetting an Astra fallback cooldown")?;
+    let mut settings = crate::settings::get_settings(app);
+    let previous_len = settings.astra_fallback_cooldowns.len();
+    settings.astra_fallback_cooldowns.retain(|entry| entry.step_id != step_id);
+    if settings.astra_fallback_cooldowns.len() != previous_len {
+        crate::settings::write_settings_checked(app, settings)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_chain(settings: &AppSettings, chain: &[AstraFallbackStep]) -> Result<(), String> {
+    use std::collections::HashSet;
+    use std::path::Path;
+
+    if chain.len() > crate::settings::ASTRA_FALLBACK_MAX_STEPS {
+        return Err("Astra fallback chain has too many steps".into());
+    }
+    let primary_profile = settings.post_process_cli.codex.profile.clone()
+        .or_else(|| crate::managers::subscription_cli::profiles::resolve(
+            crate::settings::CliKind::Codex,
+            None,
+        ).ok().flatten().map(|profile| profile.path.to_string_lossy().into_owned()))
+        .map(|profile| {
+            let path = Path::new(&profile);
+            normalize_identity(path.canonicalize().unwrap_or_else(|_| path.to_owned()).to_string_lossy().as_ref())
+        });
+    let mut seen = HashSet::new();
+    for step in chain {
+        if step.cooldown_hours > crate::settings::ASTRA_FALLBACK_COOLDOWN_HOURS_MAX {
+            return Err("Astra fallback cooldown is out of range".into());
+        }
+        let identity = match &step.route {
+            AstraFallbackRoute::CodexProfile { profile } => {
+                let path = Path::new(profile);
+                if profile.trim().is_empty() || !path.is_absolute() {
+                    return Err("A Codex fallback profile must be an absolute folder path".into());
+                }
+                if !path.is_dir() {
+                    return Err("A Codex fallback profile folder is unavailable".into());
+                }
+                let normalized = normalize_identity(path.canonicalize().unwrap_or_else(|_| path.to_owned()).to_string_lossy().as_ref());
+                if primary_profile.as_deref() == Some(normalized.as_str()) {
+                    return Err("The primary Codex profile cannot also appear in its fallback chain".into());
+                }
+                format!("codex:{normalized}")
+            }
+            AstraFallbackRoute::OpenAi => "api:openai".into(),
+            AstraFallbackRoute::OpenRouter => "api:openrouter".into(),
+        };
+        if !seen.insert(identity) {
+            return Err("Astra fallback chain cannot contain duplicate routes".into());
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::get_default_settings;
+
+    fn cooldown(reason: CliError, reset_at_ms: Option<i64>) -> AstraFallbackCooldown {
+        AstraFallbackCooldown {
+            step_id: "route-test".into(),
+            failed_at_ms: 10_000,
+            reset_at_ms,
+            reason,
+        }
+    }
+
+    #[test]
+    fn configured_hours_apply_when_no_rate_limit_reset_is_known() {
+        assert_eq!(cooldown_until_ms(&cooldown(CliError::Timeout, None), 5), Some(18_010_000));
+        assert_eq!(cooldown_until_ms(&cooldown(CliError::Timeout, None), 0), None);
+    }
+
+    #[test]
+    fn reliable_rate_limit_reset_replaces_configured_hours() {
+        let limit = cooldown(CliError::RateLimited, Some(99_000));
+        assert_eq!(cooldown_until_ms(&limit, 5), Some(99_000));
+        assert_eq!(cooldown_until_ms(&limit, 0), None);
+        assert_eq!(cooldown_until_ms(&cooldown(CliError::Timeout, Some(99_000)), 5), Some(18_010_000));
+    }
+
+    #[test]
+    fn expired_or_unreasonable_reset_falls_back_to_configured_hours() {
+        assert_eq!(cooldown_until_ms(&cooldown(CliError::RateLimited, Some(9_000)), 5), Some(18_010_000));
+        assert_eq!(cooldown_until_ms(&cooldown(CliError::RateLimited, Some(i64::MAX)), 5), Some(18_010_000));
+    }
+
+    #[test]
+    fn cooldown_record_does_not_extend_an_active_route() {
+        let mut settings = get_default_settings();
+        assert!(failure_record(&mut settings, "route-test", 5, CliError::RateLimited, None, 10_000));
+        assert!(!failure_record(&mut settings, "route-test", 5, CliError::Timeout, None, 20_000));
+        let stored = cooldown_for(&settings, "route-test").unwrap();
+        assert_eq!(stored.failed_at_ms, 10_000);
+        assert_eq!(stored.reason, CliError::RateLimited);
+    }
+
+    #[test]
+    fn route_fingerprints_do_not_store_codex_profile_paths() {
+        let settings = get_default_settings();
+        let route = AstraFallbackRoute::CodexProfile { profile: r"C:\Users\person\.codex_personal".into() };
+        let id = step_id(&settings, &route);
+        assert!(id.starts_with("route-"));
+        assert!(!id.contains("person"));
+        assert_eq!(id, step_id(&settings, &route));
+    }
+
+    #[test]
+    fn chain_rejects_duplicate_api_routes_but_allows_an_empty_chain() {
+        let settings = get_default_settings();
+        assert!(validate_chain(&settings, &[]).is_ok());
+        let duplicate = [
+            AstraFallbackStep { route: AstraFallbackRoute::OpenAi, cooldown_hours: 5 },
+            AstraFallbackStep { route: AstraFallbackRoute::OpenAi, cooldown_hours: 0 },
+        ];
+        assert!(validate_chain(&settings, &duplicate).is_err());
+    }
+
+    #[test]
+    fn chain_rejects_the_effective_primary_profile() {
+        let profile = tempfile::tempdir().unwrap();
+        let mut settings = get_default_settings();
+        settings.post_process_cli.codex.profile = Some(profile.path().to_string_lossy().into_owned());
+        let duplicate = [AstraFallbackStep {
+            route: AstraFallbackRoute::CodexProfile {
+                profile: profile.path().to_string_lossy().into_owned(),
+            },
+            cooldown_hours: 5,
+        }];
+        assert!(validate_chain(&settings, &duplicate).is_err());
+    }
+}

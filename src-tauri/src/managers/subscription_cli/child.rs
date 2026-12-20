@@ -1,7 +1,7 @@
 use super::catalog::CliError;
 use super::status::{Output, Runner, OUTPUT_LIMIT};
 use std::ffi::OsString;
-use std::path::Path;
+use super::discovery::ResolvedExe;
 use std::process::Stdio;
 use std::sync::{Arc, LazyLock};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -174,12 +174,14 @@ async fn supervise(
 }
 
 pub async fn spawn_owned(
-    exe: &Path, args: &[OsString], purpose: Purpose,
+    exe: &ResolvedExe, args: &[OsString], purpose: Purpose,
 ) -> Result<OwnedChild, CliError> {
     let token = TASKS.token();
     if EXIT.is_cancelled() {
         return Err(CliError::Cancelled);
     }
+    let profile = exe.profile.as_ref();
+    let exe = &exe.path;
     if !exe.is_absolute() || (cfg!(windows) && !exe.extension().is_some_and(|s| s.eq_ignore_ascii_case("exe"))) {
         return Err(CliError::Unsafe);
     }
@@ -191,6 +193,9 @@ pub async fn spawn_owned(
         if let Some(value) = std::env::var_os(key) {
             command.env(key, value);
         }
+    }
+    if let Some(profile) = profile {
+        command.env(profile.key, &profile.path);
     }
     let mut child = platform::launch(&mut command)?;
     let tree = match platform::attach(&child) {
@@ -227,7 +232,7 @@ pub async fn spawn_owned(
 pub struct StatusRunner;
 
 impl Runner for StatusRunner {
-    async fn run(&self, exe: &Path, args: &'static [&'static str]) -> Result<Output, CliError> {
+    async fn run(&self, exe: &ResolvedExe, args: &'static [&'static str]) -> Result<Output, CliError> {
         let args: Vec<_> = args.iter().map(OsString::from).collect();
         let child = spawn_owned(exe, &args, Purpose::Probe).await?;
         drop(child.stdin);

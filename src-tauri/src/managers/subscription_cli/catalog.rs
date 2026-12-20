@@ -12,6 +12,7 @@ pub enum CliError {
     Disabled,
     NotFound,
     FoundNotRunnable,
+    ProfileUnavailable,
     FoundNotSignedIn,
     VersionTooOld,
     Timeout,

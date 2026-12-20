@@ -1,5 +1,7 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
+import { type } from "@tauri-apps/plugin-os";
+import { HandyShortcut } from "../HandyShortcut";
 import { AutomaticMicrophoneMask } from "../AutomaticMicrophoneMask";
 import { MicrophoneInputBoost } from "../MicrophoneInputBoost";
 import { MicrophoneNoiseCancellation } from "../MicrophoneNoiseCancellation";
@@ -17,7 +19,7 @@ import { useNavigationStore } from "../../../stores/navigationStore";
 
 export const GeneralSettings: React.FC = () => {
   const { t } = useTranslation();
-  const { audioFeedbackEnabled, settings } = useSettings();
+  const { audioFeedbackEnabled, getSetting, settings } = useSettings();
   const anyFeedbackEnabled =
     audioFeedbackEnabled || Boolean(settings?.result_ready_audio_feedback);
   const openHelp = useNavigationStore((state) => state.openHelp);
@@ -29,6 +31,17 @@ export const GeneralSettings: React.FC = () => {
       <div>
         <TranscriptionProfiles />
       </div>
+
+      {/* Dynamic Cancel shortcut registration is unstable on Linux. */}
+      {type() !== "linux" && (
+        <SettingsGroup>
+          <HandyShortcut
+            shortcutId="cancel"
+            grouped={true}
+            disabled={getSetting("push_to_talk")}
+          />
+        </SettingsGroup>
+      )}
 
       <div>
         <SettingsGroup title={t("settings.sound.title")}>

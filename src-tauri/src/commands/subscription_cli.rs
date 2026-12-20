@@ -1,5 +1,5 @@
 use crate::managers::subscription_cli::{
-    catalog, child::StatusRunner, status::{selected, CliReport, CliSurface}, CHECKS,
+    catalog, discovery, profiles, child::StatusRunner, status::{selected, CliReport, CliSurface}, CHECKS,
 };
 use crate::settings::{get_settings, write_settings_checked, AppSettings, CliKind, CliOptions};
 use tauri::AppHandle;
@@ -32,6 +32,7 @@ pub fn set_post_process_cli_options(app: AppHandle, kind: CliKind, mut options: 
     let mut settings = get_settings(&app);
     selected(&settings, CliSurface::PostProcessing, kind).map_err(|_| "disabled")?;
     options.path = path_option(options.path)?;
+    options.profile = if kind == CliKind::Antigravity { None } else { path_option(options.profile)? };
     if let Some(api) = &options.api_fallback {
         catalog::require_api(&api.provider_id)?;
         catalog::model_id(&api.model)?;
@@ -48,11 +49,22 @@ pub fn set_post_process_cli_options(app: AppHandle, kind: CliKind, mut options: 
 
 #[tauri::command]
 #[specta::specta]
-pub fn set_astra_codex_path(app: AppHandle, path: Option<String>) -> Result<(), String> {
+pub fn set_astra_codex_path(app: AppHandle, path: Option<String>, profile: Option<String>) -> Result<(), String> {
     let mut settings = get_settings(&app);
     selected(&settings, CliSurface::Astra, CliKind::Codex).map_err(|_| "disabled")?;
     settings.post_process_cli.codex.path = path_option(path)?;
+    settings.post_process_cli.codex.profile = path_option(profile)?;
     save(&app, settings)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn discover_subscription_cli(
+    app: AppHandle, surface: CliSurface, kind: CliKind,
+) -> Result<(Vec<String>, Vec<String>), String> {
+    selected(&get_settings(&app), surface, kind).map_err(|_| "disabled")?;
+    tokio::task::spawn_blocking(move || (discovery::installations(kind), profiles::list(kind)))
+        .await.map_err(|_| "cancelled".to_owned())
 }
 
 #[tauri::command]
@@ -65,10 +77,12 @@ pub async fn check_subscription_cli(
             catalog::CliError::Disabled => "disabled".to_owned(),
             _ => "cancelled".to_owned(),
         })?;
-    if force && surface == CliSurface::PostProcessing
-        && report.status == crate::managers::subscription_cli::status::CliStatus::Ready
-    {
-        crate::managers::subscription_cli::pool::text_auth_restored(kind);
+    if force && report.status == crate::managers::subscription_cli::status::CliStatus::Ready {
+        use crate::managers::subscription_cli::pool::{auth_restored, Owner};
+        auth_restored(kind, match surface {
+            CliSurface::Astra => Owner::Astra,
+            CliSurface::PostProcessing => Owner::PostProcess,
+        });
     }
     Ok(report)
 }

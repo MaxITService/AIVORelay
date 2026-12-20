@@ -219,6 +219,45 @@ pub enum AstraCodexProcessMode {
 pub const ASTRA_CODEX_IDLE_TIMEOUT_MINUTES_MIN: u32 = 1;
 pub const ASTRA_CODEX_IDLE_TIMEOUT_MINUTES_MAX: u32 = 240;
 
+pub const ASTRA_FALLBACK_COOLDOWN_HOURS_MAX: u32 = 720;
+pub const ASTRA_FALLBACK_MAX_STEPS: usize = 12;
+pub const ASTRA_FALLBACK_CHAIN_TIMEOUT_MINUTES_MAX: u32 = 720;
+
+fn default_astra_fallback_cooldown_hours() -> u32 {
+    5
+}
+
+pub fn clamp_astra_fallback_cooldown_hours(hours: u32) -> u32 {
+    hours.min(ASTRA_FALLBACK_COOLDOWN_HOURS_MAX)
+}
+
+/// A user-selected Astra route after the primary Codex profile.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Type)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum AstraFallbackRoute {
+    CodexProfile { profile: String },
+    OpenAi,
+    OpenRouter,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Type)]
+pub struct AstraFallbackStep {
+    pub route: AstraFallbackRoute,
+    #[serde(default = "default_astra_fallback_cooldown_hours")]
+    pub cooldown_hours: u32,
+}
+
+/// Persisted cooldown metadata contains only a route fingerprint, timestamps,
+/// and the safe CLI error category. It never contains audio, text, paths, or keys.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Type)]
+pub struct AstraFallbackCooldown {
+    pub step_id: String,
+    pub failed_at_ms: i64,
+    #[serde(default)]
+    pub reset_at_ms: Option<i64>,
+    pub reason: catalog::CliError,
+}
+
 fn default_astra_codex_idle_timeout_minutes() -> u32 {
     10
 }
@@ -2753,6 +2792,7 @@ pub enum CliKind {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
 #[serde(default)]
 pub struct CliOptions {
+    pub profile: Option<String>,
     pub path: Option<String>,
     pub process_mode: AstraCodexProcessMode,
     pub idle_timeout_minutes: u32,
@@ -2763,6 +2803,7 @@ impl Default for CliOptions {
     fn default() -> Self {
         Self {
             path: None,
+            profile: None,
             process_mode: AstraCodexProcessMode::OnPress,
             idle_timeout_minutes: default_astra_codex_idle_timeout_minutes(),
             api_fallback: None,
@@ -4046,6 +4087,10 @@ pub struct AppSettings {
     #[serde(default)]
     pub auto_shortcut_activation: bool,
     #[serde(default)]
+    pub allow_shared_profile_shortcuts: bool,
+    #[serde(default = "default_shortcut_hold_threshold_ms")]
+    pub shortcut_hold_threshold_ms: u32,
+    #[serde(default)]
     pub preview_output_only_enabled: bool,
     pub audio_feedback: bool,
     #[serde(default)]
@@ -4127,10 +4172,23 @@ pub struct AppSettings {
     /// (global, default off).
     #[serde(default)]
     pub astra_fast_mode: bool,
-    /// When the Codex sign-in route fails, retry once with a saved OpenAI
-    /// (then OpenRouter) API key (global, default off).
+    /// Allows explicitly selected Astra API fallback routes (global, default off).
     #[serde(default)]
     pub astra_codex_api_fallback: bool,
+    /// Ordered, explicitly selected fallback routes after the primary Codex
+    /// profile. None preserves the pre-chain API fallback selection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub astra_fallback_chain: Option<Vec<AstraFallbackStep>>,
+    /// Optional absolute timeout for the complete Astra route chain. None
+    /// keeps the existing per-request timeout behavior.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub astra_fallback_chain_timeout_minutes: Option<u32>,
+    /// Cooldown for the primary Codex profile and legacy API fallback route.
+    #[serde(default = "default_astra_fallback_cooldown_hours")]
+    pub astra_codex_fallback_cooldown_hours: u32,
+    /// Secret-free failure timestamps keyed by opaque route fingerprints.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub astra_fallback_cooldowns: Vec<AstraFallbackCooldown>,
     /// Independent model choice for Transcribe File. None inherits the current
     /// Speech / Mic selection until the user chooses a file-specific model.
     #[serde(default)]
@@ -4782,6 +4840,8 @@ pub struct AppSettings {
     /// Whether to display the active foreground application in the recording overlay
     #[serde(default)]
     pub recording_overlay_show_app: bool,
+    #[serde(default)]
+    pub shared_shortcut_show_profile: bool,
     // ==================== Send Selected Text ====================
     #[serde(default)]
     pub send_selected_text: SendSelectedTextSettings,
@@ -6107,6 +6167,10 @@ fn default_gemini_early_finalization_delay_ms() -> u32 {
     500
 }
 
+fn default_shortcut_hold_threshold_ms() -> u32 {
+    300
+}
+
 fn default_dictation_quick_tap_threshold_ms() -> u32 {
     500
 }
@@ -6819,6 +6883,8 @@ pub fn get_default_settings() -> AppSettings {
         bindings,
         push_to_talk: true,
         auto_shortcut_activation: false,
+        allow_shared_profile_shortcuts: false,
+        shortcut_hold_threshold_ms: default_shortcut_hold_threshold_ms(),
         preview_output_only_enabled: false,
         audio_feedback: false,
         result_ready_audio_feedback: false,
@@ -6852,6 +6918,10 @@ pub fn get_default_settings() -> AppSettings {
         astra_codex_idle_timeout_minutes: default_astra_codex_idle_timeout_minutes(),
         astra_fast_mode: false,
         astra_codex_api_fallback: false,
+        astra_fallback_chain: None,
+        astra_fallback_chain_timeout_minutes: None,
+        astra_codex_fallback_cooldown_hours: default_astra_fallback_cooldown_hours(),
+        astra_fallback_cooldowns: Vec::new(),
         file_transcription_model_selection: None,
         file_transcription_model_configs: HashMap::new(),
         file_soniox_enable_speaker_diarization: None,
@@ -7151,6 +7221,7 @@ pub fn get_default_settings() -> AppSettings {
         profile_switch_overlay_enabled: true,
         automatic_app_profiles_enabled: false,
         recording_overlay_show_app: false,
+        shared_shortcut_show_profile: false,
         send_selected_text: SendSelectedTextSettings::default(),
         // Voice Command Center
         voice_command_enabled: false,
@@ -7495,7 +7566,33 @@ fn normalize_legacy_aliases(candidate: &mut Value) -> bool {
     );
     changed |= normalize_legacy_recording_overlay_settings(candidate);
     changed |= normalize_legacy_clipboard_history(candidate);
+    changed |= normalize_legacy_astra_codex_process_mode(candidate);
     changed
+}
+
+fn normalize_legacy_astra_codex_process_mode(candidate: &mut Value) -> bool {
+    let Some(object) = candidate.as_object_mut() else {
+        return false;
+    };
+    let missing_or_null = matches!(
+        object.get("astra_codex_process_mode"),
+        None | Some(Value::Null)
+    );
+    if !missing_or_null {
+        return false;
+    }
+    let Some(keep_alive) = object
+        .get("astra_codex_keep_alive")
+        .and_then(Value::as_bool)
+    else {
+        return false;
+    };
+    let mode = if keep_alive { "always" } else { "on_press" };
+    object.insert(
+        "astra_codex_process_mode".to_string(),
+        Value::String(mode.to_string()),
+    );
+    true
 }
 
 fn normalize_legacy_whisper_gpu_device(candidate: &mut Value) -> bool {
@@ -8297,6 +8394,13 @@ pub fn notes_enabled(settings: &AppSettings) -> bool {
 
 fn repair_runtime_settings(settings: &mut AppSettings) -> bool {
     let mut changed = false;
+
+    // Leave room for startup in the shared shortcut's two-second audio buffer.
+    let threshold = settings.shortcut_hold_threshold_ms.clamp(50, 1000);
+    if settings.shortcut_hold_threshold_ms != threshold {
+        settings.shortcut_hold_threshold_ms = threshold;
+        changed = true;
+    }
 
     if settings.beta_notes_enabled && !crate::distribution::allows_experimental_notes() {
         settings.beta_notes_enabled = false;
@@ -10052,6 +10156,17 @@ mod tests {
     }
 
     #[test]
+    fn shortcut_hold_threshold_defaults_to_300_and_bounds_custom_values() {
+        let mut settings = get_default_settings();
+        assert_eq!(settings.shortcut_hold_threshold_ms, 300);
+        for (value, expected) in [(0, 50), (175, 175), (1001, 1000)] {
+            settings.shortcut_hold_threshold_ms = value;
+            repair_runtime_settings(&mut settings);
+            assert_eq!(settings.shortcut_hold_threshold_ms, expected);
+        }
+    }
+
+    #[test]
     fn repairs_invalid_soniox_context_portion_only() {
         let mut settings = get_default_settings();
         settings.selected_model = "keep-me".to_string();
@@ -10876,5 +10991,28 @@ mod tests {
         assert!(WHISPER_CHUNK_MAX_SECS_RANGE.contains(&39));
         assert!(WHISPER_CHUNK_MAX_SECS_RANGE.contains(&40));
         assert!(!WHISPER_CHUNK_MAX_SECS_RANGE.contains(&41));
+    }
+
+    #[test]
+    fn legacy_astra_codex_keep_alive_migrates_to_always_process_mode() {
+        let legacy = serde_json::json!({
+            "astra_codex_keep_alive": true
+        });
+        let (migrated, repaired) = deserialize_settings_value_with_repair(&legacy);
+        assert!(repaired);
+        assert_eq!(
+            migrated.astra_codex_process_mode,
+            Some(AstraCodexProcessMode::Always)
+        );
+
+        let explicit = serde_json::json!({
+            "astra_codex_keep_alive": true,
+            "astra_codex_process_mode": "idle_timeout"
+        });
+        let (preserved, _) = deserialize_settings_value_with_repair(&explicit);
+        assert_eq!(
+            preserved.astra_codex_process_mode,
+            Some(AstraCodexProcessMode::IdleTimeout)
+        );
     }
 }

@@ -5,6 +5,7 @@ import React, {
   useCallback,
   useMemo,
   useEffect,
+  useId,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { Cog, FlaskConical, Gauge, Globe, History, Info, Sparkles, Wand2, Terminal, FileAudio, FileVolume2, Replace, Mic, Palette, Cpu, Radio, StickyNote, TextSelect, CircleHelp, Send } from "lucide-react";
@@ -13,6 +14,8 @@ import HandyTextLogo from "./icons/HandyTextLogo";
 import SpeechProcessingIcon from "./icons/SpeechProcessingIcon";
 import { useSettings } from "../hooks/useSettings";
 import { useDragReorder } from "../hooks/useDragReorder";
+import { useTooltipOpen } from "../hooks/useTooltipOpen";
+import { SidebarItemTooltip } from "./SidebarItemTooltip";
 import { navigateToSettingsSearchTarget } from "../lib/anchorNavigation";
 import { SettingsSearch } from "./settings/SettingsSearch";
 import { SETTINGS_SEARCH_ENTRIES } from "./settings/settingsSearchCatalog";
@@ -58,6 +61,7 @@ interface IconProps {
 
 interface SectionConfig {
   labelKey: string;
+  descriptionKey: string;
   icon: React.ComponentType<IconProps>;
   component: React.ComponentType;
   enabled: (settings: any) => boolean;
@@ -68,126 +72,147 @@ const isWindows = type() === "windows";
 export const SECTIONS_CONFIG = {
   general: {
     labelKey: "sidebar.general",
+    descriptionKey: "quickHelp.general",
     icon: Mic,
     component: GeneralSettings,
     enabled: () => true,
   },
   notes: {
     labelKey: "sidebar.notes",
+    descriptionKey: "quickHelp.notes",
     icon: StickyNote,
     component: NotesSettings,
     enabled: (settings) => settings?.beta_notes_enabled === true,
   },
   models: {
     labelKey: "sidebar.models",
+    descriptionKey: "quickHelp.models",
     icon: Cpu,
     component: ModelsSettings,
     enabled: () => true,
   },
   advanced: {
     labelKey: "sidebar.advanced",
+    descriptionKey: "quickHelp.advanced",
     icon: Cog,
     component: AdvancedSettings,
     enabled: () => true,
   },
   postprocessing: {
     labelKey: "sidebar.postProcessing",
+    descriptionKey: "quickHelp.postprocessing",
     icon: Sparkles,
     component: PostProcessingSettings,
     enabled: (_) => true,
   },
   aiReplace: {
     labelKey: "sidebar.aiReplace",
+    descriptionKey: "quickHelp.aiReplace",
     icon: Wand2,
     component: AiReplaceSelectionSettings,
     enabled: () => isWindows,
   },
   sendSelectedText: {
     labelKey: "sidebar.sendSelectedText",
+    descriptionKey: "quickHelp.sendSelectedText",
     icon: Send,
     component: SendSelectedTextSettings,
     enabled: () => isWindows,
   },
   voiceCommands: {
     labelKey: "sidebar.voiceCommands",
+    descriptionKey: "quickHelp.voiceCommands",
     icon: Terminal,
     component: VoiceCommandSettings,
     enabled: (settings) => isWindows && (settings?.beta_voice_commands_enabled ?? false),
   },
   browserConnector: {
     labelKey: "sidebar.browserConnector",
+    descriptionKey: "quickHelp.browserConnector",
     icon: Globe,
     component: BrowserConnectorSettings,
     enabled: () => true,
   },
   textReplacement: {
     labelKey: "sidebar.textReplacement",
+    descriptionKey: "quickHelp.textReplacement",
     icon: Replace,
     component: TextReplacementSettings,
     enabled: () => true,
   },
   userInterface: {
     labelKey: "sidebar.userInterface",
+    descriptionKey: "quickHelp.userInterface",
     icon: Palette,
     component: UserInterfaceSettings,
     enabled: () => true,
   },
   history: {
     labelKey: "sidebar.history",
+    descriptionKey: "quickHelp.history",
     icon: History,
     component: HistorySettings,
     enabled: (_) => true,
   },
   benchmark: {
     labelKey: "sidebar.benchmark",
+    descriptionKey: "quickHelp.benchmark",
     icon: Gauge,
     component: BenchmarkSettings,
     enabled: () => true,
   },
   audioProcessing: {
     labelKey: "sidebar.audioProcessing",
+    descriptionKey: "quickHelp.audioProcessing",
     icon: SpeechProcessingIcon,
     component: AudioProcessingSettings,
     enabled: () => true,
   },
   debug: {
     labelKey: "sidebar.debug",
+    descriptionKey: "quickHelp.debug",
     icon: FlaskConical,
     component: DebugSettings,
     enabled: (_) => true,
   },
   liveSoundTranscription: {
     labelKey: "sidebar.liveSoundTranscription",
+    descriptionKey: "quickHelp.liveSoundTranscription",
     icon: Radio,
     component: LiveSoundTranscriptionSettings,
     enabled: () => true,
   },
   transcribeFile: {
     labelKey: "sidebar.transcribeFile",
+    descriptionKey: "quickHelp.transcribeFile",
     icon: FileVolume2,
     component: TranscribeFileSettings,
     enabled: () => true,
   },
   textToSpeech: {
     labelKey: "sidebar.textToSpeech",
+    descriptionKey: "quickHelp.textToSpeech",
     icon: TextSelect,
     component: TextToSpeechSettings,
     enabled: () => true,
   },
   ttsFiles: {
     labelKey: "sidebar.ttsFiles",
+    descriptionKey: "quickHelp.ttsFiles",
     icon: FileAudio,
     component: TtsFileOperationsSettings,
     enabled: () => true,
   },
   help: {
     labelKey: "sidebar.help",
+    descriptionKey: "quickHelp.help",
     icon: CircleHelp,
     component: HelpSettings,
     enabled: () => true,
   },
   about: {
     labelKey: "sidebar.about",
+    descriptionKey: "quickHelp.about",
     icon: Info,
     component: AboutSettings,
     enabled: () => true,
@@ -321,6 +346,34 @@ export const Sidebar: React.FC<SidebarProps> = ({
     onActivate: (id) => onSectionChange(id as SidebarSection),
   });
 
+  // ── Section tooltip (hidden while dragging) ─────────────────────────────
+  const tooltipId = useId();
+  const tooltip = useTooltipOpen();
+  const [tooltipSection, setTooltipSection] = useState<SidebarSection | null>(null);
+
+  const showSectionTooltip = useCallback(
+    (sectionId: SidebarSection) => {
+      if (drag.isDragging()) {
+        tooltip.hide();
+        return;
+      }
+      setTooltipSection(sectionId);
+      tooltip.show();
+    },
+    [drag, tooltip],
+  );
+
+  const hideSectionTooltip = useCallback(() => {
+    tooltip.hide();
+  }, [tooltip]);
+
+  useEffect(() => {
+    if (tooltipSection && !availableSections.includes(tooltipSection)) {
+      tooltip.hide();
+      setTooltipSection(null);
+    }
+  }, [availableSections, tooltip, tooltipSection]);
+
   // ── Sliding active indicator ────────────────────────────────────────────
   const navListRef = useRef<HTMLDivElement>(null);
   const indicatorRef = useRef<HTMLDivElement>(null);
@@ -450,7 +503,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
       />
 
       {/* Navigation Items — scrollable */}
-      <div ref={scrollRef} className="flex-1 w-full min-h-0 overflow-y-auto">
+      <div
+        ref={scrollRef}
+        onScroll={hideSectionTooltip}
+        className="flex-1 w-full min-h-0 overflow-y-auto"
+      >
         <div
           ref={navListRef}
           className="sidebar-nav-list has-sliding-indicator relative flex flex-col w-full gap-1"
@@ -462,11 +519,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           </div>
           {visualOrder.map((id) => {
-            const section = SECTIONS_CONFIG[id as SidebarSection];
+            const sectionId = id as SidebarSection;
+            const section = SECTIONS_CONFIG[sectionId];
             if (!section) return null;
 
             const Icon: React.ComponentType<IconProps> = section.icon;
             const isActive = activeSection === id;
+            const isTooltipTarget = tooltip.open && tooltipSection === sectionId && !drag.isDragging();
 
             return (
               <div
@@ -475,20 +534,43 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 role="button"
                 tabIndex={0}
                 aria-current={isActive ? "page" : undefined}
+                aria-describedby={isTooltipTarget ? tooltipId : undefined}
                 ref={(el) => {
                   if (el) itemRefs.current.set(id, el);
                   else itemRefs.current.delete(id);
                 }}
-                onPointerEnter={(e) => playIconMotion(e.currentTarget)}
-                onPointerDown={(e) => drag.onPointerDown(e, id)}
-                onPointerMove={drag.onPointerMove}
+                onPointerEnter={(e) => {
+                  playIconMotion(e.currentTarget);
+                  showSectionTooltip(sectionId);
+                }}
+                onPointerLeave={hideSectionTooltip}
+                onPointerDown={(e) => {
+                  hideSectionTooltip();
+                  drag.onPointerDown(e, id);
+                }}
+                onPointerMove={(e) => {
+                  if (drag.isDragging()) hideSectionTooltip();
+                  drag.onPointerMove(e);
+                }}
                 onPointerUp={drag.onPointerUp}
                 onPointerCancel={drag.onPointerCancel}
                 onLostPointerCapture={drag.onPointerCancel}
+                onFocus={(e) => {
+                  if (e.currentTarget.matches(":focus-visible")) {
+                    showSectionTooltip(sectionId);
+                  }
+                }}
+                onBlur={hideSectionTooltip}
                 onKeyDown={(event) => {
+                  if (event.key === "Escape" && tooltip.open) {
+                    event.preventDefault();
+                    hideSectionTooltip();
+                    return;
+                  }
                   if (event.key === "Enter" || event.key === " ") {
                     event.preventDefault();
-                    onSectionChange(id as SidebarSection);
+                    hideSectionTooltip();
+                    onSectionChange(sectionId);
                   }
                 }}
                 className={`adobe-sidebar-item flex gap-3 items-center w-full select-none hover:cursor-grab focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#ff4d8d]/70 ${
@@ -504,7 +586,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   }`}
                 >
                   <Icon width={20} height={20} aria-hidden="true">
-                    {ICON_MOTION_EXTRAS[id as SidebarSection]}
+                    {ICON_MOTION_EXTRAS[sectionId]}
                   </Icon>
                 </div>
 
@@ -513,7 +595,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   className={`text-sm font-medium truncate transition-colors duration-200 ${
                     isActive ? "text-[#f5f5f5]" : "text-[#b8b8b8]"
                   }`}
-                  title={t(section.labelKey)}
                 >
                   {t(section.labelKey)}
                 </p>
@@ -522,6 +603,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
           })}
         </div>
       </div>
+
+      {tooltipSection && (
+        <SidebarItemTooltip
+          anchorEl={itemRefs.current.get(tooltipSection) ?? null}
+          title={t(SECTIONS_CONFIG[tooltipSection].labelKey)}
+          description={t(SECTIONS_CONFIG[tooltipSection].descriptionKey)}
+          open={tooltip.open && !drag.isDragging()}
+          tooltipId={tooltipId}
+        />
+      )}
 
       {/* Footer — fixed at bottom */}
       <div className="section-divider w-full mt-4 shrink-0" />

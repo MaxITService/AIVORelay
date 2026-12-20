@@ -6,13 +6,14 @@
 //! - `openai`: direct OpenAI Responses API with the user's OpenAI key.
 //! - `openrouter`: OpenRouter Chat Completions with the user's OpenRouter key.
 //!
-//! With `astra_codex_api_fallback` on, a failed Codex request is retried once
-//! with a saved OpenAI (then OpenRouter) key.
+//! The Codex route can continue through the user's explicit ordered fallback
+//! chain. The legacy API fallback remains available until the chain is edited.
 //!
 //! The whole transcript is returned only when the provider reports a completed
 //! answer; incomplete or truncated answers are errors, never partial text.
 
 pub(super) mod codex;
+pub(crate) mod fallback;
 mod pool;
 
 pub(crate) use codex::{check_login, codex_path};
@@ -37,20 +38,65 @@ pub(crate) fn history_route() -> Option<RequestRoute> {
     HISTORY.try_with(|slot| slot.borrow().clone()).ok().flatten()
 }
 
-fn record(route: RequestRoute) {
+fn record(
+    route: RequestRoute,
+    debug_context: Option<(&AppHandle, &RemoteSttSettings)>,
+) {
+    let debug_line = if route.error.is_none() {
+        Some(if route.fallback_to.is_some() {
+            format!("Astra fallback route selected: {}.", route.provider)
+        } else {
+            format!("Astra route selected: {}.", route.provider)
+        })
+    } else {
+        None
+    };
     let _ = HISTORY.try_with(|slot| slot.replace(Some(route)));
+    if let (Some((app_handle, settings)), Some(line)) = (debug_context, debug_line) {
+        super::remote_stt::record_astra_remote_stt_debug(app_handle, settings, line, false);
+    }
+}
+
+fn safe_error_code(error: CliError) -> &'static str {
+    match error {
+        CliError::Disabled => "disabled",
+        CliError::NotFound => "not_found",
+        CliError::ProfileUnavailable => "profile_unavailable",
+        CliError::FoundNotRunnable => "not_runnable",
+        CliError::FoundNotSignedIn => "not_signed_in",
+        CliError::VersionTooOld => "version_too_old",
+        CliError::Timeout => "timeout",
+        CliError::RateLimited => "rate_limited",
+        CliError::QuotaExceeded => "quota_exceeded",
+        CliError::SpendLimit => "spend_limit",
+        CliError::RetryLimit => "retry_limit",
+        CliError::Empty => "empty",
+        CliError::Protocol => "protocol",
+        CliError::Unsafe => "unsafe",
+        CliError::Cancelled => "cancelled",
+        CliError::ApiFailed => "api_failed",
+    }
+}
+
+fn route_label(route: Route) -> &'static str {
+    match route {
+        Route::Codex => "Codex",
+        Route::OpenAi => "OpenAI",
+        Route::OpenRouter => "OpenRouter",
+    }
 }
 
 fn failure_kind(message: &str) -> CliError {
     let lower = message.to_ascii_lowercase();
     crate::llm_dispatch::limit_kind(message).unwrap_or_else(|| {
-        if lower.contains("not runnable") || lower.contains("checking codex login") ||
-            lower.contains("failed to run codex") { CliError::FoundNotRunnable }
+        if lower.contains("codex profile unavailable") { CliError::ProfileUnavailable }
         else if lower.contains("timed out") { CliError::Timeout }
+        else if lower.contains("not runnable") || lower.contains("checking codex login") ||
+            lower.contains("failed to run codex") { CliError::FoundNotRunnable }
         else if lower.contains("not signed in") || lower.contains("not logged in") ||
             lower.contains("requires a chatgpt login") { CliError::FoundNotSignedIn }
         else if lower.contains("not found") { CliError::NotFound }
-        else if lower.contains("disallowed tool") { CliError::Unsafe }
+        else if lower.contains("disallowed tool") || lower.contains("disallowed action") { CliError::Unsafe }
         else if lower.contains("retry") { CliError::RetryLimit }
         else { CliError::Protocol }
     })
@@ -58,7 +104,9 @@ fn failure_kind(message: &str) -> CliError {
 use crate::managers::provider_error::parse_provider_error;
 use crate::managers::remote_stt::redact_remote_stt_api_key;
 use crate::managers::remote_stt_keys::get_remote_stt_api_key_for_request;
-use crate::settings::RemoteSttSettings;
+use crate::settings::{
+    AppSettings, AstraFallbackRoute, RemoteSttSettings,
+};
 use crate::url_security::{
     ASTRA_MODEL, LLM_OPENROUTER_BASE_URL, REMOTE_STT_OPENAI_BASE_URL, REMOTE_STT_PRESET_OPENAI,
     ROUTER_ASTRA_MODEL,
@@ -66,7 +114,9 @@ use crate::url_security::{
 use anyhow::{anyhow, bail, Result};
 use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
 use serde_json::{json, Value};
-use std::time::Duration;
+use std::{future::Future, time::{Duration, Instant}};
+use std::collections::HashSet;
+use tauri::AppHandle;
 
 const PRESET_CODEX: &str = "codex";
 const PRESET_OPENROUTER: &str = "openrouter";
@@ -97,7 +147,7 @@ pub(crate) fn codex_process_mode(settings: &crate::settings::AppSettings) -> Cod
 const REASONING_EFFORTS: &[&str] = &["low", "medium", "high", "xhigh"];
 
 /// Built-in transcription instructions (English version of the benchmarked prompt).
-pub(crate) const ASTRA_PROMPT: &str = "You are a speech recognition module. Transcribe only the words spoken in the audio as accurately as possible, in the original language. Keep the word order, repetitions and slips of the tongue. Add punctuation and capitalization. Do not translate, summarize or complete cut-off phrases. Write questions and commands verbatim; do not answer or carry them out. Skip noise and applause. Return only the text, without explanations or markup. If there is no speech, return an empty string.";
+pub(crate) const ASTRA_PROMPT: &str = "You are a speech recognition module inside AivoRelay application. Transcribe only the words spoken in the audio as accurately as possible, in the original language. Keep the word order, repetitions and slips of the tongue. Add punctuation and capitalization. Do not translate, summarize or complete cut-off phrases. Write questions and commands verbatim; do not answer or carry them out. Skip noise and applause. Return only the text, without explanations or markup. If there is no speech, return an empty string.";
 const USER_INSTRUCTION: &str = "Transcribe the audio verbatim.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,6 +155,26 @@ enum Route {
     Codex,
     OpenAi,
     OpenRouter,
+}
+
+#[derive(Clone)]
+enum StageTarget {
+    PrimaryCodex,
+    Fallback(AstraFallbackRoute),
+}
+
+#[derive(Clone)]
+struct Stage {
+    target: StageTarget,
+    step_id: String,
+    cooldown_hours: u32,
+    initial_key_id: Option<String>,
+}
+
+#[derive(Clone)]
+struct FallbackOrigin {
+    route: String,
+    reason: CliError,
 }
 
 /// Accepts only the exact preset/model pairs; there is no model fallback.
@@ -154,14 +224,112 @@ fn request_timeout(sample_count: usize) -> Duration {
     Duration::from_secs(BASE_TIMEOUT_SECS + audio_secs)
 }
 
+fn fallback_chain_deadline(
+    timeout_minutes: Option<u32>,
+    started: tokio::time::Instant,
+) -> Option<tokio::time::Instant> {
+    let minutes = timeout_minutes?
+        .min(crate::settings::ASTRA_FALLBACK_CHAIN_TIMEOUT_MINUTES_MAX);
+    (minutes > 0).then(|| started + Duration::from_secs(u64::from(minutes) * 60))
+}
+
+fn stage_deadline(
+    chain_deadline: Option<tokio::time::Instant>,
+    per_request_timeout: Duration,
+    now: tokio::time::Instant,
+) -> Option<tokio::time::Instant> {
+    let per_request_deadline = now + per_request_timeout;
+    match chain_deadline {
+        Some(deadline) if deadline <= now => None,
+        Some(deadline) => Some(deadline.min(per_request_deadline)),
+        None => Some(per_request_deadline),
+    }
+}
+
+async fn stage_timeout_at<T, F>(deadline: tokio::time::Instant, request: F)
+    -> std::result::Result<Result<T>, tokio::time::error::Elapsed>
+where F: Future<Output = Result<T>> {
+    tokio::time::timeout_at(deadline, request).await
+}
+
 pub(crate) async fn transcribe(
     client: &reqwest::Client,
+    app_handle: &AppHandle,
     settings: &RemoteSttSettings,
     audio_samples: &[f32],
     effort: &str,
     fast: bool,
     prompt: &str,
     codex_api_fallback: bool,
+    fallback_still_enabled: impl Fn() -> bool + Send + Sync,
+) -> Result<String> {
+    let started = Instant::now();
+    super::remote_stt::record_astra_remote_stt_debug(
+        app_handle,
+        settings,
+        "Astra transcription started.".to_string(),
+        false,
+    );
+    let result = transcribe_inner(
+        client,
+        app_handle,
+        settings,
+        audio_samples,
+        effort,
+        fast,
+        prompt,
+        codex_api_fallback,
+        fallback_still_enabled,
+    )
+    .await;
+    match &result {
+        Ok(_) => super::remote_stt::record_astra_remote_stt_debug(
+            app_handle,
+            settings,
+            format!(
+                "Astra transcription succeeded (elapsed: {} ms).",
+                started.elapsed().as_millis()
+            ),
+            false,
+        ),
+        Err(error) => {
+            let history = history_route();
+            let route = resolve_route(settings).ok();
+            let code = history
+                .as_ref()
+                .and_then(|route| route.error)
+                .unwrap_or_else(|| failure_kind(&error.to_string()));
+            let provider = history
+                .as_ref()
+                .map(|route| route.provider.as_str())
+                .or_else(|| route.map(route_label))
+                .unwrap_or("Astra");
+            super::remote_stt::record_astra_remote_stt_debug(
+                app_handle,
+                settings,
+                format!(
+                    "Astra {provider} transcription failed (code: {}; elapsed: {} ms).",
+                    safe_error_code(code),
+                    started.elapsed().as_millis()
+                ),
+                true,
+            );
+        }
+    }
+    result
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn transcribe_inner(
+    client: &reqwest::Client,
+    app_handle: &AppHandle,
+    settings: &RemoteSttSettings,
+    audio_samples: &[f32],
+    effort: &str,
+    fast: bool,
+    prompt: &str,
+    codex_api_fallback: bool,
+    fallback_still_enabled: impl Fn() -> bool + Send + Sync,
 ) -> Result<String> {
     let route = resolve_route(settings)?;
     let effort = validate_effort(effort)?;
@@ -173,63 +341,694 @@ pub(crate) async fn transcribe(
     let wav = encode_wav_bytes(audio_samples)
         .map_err(|error| anyhow!("Failed to encode audio for Astra: {error}"))?;
     let deadline = request_timeout(audio_samples.len());
+    super::remote_stt::record_astra_remote_stt_debug(
+        app_handle,
+        settings,
+        format!(
+            "Astra request settings (requested route: {}; thinking: {}; fast: {}; audio: {:.1}s).",
+            route_label(route),
+            effort,
+            if fast { "on" } else { "off" },
+            audio_samples.len() as f64 / SAMPLE_RATE as f64,
+        ),
+        false,
+    );
 
     match route {
         Route::Codex => {
-            record(RequestRoute::new("cli_codex", "Codex"));
-            let fallback = api_fallback_with(settings, codex_api_fallback, |candidate| {
-                get_remote_stt_api_key_for_request(candidate).is_ok()
-            });
-            let fallback_ready = fallback.is_some();
-            let request = async {
-                match pool::current_recording() {
-                    Some(recording_id) => {
-                        pool::transcribe_dictation(
-                            recording_id,
-                            wav.clone(),
-                            prompt.to_string(),
-                            effort,
-                            fast,
-                            fallback_ready,
-                        )
-                        .await
-                    }
-                    None => codex::transcribe(&wav, prompt, effort, fast, fallback_ready).await,
-                }
-            };
-            let codex_result = tokio::time::timeout(deadline, request)
-                .await
-                .map_err(|_| anyhow!("Astra through ChatGPT Codex timed out."))
-                .and_then(|result| result);
-            let codex_error = match codex_result {
-                Ok(text) => return Ok(text),
-                Err(error) => error,
-            };
-            let reason = failure_kind(&codex_error.to_string());
-            let mut failed = RequestRoute::new("cli_codex", "Codex");
-            failed.error = Some(reason);
-            record(failed);
-            let Some((fallback_route, fallback_settings)) = fallback else {
-                if crate::llm_dispatch::limit_kind(&codex_error.to_string()).is_some() {
-                    bail!(crate::llm_dispatch::error_message("Codex", reason));
-                }
-                return Err(codex_error);
-            };
-            log::warn!("Astra through Codex failed ({codex_error}); retrying with the saved API key.");
-            transcribe_api(client, fallback_route, &fallback_settings, &wav, effort, fast, prompt, deadline, Some(reason))
-                .await
-                .map_err(|api_error| {
-                    anyhow!("{}; API fallback failed: {api_error}", crate::llm_dispatch::error_message("Codex", reason))
-                })
+            let mut app_settings = Box::new(crate::settings::get_settings(app_handle));
+            app_settings.astra_codex_api_fallback = codex_api_fallback;
+            Box::pin(transcribe_codex_chain(
+                client,
+                app_handle,
+                settings,
+                &app_settings,
+                &wav,
+                effort,
+                fast,
+                prompt,
+                deadline,
+                &fallback_still_enabled,
+            )).await
         }
         Route::OpenAi | Route::OpenRouter => {
-            transcribe_api(client, route, settings, &wav, effort, fast, prompt, deadline, None).await
+            let key = get_remote_stt_api_key_for_request(settings)?.value;
+            transcribe_api(client, app_handle, route, "api", settings, key, &wav, effort, fast, prompt, deadline, None, None, vec![route_label(route).into()]).await
         }
     }
 }
 
+fn configured_fallback_stages(settings: &AppSettings) -> Vec<Stage> {
+    let steps = settings.astra_fallback_chain.clone().unwrap_or_default();
+
+    let mut seen = HashSet::new();
+    let mut seen_routes: Vec<AstraFallbackRoute> = Vec::new();
+    steps.into_iter().filter_map(|step| {
+        if seen_routes.iter().any(|route| fallback_route_matches(route, &step.route)) {
+            return None;
+        }
+        let step_id = fallback::step_id(settings, &step.route);
+        if !seen.insert(step_id.clone()) {
+            return None;
+        }
+        seen_routes.push(step.route.clone());
+        let target = StageTarget::Fallback(step.route);
+        Some(Stage {
+            target,
+            step_id,
+            initial_key_id: None,
+            cooldown_hours: crate::settings::clamp_astra_fallback_cooldown_hours(step.cooldown_hours),
+        })
+    }).collect()
+}
+
+fn fallback_route_matches(left: &AstraFallbackRoute, right: &AstraFallbackRoute) -> bool {
+    match (left, right) {
+        (AstraFallbackRoute::CodexProfile { profile: a }, AstraFallbackRoute::CodexProfile { profile: b }) => {
+            let normalize = |value: &str| {
+                let canonical = std::path::Path::new(value).canonicalize().unwrap_or_else(|_| value.into());
+                let normalized = canonical.to_string_lossy().replace('\\', "/");
+                if cfg!(windows) { normalized.to_lowercase() } else { normalized }
+            };
+            normalize(a) == normalize(b)
+        }
+        (AstraFallbackRoute::OpenAi, AstraFallbackRoute::OpenAi)
+        | (AstraFallbackRoute::OpenRouter, AstraFallbackRoute::OpenRouter) => true,
+        _ => false,
+    }
+}
+
+fn is_primary_codex_profile(settings: &AppSettings, profile: &str) -> bool {
+    let Ok(Some(primary)) = crate::managers::subscription_cli::profiles::resolve(
+        crate::settings::CliKind::Codex,
+        settings.post_process_cli.codex.profile.as_deref(),
+    ) else {
+        return false;
+    };
+    fallback_route_matches(
+        &AstraFallbackRoute::CodexProfile {
+            profile: primary.path.to_string_lossy().into_owned(),
+        },
+        &AstraFallbackRoute::CodexProfile {
+            profile: profile.to_owned(),
+        },
+    )
+}
+
+fn stage_enabled(stage: &Stage, settings: &AppSettings, remote: &RemoteSttSettings) -> bool {
+    let StageTarget::Fallback(route) = &stage.target else { return true };
+    if let AstraFallbackRoute::CodexProfile { profile } = route {
+        if is_primary_codex_profile(settings, profile) {
+            return false;
+        }
+    }
+    if matches!(route, AstraFallbackRoute::OpenAi | AstraFallbackRoute::OpenRouter)
+        && !settings.astra_codex_api_fallback
+    {
+        return false;
+    }
+    match &settings.astra_fallback_chain {
+        Some(chain) => chain.iter().any(|entry| fallback_route_matches(&entry.route, route)),
+        None => match route {
+            AstraFallbackRoute::CodexProfile { .. } => false,
+            AstraFallbackRoute::OpenAi | AstraFallbackRoute::OpenRouter => {
+                api_fallback_for_route(remote, route).is_some()
+            }
+        },
+    }
+}
+
+fn stage_available(stage: &Stage, settings: &AppSettings, remote: &RemoteSttSettings) -> bool {
+    match &stage.target {
+        StageTarget::PrimaryCodex => true,
+        StageTarget::Fallback(AstraFallbackRoute::CodexProfile { profile }) => {
+            crate::managers::subscription_cli::resolve_codex_profile(
+                &settings.post_process_cli.codex,
+                profile,
+            ).is_ok()
+        }
+        StageTarget::Fallback(route @ (AstraFallbackRoute::OpenAi | AstraFallbackRoute::OpenRouter)) => {
+            settings.astra_codex_api_fallback && checked_api_fallback(stage, remote, route).is_some()
+        }
+    }
+}
+
+fn stage_cooldown_hours(stage: &Stage, settings: &AppSettings) -> u32 {
+    match &stage.target {
+        StageTarget::PrimaryCodex => crate::settings::clamp_astra_fallback_cooldown_hours(
+            settings.astra_codex_fallback_cooldown_hours,
+        ),
+        StageTarget::Fallback(route) => settings.astra_fallback_chain.as_ref()
+            .and_then(|chain| chain.iter().find(|step| fallback_route_matches(&step.route, route)))
+            .map(|step| crate::settings::clamp_astra_fallback_cooldown_hours(step.cooldown_hours))
+            .unwrap_or(stage.cooldown_hours),
+    }
+}
+
+fn stage_history_id(stage: &Stage) -> String {
+    match &stage.target {
+        StageTarget::PrimaryCodex => "cli_codex".into(),
+        StageTarget::Fallback(AstraFallbackRoute::CodexProfile { .. }) => {
+            format!("cli_codex_profile_{}", &stage.step_id[6..14.min(stage.step_id.len())])
+        }
+        StageTarget::Fallback(AstraFallbackRoute::OpenAi) => "api_openai".into(),
+        StageTarget::Fallback(AstraFallbackRoute::OpenRouter) => "api_openrouter".into(),
+    }
+}
+
+fn stage_trace_id(stage: &Stage) -> String {
+    match &stage.target {
+        StageTarget::Fallback(AstraFallbackRoute::OpenAi) => "api_openai".into(),
+        StageTarget::Fallback(AstraFallbackRoute::OpenRouter) => "api_openrouter".into(),
+        _ => stage_history_id(stage),
+    }
+}
+
+fn stage_label(stage: &Stage) -> String {
+    match &stage.target {
+        StageTarget::PrimaryCodex => "Codex".into(),
+        StageTarget::Fallback(AstraFallbackRoute::CodexProfile { .. }) => {
+            format!("Codex profile {}", &stage.step_id[6..14.min(stage.step_id.len())])
+        }
+        StageTarget::Fallback(AstraFallbackRoute::OpenAi) => "OpenAI API".into(),
+        StageTarget::Fallback(AstraFallbackRoute::OpenRouter) => "OpenRouter API".into(),
+    }
+}
+
+fn stage_provider(stage: &Stage) -> String {
+    match &stage.target {
+        StageTarget::PrimaryCodex | StageTarget::Fallback(AstraFallbackRoute::CodexProfile { .. }) => {
+            stage_label(stage)
+        }
+        StageTarget::Fallback(AstraFallbackRoute::OpenAi) => "OpenAI".into(),
+        StageTarget::Fallback(AstraFallbackRoute::OpenRouter) => "OpenRouter".into(),
+    }
+}
+
+fn stage_kind(stage: &Stage) -> &'static str {
+    match &stage.target {
+        StageTarget::PrimaryCodex => "primary_codex",
+        StageTarget::Fallback(AstraFallbackRoute::CodexProfile { .. }) => "codex_profile",
+        StageTarget::Fallback(AstraFallbackRoute::OpenAi) => "open_ai",
+        StageTarget::Fallback(AstraFallbackRoute::OpenRouter) => "open_router",
+    }
+}
+
+pub(crate) fn fallback_status(app: &AppHandle) -> Vec<fallback::FallbackStatus> {
+    let settings = crate::settings::get_settings(app);
+    let remote = &settings.remote_stt;
+    let mut stages = vec![Stage {
+        target: StageTarget::PrimaryCodex,
+        initial_key_id: None,
+        step_id: fallback::primary_step_id(&settings),
+        cooldown_hours: crate::settings::clamp_astra_fallback_cooldown_hours(
+            settings.astra_codex_fallback_cooldown_hours,
+        ),
+    }];
+    stages.extend(configured_fallback_stages(&settings));
+
+    stages
+        .iter()
+        .map(|stage| {
+            let enabled = stage_enabled(stage, &settings, remote);
+            let (available, unavailable_reason) = match &stage.target {
+                StageTarget::PrimaryCodex => crate::managers::subscription_cli::discovery::configured(
+                    crate::settings::CliKind::Codex,
+                    &settings.post_process_cli.codex,
+                )
+                .map(|_| (true, None))
+                .unwrap_or_else(|error| (false, Some(error))),
+                StageTarget::Fallback(AstraFallbackRoute::CodexProfile { profile }) => {
+                    if !enabled {
+                        (false, Some(CliError::Disabled))
+                    } else {
+                        crate::managers::subscription_cli::resolve_codex_profile(
+                            &settings.post_process_cli.codex,
+                            profile,
+                        )
+                        .map(|_| (true, None))
+                        .unwrap_or_else(|error| (false, Some(error)))
+                    }
+                }
+                StageTarget::Fallback(route @ (AstraFallbackRoute::OpenAi | AstraFallbackRoute::OpenRouter)) => {
+                    if !enabled {
+                        (false, Some(CliError::Disabled))
+                    } else if api_fallback_for_route(remote, route).is_some() {
+                        (true, None)
+                    } else {
+                        (false, Some(CliError::NotFound))
+                    }
+                }
+            };
+            let hours = stage_cooldown_hours(stage, &settings);
+            let remaining_ms = fallback::remaining_ms(
+                &settings,
+                &stage.step_id,
+                hours,
+                chrono::Utc::now().timestamp_millis(),
+            );
+            let reason = unavailable_reason.or_else(|| {
+                remaining_ms.and_then(|_| {
+                    fallback::cooldown_for(&settings, &stage.step_id).map(|item| item.reason)
+                })
+            });
+            fallback::FallbackStatus {
+                step_id: stage.step_id.clone(),
+                kind: stage_kind(stage).to_owned(),
+                available,
+                remaining_ms,
+                reason,
+            }
+        })
+        .collect()
+}
+
+fn any_usable_after(
+    stages: &[Stage],
+    current_index: usize,
+    settings: &AppSettings,
+    remote: &RemoteSttSettings,
+    fallback_enabled: bool,
+) -> bool {
+    let now_ms = chrono::Utc::now().timestamp_millis();
+    stages.iter().skip(current_index + 1)
+        .any(|stage| {
+            stage_is_available(stage, settings, remote, fallback_enabled)
+                && fallback::remaining_ms(
+                    settings,
+                    &stage.step_id,
+                    stage_cooldown_hours(stage, settings),
+                    now_ms,
+                ).is_none()
+        })
+}
+
+fn stage_is_available(
+    stage: &Stage,
+    settings: &AppSettings,
+    remote: &RemoteSttSettings,
+    fallback_enabled: bool,
+) -> bool {
+    let is_api = matches!(
+        &stage.target,
+        StageTarget::Fallback(AstraFallbackRoute::OpenAi | AstraFallbackRoute::OpenRouter)
+    );
+    (!is_api || fallback_enabled)
+        && stage_enabled(stage, settings, remote)
+        && stage_available(stage, settings, remote)
+}
+
+fn is_input_or_cancel_error(error: &anyhow::Error, reason: CliError) -> bool {
+    if matches!(reason, CliError::Cancelled | CliError::Disabled | CliError::Empty | CliError::Unsafe) {
+        return true;
+    }
+    let message = error.to_string().to_ascii_lowercase();
+    [
+        "audio input is empty",
+        "failed to encode audio",
+        "invalid audio input",
+        "invalid audio",
+        "unsupported audio input",
+        "audio payload is too large",
+        "recordings up to",
+        "microphone",
+        "audio capture",
+        "input device",
+        "audio device",
+        "recording input",
+    ].iter().any(|needle| message.contains(needle))
+}
+
+fn should_record_failure_cooldown(stage: &Stage, next_available: bool) -> bool {
+    // The primary route must not be skipped unless the failure actually
+    // opened a usable fallback. Fallback links retain their own pause even
+    // when the rest of the chain is exhausted.
+    !matches!(&stage.target, StageTarget::PrimaryCodex) || next_available
+}
+
+fn claim_fallback_notice(target: &StageTarget, already_shown: &mut bool) -> bool {
+    if *already_shown || matches!(target, StageTarget::PrimaryCodex) {
+        return false;
+    }
+    *already_shown = true;
+    true
+}
+
+fn notify_fallback_started(app: &AppHandle, target: &StageTarget, already_shown: &mut bool) {
+    if claim_fallback_notice(target, already_shown) {
+        if let Some(recording_id) = pool::current_recording() {
+            crate::overlay::show_astra_fallback_overlay(app, recording_id);
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn transcribe_codex_chain(
+    client: &reqwest::Client,
+    app: &AppHandle,
+    remote: &RemoteSttSettings,
+    initial_settings: &AppSettings,
+    wav: &[u8],
+    effort: &'static str,
+    fast: bool,
+    prompt: &str,
+    per_request_timeout: Duration,
+    fallback_still_enabled: &(dyn Fn() -> bool + Sync),
+) -> Result<String> {
+    let chain_deadline = fallback_chain_deadline(
+        initial_settings.astra_fallback_chain_timeout_minutes,
+        tokio::time::Instant::now(),
+    );
+    let primary_id = fallback::primary_step_id(initial_settings);
+    let mut stages = vec![Stage {
+        target: StageTarget::PrimaryCodex,
+        initial_key_id: None,
+        step_id: primary_id,
+        cooldown_hours: crate::settings::clamp_astra_fallback_cooldown_hours(
+            initial_settings.astra_codex_fallback_cooldown_hours,
+        ),
+    }];
+    stages.extend(configured_fallback_stages(initial_settings));
+    // A replacement key may belong to a different billing account. Keep only
+    // request-local fingerprints and never use a key added during this chain.
+    if initial_settings.astra_codex_api_fallback {
+        for stage in &mut stages {
+            if let StageTarget::Fallback(route) = &stage.target {
+                stage.initial_key_id = api_fallback_for_route(remote, route)
+                    .map(|(_, _, key)| super::remote_stt_keys::key_id(&key));
+            }
+        }
+    }
+
+    let mut visited = HashSet::new();
+    let mut attempted = Vec::new();
+    let mut fallback_from: Option<FallbackOrigin> = None;
+    let mut last_error: Option<anyhow::Error> = None;
+    let mut fallback_notice_shown = false;
+
+    for (index, stage) in stages.iter().enumerate() {
+        if chain_deadline.is_some_and(|deadline| deadline <= tokio::time::Instant::now()) {
+            break;
+        }
+        if !visited.insert(stage.step_id.clone()) {
+            continue;
+        }
+        let current = crate::settings::get_settings(app);
+        let fallback_enabled = initial_settings.astra_codex_api_fallback
+            && current.astra_codex_api_fallback
+            && fallback_still_enabled();
+        if !stage_is_available(stage, &current, remote, fallback_enabled) {
+            continue;
+        }
+
+        let hours = stage_cooldown_hours(stage, &current);
+        let paused = fallback::remaining_ms(
+            &current,
+            &stage.step_id,
+            hours,
+            chrono::Utc::now().timestamp_millis(),
+        );
+        if let Some(remaining) = paused {
+            let primary = matches!(&stage.target, StageTarget::PrimaryCodex);
+            let another_route_available = any_usable_after(
+                &stages,
+                index,
+                &current,
+                remote,
+                fallback_enabled,
+            );
+            // A paused primary must remain usable when every fallback is
+            // disabled or unavailable. A failed fallback remains paused even
+            // when the rest of the chain is exhausted.
+            if !primary || another_route_available {
+                if let Some(cooldown) = fallback::cooldown_for(&current, &stage.step_id) {
+                    fallback_from = Some(FallbackOrigin {
+                        route: stage_history_id(stage),
+                        reason: cooldown.reason,
+                    });
+                }
+                log::info!(
+                    "Astra fallback cooldown is active for {}; skipping it for about {} seconds.",
+                    stage_label(stage),
+                    remaining / 1_000,
+                );
+                super::remote_stt::record_astra_remote_stt_debug(
+                    app,
+                    remote,
+                    format!(
+                        "Astra {} route is cooling down (about {} seconds remain); skipping it.",
+                        stage_label(stage),
+                        remaining / 1_000,
+                    ),
+                    false,
+                );
+                continue;
+            }
+        }
+
+        let next_available = any_usable_after(
+            &stages,
+            index,
+            &current,
+            remote,
+            fallback_enabled,
+        );
+        let label = stage_label(stage);
+        let route_id = stage_history_id(stage);
+        if stage_deadline(chain_deadline, per_request_timeout, tokio::time::Instant::now()).is_none() {
+            break;
+        }
+        attempted.push(stage_trace_id(stage));
+
+        if matches!(&stage.target, StageTarget::Fallback(AstraFallbackRoute::OpenAi | AstraFallbackRoute::OpenRouter)) {
+            let StageTarget::Fallback(route) = &stage.target else { unreachable!() };
+            let candidate = checked_api_fallback(stage, remote, route);
+            let Some((api_route, api_settings, key)) = confirmed_fallback(candidate, || {
+                let latest = crate::settings::get_settings(app);
+                initial_settings.astra_codex_api_fallback && latest.astra_codex_api_fallback
+                    && stage_enabled(stage, &latest, remote) && fallback_still_enabled()
+            }) else {
+                attempted.pop();
+                continue;
+            };
+            let Some(request_deadline) = stage_deadline(
+                chain_deadline,
+                per_request_timeout,
+                tokio::time::Instant::now(),
+            ) else {
+                attempted.pop();
+                break;
+            };
+            let api_timeout = request_deadline.saturating_duration_since(tokio::time::Instant::now());
+            notify_fallback_started(app, &stage.target, &mut fallback_notice_shown);
+            let origin = fallback_from.take();
+            let result = stage_timeout_at(request_deadline, transcribe_api(
+                client,
+                app,
+                api_route,
+                &route_id,
+                &api_settings,
+                key,
+                wav,
+                effort,
+                fast,
+                prompt,
+                api_timeout,
+                Some(request_deadline),
+                origin,
+                attempted.clone(),
+            ))
+            .await
+            .map_err(|_| anyhow!("Astra through {} timed out.", label))
+            .and_then(|result| result);
+            match result {
+                Ok(text) => {
+                    if fallback_notice_shown {
+                        if let Some(recording_id) = pool::current_recording() {
+                            crate::overlay::clear_astra_fallback_overlay(app, recording_id);
+                        }
+                    }
+                    return Ok(text);
+                }
+                Err(error) => {
+                    let reason = failure_kind(&error.to_string());
+                    let latest = crate::settings::get_settings(app);
+                    let fallback_enabled = initial_settings.astra_codex_api_fallback
+                        && latest.astra_codex_api_fallback
+                        && fallback_still_enabled();
+                    let next_available = any_usable_after(
+                        &stages,
+                        index,
+                        &latest,
+                        remote,
+                        fallback_enabled,
+                    );
+                    if is_input_or_cancel_error(&error, reason) {
+                        return Err(error);
+                    }
+                    let hours = stage_cooldown_hours(stage, &latest);
+                    if let Err(save_error) = fallback::persist_failure(
+                        app,
+                        &stage.step_id,
+                        hours,
+                        reason,
+                        None,
+                    ) {
+                        log::warn!("Could not persist Astra fallback cooldown: {save_error}");
+                    }
+                    if !next_available {
+                        return Err(error);
+                    }
+                    super::remote_stt::record_astra_remote_stt_debug(
+                        app,
+                        remote,
+                        format!("Astra {} route failed (code: {}).", label, safe_error_code(reason)),
+                        true,
+                    );
+                    log::warn!("Astra {} route failed (code: {}); moving to the next configured route.", label, safe_error_code(reason));
+                    fallback_from = Some(FallbackOrigin { route: route_id, reason });
+                    last_error = Some(error);
+                }
+            }
+            continue;
+        }
+
+        let Some(request_deadline) = stage_deadline(
+            chain_deadline,
+            per_request_timeout,
+            tokio::time::Instant::now(),
+        ) else {
+            break;
+        };
+        let mut history = RequestRoute::new(&route_id, &stage_provider(stage));
+        history.attempted_routes = attempted.clone();
+        if let Some(origin) = fallback_from.take() {
+            history.fallback(&origin.route, origin.reason);
+        }
+
+        let fallback_ready = next_available;
+        let request = async {
+            if request_deadline <= tokio::time::Instant::now() {
+                return Err(anyhow!("Astra through {} timed out.", label));
+            }
+            record(history.clone(), Some((app, remote)));
+            match &stage.target {
+                StageTarget::PrimaryCodex => match pool::current_recording() {
+                    Some(recording_id) => {
+                        pool::transcribe_dictation(
+                            recording_id,
+                            wav.to_vec(),
+                            prompt.to_owned(),
+                            effort,
+                            fast,
+                            fallback_ready,
+                        ).await
+                    }
+                    None => codex::transcribe(wav, prompt, effort, fast, fallback_ready).await,
+                },
+                StageTarget::Fallback(AstraFallbackRoute::CodexProfile { profile }) => {
+                    let resolved = crate::managers::subscription_cli::resolve_codex_profile(
+                        &current.post_process_cli.codex,
+                        profile,
+                    ).map_err(super::subscription_cli::codex::TextError)?;
+                    if request_deadline <= tokio::time::Instant::now() {
+                        return Err(anyhow!("Astra through {} timed out.", label));
+                    }
+                    notify_fallback_started(app, &stage.target, &mut fallback_notice_shown);
+                    codex::transcribe_with_profile(&resolved, wav, prompt, effort, fast, fallback_ready).await
+                }
+                StageTarget::Fallback(AstraFallbackRoute::OpenAi | AstraFallbackRoute::OpenRouter) => {
+                    unreachable!("API stages return through the API branch")
+                }
+            }
+        };
+        let result = stage_timeout_at(request_deadline, request)
+            .await
+            .map_err(|_| anyhow!("Astra through {} timed out.", label))
+            .and_then(|result| result);
+
+        match result {
+            Ok(text) => {
+                if fallback_notice_shown {
+                    if let Some(recording_id) = pool::current_recording() {
+                        crate::overlay::clear_astra_fallback_overlay(app, recording_id);
+                    }
+                }
+                return Ok(text);
+            }
+            Err(error) => {
+                let reason = error.downcast_ref::<super::subscription_cli::codex::CodexRateLimitReset>()
+                    .map(|failure| failure.reason)
+                    .or_else(|| error.downcast_ref::<super::subscription_cli::codex::TextError>().map(|failure| failure.0))
+                    .unwrap_or_else(|| failure_kind(&error.to_string()));
+                let mut failed = history;
+                failed.error = Some(reason);
+                record(failed, None);
+
+                let latest = crate::settings::get_settings(app);
+                let fallback_enabled = initial_settings.astra_codex_api_fallback
+                    && latest.astra_codex_api_fallback
+                    && fallback_still_enabled();
+                let next_available = any_usable_after(
+                    &stages,
+                    index,
+                    &latest,
+                    remote,
+                    fallback_enabled,
+                );
+                if is_input_or_cancel_error(&error, reason) {
+                    return Err(error);
+                }
+                let hours = stage_cooldown_hours(stage, &latest);
+                let reset_at_ms = error.downcast_ref::<super::subscription_cli::codex::CodexRateLimitReset>()
+                    .map(|failure| failure.reset_at_ms);
+                if should_record_failure_cooldown(stage, next_available) {
+                    if let Err(save_error) = fallback::persist_failure(
+                        app,
+                        &stage.step_id,
+                        hours,
+                        reason,
+                        reset_at_ms,
+                    ) {
+                        log::warn!("Could not persist Astra fallback cooldown: {save_error}");
+                    }
+                }
+                if !next_available {
+                    return Err(error);
+                }
+                super::remote_stt::record_astra_remote_stt_debug(
+                    app,
+                    remote,
+                    format!("Astra {} route failed (code: {}).", label, safe_error_code(reason)),
+                    true,
+                );
+                log::warn!("Astra {} route failed (code: {}); moving to the next configured route.", label, safe_error_code(reason));
+                fallback_from = Some(FallbackOrigin { route: route_id, reason });
+                last_error = Some(error);
+            }
+        }
+    }
+
+    Err(last_error.unwrap_or_else(|| {
+        if chain_deadline.is_some_and(|deadline| deadline <= tokio::time::Instant::now()) {
+            anyhow!("The Astra fallback chain timed out.")
+        } else {
+            anyhow!("No available Astra fallback route remains.")
+        }
+    }))
+}
+
+// A paid retry requires consent both when Codex starts and when it fails.
+fn confirmed_fallback<T>(
+    candidate: Option<T>,
+    still_enabled: impl FnOnce() -> bool,
+) -> Option<T> {
+    candidate.filter(|_| still_enabled())
+}
+
 /// Settings for the first Astra API route with a saved key: OpenAI, then
 /// OpenRouter. Nothing is looked up unless the fallback is `enabled`.
+#[cfg(test)]
 fn api_fallback_with(
     settings: &RemoteSttSettings,
     enabled: bool,
@@ -254,19 +1053,68 @@ fn api_fallback_with(
     })
 }
 
+fn fallback_key_matches(initial: Option<&str>, key: &str) -> bool {
+    initial.is_some_and(|id| id == super::remote_stt_keys::key_id(key))
+}
+
+fn checked_api_fallback(
+    stage: &Stage,
+    settings: &RemoteSttSettings,
+    route: &AstraFallbackRoute,
+) -> Option<(Route, RemoteSttSettings, String)> {
+    let initial = stage.initial_key_id.as_deref()?;
+    api_fallback_for_route(settings, route)
+        .filter(|(_, _, key)| fallback_key_matches(Some(initial), key))
+}
+
+fn api_fallback_for_route(
+    settings: &RemoteSttSettings,
+    route: &AstraFallbackRoute,
+) -> Option<(Route, RemoteSttSettings, String)> {
+    let (route, preset, base_url, model) = match route {
+        AstraFallbackRoute::OpenAi => (
+            Route::OpenAi,
+            REMOTE_STT_PRESET_OPENAI,
+            REMOTE_STT_OPENAI_BASE_URL,
+            ASTRA_MODEL,
+        ),
+        AstraFallbackRoute::OpenRouter => (
+            Route::OpenRouter,
+            PRESET_OPENROUTER,
+            LLM_OPENROUTER_BASE_URL,
+            ROUTER_ASTRA_MODEL,
+        ),
+        AstraFallbackRoute::CodexProfile { .. } => return None,
+    };
+    let candidate = RemoteSttSettings {
+        provider_preset: preset.to_string(),
+        base_url: base_url.to_string(),
+        model_id: model.to_string(),
+        ..settings.clone()
+    };
+    get_remote_stt_api_key_for_request(&candidate).ok().map(|key| (route, candidate, key.value))
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn transcribe_api(
     client: &reqwest::Client,
+    app_handle: &AppHandle,
     route: Route,
+    history_route: &str,
     settings: &RemoteSttSettings,
+    api_key: String,
     wav: &[u8],
     effort: &str,
     fast: bool,
     prompt: &str,
     deadline: Duration,
-    fallback: Option<CliError>,
+    absolute_deadline: Option<tokio::time::Instant>,
+    fallback: Option<FallbackOrigin>,
+    attempted_routes: Vec<String>,
 ) -> Result<String> {
-    let api_key = get_remote_stt_api_key_for_request(settings)?.value;
+    if absolute_deadline.is_some_and(|deadline| deadline <= tokio::time::Instant::now()) {
+        bail!("The Astra request timed out before it started.");
+    }
     let (url, body, label) = match route {
         Route::OpenAi => (
             format!("{REMOTE_STT_OPENAI_BASE_URL}/responses"),
@@ -279,21 +1127,37 @@ async fn transcribe_api(
             "OpenRouter",
         ),
     };
-    let mut history = RequestRoute::new("api", label);
+    let mut history = RequestRoute::new(history_route, label);
     history.key_name = super::remote_stt_keys::request_key_name(&api_key);
-    if let Some(reason) = fallback { history.fallback("cli_codex", reason); }
-    record(history.clone());
-    let response = client
-        .post(&url)
+    history.attempted_routes = attempted_routes;
+    if let Some(origin) = fallback { history.fallback(&origin.route, origin.reason); }
+    let record_failure = |code| {
+        let mut failed = history.clone();
+        failed.error = Some(code);
+        record(failed, None);
+    };
+    let mut request = client.post(&url);
+    if route == Route::OpenRouter {
+        request = request.headers(crate::llm_client::openrouter_attribution_headers());
+    }
+    let request = request
         .bearer_auth(&api_key)
         .timeout(deadline)
-        .json(&body)
+        .json(&body);
+    record(history.clone(), Some((app_handle, settings)));
+    if absolute_deadline.is_some_and(|deadline| deadline <= tokio::time::Instant::now()) {
+        record_failure(CliError::Timeout);
+        bail!("Astra request to {label} timed out before it started.");
+    }
+    let response = request
         .send()
         .await
         .map_err(|error| {
             let message = if error.is_timeout() {
+                record_failure(CliError::Timeout);
                 format!("Astra request to {label} timed out.")
             } else {
+                record_failure(CliError::ApiFailed);
                 format!("Astra request to {label} failed: {error}")
             };
             anyhow!(redact_remote_stt_api_key(&message, &api_key))
@@ -306,10 +1170,10 @@ async fn transcribe_api(
             .unwrap_or_default();
         let message = parse_provider_error(&body, status);
         if let Some(code) = crate::llm_dispatch::limit_kind(&format!("{status} {}", String::from_utf8_lossy(&body))) {
-            history.error = Some(code);
-            record(history);
+            record_failure(code);
             bail!(crate::llm_dispatch::error_message(label, code));
         }
+        record_failure(CliError::ApiFailed);
         bail!(redact_remote_stt_api_key(
             &format!("{label} Astra error: {message}"),
             &api_key
@@ -318,14 +1182,18 @@ async fn transcribe_api(
 
     let body = read_bounded(response, MAX_RESPONSE_BYTES)
         .await
+        .inspect_err(|_| record_failure(CliError::ApiFailed))
         .map_err(|error| anyhow!(redact_remote_stt_api_key(&error.to_string(), &api_key)))?;
     let json: Value = serde_json::from_slice(&body)
+        .inspect_err(|_| record_failure(CliError::Protocol))
         .map_err(|_| anyhow!("{label} returned an invalid Astra response."))?;
     let parsed = match route {
         Route::OpenAi => parse_openai_response(&json),
         _ => parse_openrouter_response(&json),
     };
-    parsed.map_err(|error| anyhow!(redact_remote_stt_api_key(&error.to_string(), &api_key)))
+    parsed
+        .inspect_err(|_| record_failure(CliError::ApiFailed))
+        .map_err(|error| anyhow!(redact_remote_stt_api_key(&error.to_string(), &api_key)))
 }
 
 async fn read_bounded(mut response: reqwest::Response, max_bytes: usize) -> Result<Vec<u8>> {
@@ -506,6 +1374,70 @@ fn provider_message(error: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings::AstraFallbackStep;
+
+    #[test]
+    fn explicit_fallback_order_is_preserved_and_duplicate_steps_run_once() {
+        let mut app_settings = crate::settings::get_default_settings();
+        app_settings.astra_fallback_chain = Some(vec![
+            AstraFallbackStep { route: AstraFallbackRoute::OpenRouter, cooldown_hours: 5 },
+            AstraFallbackStep { route: AstraFallbackRoute::OpenAi, cooldown_hours: 0 },
+            AstraFallbackStep { route: AstraFallbackRoute::OpenRouter, cooldown_hours: 2 },
+        ]);
+        let stages = configured_fallback_stages(&app_settings);
+        let kinds = stages.iter().map(stage_kind).collect::<Vec<_>>();
+        assert_eq!(kinds, ["open_router", "open_ai"]);
+        assert_eq!(stages[0].cooldown_hours, 5);
+    }
+
+    #[test]
+    fn missing_fallback_chain_never_creates_an_implicit_api_route() {
+        let mut app_settings = crate::settings::get_default_settings();
+        app_settings.astra_fallback_chain = None;
+        app_settings.astra_codex_api_fallback = true;
+        assert!(configured_fallback_stages(&app_settings).is_empty());
+    }
+
+    #[test]
+    fn cancellation_and_local_audio_errors_do_not_start_a_cascade() {
+        assert!(is_input_or_cancel_error(&anyhow!("Cancelled"), CliError::Cancelled));
+        assert!(is_input_or_cancel_error(&anyhow!("Audio input is empty"), CliError::Protocol));
+        assert!(is_input_or_cancel_error(&anyhow!("Failed to encode audio"), CliError::Protocol));
+        assert!(!is_input_or_cancel_error(&anyhow!("Codex timed out"), CliError::Timeout));
+    }
+
+    #[test]
+    fn only_a_real_fallback_transition_pauses_the_primary_but_failed_links_pause() {
+        let primary = Stage {
+            target: StageTarget::PrimaryCodex,
+            initial_key_id: None,
+            step_id: "primary".into(),
+            cooldown_hours: 5,
+        };
+        let fallback = Stage {
+            target: StageTarget::Fallback(AstraFallbackRoute::OpenAi),
+            initial_key_id: None,
+            step_id: "api-openai".into(),
+            cooldown_hours: 5,
+        };
+        assert!(!should_record_failure_cooldown(&primary, false));
+        assert!(should_record_failure_cooldown(&primary, true));
+        assert!(should_record_failure_cooldown(&fallback, false));
+    }
+
+    #[test]
+    fn fallback_notice_is_claimed_once_when_a_backup_route_starts() {
+        let primary = StageTarget::PrimaryCodex;
+        let codex_backup = StageTarget::Fallback(AstraFallbackRoute::CodexProfile {
+            profile: "backup".into(),
+        });
+        let api_backup = StageTarget::Fallback(AstraFallbackRoute::OpenAi);
+        let mut shown = false;
+
+        assert!(!claim_fallback_notice(&primary, &mut shown));
+        assert!(claim_fallback_notice(&codex_backup, &mut shown));
+        assert!(!claim_fallback_notice(&api_backup, &mut shown));
+    }
 
     fn settings(preset: &str, model: &str) -> RemoteSttSettings {
         RemoteSttSettings {
@@ -560,6 +1492,61 @@ mod tests {
         let over = vec![0.0f32; MAX_AUDIO_SECS * SAMPLE_RATE + 1];
         assert!(validate_duration(&over).is_err());
         assert_eq!(request_timeout(SAMPLE_RATE * 30), Duration::from_secs(BASE_TIMEOUT_SECS + 30));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn codex_attempts_can_each_consume_a_fresh_recording_deadline() {
+        let stage_budget = request_timeout(SAMPLE_RATE * 30);
+        let started = tokio::time::Instant::now();
+        for _ in 0..13 {
+            let deadline = stage_deadline(None, stage_budget, tokio::time::Instant::now()).unwrap();
+            let result = stage_timeout_at(deadline, async {
+                tokio::time::sleep(stage_budget + Duration::from_secs(1)).await;
+                Ok::<(), anyhow::Error>(())
+            }).await;
+            assert!(result.is_err(), "one stage timed out at its own deadline");
+        }
+        assert_eq!(started.elapsed(), stage_budget * 13);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn configured_chain_deadline_is_shared_and_prevents_late_stages() {
+        let started = tokio::time::Instant::now();
+        let chain_deadline = fallback_chain_deadline(Some(2), started).unwrap();
+        let first = stage_deadline(
+            Some(chain_deadline),
+            Duration::from_secs(75),
+            tokio::time::Instant::now(),
+        ).unwrap();
+        assert_eq!(first, started + Duration::from_secs(75));
+
+        tokio::time::advance(Duration::from_secs(90)).await;
+        let second = stage_deadline(
+            Some(chain_deadline),
+            Duration::from_secs(75),
+            tokio::time::Instant::now(),
+        ).unwrap();
+        assert_eq!(second, chain_deadline);
+
+        tokio::time::advance(Duration::from_secs(30)).await;
+        assert!(stage_deadline(
+            Some(chain_deadline),
+            Duration::from_secs(75),
+            tokio::time::Instant::now(),
+        ).is_none());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn missing_or_zero_chain_timeout_keeps_per_request_deadlines() {
+        let started = tokio::time::Instant::now();
+        assert_eq!(fallback_chain_deadline(None, started), None);
+        assert_eq!(fallback_chain_deadline(Some(0), started), None);
+        tokio::time::advance(Duration::from_secs(90)).await;
+        let budget = Duration::from_secs(45);
+        assert_eq!(
+            stage_deadline(None, budget, tokio::time::Instant::now()),
+            Some(tokio::time::Instant::now() + budget),
+        );
     }
 
     #[test]
@@ -692,7 +1679,7 @@ mod tests {
     #[tokio::test]
     async fn concurrent_astra_history_is_request_local() {
         let run = |label: &'static str| capture_history(async move {
-            record(RequestRoute::new("api", label));
+            record(RequestRoute::new("api", label), None);
             tokio::task::yield_now().await;
             history_route().unwrap().provider
         });
@@ -700,6 +1687,24 @@ mod tests {
         assert_eq!(a, "OpenAI");
         assert_eq!(b, "OpenRouter");
         assert!(history_route().is_none());
+    }
+
+    #[test]
+    fn paid_retry_rejects_replaced_or_newly_added_credentials() {
+        let initial = super::super::remote_stt_keys::key_id("original");
+        assert!(fallback_key_matches(Some(&initial), "original"));
+        assert!(!fallback_key_matches(Some(&initial), "replacement"));
+        assert!(!fallback_key_matches(None, "new"));
+    }
+
+    #[test]
+    fn paid_retry_requires_initial_and_current_consent() {
+        let original = settings("codex", ASTRA_MODEL);
+        for (initial, current) in [(true, false), (false, true), (true, true), (false, false)] {
+            let candidate = api_fallback_with(&original, initial, |_| true);
+            let retry = confirmed_fallback(candidate, || current);
+            assert_eq!(retry.is_some(), initial && current);
+        }
     }
 
     #[test]

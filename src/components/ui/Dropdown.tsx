@@ -40,7 +40,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
   selectedValue,
   onSelect,
   className = "",
-  placeholder = "Select an option...",
+  placeholder,
   disabled = false,
   onRefresh,
   ariaLabel,
@@ -261,7 +261,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
         disabled={disabled}
       >
         <span className="min-w-0 truncate">
-          {selectedOption?.label || placeholder}
+          {selectedOption?.label || (placeholder ?? t("interfaceDefaults.choose"))}
         </span>
         <svg
           aria-hidden="true"

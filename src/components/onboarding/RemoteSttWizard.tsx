@@ -9,6 +9,7 @@ import { Input } from "../ui/Input";
 import { Select, type SelectOption } from "../ui/Select";
 import { useSettings } from "../../hooks/useSettings";
 import {
+  customSttUrlError,
   remoteSttKeyDraftContext,
   remoteSttKeyDraftMatches,
   remoteSttKeyDraftSaveArgs,
@@ -68,8 +69,6 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
   const { t } = useTranslation();
   const {
     settings,
-    updateRemoteSttBaseUrl,
-    updateRemoteSttModelId,
     setTranscriptionProvider,
   } = useSettings();
 
@@ -97,6 +96,8 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
   const [apiKeyClearedByContextChange, setApiKeyClearedByContextChange] =
     useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const exitDisabled = skipDisabled || isSaving;
   const [connectionStatus, setConnectionStatus] = useState<
     "idle" | "testing" | "success" | "error"
   >("idle");
@@ -150,8 +151,12 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
   const isElevenLabs = engine === "elevenlabs";
   const savesApiKeyWithoutTest = isSoniox || isDeepgram || isElevenLabs;
   const isCustomRemotePreset = remotePreset === "custom";
-  const hasRequiredRemoteUrl =
-    isSoniox || isDeepgram || !isCustomRemotePreset || baseUrl.trim().length > 0;
+  const urlError = engine === "openai" && isCustomRemotePreset
+    ? customSttUrlError(baseUrl, allowInsecureHttp)
+    : null;
+  const canSave =
+    !skipDisabled && !showMoreProviders && apiKey.trim().length > 0 &&
+    !urlError && (isSoniox || isDeepgram || modelId.trim().length > 0);
 
   useEffect(() => {
     if (!apiKeyContext || isSoniox || isDeepgram) {
@@ -222,50 +227,38 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
     }
   };
 
-  const saveWizardKey = (context: { providerPreset: string; baseUrl: string }) =>
-    invoke("remote_stt_set_api_key", {
+  const saveWizardDraft = () => {
+    const keyContext = isSoniox || isDeepgram
+      ? { providerPreset: isSoniox ? "soniox" : "deepgram", baseUrl: "" }
+      : apiKeySaveArgsOrError();
+    return invoke("remote_stt_save_wizard", {
+      providerPreset: keyContext.providerPreset,
+      baseUrl: keyContext.baseUrl,
+      modelId: modelId.trim(),
+      allowInsecureHttp,
       apiKey: apiKey.trim(),
       keyName: keyName.trim() || null,
-      providerPreset: context.providerPreset,
-      baseUrl: context.baseUrl,
     });
+  };
 
   const handleSaveAndTest = async () => {
-    if (!apiKey.trim()) return;
-    if (!isSoniox && !isDeepgram && !baseUrl.trim()) return;
+    if (!canSave || isLoading) return;
 
     setIsLoading(true);
+    setIsSaving(true);
     setConnectionStatus("testing");
     setConnectionMessage(null);
 
     try {
       if (isSoniox || isDeepgram) {
-        await saveWizardKey({ providerPreset: isSoniox ? "soniox" : "deepgram", baseUrl: "" });
+        await saveWizardDraft();
         setConnectionStatus("success");
         setConnectionMessage(
           t("onboarding.remoteSttWizard.apiKeySaved", "API key saved."),
         );
       } else {
-        await invoke("change_remote_stt_provider_preset_setting", {
-          preset: remotePreset,
-        });
-        if (!isGemini && !isElevenLabs) {
-          await invoke("change_remote_stt_allow_insecure_http_setting", {
-            enabled: allowInsecureHttp,
-          });
-        }
-
         const keyContext = apiKeySaveArgsOrError();
-
-        if (isCustomRemotePreset) {
-          await updateRemoteSttBaseUrl(baseUrl.trim());
-        }
-
-        // Save model ID
-        await updateRemoteSttModelId(modelId.trim());
-
-        // Save API key for the provider and server it was typed for.
-        await saveWizardKey(keyContext);
+        await saveWizardDraft();
 
         if (isElevenLabs) {
           setConnectionStatus("success");
@@ -275,6 +268,8 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
         } else {
           // Test OpenAI-compatible and Gemini connections. ElevenLabs does not
           // expose a lightweight connection test in the wizard, so its key is saved only.
+          // The remaining network check is read-only. Allow leaving while it runs.
+          setIsSaving(false);
           const testResult = await commands.remoteSttTestConnection(
             keyContext.providerPreset,
             baseUrl.trim(),
@@ -299,53 +294,31 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
       setConnectionMessage(String(error));
       toast.error(String(error));
     } finally {
+      setIsSaving(false);
       setIsLoading(false);
     }
   };
 
   const handleFinish = async () => {
-    if (!hasRequiredRemoteUrl) {
-      const message = t(
-        "onboarding.remoteSttWizard.baseUrlRequired",
-        "Enter a base URL before finishing setup.",
-      );
-      setConnectionStatus("error");
-      setConnectionMessage(message);
-      toast.error(message);
-      return;
-    }
+    if (!canSave || isLoading) return;
 
+    setIsSaving(true);
+    setIsLoading(true);
     // If not tested yet, save settings first
     if (connectionStatus !== "success" && apiKey.trim()) {
-      setIsLoading(true);
       try {
         if (isSoniox || isDeepgram) {
-          await saveWizardKey({ providerPreset: isSoniox ? "soniox" : "deepgram", baseUrl: "" });
+          await saveWizardDraft();
         } else if (baseUrl.trim() || !isCustomRemotePreset) {
-          const keyContext = apiKeySaveArgsOrError();
-          await invoke("change_remote_stt_provider_preset_setting", {
-            preset: remotePreset,
-          });
-          if (!isGemini && !isElevenLabs) {
-            await invoke("change_remote_stt_allow_insecure_http_setting", {
-              enabled: allowInsecureHttp,
-            });
-          }
-          if (isCustomRemotePreset) {
-            await updateRemoteSttBaseUrl(baseUrl.trim());
-          }
-          // Save model ID
-          await updateRemoteSttModelId(modelId.trim());
-          // Save API key for the provider and server it was typed for.
-          await saveWizardKey(keyContext);
+          await saveWizardDraft();
         }
       } catch (error) {
         toast.error(String(error));
         setConnectionStatus("error");
         setConnectionMessage(String(error));
-        return;
-      } finally {
+        setIsSaving(false);
         setIsLoading(false);
+        return;
       }
     }
 
@@ -361,31 +334,35 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
     } catch (error) {
       toast.error(String(error));
       return;
+    } finally {
+      setIsSaving(false);
+      setIsLoading(false);
     }
 
     onComplete();
   };
 
-  const canTest =
-    !showMoreProviders && apiKey.trim().length > 0 && hasRequiredRemoteUrl;
-  const canFinish =
-    !showMoreProviders && apiKey.trim().length > 0 && hasRequiredRemoteUrl;
-
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto py-4"
-      onClick={onClose}
+      onClick={exitDisabled ? undefined : onClose}
     >
       {/* Backdrop */}
       <div className="fixed inset-0 bg-black/50" />
 
       {/* Modal */}
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="remote-wizard-title"
         className="relative z-10 w-full max-w-lg mx-4 my-auto bg-gradient-to-br from-[#1e1e1e] via-[#222222] to-[#1a1a1a] border border-purple-500/30 rounded-2xl shadow-2xl animate-in fade-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Close button */}
         <button
+          autoFocus
+          aria-label={t("common.close")}
+          disabled={exitDisabled}
           onClick={onClose}
           className="absolute top-4 right-4 p-1.5 rounded-md text-text/60 hover:text-text hover:bg-mid-gray/20 transition-colors"
         >
@@ -399,7 +376,7 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
               <Cloud className="w-6 h-6 text-purple-400" />
             </div>
             <div>
-              <h2 className="text-xl font-semibold text-text">
+              <h2 id="remote-wizard-title" className="text-xl font-semibold text-text">
                 {t("onboarding.remoteSttWizard.title")}
               </h2>
               <p className="text-sm text-mid-gray mt-0.5">
@@ -441,13 +418,13 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
                 <ExternalLink className="w-3 h-3" />
               </a>
             </p>
-            {onOpenModels && (
+            {onOpenModels && !showMoreProviders && (
               <p className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-3 py-2 text-xs text-yellow-400">
                 {t("onboarding.remoteSttWizard.moreProvidersHint")}{" "}
                 <button
                   type="button"
                   onClick={onOpenModels}
-                  disabled={skipDisabled}
+                  disabled={exitDisabled}
                   className="inline-flex items-center gap-1 font-medium text-cyan-300 hover:text-cyan-200 hover:underline underline-offset-4 transition-colors disabled:cursor-wait disabled:opacity-60"
                 >
                   {t("onboarding.remoteSttWizard.moreProvidersLink")}
@@ -485,6 +462,15 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
                   )}
                 </li>
               </ol>
+              <button
+                type="button"
+                onClick={onOpenModels}
+                disabled={exitDisabled}
+                className="inline-flex items-center gap-1 font-medium text-cyan-300 hover:underline disabled:opacity-60"
+              >
+                {t("onboarding.remoteSttWizard.moreProvidersLink")}
+                <ArrowRight className="w-3 h-3" aria-hidden="true" />
+              </button>
             </div>
           ) : (
           <>
@@ -583,18 +569,22 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
           ) : (
             <>
               <div className="p-4 bg-purple-500/10 border border-purple-500/30 rounded-xl text-sm space-y-2">
-                <p className="text-text/90">
-                  {t("onboarding.remoteSttWizard.recommendation")}
-                </p>
+                {remotePreset === "groq" && (
+                  <p className="text-text/90">
+                    {t("onboarding.remoteSttWizard.recommendation")}
+                  </p>
+                )}
+                {!isCustomRemotePreset && (
                 <a
-                  href="https://console.groq.com"
+                  href={remotePreset === "openai" ? "https://platform.openai.com/api-keys" : "https://console.groq.com"}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 text-purple-400 hover:text-purple-300 font-medium transition-colors"
                 >
-                  console.groq.com
+                  {remotePreset === "openai" ? "platform.openai.com" : "console.groq.com"}
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
+                )}
                 <p className="text-text/60 text-xs">
                   {t("onboarding.remoteSttWizard.freeTier")}
                 </p>
@@ -768,11 +758,14 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
 
               {/* Base URL input */}
               <div className="space-y-2">
-                <label className="text-sm font-medium text-text/80">
+                <label htmlFor="wizard-base-url" className="text-sm font-medium text-text/80">
                   {t("onboarding.remoteSttWizard.baseUrl.label")}
                 </label>
                 <Input
+                  id="wizard-base-url"
                   type="text"
+                  aria-invalid={Boolean(urlError)}
+                  aria-describedby="wizard-base-url-hint"
                   value={baseUrl}
                   onChange={(e) => {
                     const nextValue = e.target.value;
@@ -785,12 +778,12 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
                       setConnectionMessage,
                     );
                   }}
-                  placeholder={REMOTE_STT_PRESETS.groq.baseUrl}
+                  placeholder="https://…"
                   disabled={isLoading}
                   readOnly={!isCustomRemotePreset}
                 />
-                <p className="text-xs text-mid-gray">
-                  {t("onboarding.remoteSttWizard.baseUrl.hint")}
+                <p id="wizard-base-url-hint" className={urlError ? "text-xs text-amber-300" : "text-xs text-mid-gray"}>
+                  {urlError ? t("onboarding.remoteSttWizard." + urlError) : t("onboarding.remoteSttWizard.baseUrl.hint")}
                 </p>
               </div>
 
@@ -824,12 +817,15 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
 
               {/* Model ID input */}
               <div className="space-y-2">
-                <label className="text-sm font-medium text-text/80">
+                <label htmlFor="wizard-model-id" className="text-sm font-medium text-text/80">
                   {t("onboarding.remoteSttWizard.modelId.label")}
                 </label>
                 <Input
+                  id="wizard-model-id"
                   type="text"
                   value={modelId}
+                  required
+                  aria-invalid={!modelId.trim()}
                   onChange={(e) => {
                     const nextValue = e.target.value;
                     setModelId(nextValue);
@@ -841,7 +837,7 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
                       setConnectionMessage,
                     );
                   }}
-                  placeholder={REMOTE_STT_PRESETS.groq.defaultModel}
+                  placeholder={isCustomRemotePreset ? undefined : REMOTE_STT_PRESETS[remotePreset].defaultModel}
                   disabled={isLoading}
                 />
                 <p className="text-xs text-mid-gray">
@@ -867,10 +863,11 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
           </label>
           {/* API Key input */}
           <div className="space-y-2">
-            <label className="text-sm font-medium text-text/80">
+            <label htmlFor="wizard-api-key" className="text-sm font-medium text-text/80">
               {t("onboarding.remoteSttWizard.apiKey.label")}
             </label>
             <Input
+              id="wizard-api-key"
               type="password"
               value={apiKey}
               onChange={(e) => {
@@ -901,7 +898,9 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
                             "onboarding.remoteSttWizard.geminiApiKeyPlaceholder",
                             "Paste your Vercel AI Gateway API key",
                           )
-                        : "sk-..."
+                        : isSoniox || isCustomRemotePreset
+                          ? t("onboarding.remoteSttWizard.apiKey.label")
+                          : remotePreset === "groq" ? "gsk_..." : "sk-..."
               }
               disabled={isLoading}
             />
@@ -940,11 +939,12 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
         </div>
 
         {/* Actions */}
-        <div className="p-6 pt-4 border-t border-mid-gray/20 flex items-center justify-between gap-3">
+        {!showMoreProviders && (
+        <div className="p-6 pt-4 border-t border-mid-gray/20 flex flex-wrap items-center justify-between gap-3">
           <Button
             variant="secondary"
             onClick={handleSaveAndTest}
-            disabled={!canTest || isLoading}
+            disabled={!canSave || isLoading}
           >
             {connectionStatus === "testing"
               ? savesApiKeyWithoutTest
@@ -961,11 +961,12 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
           <Button
             variant="primary"
             onClick={handleFinish}
-            disabled={!canFinish || isLoading}
+            disabled={!canSave || isLoading}
           >
             {t("onboarding.remoteSttWizard.finishConfig")}
           </Button>
         </div>
+        )}
 
         {/* Escape hatch: same action as the wizard-level skip button */}
         {onSkipWizard && (
@@ -973,7 +974,7 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
             <button
               type="button"
               onClick={onSkipWizard}
-              disabled={skipDisabled}
+              disabled={exitDisabled}
               className="inline-flex items-center gap-1.5 text-sm font-medium text-mid-gray underline-offset-4 transition-colors hover:text-text hover:underline disabled:cursor-wait disabled:opacity-60"
             >
               {t("onboarding.skipWizard", "Skip wizard and open main menu")}

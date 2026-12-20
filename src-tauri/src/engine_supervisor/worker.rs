@@ -292,7 +292,7 @@ fn load(
         DeviceSelector::Key(key) => {
             let found = transcribe_cpp::devices().into_iter().find(|d| {
                 let info = DeviceInfo::from_device(d);
-                info.is_gpu() && info.key == key
+                info.is_gpu() && info.matches_persisted_key(&key)
             });
             if found.is_none() {
                 warn!(
@@ -339,6 +339,7 @@ fn load(
             .as_ref()
             .map(|d| d.label().to_string())
             .unwrap_or_else(|| "unknown".to_string()),
+        device_uuid: bound.as_ref().and_then(|d| d.device_uuid.clone()),
         capabilities: model
             .capabilities()
             .map_err(|e| format!("Failed to read model capabilities: {e}"))?,

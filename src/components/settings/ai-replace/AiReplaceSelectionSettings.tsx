@@ -1,10 +1,21 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronDown, RotateCcw } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  ChevronDown,
+  Loader2,
+  RotateCcw,
+} from "lucide-react";
+import { type as getOsType } from "@tauri-apps/plugin-os";
 import { useSettings } from "../../../hooks/useSettings";
 import { usePersistedSettingText } from "../../../hooks/usePersistedSettingText";
 import type { StringSettingKey } from "../../../hooks/usePersistedSettingText";
 import { useSettingsStore } from "../../../stores/settingsStore";
+import { navigateToSettingsAnchor } from "@/lib/anchorNavigation";
+import { getShortcutAnchorId } from "@/lib/shortcutAnchors";
+import { formatKeyCombination, type OSType } from "@/lib/utils/keyboard";
 import { HandyShortcut } from "../HandyShortcut";
 import { Input } from "../../ui/Input";
 import { SettingContainer } from "../../ui/SettingContainer";
@@ -15,9 +26,36 @@ import { TellMeMore } from "../../ui/TellMeMore";
 import { Collapse } from "../../ui/Collapse";
 import { LlmConfigSection } from "../PostProcessingSettingsApi/LlmConfigSection";
 import { useAiReplaceProviderState } from "../post-processing/useAiReplaceProviderState";
+import {
+  getLlmBlockerActionLabel,
+  getLlmBlockerMessage,
+  openInheritedPostProcessTarget,
+  useLlmFeatureReadiness,
+} from "../post-processing/useInheritedPostProcessStatus";
 
 const AI_REPLACE_QUICK_TAP_THRESHOLD_MIN = 100;
 const AI_REPLACE_QUICK_TAP_THRESHOLD_MAX = 2000;
+
+const AI_REPLACE_OWN_LLM_ANCHORS = {
+  provider: "ai_replace-llm-provider",
+  baseUrl: "ai_replace-llm-base-url",
+  apiKey: "ai_replace-llm-api-key",
+  model: "ai_replace-llm-model",
+  fallback: "settings-ai-replace-api",
+};
+
+const detectOsType = (): OSType => {
+  try {
+    const detected = getOsType();
+    return detected === "macos" ||
+      detected === "windows" ||
+      detected === "linux"
+      ? detected
+      : "unknown";
+  } catch {
+    return "unknown";
+  }
+};
 
 const Var: React.FC<{ name: string; desc: string; dim?: boolean }> = ({ name, desc, dim }) => (
   <div className="flex gap-3 items-baseline">
@@ -158,9 +196,186 @@ export const AiReplaceSelectionSettings: React.FC = () => {
   const { t } = useTranslation();
   const { settings, getSetting, updateSetting, isUpdating } = useSettings();
   const aiReplaceState = useAiReplaceProviderState();
+  const osType = useMemo(detectOsType, []);
+
+  const rawShortcut =
+    settings?.bindings?.ai_replace_selection?.current_binding?.trim() ?? "";
+  const shortcutLabel = rawShortcut
+    ? formatKeyCombination(rawShortcut, osType)
+    : "";
+  const hasShortcut = Boolean(rawShortcut);
+
+  const llmReadiness = useLlmFeatureReadiness({
+    feature: "ai_replace",
+    useSameAsPostProcess: aiReplaceState.useSameAsPostProcess,
+    inheritedStatus: aiReplaceState.inheritedPostProcessStatus,
+    selectedProvider: aiReplaceState.selectedProvider,
+    apiKey: aiReplaceState.apiKey,
+    baseUrl: aiReplaceState.baseUrl,
+    model: aiReplaceState.model,
+    isApiKeyUpdating: aiReplaceState.isApiKeyUpdating,
+    ownAnchors: AI_REPLACE_OWN_LLM_ANCHORS,
+  });
+
+  const scrollToLocalAnchor = (targetId: string, fallbackId?: string) => {
+    navigateToSettingsAnchor({
+      activateSection: () => {},
+      targetId,
+      fallbackId,
+      block: "center",
+      updateHash: false,
+    });
+  };
+
+  const handleOpenLlmTarget = () => {
+    if (llmReadiness.targetSection) {
+      openInheritedPostProcessTarget({
+        targetSection: llmReadiness.targetSection,
+        targetAnchorId: llmReadiness.targetAnchorId,
+        fallbackAnchorId: llmReadiness.fallbackAnchorId,
+      });
+      return;
+    }
+    scrollToLocalAnchor(
+      llmReadiness.targetAnchorId,
+      llmReadiness.fallbackAnchorId,
+    );
+  };
+
+  const isReady = hasShortcut && llmReadiness.isReady;
+  const isCheckingOnly =
+    hasShortcut && !llmReadiness.isReady && llmReadiness.isChecking;
+  const hasLlmBlocker = !llmReadiness.isReady && !llmReadiness.isChecking;
+
+  const readySummary = llmReadiness.modelLabel
+    ? t("settings.aiReplace.statusBanner.readyWithModel", {
+        shortcut: shortcutLabel,
+        provider: llmReadiness.providerLabel,
+        model: llmReadiness.modelLabel,
+        defaultValue:
+          "Press {{shortcut}} on selected text to send it to {{provider}} ({{model}}).",
+      })
+    : t("settings.aiReplace.statusBanner.readyWithoutModel", {
+        shortcut: shortcutLabel,
+        provider: llmReadiness.providerLabel,
+        defaultValue:
+          "Press {{shortcut}} on selected text to send it to {{provider}}.",
+      });
+
+  const checkingMessage =
+    llmReadiness.reason === "cli_checking"
+      ? getLlmBlockerMessage(t, llmReadiness)
+      : t("settings.postProcessing.api.inherited.blockers.checkingLlm", {
+          defaultValue: "Checking LLM configuration…",
+        });
 
   return (
     <div className="max-w-3xl w-full mx-auto space-y-8 pb-12">
+      {/* Dynamic Readiness Status Banner */}
+      <div
+        role="status"
+        className={`rounded-lg border px-4 py-3 text-sm ${
+          isReady
+            ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-100"
+            : isCheckingOnly
+              ? "border-mid-gray/30 bg-mid-gray/10 text-text/80"
+              : "border-amber-500/30 bg-amber-500/10 text-amber-100"
+        }`}
+      >
+        <div className="flex items-start gap-3">
+          {isReady ? (
+            <CheckCircle2
+              className="w-4 h-4 mt-0.5 shrink-0 text-emerald-300"
+              aria-hidden="true"
+            />
+          ) : isCheckingOnly ? (
+            <Loader2
+              className="w-4 h-4 mt-0.5 shrink-0 animate-spin text-text/70"
+              aria-hidden="true"
+            />
+          ) : (
+            <AlertTriangle
+              className="w-4 h-4 mt-0.5 shrink-0 text-amber-300"
+              aria-hidden="true"
+            />
+          )}
+
+          <div className="min-w-0 flex-1 space-y-2">
+            <div className="font-semibold">
+              {isReady
+                ? t("settings.aiReplace.statusBanner.readyTitle", {
+                    defaultValue: "Ready",
+                  })
+                : isCheckingOnly
+                  ? t("settings.aiReplace.statusBanner.checkingTitle", {
+                      defaultValue: "Checking status",
+                    })
+                  : t("settings.aiReplace.statusBanner.blockedTitle", {
+                      defaultValue: "Setup needed",
+                    })}
+            </div>
+
+            {isReady ? (
+              <p className="text-xs text-emerald-100/90 leading-relaxed">
+                {readySummary}
+              </p>
+            ) : isCheckingOnly ? (
+              <p className="text-xs text-text/70 leading-relaxed">
+                {checkingMessage}
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {!hasShortcut && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-amber-100/90">
+                    <span>
+                      {t("settings.aiReplace.statusBanner.missingShortcut", {
+                        defaultValue:
+                          "No shortcut is assigned for AI Replace.",
+                      })}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        scrollToLocalAnchor(
+                          getShortcutAnchorId("ai_replace_selection"),
+                        )
+                      }
+                      className="inline-flex items-center gap-1 rounded border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-xs font-medium text-amber-200 hover:bg-amber-500/25 hover:text-white transition-colors cursor-pointer shrink-0"
+                    >
+                      <span>
+                        {t("settings.aiReplace.statusBanner.assignShortcut", {
+                          defaultValue: "Assign shortcut",
+                        })}
+                      </span>
+                      <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
+
+                {hasLlmBlocker && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-amber-100/90">
+                    <span>{getLlmBlockerMessage(t, llmReadiness)}</span>
+                    <button
+                      type="button"
+                      onClick={handleOpenLlmTarget}
+                      className="inline-flex items-center gap-1 rounded border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-xs font-medium text-amber-200 hover:bg-amber-500/25 hover:text-white transition-colors cursor-pointer shrink-0"
+                    >
+                      <span>{getLlmBlockerActionLabel(t, llmReadiness)}</span>
+                      <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
+
+                {!hasShortcut && llmReadiness.isChecking && (
+                  <p className="text-xs text-amber-100/75 leading-relaxed">
+                    {checkingMessage}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
 
       {/* Help Banner */}
       <TellMeMore title={t("settings.aiReplace.help.title")}>

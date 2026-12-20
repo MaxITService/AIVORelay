@@ -1,3 +1,4 @@
+import { t as uiText } from "i18next";
 import React, { useEffect, useMemo, useState } from "react";
 import "./RecordingOverlayPreview.css";
 import {
@@ -502,8 +503,8 @@ export const RecordingOverlayPreview: React.FC<RecordingOverlayPreviewProps> = (
                     textShadow: "0 0 10px rgba(114, 242, 154, 0.35)",
                   }}>
                     {decapIndicatorMode === "custom"
-                      ? decapIndicatorCustomText.trim() || "Decapitalization"
-                      : "Decapitalization"}
+                      ? decapIndicatorCustomText.trim() || uiText("uiText.Decapitalization_0a17aed")
+                      : uiText("uiText.Decapitalization_0a17aed")}
                   </span>
                 )}
               </div>
@@ -576,7 +577,7 @@ export const RecordingOverlayPreview: React.FC<RecordingOverlayPreviewProps> = (
               }}
             >
               {state === "arming" && (
-                <div className="recording-overlay-preview-arming" aria-label="Starting capture">
+                <div className="recording-overlay-preview-arming" aria-label={uiText("uiText.Starting_capture_30864b4")}>
                   {Array.from({ length: effectiveBarCount }, (_, index) => (
                     <span key={index} style={{
                       width: `${effectiveBarWidth}px`,
@@ -626,15 +627,15 @@ export const RecordingOverlayPreview: React.FC<RecordingOverlayPreviewProps> = (
                 />
               )}
               {state === "transcribing" && (
-                <div className="text-xs" style={{ color: "var(--recording-overlay-ink, #fff)" }}>Transcribing...</div>
+                <div className="text-xs" style={{ color: "var(--recording-overlay-ink, #fff)" }}>{uiText("uiText.Transcribing_caa45a0")}</div>
               )}
               {state === "error" && (
                 <div className="min-w-0">
                   <div className="text-xs font-semibold text-[#ffb3b3]">
-                    Transcription failed
+                    {uiText("uiText.Transcription_failed_377e306")}
                   </div>
                   <div className="text-[10px] leading-[1.15] text-[#ffd5d5]">
-                    Check your provider settings and try again.
+                    {uiText("uiText.Check_your_provider_settings_and_2f6a1f9")}
                   </div>
                 </div>
               )}

@@ -1,3 +1,5 @@
+import { shortcutMessage } from "@/lib/utils/shortcutEngineErrorToast";
+import { sessionToast as toast } from "@/lib/sessionToast";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { ToggleSwitch } from "../ui/ToggleSwitch";
@@ -18,7 +20,7 @@ export const PushToTalk: React.FC<PushToTalkProps> = React.memo(
     return (
       <ToggleSwitch
         checked={pttEnabled}
-        onChange={(enabled) => updateSetting("push_to_talk", enabled)}
+        onChange={(enabled) => updateSetting("push_to_talk", enabled, { throwOnError: true }).catch(error => { toast.error(shortcutMessage(error, t)); })}
         isUpdating={isUpdating("push_to_talk")}
         label={t("settings.general.pushToTalk.label")}
         description={t("settings.general.pushToTalk.description")}

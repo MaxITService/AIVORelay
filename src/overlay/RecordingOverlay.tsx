@@ -1,3 +1,4 @@
+import { t as uiText } from "i18next";
 import { useRecordingModelLoading } from "../hooks/useRecordingModelLoading";
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
@@ -59,6 +60,7 @@ import {
   ExtendedOverlayState,
   fallbackCodeFromCategory,
   isExtendedPayload,
+  shouldShowCancelControl,
 } from "./plus_overlay_states";
 import type {
   GeminiLiveCompletionVariant,
@@ -196,6 +198,98 @@ type OverlayErrorCopy = {
   hint: React.ReactNode;
 };
 
+type OverlaySettingsTarget = {
+  section: string;
+  targetId?: string | null;
+  readyId?: string | null;
+  fallbackId?: string | null;
+};
+
+const STT_API_SETTINGS_TARGET: OverlaySettingsTarget = {
+  section: "models",
+  targetId: "settings-api-keys",
+  readyId: "settings-section-models",
+  fallbackId: "settings-section-models",
+};
+
+const POST_PROCESSING_API_SETTINGS_TARGET: OverlaySettingsTarget = {
+  section: "postprocessing",
+  targetId: "settings-postprocess-api",
+  readyId: "settings-section-postprocessing",
+  fallbackId: "settings-section-postprocessing",
+};
+
+const AI_REPLACE_API_SETTINGS_TARGET: OverlaySettingsTarget = {
+  section: "aiReplace",
+  targetId: "settings-ai-replace-api",
+  readyId: "settings-section-aiReplace",
+  fallbackId: "settings-section-aiReplace",
+};
+
+const BROWSER_CONNECTOR_SETTINGS_TARGET: OverlaySettingsTarget = {
+  section: "browserConnector",
+  targetId: "settings-connector-status",
+  readyId: "settings-section-browserConnector",
+  fallbackId: "settings-section-browserConnector",
+};
+
+const MICROPHONE_SETTINGS_TARGET: OverlaySettingsTarget = {
+  section: "general",
+  targetId: "settings-microphone-device",
+  readyId: "settings-section-general",
+  fallbackId: "settings-section-general",
+};
+
+const LOGS_SETTINGS_TARGET: OverlaySettingsTarget = {
+  section: "debug",
+  targetId: "settings-log-directory",
+  readyId: "settings-section-debug",
+  fallbackId: "settings-section-debug",
+};
+
+const SEND_SELECTED_TEXT_SETTINGS_TARGET: OverlaySettingsTarget = {
+  section: "sendSelectedText",
+  targetId: "settings-section-sendSelectedText",
+  readyId: "settings-section-sendSelectedText",
+  fallbackId: "settings-section-sendSelectedText",
+};
+
+const SEND_SELECTED_TEXT_HISTORY_SETTINGS_TARGET: OverlaySettingsTarget = {
+  section: "sendSelectedText",
+  targetId: "settings-selected-text-history-tab",
+  readyId: "settings-section-sendSelectedText",
+  fallbackId: "settings-section-sendSelectedText",
+};
+
+function openSettingsFromOverlay(target: OverlaySettingsTarget): void {
+  const sectionAnchorId = `settings-section-${target.section}`;
+  void invoke("open_settings_section", {
+    section: target.section,
+    targetId: target.targetId ?? sectionAnchorId,
+    readyId: target.readyId ?? sectionAnchorId,
+    fallbackId: target.fallbackId ?? sectionAnchorId,
+  })
+    .then(() => commands.dismissErrorOverlay())
+    .catch((error) => {
+      console.error(
+        `Failed to open settings section "${target.section}":`,
+        error,
+      );
+    });
+}
+
+function createSettingsLinkButton(
+  target: OverlaySettingsTarget,
+): React.ReactElement {
+  return (
+    <button
+      type="button"
+      className="error-settings-link"
+      onClick={() => openSettingsFromOverlay(target)}
+    />
+  );
+}
+
 const DEFAULT_OVERLAY_APPEARANCE: RecordingOverlayAppearanceState = {
   custom_enabled: false,
   theme: "classic",
@@ -282,21 +376,46 @@ function getOverlayErrorCopy(
   const phase: OverlayErrorPhase = envelope?.phase ?? "unknown";
   const isAiReplaceError = envelope?.context === "ai_replace";
   if (envelope?.context === "send_selected_text") {
+    const trimmedMessage = envelope.user_message?.trim();
     return {
       title: t(
         "overlay.errors.sendSelectedText.title",
         "Send selected text failed",
       ),
-      hint:
-        envelope.user_message ||
-        t(
-          "overlay.errors.sendSelectedText.hint",
-          "The full error is available from Copy and History.",
-        ),
+      hint: trimmedMessage ? (
+        <>
+          {trimmedMessage}{" "}
+          <button
+            type="button"
+            className="error-settings-link"
+            onClick={() =>
+              openSettingsFromOverlay(SEND_SELECTED_TEXT_SETTINGS_TARGET)
+            }
+          >
+            {t("overlay.errors.openSettings", "Open settings")}
+          </button>
+        </>
+      ) : (
+        <Trans
+          t={t}
+          i18nKey="overlay.errors.sendSelectedText.hint"
+          defaults="The full error is available from Copy and <openSettings>History</openSettings>."
+          components={{
+            openSettings: createSettingsLinkButton(
+              SEND_SELECTED_TEXT_HISTORY_SETTINGS_TARGET,
+            ),
+          }}
+        />
+      ),
     };
   }
   const usesPostProcessingSettings =
     envelope?.configuration_target === "post_processing";
+  const providerSettingsTarget: OverlaySettingsTarget = isAiReplaceError
+    ? usesPostProcessingSettings
+      ? POST_PROCESSING_API_SETTINGS_TARGET
+      : AI_REPLACE_API_SETTINGS_TARGET
+    : STT_API_SETTINGS_TARGET;
 
   if (isAiReplaceError && category === "Auth") {
     return {
@@ -304,15 +423,25 @@ function getOverlayErrorCopy(
         "overlay.errors.aiReplace.authTitle",
         "LLM API key required",
       ),
-      hint: usesPostProcessingSettings
-        ? t(
-            "overlay.errors.aiReplace.inheritedAuthHint",
-            "Add the inherited API key in LLM Post Processing settings.",
-          )
-        : t(
-            "overlay.errors.aiReplace.separateAuthHint",
-            "Add the API key in AI Replace settings.",
-          ),
+      hint: usesPostProcessingSettings ? (
+        <Trans
+          t={t}
+          i18nKey="overlay.errors.aiReplace.inheritedAuthHint"
+          defaults="Add the inherited API key in <openSettings>LLM Post Processing settings</openSettings>."
+          components={{
+            openSettings: createSettingsLinkButton(providerSettingsTarget),
+          }}
+        />
+      ) : (
+        <Trans
+          t={t}
+          i18nKey="overlay.errors.aiReplace.separateAuthHint"
+          defaults="Add the API key in <openSettings>AI Replace settings</openSettings>."
+          components={{
+            openSettings: createSettingsLinkButton(providerSettingsTarget),
+          }}
+        />
+      ),
     };
   }
 
@@ -322,15 +451,25 @@ function getOverlayErrorCopy(
         "overlay.errors.aiReplace.badRequestTitle",
         "LLM request rejected",
       ),
-      hint: usesPostProcessingSettings
-        ? t(
-            "overlay.errors.aiReplace.inheritedBadRequestHint",
-            "Check the inherited provider and model in LLM Post Processing settings.",
-          )
-        : t(
-            "overlay.errors.aiReplace.separateBadRequestHint",
-            "Check the provider and model in AI Replace settings.",
-          ),
+      hint: usesPostProcessingSettings ? (
+        <Trans
+          t={t}
+          i18nKey="overlay.errors.aiReplace.inheritedBadRequestHint"
+          defaults="Check the inherited provider and model in <openSettings>LLM Post Processing settings</openSettings>."
+          components={{
+            openSettings: createSettingsLinkButton(providerSettingsTarget),
+          }}
+        />
+      ) : (
+        <Trans
+          t={t}
+          i18nKey="overlay.errors.aiReplace.separateBadRequestHint"
+          defaults="Check the provider and model in <openSettings>AI Replace settings</openSettings>."
+          components={{
+            openSettings: createSettingsLinkButton(providerSettingsTarget),
+          }}
+        />
+      ),
     };
   }
 
@@ -340,9 +479,15 @@ function getOverlayErrorCopy(
         "overlay.errors.aiReplace.genericTitle",
         "AI Replace failed",
       ),
-      hint: t(
-        "overlay.errors.aiReplace.genericHint",
-        "Try again. Hover over this error for technical details.",
+      hint: (
+        <Trans
+          t={t}
+          i18nKey="overlay.errors.aiReplace.genericHint"
+          defaults="Try again. Hover for details or <openSettings>check the logs</openSettings>."
+          components={{
+            openSettings: createSettingsLinkButton(LOGS_SETTINGS_TARGET),
+          }}
+        />
       ),
     };
   }
@@ -373,41 +518,71 @@ function getOverlayErrorCopy(
     case "Auth":
       return {
         title: t("overlay.errors.auth.title", "Check API key"),
-        hint: t(
-          "overlay.errors.auth.hint",
-          "Open Settings and verify the API key for this provider.",
+        hint: (
+          <Trans
+            t={t}
+            i18nKey="overlay.errors.auth.hint"
+            defaults="Open <openSettings>Settings</openSettings> and verify the API key for this provider."
+            components={{
+              openSettings: createSettingsLinkButton(providerSettingsTarget),
+            }}
+          />
         ),
       };
     case "RateLimited":
       return {
         title: t("overlay.errors.rateLimited.title", "Rate limit reached"),
-        hint: t(
-          "overlay.errors.rateLimited.hint",
-          "Wait a moment and try again.",
+        hint: (
+          <Trans
+            t={t}
+            i18nKey="overlay.errors.rateLimited.hint"
+            defaults="Wait a moment and try again, or check <openSettings>provider settings</openSettings>."
+            components={{
+              openSettings: createSettingsLinkButton(providerSettingsTarget),
+            }}
+          />
         ),
       };
     case "Billing":
       return {
         title: t("overlay.errors.billing.title", "Billing required"),
-        hint: t(
-          "overlay.errors.billing.hint",
-          "Check provider balance, quota, or subscription.",
+        hint: (
+          <Trans
+            t={t}
+            i18nKey="overlay.errors.billing.hint"
+            defaults="Check provider balance, quota, subscription, or <openSettings>provider settings</openSettings>."
+            components={{
+              openSettings: createSettingsLinkButton(providerSettingsTarget),
+            }}
+          />
         ),
       };
     case "BadRequest":
       return {
         title: t("overlay.errors.badRequest.title", "Request rejected"),
-        hint: t(
-          "overlay.errors.badRequest.hint",
-          "Check model, server URL, or provider settings.",
+        hint: (
+          <Trans
+            t={t}
+            i18nKey="overlay.errors.badRequest.hint"
+            defaults="Check model, server URL, or <openSettings>provider settings</openSettings>."
+            components={{
+              openSettings: createSettingsLinkButton(providerSettingsTarget),
+            }}
+          />
         ),
       };
     case "TlsCertificate":
       return {
         title: t("overlay.errors.tlsCertificate.title", "Certificate error"),
-        hint: t(
-          "overlay.errors.tlsCertificate.hint",
-          "Check the HTTPS certificate or use a trusted server URL.",
+        hint: (
+          <Trans
+            t={t}
+            i18nKey="overlay.errors.tlsCertificate.hint"
+            defaults="Check the HTTPS certificate or use a trusted <openSettings>server URL</openSettings>."
+            components={{
+              openSettings: createSettingsLinkButton(providerSettingsTarget),
+            }}
+          />
         ),
       };
     case "TlsHandshake":
@@ -420,15 +595,21 @@ function getOverlayErrorCopy(
               )
             : t("overlay.errors.tlsHandshake.title", "Connection lost"),
         hint:
-          phase === "connect"
-            ? t(
-                "overlay.errors.tlsHandshake.connectHint",
-                "Check server URL, proxy, VPN, or TLS settings.",
-              )
-            : t(
-                "overlay.errors.tlsHandshake.hint",
-                "The live session stopped. Check internet and start again.",
-              ),
+          phase === "connect" ? (
+            <Trans
+              t={t}
+              i18nKey="overlay.errors.tlsHandshake.connectHint"
+              defaults="Check <openSettings>server URL</openSettings>, proxy, VPN, or TLS settings."
+              components={{
+                openSettings: createSettingsLinkButton(providerSettingsTarget),
+              }}
+            />
+          ) : (
+            t(
+              "overlay.errors.tlsHandshake.hint",
+              "The live session stopped. Check internet and start again.",
+            )
+          ),
       };
     case "Timeout":
       return {
@@ -437,15 +618,21 @@ function getOverlayErrorCopy(
             ? t("overlay.errors.timeout.connectTitle", "Server took too long")
             : t("overlay.errors.timeout.title", "Request timed out"),
         hint:
-          phase === "connect"
-            ? t(
-                "overlay.errors.timeout.connectHint",
-                "Check internet or server URL and try again.",
-              )
-            : t(
-                "overlay.errors.timeout.hint",
-                "Try again when the connection is stable.",
-              ),
+          phase === "connect" ? (
+            <Trans
+              t={t}
+              i18nKey="overlay.errors.timeout.connectHint"
+              defaults="Check internet or <openSettings>server URL</openSettings> and try again."
+              components={{
+                openSettings: createSettingsLinkButton(providerSettingsTarget),
+              }}
+            />
+          ) : (
+            t(
+              "overlay.errors.timeout.hint",
+              "Try again when the connection is stable.",
+            )
+          ),
       };
     case "NetworkError":
       return {
@@ -454,15 +641,21 @@ function getOverlayErrorCopy(
             ? t("overlay.errors.network.connectTitle", "Can't reach server")
             : t("overlay.errors.network.title", "Connection lost"),
         hint:
-          phase === "stream" || phase === "finalize"
-            ? t(
-                "overlay.errors.network.streamHint",
-                "The live session stopped. Check internet and start again.",
-              )
-            : t(
-                "overlay.errors.network.hint",
-                "Check internet, VPN, or server URL and try again.",
-              ),
+          phase === "stream" || phase === "finalize" ? (
+            t(
+              "overlay.errors.network.streamHint",
+              "The live session stopped. Check internet and start again.",
+            )
+          ) : (
+            <Trans
+              t={t}
+              i18nKey="overlay.errors.network.hint"
+              defaults="Check internet, VPN, or <openSettings>server URL</openSettings> and try again."
+              components={{
+                openSettings: createSettingsLinkButton(providerSettingsTarget),
+              }}
+            />
+          ),
       };
     case "ServerError":
       return {
@@ -475,17 +668,31 @@ function getOverlayErrorCopy(
     case "ParseError":
       return {
         title: t("overlay.errors.parse.title", "Bad server response"),
-        hint: t(
-          "overlay.errors.parse.hint",
-          "Try again or check provider compatibility settings.",
+        hint: (
+          <Trans
+            t={t}
+            i18nKey="overlay.errors.parse.hint"
+            defaults="Try again or check <openSettings>provider compatibility settings</openSettings>."
+            components={{
+              openSettings: createSettingsLinkButton(providerSettingsTarget),
+            }}
+          />
         ),
       };
     case "ExtensionOffline":
       return {
         title: t("overlay.errors.extensionOffline.title", "Extension offline"),
-        hint: t(
-          "overlay.errors.extensionOffline.hint",
-          "Reconnect the browser extension and try again.",
+        hint: (
+          <Trans
+            t={t}
+            i18nKey="overlay.errors.extensionOffline.hint"
+            defaults="Reconnect the <openSettings>browser extension</openSettings> and try again."
+            components={{
+              openSettings: createSettingsLinkButton(
+                BROWSER_CONNECTOR_SETTINGS_TARGET,
+              ),
+            }}
+          />
         ),
       };
     case "ElevenLabsZeroRetention":
@@ -522,18 +729,32 @@ function getOverlayErrorCopy(
     case "MicrophoneUnavailable":
       return {
         title: t("overlay.errors.microphone.title", "Microphone unavailable"),
-        hint: t(
-          "overlay.errors.microphone.hint",
-          "Check mic access, selected device, or other apps using it.",
+        hint: (
+          <Trans
+            t={t}
+            i18nKey="overlay.errors.microphone.hint"
+            defaults="Check mic access, <openSettings>selected device</openSettings>, or other apps using it."
+            components={{
+              openSettings: createSettingsLinkButton(
+                MICROPHONE_SETTINGS_TARGET,
+              ),
+            }}
+          />
         ),
       };
     case "Unknown":
     default:
       return {
         title: t("overlay.errors.unknown.title", "Transcription failed"),
-        hint: t(
-          "overlay.errors.unknown.hint",
-          "Try again. If it keeps happening, check the logs.",
+        hint: (
+          <Trans
+            t={t}
+            i18nKey="overlay.errors.unknown.hint"
+            defaults="Try again. If it keeps happening, <openSettings>check the logs</openSettings>."
+            components={{
+              openSettings: createSettingsLinkButton(LOGS_SETTINGS_TARGET),
+            }}
+          />
         ),
       };
   }
@@ -601,6 +822,7 @@ const RecordingOverlay: React.FC = () => {
   const [transientMessage, setTransientMessage] = useState<string>("");
   const [decapIndicatorEligible, setDecapIndicatorEligible] = useState(false);
   const [decapIndicatorArmed, setDecapIndicatorArmed] = useState(false);
+  const [sharedProfile, setSharedProfile] = useState<string | null>(null);
   const [activeApp, setActiveApp] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [errorModelsTarget, setErrorModelsTarget] = useState<"models" | "detector" | null>(null);
@@ -1075,8 +1297,11 @@ const RecordingOverlay: React.FC = () => {
           recordingSessionIdRef.current = null;
         }
 
-        // Sync language from settings each time overlay is shown
-        await syncLanguageFromSettings();
+        // Shared shortcuts show the arming pulse before a session exists.
+        // The actual recording event will sync the language after selection.
+        if (nextState !== "recording" || recordingSessionIdRef.current !== null) {
+          await syncLanguageFromSettings();
+        }
         if (presentationSequence !== overlayPresentationSequenceRef.current) {
           return;
         }
@@ -1088,6 +1313,7 @@ const RecordingOverlay: React.FC = () => {
           setDecapIndicatorEligible(payload.decapitalize_eligible ?? false);
           setDecapIndicatorArmed(payload.decapitalize_armed ?? false);
           setActiveApp(payload.active_app ?? null);
+          setSharedProfile(payload.shared_profile ?? null);
           if (payload.state === "error") {
             const envelope = payload.error_envelope;
             const copy = getOverlayErrorCopy(
@@ -1365,6 +1591,10 @@ const RecordingOverlay: React.FC = () => {
   const transcribingText = modelLoad.loading
     ? t("overlay.loadingModel", "Loading model...")
     : t("overlay.transcribing");
+  const astraFallbackText = t(
+    "overlay.astraFallback",
+    "Transcription is continuing through a backup route. If it takes too long, press Cancel.",
+  );
   const geminiLiveCompletionText =
     `${t("overlay.geminiLiveCompletion.title", "Gemini Live session completed")} ` +
     `— ${t(
@@ -1422,7 +1652,9 @@ const RecordingOverlay: React.FC = () => {
         ? "overlay-state-busy"
         : state === "error"
           ? "overlay-state-error"
-          : "overlay-state-idle";
+          : state === "astra_fallback"
+            ? "overlay-astra-fallback"
+            : "overlay-state-idle";
   const handleDragGripPointerDown = (
     event: React.PointerEvent<HTMLButtonElement>,
   ) => {
@@ -1555,10 +1787,12 @@ const RecordingOverlay: React.FC = () => {
         ...(state === "error" ? errorSurfaceStyle : {}),
         width: `${appearance.frame_width_px}px`,
         height:
-          state === "error"
+          state === "error" || state === "astra_fallback"
             ? undefined
             : `${DEFAULT_OVERLAY_APPEARANCE.frame_height_px}px`,
-        minHeight: state === "error" ? `${appearance.frame_height_px}px` : undefined,
+        minHeight: state === "error" || state === "astra_fallback"
+          ? `${appearance.frame_height_px}px`
+          : undefined,
         ...({
           "--overlay-portal-tilt": `${overlayPortalTiltPx(appearance.frame_width_px).toFixed(2)}px`,
         } as React.CSSProperties),
@@ -1615,8 +1849,8 @@ const RecordingOverlay: React.FC = () => {
           <button
             type="button"
             className="recording-overlay-grip"
-            aria-label="Drag to move overlay"
-            title="Drag to move overlay"
+            aria-label={uiText("uiText.Drag_to_move_overlay_eedb3a3")}
+            title={uiText("uiText.Drag_to_move_overlay_eedb3a3")}
             onPointerDown={handleDragGripPointerDown}
             onPointerUp={handleDragGripPointerEnd}
             onPointerCancel={handleDragGripPointerEnd}
@@ -1635,9 +1869,10 @@ const RecordingOverlay: React.FC = () => {
         const compactActiveApp = activeApp
           ? compactActiveAppName(activeApp)
           : "";
+        const profile = state === "recording" ? sharedProfile : null;
         const hasApp = Boolean(compactActiveApp);
         const showChip =
-          (hasDecap || hasApp) &&
+          (hasDecap || hasApp || profile) &&
           state !== "profile_switch" &&
           state !== "microphone_switch" &&
           state !== "gemini_live_completion" &&
@@ -1647,6 +1882,8 @@ const RecordingOverlay: React.FC = () => {
 
         return (
           <div className="overlay-meta-chip">
+            {profile && <span className="overlay-chip-app">{profile}</span>}
+            {profile && (hasApp || hasDecap) && <span className="overlay-chip-separator">•</span>}
             {hasApp && (
               <span className="overlay-chip-app">{compactActiveApp}</span>
             )}
@@ -1747,6 +1984,11 @@ const RecordingOverlay: React.FC = () => {
             {transcribingText}
           </div>
         )}
+        {state === "astra_fallback" && (
+          <div className="astra-fallback-message" title={astraFallbackText}>
+            {astraFallbackText}
+          </div>
+        )}
         {state === "error" && (
           <div className="error-copy" title={errorTechnical || undefined}>
             <span className="error-title">
@@ -1754,11 +1996,16 @@ const RecordingOverlay: React.FC = () => {
                 t("overlay.errors.unknown.title", "Transcription failed")}
             </span>
             <span className="error-hint">
-              {errorHint ||
-                t(
-                  "overlay.errors.unknown.hint",
-                  "Try again and check the logs if needed.",
-                )}
+              {errorHint || (
+                <Trans
+                  t={t}
+                  i18nKey="overlay.errors.unknown.hint"
+                  defaults="Try again. If it keeps happening, <openSettings>check the logs</openSettings>."
+                  components={{
+                    openSettings: createSettingsLinkButton(LOGS_SETTINGS_TARGET),
+                  }}
+                />
+              )}
             </span>
             {retryShortcutText && (
               <span className="error-retry-shortcut">
@@ -1789,25 +2036,21 @@ const RecordingOverlay: React.FC = () => {
 
       <div className="overlay-right">
         {/* Show cancel button while recording or processing. */}
-        {(state === "recording" ||
-          state === "transcribing" ||
-          state === "sending" ||
-          state === "thinking" ||
-          state === "finalizing") &&
-          appearance.show_cancel_button && (
-            <button
-              type="button"
-              className={`cancel-button ${customOverlayEnabled ? "" : "cancel-button-legacy"} ${
-                appearance.cancel_button_invisible ? "cancel-button--invisible" : ""
-              }`}
-              aria-label={t("tray.cancel")}
-              onClick={() => {
-                commands.cancelOperation();
-              }}
-            >
-              <CancelIcon color={cancelIconColor} />
-            </button>
-          )}
+        {shouldShowCancelControl(state, appearance.show_cancel_button) && (
+          <button
+            type="button"
+            className={`cancel-button ${customOverlayEnabled ? "" : "cancel-button-legacy"} ${
+              appearance.cancel_button_invisible && state !== "astra_fallback" ? "cancel-button--invisible" : ""
+            }`}
+            aria-label={t("tray.cancel")}
+            title={t("tray.cancel")}
+            onClick={() => {
+              commands.cancelOperation();
+            }}
+          >
+            <CancelIcon color={cancelIconColor} />
+          </button>
+        )}
         {state === "error" && (
           <div className="error-actions">
             {errorModelsTarget ? (

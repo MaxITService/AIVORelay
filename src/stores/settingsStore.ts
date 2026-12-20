@@ -21,6 +21,9 @@ import type { ProfileOutputSettings } from "@/lib/profileOutputSettings";
 export type ChineseScript = "as_transcribed" | "simplified" | "traditional" | "traditional_tw" | "traditional_hk";
 export type MicrophoneNoiseCancellationMethod = "rnnoise" | "dpdfnet4";
 export type Settings = GeneratedSettings & {
+  allow_shared_profile_shortcuts?: boolean;
+  shared_shortcut_show_profile?: boolean;
+  shortcut_hold_threshold_ms?: number;
   chinese_script?: ChineseScript;
   dictation_whisper_chunking?: boolean;
   external_script_capture_stdout?: boolean;
@@ -172,6 +175,45 @@ const MAX_MICROPHONE_INPUT_BOOST_DB = 17;
 // the same snapshot and let the later completion erase the earlier field.
 let settingsPersistenceQueue: Promise<void> = Promise.resolve();
 
+type OptimisticSettingUpdate = {
+  confirmedValue: unknown;
+  latestToken: symbol;
+  pending: number;
+};
+
+const optimisticSettingUpdates = new Map<string, OptimisticSettingUpdate>();
+
+const beginOptimisticSettingUpdate = (key: string, currentValue: unknown) => {
+  let update = optimisticSettingUpdates.get(key);
+  if (!update) {
+    update = { confirmedValue: currentValue, latestToken: Symbol(key), pending: 0 };
+    optimisticSettingUpdates.set(key, update);
+  }
+  const token = Symbol(key);
+  update.latestToken = token;
+  update.pending += 1;
+  return token;
+};
+
+const finishOptimisticSettingUpdate = (
+  key: string,
+  token: symbol,
+  succeeded: boolean,
+  value: unknown,
+) => {
+  const update = optimisticSettingUpdates.get(key);
+  if (!update) return { shouldRollback: false, value: undefined };
+
+  if (succeeded) update.confirmedValue = value;
+  const result = {
+    shouldRollback: !succeeded && update.latestToken === token,
+    value: update.confirmedValue,
+  };
+  update.pending -= 1;
+  if (update.pending === 0) optimisticSettingUpdates.delete(key);
+  return result;
+};
+
 const persistSettingInOrder = <T>(operation: () => Promise<T>): Promise<T> => {
   const result = settingsPersistenceQueue.then(operation, operation);
   settingsPersistenceQueue = result.then(
@@ -180,6 +222,22 @@ const persistSettingInOrder = <T>(operation: () => Promise<T>): Promise<T> => {
   );
   return result;
 };
+
+const persistRemoteSttSetting = (
+  operation: () => Promise<unknown>,
+  refreshSettings: () => Promise<unknown>,
+) => persistSettingInOrder(async () => {
+  const result = await operation();
+  if (
+    result &&
+    typeof result === "object" &&
+    "status" in result &&
+    (result as any).status === "error"
+  ) {
+    throw new Error(String((result as any).error));
+  }
+  await refreshSettings();
+});
 
 const microphoneInputBoostDeviceKey = (deviceName: string) => {
   const normalized = deviceName.trim();
@@ -228,6 +286,12 @@ const settingUpdaters: {
     commands.changeTrayIconBlinkFrequencyHzSetting(value as number),
   update_checks_enabled: (value) =>
     commands.changeUpdateChecksSetting(value as boolean),
+  shared_shortcut_show_profile: (value) =>
+    invoke("change_shared_shortcut_show_profile", { enabled: value }),
+  allow_shared_profile_shortcuts: (value) =>
+    invoke("change_allow_shared_profile_shortcuts", { enabled: value }),
+  shortcut_hold_threshold_ms: (value) =>
+    invoke("change_shortcut_hold_threshold_ms", { valueMs: value }),
   push_to_talk: (value) => commands.changePttSetting(value as boolean),
   auto_shortcut_activation: (value) =>
     commands.changeAutoShortcutActivationSetting(value as boolean),
@@ -549,6 +613,10 @@ settingUpdaters.error_overlay_auto_hide_ms = (value) =>
   invoke("change_astra_fast_mode_setting", { enabled: value });
 (settingUpdaters as any).astra_codex_api_fallback = (value: any) =>
   invoke("change_astra_codex_api_fallback_setting", { enabled: value });
+(settingUpdaters as any).astra_codex_fallback_cooldown_hours = (value: any) =>
+  invoke("change_astra_codex_fallback_cooldown_setting", { hours: value });
+(settingUpdaters as any).astra_fallback_chain_timeout_minutes = (value: any) =>
+  invoke("change_astra_fallback_chain_timeout_setting", { minutes: value });
 (settingUpdaters as any).elevenlabs_stt_no_verbatim = (value: any) =>
   invoke("change_elevenlabs_stt_no_verbatim_setting", { enabled: value });
 (settingUpdaters as any).elevenlabs_stt_numbers_as_digits = (value: any) =>
@@ -1325,6 +1393,14 @@ export const useSettingsStore = create<SettingsStore>()(
         updatesActiveProfilePostProcessing
           ? getActiveProfilePostProcessingEnabled(get().settings)
           : false;
+      const optimisticUpdateKey = updatesActiveProfilePostProcessing
+        ? `profile-post-process:${targetProfileId}`
+        : `setting:${String(key)}`;
+      const optimisticUpdateToken = beginOptimisticSettingUpdate(
+        optimisticUpdateKey,
+        updatesActiveProfilePostProcessing ? originalActiveProfilePostProcessing : originalValue,
+      );
+      let optimisticUpdateFinished = false;
 
       setUpdating(updateKey, true);
 
@@ -1364,6 +1440,8 @@ export const useSettingsStore = create<SettingsStore>()(
           ) {
             throw new Error(String((result as any).error));
           }
+          finishOptimisticSettingUpdate(optimisticUpdateKey, optimisticUpdateToken, true, value);
+          optimisticUpdateFinished = true;
           if (String(key) === "beta_cli_post_processing_enabled") await get().refreshSettings();
           if (needsValidation) {
             set((state) => ({
@@ -1376,16 +1454,23 @@ export const useSettingsStore = create<SettingsStore>()(
           );
           toast.error(error.message);
           throw error;
+        } else {
+          finishOptimisticSettingUpdate(optimisticUpdateKey, optimisticUpdateToken, true, value);
+          optimisticUpdateFinished = true;
         }
       } catch (error) {
         console.error(`Failed to update setting ${String(key)}:`, error);
         if (key === "vad_backend") {
           toast.error(String(error));
         }
+        const rollback = optimisticUpdateFinished
+          ? { shouldRollback: false, value: undefined }
+          : finishOptimisticSettingUpdate(optimisticUpdateKey, optimisticUpdateToken, false, undefined);
         set((state) => {
           if (!state.settings || needsValidation) return state;
 
           if (updatesActiveProfilePostProcessing) {
+            if (!rollback.shouldRollback) return state;
             if (targetProfileId !== "default" && !state.settings.transcription_profiles?.some(
               (profile) => profile.id === targetProfileId,
             )) return state;
@@ -1396,15 +1481,15 @@ export const useSettingsStore = create<SettingsStore>()(
               ? {
                   settings: withActiveProfilePostProcessingEnabled(
                     state.settings,
-                    originalActiveProfilePostProcessing,
+                    Boolean(rollback.value),
                     targetProfileId,
                   ),
                 }
               : state;
           }
 
-          return Object.is(state.settings[key], value)
-            ? { settings: { ...state.settings, [key]: originalValue } }
+          return rollback.shouldRollback && Object.is(state.settings[key], value)
+            ? { settings: { ...state.settings, [key]: rollback.value as Settings[K] } }
             : state;
         });
         if (options?.throwOnError) {
@@ -1561,10 +1646,12 @@ export const useSettingsStore = create<SettingsStore>()(
       setUpdating(updateKey, true);
 
       try {
-        await commands.resetBinding(id);
+        const result = await commands.resetBinding(id);
+        if (result.status === "error") throw new Error(result.error);
+        if (!result.data.success) throw new Error(result.data.error ?? "Reset failed");
         await refreshSettings();
       } catch (error) {
-        console.error(`Failed to reset binding ${id}:`, error);
+        throw error;
       } finally {
         setUpdating(updateKey, false);
       }
@@ -1947,11 +2034,10 @@ export const useSettingsStore = create<SettingsStore>()(
 
       setUpdating(updateKey, true);
       try {
-        const result = await commands.changeRemoteSttBaseUrlSetting(baseUrl);
-        if (result.status === "error") {
-          throw new Error(result.error);
-        }
-        await refreshSettings();
+        await persistRemoteSttSetting(
+          () => commands.changeRemoteSttBaseUrlSetting(baseUrl),
+          refreshSettings,
+        );
       } catch (error) {
         console.error("Failed to update remote STT base URL:", error);
         throw error;
@@ -1966,10 +2052,13 @@ export const useSettingsStore = create<SettingsStore>()(
 
       setUpdating(updateKey, true);
       try {
-        await commands.changeRemoteSttModelIdSetting(modelId);
-        await refreshSettings();
+        await persistRemoteSttSetting(
+          () => commands.changeRemoteSttModelIdSetting(modelId),
+          refreshSettings,
+        );
       } catch (error) {
         console.error("Failed to update remote STT model ID:", error);
+        throw error;
       } finally {
         setUpdating(updateKey, false);
       }
@@ -1981,8 +2070,10 @@ export const useSettingsStore = create<SettingsStore>()(
 
       setUpdating(updateKey, true);
       try {
-        await commands.changeRemoteSttDebugCaptureSetting(enabled);
-        await refreshSettings();
+        await persistRemoteSttSetting(
+          () => commands.changeRemoteSttDebugCaptureSetting(enabled),
+          refreshSettings,
+        );
       } catch (error) {
         console.error("Failed to update remote STT debug capture:", error);
       } finally {
@@ -1996,8 +2087,10 @@ export const useSettingsStore = create<SettingsStore>()(
 
       setUpdating(updateKey, true);
       try {
-        await commands.changeRemoteSttDebugModeSetting(mode);
-        await refreshSettings();
+        await persistRemoteSttSetting(
+          () => commands.changeRemoteSttDebugModeSetting(mode),
+          refreshSettings,
+        );
       } catch (error) {
         console.error("Failed to update remote STT debug mode:", error);
       } finally {
@@ -2011,8 +2104,10 @@ export const useSettingsStore = create<SettingsStore>()(
 
       setUpdating(updateKey, true);
       try {
-        await commands.changeRemoteSttUnsafeLogSecretsSetting(enabled);
-        await refreshSettings();
+        await persistRemoteSttSetting(
+          () => commands.changeRemoteSttUnsafeLogSecretsSetting(enabled),
+          refreshSettings,
+        );
       } catch (error) {
         console.error("Failed to update unsafe Remote STT secret logging:", error);
       } finally {

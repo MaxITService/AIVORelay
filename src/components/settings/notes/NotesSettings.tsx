@@ -29,7 +29,7 @@ import { ConfirmationModal } from "../../ui/ConfirmationModal";
 import { SettingsGroup } from "../../ui/SettingsGroup";
 import { Textarea } from "../../ui/Textarea";
 import { HandyShortcut } from "../HandyShortcut";
-import { MicrophoneAccessNotice } from "../MicrophoneAccessNotice";
+import { MicrophoneAccessNoticeView } from "../MicrophoneAccessNotice";
 import { SavedNotesView } from "./SavedNotesView";
 import {
   canUndoClear,
@@ -46,7 +46,7 @@ export const NotesSettings: React.FC = () => {
   const { t } = useTranslation();
   const { settings } = useSettings();
   const setSection = useNavigationStore((state) => state.setSection);
-  const { refresh: refreshMicPermission } = useWindowsMicrophonePermission();
+  const micPermission = useWindowsMicrophonePermission();
 
   const [state, setState] = useState<NotesStatePayload | null>(null);
   const [draft, setDraft] = useState("");
@@ -232,7 +232,7 @@ export const NotesSettings: React.FC = () => {
     const result = await commands.startNoteRecordingCommand();
     if (result.status === "error") {
       setErrorMessage(result.error);
-      void refreshMicPermission();
+      void micPermission.refresh();
     }
   };
 
@@ -385,7 +385,7 @@ export const NotesSettings: React.FC = () => {
         </p>
       </div>
 
-      <MicrophoneAccessNotice />
+      <MicrophoneAccessNoticeView {...micPermission} />
 
       {state?.draft_load_error && (
         <Alert variant="error">

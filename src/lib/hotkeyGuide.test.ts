@@ -35,6 +35,7 @@ describe("hotkeyGuideManifest", () => {
   it("declares the feature gates consumed by shortcut filtering", () => {
     expect(hotkeyGuideManifest.featureGates).toEqual({
       voice_command: "voice_command_enabled",
+      record_note: "beta_notes_enabled",
       send_to_extension: "send_to_extension_enabled",
       send_to_extension_with_selection:
         "send_to_extension_with_selection_enabled",
@@ -171,6 +172,20 @@ describe("buildHotkeyGuideCategories", () => {
       gatedOff,
     );
     expect(categories.find(c => c.id === "actions")?.hotkeys ?? []).toHaveLength(0);
+
+    const notesBinding = { record_note: binding("record_note") };
+    const notesEnabled = {
+      ...baseSettings,
+      beta_notes_enabled: true,
+    } as unknown as AppSettings;
+    expect(
+      buildHotkeyGuideCategories(notesBinding, [], notesEnabled)
+        .find(c => c.id === "recording")?.hotkeys.map(h => h.id),
+    ).toEqual(["record_note"]);
+    expect(
+      buildHotkeyGuideCategories(notesBinding, [], baseSettings)
+        .find(c => c.id === "recording")?.hotkeys ?? [],
+    ).toHaveLength(0);
 
     // A binding with an empty current_binding is unassigned and must be dropped.
     const categories2 = buildHotkeyGuideCategories(

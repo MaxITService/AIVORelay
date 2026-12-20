@@ -1,4 +1,12 @@
 {
+  "shortcutActions": {
+    "clear": "Kısayolu kaldır",
+    "reset": "Varsayılan kısayolu geri yükle ({{shortcut}})"
+  },
+  "shortcutHoldThreshold": {
+    "title": "Basılı tutma eşiği (ms)",
+    "description": "Otomatik modda veya iki profil aynı kısayolu kullandığında tuşun basılı tutulmuş sayılması için gereken en kısa süre. 50–1000 ms arasında, varsayılan 300 ms."
+  },
   "modelCleanup": {
     "remaining": "Dosyalar kaldı",
     "unknownSize": "Ölçülmedi",
@@ -44,6 +52,11 @@
     "about": "Hakkında"
   },
   "onboarding": {
+    "mode": {
+      "remote": {
+        "astraRecommendation": "İlk önerim Astra: deneyimlerime göre konuşmayı en iyi yakalayan ve en doğru yazıya döken model. Ancak en hızlı model değil ve daha pahalıya mal olabilir. Model seçerken sizin için hangisinin daha önemli olduğunu düşünün: doğruluk, hız veya fiyat."
+      }
+    },
     "subtitle": "Başlamak için bir transkripsiyon modeli seçin",
     "recommended": "Önerilen",
     "download": "İndir",
@@ -192,7 +205,7 @@
         "description": "Kaydetmek için basılı tutun, durdurmak için bırakın",
         "moreOptions": "Daha fazla seçenek",
         "autoLabel": "Otomatik: dokunma / basılı tutma",
-        "autoDescription": "Kayıt hemen başlar. Bir sonraki basışa kadar sürmesi için 300 ms içinde bırakın ya da basılı tutup durdurmak için bırakın."
+        "autoDescription": "Kayıt hemen başlar. Bir sonraki basışa kadar sürmesi için {{holdMs}} ms içinde bırakın ya da basılı tutup durdurmak için bırakın."
       }
     },
     "sound": {
@@ -336,7 +349,17 @@
         "gpuDevice": {
           "title": "GPU Aygıtı",
           "description": "Whisper çıkarımı için hangi GPU'nun kullanılacağını seçin. Otomatik, özel GPU'yu seçer.",
-          "auto": "Otomatik"
+          "auto": "Otomatik",
+          "identifiers": "GPU tanımlayıcıları",
+          "deviceId": "Aygıt kimliği",
+          "legacyId": "Eski kimlik",
+          "uuid": "UUID",
+          "pciId": "PCI ID",
+          "showDetails": "GPU tanımlayıcılarını göster",
+          "closeDetails": "Tanımlayıcıları kapat",
+          "copy": "{{label}} kopyala",
+          "copied": "{{label}} kopyalandı",
+          "copyFailed": "{{label}} kopyalanamadı"
         }
       },
       "typingTool": {
@@ -555,7 +578,7 @@
       },
       "updateChecks": {
         "label": "Güncellemeleri Kontrol Et",
-        "description": "AivoRelay için yeni sürümleri otomatik olarak kontrol eder",
+        "description": "AivoRelay, ana pencere yüklendiğinde (genellikle başlangıçta) ve bu ayarı açtığınızda güncellemeleri denetler. Düzenli aralıklarla denetim yapılmaz.",
         "lockedDescription": "Sistem yapılandırması tarafından devre dışı bırakıldı (AIVORELAY_DISABLE_UPDATER)"
       },
       "soundTheme": {

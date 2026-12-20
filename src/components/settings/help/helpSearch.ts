@@ -18,13 +18,13 @@ const HELP_SEARCH_RECORDS: readonly HelpSearchRecord[] = [
     summary:
       "In Speech / Mic, choose your microphone, then open Default (Global) to set a model and shortcut. Press the shortcut and speak. For another setup, click Create New Profile. In a profile, open More → Key presses before and after insertion. Set “Press this key after recording ends, before insertion” to open chat and “Press this key after insertion” to send text.",
     destination: "Speech / Mic",
-    keywords: ["speech", "mic", "microphone", "shortcut", "dictation", "voice", "profile", "text output", "before insertion", "after insertion", "профиль", "вывод текста"],
+    keywords: ["speech", "mic", "microphone", "shortcut", "cancel", "shared shortcut", "tap", "hold", "dictation", "voice", "profile", "text output", "before insertion", "after insertion", "профиль", "вывод текста"],
   },
   {
     anchor: "help-models",
     title: "Choose a local model or cloud provider.",
     summary:
-      "Local models run on your computer. They usually do not need an online account or usage payments, but they need enough disk space, memory, and processing power. Cloud/API providers run online. You usually need to sign in to the provider’s website or console, enable the service, create an API key, and usually add a payment method or credits. Cloud providers may charge for each request. They can have free plans with limits. AivoRelay does not control provider prices. Check the provider’s pricing and usage limits before using it. Never share your API key: it can let someone use your provider account and spend your money on API requests. Software or network problems can also cause API credits to be used unexpectedly. Avoid adding large amounts of money to an API account, and set spending limits or usage caps wherever the provider allows them.",
+      "Local models run on your computer. They usually do not need an online account or usage payments, but they need enough disk space, memory, and processing power. Cloud/API providers run online. You usually need to sign in to the provider’s website or console, enable the service, create an API key, and usually add a payment method or credits. Cloud providers may charge for each request. They can have free plans with limits. AivoRelay does not control provider prices. Check the provider’s pricing and usage limits before using it. Never share your API key. It is a secret code that can let someone use your provider account and spend your money on API requests. If the key is exposed, revoke it in the provider’s console and create a new one. Software or network problems can also cause API credits to be used unexpectedly. Avoid adding large amounts of money to an API account, and set spending limits or usage caps wherever the provider allows them.",
     destination: "Models",
     keywords: [
       "model",
@@ -37,6 +37,9 @@ const HELP_SEARCH_RECORDS: readonly HelpSearchRecord[] = [
       "sign in",
       "console",
       "API key",
+      "revoke",
+      "exposed",
+      "secret",
       "billing",
       "payment",
       "credits",
@@ -47,15 +50,21 @@ const HELP_SEARCH_RECORDS: readonly HelpSearchRecord[] = [
       "spending limit",
       "usage cap",
       "unexpected usage",
+      "astra",
+      "fallback",
+      "codex",
+      "whisper",
+      "chunking",
+      "moonshine",
     ],
   },
   {
     anchor: "help-speech-processing",
-    title: "Improve microphone audio.",
+    title: "Filter silence and tune voice detection.",
     summary:
-      "In Speech / Mic, adjust microphone input boost and noise cancellation before transcription. This can help when speech is too quiet or background noise is distracting.",
-    destination: "Speech / Mic",
-    keywords: ["audio", "noise", "cancellation", "boost", "input", "microphone"],
+      "In Speech Processing, enable Filter Silence, choose the Voice Activity Detection (VAD) engine, and tune Voice Detection Sensitivity to trim silence or reduce background noise and stuttering artifacts. Microphone input boost and noise cancellation are in Speech / Mic.",
+    destination: "Speech Processing",
+    keywords: ["audio", "speech processing", "VAD", "voice activity", "silence", "filter silence", "sensitivity", "stuttering", "noise", "boost", "microphone"],
   },
   {
     anchor: "help-advanced",
@@ -70,7 +79,7 @@ const HELP_SEARCH_RECORDS: readonly HelpSearchRecord[] = [
     title: "Speak naturally. AI cleans up the result.",
     summary: "An LLM is an AI text editor. It can fix wording after speech becomes text.",
     destination: "LLM Post Processing",
-    keywords: ["LLM", "AI", "clean", "cleanup", "rewrite", "post processing"],
+    keywords: ["LLM", "AI", "clean", "cleanup", "rewrite", "post processing", "Codex", "Claude Code", "Antigravity"],
   },
   {
     anchor: "help-ai-replace",
@@ -81,12 +90,20 @@ const HELP_SEARCH_RECORDS: readonly HelpSearchRecord[] = [
     keywords: ["selection", "replace", "rewrite", "instruction"],
   },
   {
-    anchor: "help-transcribe-file",
-    title: "Choose an audio or video file. Get text.",
+    anchor: "help-send-selected-text",
+    title: "Select text. Save it or run a command.",
     summary:
-      "Choose an audio or video file. AivoRelay creates a text transcript you can save.",
+      "On Windows, Send Selected Text captures selected text with a shortcut, saves it to Markdown or JSON (creating, appending, or overwriting files), and can optionally run a custom command or script on the saved file.",
+    destination: "Send Selected Text",
+    keywords: ["selected text", "save", "Markdown", "JSON", "preset", "command", "script", "append", "export", "выделенный текст"],
+  },
+  {
+    anchor: "help-transcribe-file",
+    title: "Choose an audio file. Get text.",
+    summary:
+      "Choose a supported audio file (WAV, MP3, M4A, OGG/OGA, Opus, FLAC, or WebM). AivoRelay creates a text transcript you can save.",
     destination: "Transcribe File",
-    keywords: ["file", "audio", "video", "transcript", "SRT", "VTT"],
+    keywords: ["file", "audio", "wav", "mp3", "m4a", "ogg", "oga", "opus", "flac", "webm", "transcript", "SRT", "VTT"],
   },
   {
     anchor: "help-live-monitor",
@@ -131,7 +148,10 @@ const HELP_SEARCH_RECORDS: readonly HelpSearchRecord[] = [
       "text file",
       "Markdown",
       "MP3",
+      "Opus",
       "WAV",
+      "Kokoro",
+      "Qwen",
       "audio",
       "convert",
       "provider",
@@ -171,6 +191,14 @@ const HELP_SEARCH_RECORDS: readonly HelpSearchRecord[] = [
     ],
   },
   {
+    anchor: "help-notes",
+    title: "Dictate into a scratchpad and save notes.",
+    summary:
+      "Notes is an experimental scratchpad where you can dictate or type drafts and save copies to your chosen folder as text or Markdown. To turn it on, open Debug → Experimental Features → Notes (experimental) and accept the confirmation.",
+    destination: "Notes",
+    keywords: ["notes", "voice notes", "draft", "scratchpad", "Markdown", "experimental", "заметки"],
+  },
+  {
     anchor: "help-connector",
     title: "Connect to an LLM chat open in Chrome via the separate extension.",
     summary:
@@ -193,6 +221,14 @@ const HELP_SEARCH_RECORDS: readonly HelpSearchRecord[] = [
       "In History, type in Search transcriptions to find saved text; matches are highlighted. To recognize a saved recording again with your active profile, click its circular-arrow button (Re-transcribe). Live models work too.",
     destination: "History",
     keywords: ["history", "previous", "recording", "transcription", "search", "re-transcribe", "live replay", "история", "поиск", "перетранскрибировать"],
+  },
+  {
+    anchor: "help-benchmark",
+    title: "Compare models and audio settings side by side.",
+    summary:
+      "Record or import sample clips, run them across different transcription models, boost, noise cancellation, or VAD settings, and compare transcripts and timing against a reference text.",
+    destination: "Benchmark",
+    keywords: ["benchmark", "compare", "clips", "speed", "accuracy", "reference", "sweep", "VAD", "boost", "бенчмарк", "сравнение"],
   },
   {
     anchor: "help-user-interface",

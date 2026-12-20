@@ -28,6 +28,11 @@ export const isShortcutEngineCompatibilityError = (error: unknown): boolean => {
   );
 };
 
+export const shortcutMessage = (error: unknown, t: TFunction) => {
+  const code = String(error).match(/shared_shortcut_(conflict|disable|busy)/)?.[1];
+  return code ? t(`sharedShortcut.${code}`) : String(error);
+};
+
 export const showShortcutSetErrorToast = (
   error: unknown,
   engine: ShortcutEngine,
@@ -45,7 +50,7 @@ export const showShortcutSetErrorToast = (
 
   toast.error(
     t("settings.general.shortcut.errors.set", {
-      error: String(error),
+      error: shortcutMessage(error, t),
     }),
   );
 };

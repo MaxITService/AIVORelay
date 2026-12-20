@@ -49,6 +49,7 @@ pub(crate) mod codex;
 pub(crate) mod claude;
 pub(crate) mod pool;
 pub(crate) mod discovery;
+pub(crate) mod profiles;
 pub(crate) mod status;
 
 use crate::settings::{AppSettings, CliKind, CliSettings};
@@ -81,9 +82,10 @@ pub(crate) fn configure(s: &AppSettings) {
         || old.provider != next.provider || old.opt_in != next.opt_in);
     let agy_changed = config.as_ref().is_some_and(|old| old.options.antigravity.path != next.options.antigravity.path);
     let claude_changed = config.as_ref().is_some_and(|old| old.options.claude.path != next.options.claude.path
-        || old.claude_model != next.claude_model);
+        || old.options.claude.profile != next.options.claude.profile || old.claude_model != next.claude_model);
     let initial = config.is_none();
-    let path_changed = config.as_ref().is_some_and(|old| old.options.codex.path != next.options.codex.path);
+    let path_changed = config.as_ref().is_some_and(|old| old.options.codex.path != next.options.codex.path
+        || old.options.codex.profile != next.options.codex.profile);
     if let Some(old) = config.as_ref() {
         if path_changed || old.astra != next.astra {
             CHECKS.invalidate(CliSurface::Astra);
@@ -118,16 +120,25 @@ pub(crate) fn resolve_codex() -> Result<PathBuf, catalog::CliError> {
     Ok(resolved_codex()?.path)
 }
 
+pub(crate) fn resolve_codex_profile(
+    options: &crate::settings::CliOptions,
+    profile: &str,
+) -> Result<discovery::ResolvedExe, catalog::CliError> {
+    let mut profile_options = options.clone();
+    profile_options.profile = Some(profile.to_owned());
+    discovery::configured(CliKind::Codex, &profile_options)
+}
+
 fn resolved_codex() -> Result<discovery::ResolvedExe, catalog::CliError> {
     resolved(CliKind::Codex)
 }
 
 fn resolved(kind: CliKind) -> Result<discovery::ResolvedExe, catalog::CliError> {
-    let path = CONFIG.read().unwrap().as_ref()
-        .and_then(|c| match kind {
-            CliKind::Codex => c.options.codex.path.clone(),
-            CliKind::Claude => c.options.claude.path.clone(),
-            CliKind::Antigravity => c.options.antigravity.path.clone(),
-        });
-    discovery::resolve(kind, path.as_deref().map(std::path::Path::new))
+    let options = CONFIG.read().unwrap().as_ref()
+        .map(|c| match kind {
+            CliKind::Codex => c.options.codex.clone(),
+            CliKind::Claude => c.options.claude.clone(),
+            CliKind::Antigravity => c.options.antigravity.clone(),
+        }).unwrap_or_default();
+    discovery::configured(kind, &options)
 }

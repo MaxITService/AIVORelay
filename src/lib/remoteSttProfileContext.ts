@@ -54,6 +54,18 @@ export function remoteSttCustomOrigin(baseUrl: string | null | undefined): strin
   return `${scheme}://${url.hostname.toLowerCase()}:${port}`;
 }
 
+/** Mirror the backend's loopback exception before the wizard writes a preset. */
+export function customSttUrlError(baseUrl: string, allowInsecureHttp: boolean) {
+  if (!baseUrl.trim()) return "baseUrlRequired";
+  const origin = remoteSttCustomOrigin(baseUrl);
+  if (!origin) return "baseUrlInvalid";
+  if (!allowInsecureHttp && origin.startsWith("http://") &&
+      !/^http:\/\/(?:localhost|127(?:\.\d+){3}|\[::1\]):/.test(origin)) {
+    return "baseUrlHttpsRequired";
+  }
+  return null;
+}
+
 /**
  * The provider and server an API key draft was typed for. A draft belongs to
  * this context only: it is never saved or tested for another one.
@@ -231,7 +243,7 @@ export function normalizeRemoteSttPreset(
   if (!trimmed) {
     return "groq";
   }
-  return trimmed in REMOTE_STT_PRESETS
+  return Object.prototype.hasOwnProperty.call(REMOTE_STT_PRESETS, trimmed)
     ? (trimmed as RemoteSttPreset)
     : "custom";
 }

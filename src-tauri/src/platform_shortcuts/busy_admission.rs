@@ -18,10 +18,15 @@ struct RejectedPress {
 }
 
 impl InputAdmission {
+    pub(super) fn forget(&mut self, binding: &str) {
+        self.rejected.remove(binding);
+    }
+
     pub(super) fn allows(&mut self, input: &InputEvent, now: Instant, busy: bool) -> bool {
         if input.external { return !busy; }
         self.rejected.retain(|_, press| {
-            !press.released_at.is_some_and(|released| now.saturating_duration_since(released) >= RELEASE_GRACE)
+            // Even with zero grace, a queued edge can predate the release.
+            !press.released_at.is_some_and(|released| now >= released + RELEASE_GRACE)
         });
         if let Some(press) = self.rejected.get_mut(&input.binding_id) {
             // The executor can see an older queued edge after the producer
@@ -64,6 +69,18 @@ mod tests {
         assert!(admission.allows(&event(true, false), now + Duration::from_secs(3), false));
     }
 
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn a_new_press_after_busy_key_up_is_immediately_allowed() {
+        let mut admission = InputAdmission::default();
+        let now = Instant::now();
+        assert!(!admission.allows(&event(true, false), now, true));
+        assert!(!admission.allows(&event(false, false), now + Duration::from_millis(100), false));
+        assert!(!admission.allows(&event(true, false), now + Duration::from_millis(90), false));
+        assert!(admission.allows(&event(true, false), now + Duration::from_millis(101), false));
+    }
+
+    #[cfg(not(target_os = "windows"))]
     #[test]
     fn synthetic_x11_repeat_cannot_resurrect_a_rejected_press() {
         let mut admission = InputAdmission::default();

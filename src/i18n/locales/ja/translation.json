@@ -1,4 +1,12 @@
 {
+  "shortcutActions": {
+    "clear": "ショートカットを解除",
+    "reset": "既定のショートカットに戻す（{{shortcut}}）"
+  },
+  "shortcutHoldThreshold": {
+    "title": "長押しのしきい値（ミリ秒）",
+    "description": "自動モード、または 2 つのプロファイルでショートカットを共有する場合に、長押しと判定するまでの時間です。50～1000 ミリ秒の範囲で設定でき、初期値は 300 ミリ秒です。"
+  },
   "modelCleanup": {
     "remaining": "ファイルが残っています",
     "unknownSize": "未計測",
@@ -44,6 +52,11 @@
     "about": "概要"
   },
   "onboarding": {
+    "mode": {
+      "remote": {
+        "astraRecommendation": "私の一番のおすすめはAstraです。経験上、音声を最もよく捉え、最も正確に文字起こしできます。ただし、最速ではなく、料金が高くなる場合があります。モデルを選ぶ際は、精度・速度・価格のどれを重視するかを考えてください。"
+      }
+    },
     "subtitle": "開始するには、文字起こしモデルを選択してください",
     "recommended": "おすすめ",
     "download": "ダウンロード",
@@ -172,7 +185,7 @@
         "description": "押し続けて録音、離して停止",
         "moreOptions": "その他のオプション",
         "autoLabel": "自動：タップ / 長押し",
-        "autoDescription": "録音はすぐに開始します。300ミリ秒以内に離すと次に押すまで録音を継続し、押し続けてから離すと停止します。"
+        "autoDescription": "録音はすぐに開始します。{{holdMs}}ミリ秒以内に離すと次に押すまで録音を継続し、押し続けてから離すと停止します。"
       }
     },
     "sound": {
@@ -316,7 +329,17 @@
         "gpuDevice": {
           "title": "GPUデバイス",
           "description": "Whisper推論に使用するGPUを選択します。自動は専用GPUを選択します。",
-          "auto": "自動"
+          "auto": "自動",
+          "identifiers": "GPU 識別情報",
+          "deviceId": "デバイス ID",
+          "legacyId": "旧 ID",
+          "uuid": "UUID",
+          "pciId": "PCI ID",
+          "showDetails": "GPU 識別情報を表示",
+          "closeDetails": "識別情報を閉じる",
+          "copy": "{{label}}をコピー",
+          "copied": "{{label}}をコピーしました",
+          "copyFailed": "{{label}}をコピーできませんでした"
         }
       },
       "typingTool": {
@@ -535,7 +558,7 @@
       },
       "updateChecks": {
         "label": "アップデートを確認",
-        "description": "AivoRelayの新しいバージョンを自動的にチェック",
+        "description": "AivoRelay はメインウィンドウの読み込み時（通常は起動時）と、この設定をオンにしたときに更新を確認します。定期的な確認は行いません。",
         "lockedDescription": "システム設定により無効化されています (AIVORELAY_DISABLE_UPDATER)"
       },
       "soundTheme": {

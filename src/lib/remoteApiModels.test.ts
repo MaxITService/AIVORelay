@@ -69,6 +69,24 @@ describe("getConfiguredCustomRemoteSttModelId", () => {
 });
 
 describe("resolveRemoteApiSelection", () => {
+  it("reactivates a saved Custom endpoint without resetting its URL or model", () => {
+    expect(resolveRemoteApiSelection(getRow("custom"), {
+      isCustomProfile: false,
+      globalRemoteStt: {
+        provider_preset: "custom",
+        base_url: "https://example.com/v1",
+        model_id: "my-whisper",
+      },
+    })).toEqual({ target: "global", preset: null, modelId: undefined });
+  });
+
+  it("changes models within a preset without first writing its default model", () => {
+    expect(resolveRemoteApiSelection(getRow("openai_transcribe"), {
+      isCustomProfile: false,
+      globalRemoteStt: { provider_preset: "openai", model_id: "whisper-1" },
+    })).toEqual({ target: "global", preset: null, modelId: "gpt-transcribe" });
+  });
+
   it("preserves Default-profile global target behavior including custom without modelId", () => {
     const customRow = getRow("custom");
     const groqRow = getRow("groq");

@@ -25,6 +25,8 @@ use crate::audio_toolkit::{
 };
 use crate::settings::MicrophoneNoiseCancellationMethod;
 
+mod preroll;
+
 const CONTROL_REPLY_TIMEOUT: Duration = Duration::from_secs(5);
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(3);
 const AUDIO_RING_SECONDS: usize = 2;
@@ -41,9 +43,11 @@ const STALL_TIMEOUT: Duration = Duration::from_secs(5);
 const SLEEP_DETECT_MIN: Duration = Duration::from_secs(1);
 
 enum Cmd {
+    ArmPreRoll { id: u64, fresh_stream: bool },
+    DiscardPreRoll(u64),
     /// Begin capturing and acknowledge only after the first real audio chunk
     /// has passed through the active capture pipeline.
-    Start(Instant, mpsc::Sender<()>),
+    Start(Instant, mpsc::Sender<()>, Option<u64>),
     Flush {
         keep_samples: usize,
         min_samples: usize,
@@ -226,6 +230,15 @@ impl AudioRecorder {
         device: Option<Device>,
         source: AudioCaptureSource,
     ) -> Result<(), Box<dyn std::error::Error>> {
+        self.open_with_preroll(device, source, None)
+    }
+
+    pub(crate) fn open_with_preroll(
+        &mut self,
+        device: Option<Device>,
+        source: AudioCaptureSource,
+        preroll: Option<u64>,
+    ) -> Result<(), Box<dyn std::error::Error>> {
         if self.worker_handle.is_some() {
             if !self.needs_reopen() {
                 return Ok(()); // already open
@@ -237,6 +250,9 @@ impl AudioRecorder {
         self.stream_error.store(false, Ordering::Relaxed);
 
         let (cmd_tx, cmd_rx) = mpsc::channel::<Cmd>();
+        if let Some(id) = preroll {
+            cmd_tx.send(Cmd::ArmPreRoll { id, fresh_stream: true })?;
+        }
         let (init_tx, init_rx) = mpsc::channel::<Result<(), String>>();
 
         let host = crate::audio_toolkit::get_cpal_host();
@@ -467,12 +483,28 @@ impl AudioRecorder {
     }
 
     pub fn start(&self) -> Result<mpsc::Receiver<()>, Box<dyn std::error::Error>> {
+        self.start_with_preroll(None)
+    }
+
+    pub(crate) fn arm_preroll(&self, id: u64) {
+        if let Some(tx) = &self.cmd_tx {
+            let _ = tx.send(Cmd::ArmPreRoll { id, fresh_stream: false });
+        }
+    }
+
+    pub(crate) fn discard_preroll(&self, id: u64) {
+        if let Some(tx) = &self.cmd_tx {
+            let _ = tx.send(Cmd::DiscardPreRoll(id));
+        }
+    }
+
+    pub(crate) fn start_with_preroll(&self, preroll: Option<u64>) -> Result<mpsc::Receiver<()>, Box<dyn std::error::Error>> {
         let tx = self
             .cmd_tx
             .as_ref()
             .ok_or_else(|| Error::other("Recorder is not open"))?;
         let (ready_tx, ready_rx) = mpsc::channel();
-        tx.send(Cmd::Start(Instant::now(), ready_tx))?;
+        tx.send(Cmd::Start(Instant::now(), ready_tx, preroll))?;
         Ok(ready_rx)
     }
 
@@ -1020,6 +1052,23 @@ mod tests {
         let (ready_tx, _ready_rx) = mpsc::channel();
         pipeline.begin_recording(std::time::Instant::now(), ready_tx);
         assert!(!pipeline.input_silent());
+    }
+
+    #[test]
+    fn dropped_flush_reply_restores_samples_before_overlap_and_new_audio() {
+        let mut pipeline = super::CapturePipeline::new(
+            16_000, None, None, Arc::new(Mutex::new(None)),
+            AudioCaptureSource::Microphone, Arc::new(Mutex::new(1.0)),
+            super::NoiseCancellationControl::default(),
+        );
+        pipeline.processed_samples.extend([1.0, 2.0, 3.0]);
+        let flushed = pipeline.flush(1, 1);
+        assert_eq!(flushed, [1.0, 2.0]);
+        pipeline.processed_samples.extend([4.0, 5.0]);
+
+        pipeline.restore_flush(flushed);
+
+        assert_eq!(pipeline.processed_samples, [1.0, 2.0, 3.0, 4.0, 5.0]);
     }
 
     #[test]
@@ -1840,6 +1889,15 @@ impl CapturePipeline {
         self.processed_samples.drain(..flushable_len).collect()
     }
 
+    fn restore_flush(&mut self, samples: Vec<f32>) {
+        if samples.is_empty() {
+            return;
+        }
+        let mut restored = samples;
+        restored.append(&mut self.processed_samples);
+        self.processed_samples = restored;
+    }
+
     fn observe_overrun(&mut self, samples: u64) {
         if samples == 0 {
             return;
@@ -2053,6 +2111,7 @@ fn run_consumer(
         noise_cancellation,
     );
     let mut recording = false;
+    let mut preroll = preroll::PreRoll::default();
     let mut stream_error_logged = false;
     let mut watchdog =
         CaptureWatchdog::new(Instant::now(), source == AudioCaptureSource::Microphone);
@@ -2064,7 +2123,7 @@ fn run_consumer(
     loop {
         // Commands are checked before every bounded drain so Stop cannot wait
         // behind a multi-second ring backlog.
-        let mut command = if sample_consumer.slots() > 0 {
+        let mut command = if !preroll.pending() && sample_consumer.slots() > 0 {
             match cmd_rx.try_recv() {
                 Ok(command) => Some(command),
                 Err(mpsc::TryRecvError::Empty) => None,
@@ -2081,9 +2140,20 @@ fn run_consumer(
         loop {
             if let Some(cmd) = command.take() {
                 match cmd {
-                    Cmd::Start(sent_at, ready_tx) => {
+                    Cmd::ArmPreRoll { id, fresh_stream } => {
+                        if !recording && source == AudioCaptureSource::Microphone {
+                            preroll.arm(id, fresh_stream, &mut sample_consumer);
+                            if !fresh_stream {
+                                transport.overrun_samples.store(0, Ordering::Release);
+                            }
+                        }
+                    }
+                    Cmd::DiscardPreRoll(id) => preroll.cancel(id, &mut sample_consumer),
+                    Cmd::Start(sent_at, ready_tx, owner) => {
                         hold_headset(true);
-                        transport.overrun_samples.store(0, Ordering::Release);
+                        if !preroll.start(owner, &mut sample_consumer) {
+                            transport.overrun_samples.store(0, Ordering::Release);
+                        }
                         pipeline.begin_recording(sent_at, ready_tx);
                         recording = true;
                     }
@@ -2097,7 +2167,12 @@ fn run_consumer(
                         } else {
                             Vec::new()
                         };
-                        let _ = reply_tx.send(samples);
+                        if let Err(error) = reply_tx.send(samples) {
+                            // A timed-out caller no longer owns the samples. Put
+                            // them back before the retained overlap and any newer
+                            // capture so Stop can still return the full recording.
+                            pipeline.restore_flush(error.0);
+                        }
                     }
                     Cmd::Stop(reply_tx) => {
                         pipeline
@@ -2187,11 +2262,12 @@ fn run_consumer(
         } else {
             ChunkDisposition::Discard
         };
-        pipeline.drain(&mut sample_consumer, disposition);
-
-        let overrun_samples = transport.overrun_samples.swap(0, Ordering::AcqRel);
-        if recording {
-            pipeline.observe_overrun(overrun_samples);
+        if !preroll.pending() {
+            pipeline.drain(&mut sample_consumer, disposition);
+            let overrun_samples = transport.overrun_samples.swap(0, Ordering::AcqRel);
+            if recording {
+                pipeline.observe_overrun(overrun_samples);
+            }
         }
 
         if stream_error.load(Ordering::Acquire) {
@@ -2228,4 +2304,85 @@ fn run_consumer(
             transport.failed.cancel();
         }
     }
+}
+
+/// Drives the real capture consumer with deterministic samples for the
+/// cross-module actions test. Kept out of non-test builds.
+#[cfg(test)]
+pub(crate) fn test_capture_shared_key_sequence() -> (Vec<f32>, Vec<f32>, Vec<f32>) {
+    const FRAME_SAMPLES: usize = 480;
+    let (mut producer, consumer) = RingBuffer::<f32>::new(1024);
+    let transport = Arc::new(CaptureTransportState::default());
+    let stream_error = Arc::new(AtomicBool::new(false));
+    let (commands_tx, commands_rx) = mpsc::channel();
+    let (pause_done_tx, pause_done_rx) = mpsc::channel();
+    let (processed_tx, processed_rx) = mpsc::channel();
+    let stream_frame_cb: StreamFrameCallback = Arc::new(move |samples| {
+        processed_tx.send(samples.len()).unwrap();
+    });
+    let worker_transport = Arc::clone(&transport);
+    let worker_error = Arc::clone(&stream_error);
+    let worker = std::thread::spawn(move || {
+        run_consumer(
+            16_000, None, consumer, commands_rx, None,
+            Arc::new(Mutex::new(Some(stream_frame_cb))),
+            AudioCaptureSource::Microphone, Arc::new(Mutex::new(1.0)),
+            NoiseCancellationControl::default(), worker_transport, worker_error, |_| {},
+        );
+    });
+    let pause_transport = Arc::clone(&transport);
+    let pause_worker = std::thread::spawn(move || {
+        while pause_done_rx.try_recv().is_err() {
+            if pause_transport.pause_requested.load(Ordering::Acquire) {
+                pause_transport.pause_acknowledged.store(true, Ordering::Release);
+            }
+            std::thread::yield_now();
+        }
+    });
+    let flush = |commands: &mpsc::Sender<Cmd>| {
+        let (reply_tx, reply_rx) = mpsc::channel();
+        commands.send(Cmd::Flush { keep_samples: 0, min_samples: 0, reply_tx }).unwrap();
+        reply_rx.recv_timeout(Duration::from_secs(2)).unwrap()
+    };
+    let stop = |commands: &mpsc::Sender<Cmd>| {
+        let (reply_tx, reply_rx) = mpsc::channel();
+        commands.send(Cmd::Stop(reply_tx)).unwrap();
+        reply_rx.recv_timeout(Duration::from_secs(2)).unwrap().samples
+    };
+    let push_frame = |producer: &mut rtrb::Producer<f32>, sample| {
+        for _ in 0..FRAME_SAMPLES {
+            producer.push(sample).unwrap();
+        }
+    };
+
+    commands_tx.send(Cmd::ArmPreRoll { id: 1, fresh_stream: true }).unwrap();
+    push_frame(&mut producer, 1.0);
+    push_frame(&mut producer, 2.0);
+    let (ready_tx, ready_rx) = mpsc::channel();
+    commands_tx.send(Cmd::Start(Instant::now(), ready_tx, Some(1))).unwrap();
+    ready_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    let mut processed_samples = 0;
+    while processed_samples < FRAME_SAMPLES * 2 {
+        processed_samples += processed_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    }
+    let flushed = flush(&commands_tx);
+    push_frame(&mut producer, 3.0);
+    push_frame(&mut producer, 4.0);
+    let stopped = stop(&commands_tx);
+
+    // Warm-arm the next press so its backlog snapshot cannot include its samples.
+    producer.push(9.0).unwrap();
+    commands_tx.send(Cmd::ArmPreRoll { id: 2, fresh_stream: false }).unwrap();
+    let (ready_tx, ready_rx) = mpsc::channel();
+    commands_tx.send(Cmd::Start(Instant::now(), ready_tx, Some(2))).unwrap();
+    assert!(flush(&commands_tx).is_empty());
+    push_frame(&mut producer, 5.0);
+    ready_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    let next = stop(&commands_tx);
+
+    commands_tx.send(Cmd::Shutdown).unwrap();
+    worker.join().unwrap();
+    pause_done_tx.send(()).unwrap();
+    pause_worker.join().unwrap();
+    (flushed, stopped, next)
 }

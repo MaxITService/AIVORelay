@@ -3484,16 +3484,16 @@ impl TtsManager {
                     }
                     result
                 };
-                self.synthesize_once(
+                Box::pin(self.synthesize_once(
                     operation_id,
                     &chunk.text,
                     settings,
                     api_key,
                     Some(&mut tracked_callback),
-                )
+                ))
                 .await
             } else {
-                self.synthesize_once(operation_id, &chunk.text, settings, api_key, None)
+                Box::pin(self.synthesize_once(operation_id, &chunk.text, settings, api_key, None))
                     .await
             };
 

@@ -142,18 +142,16 @@ struct SessionParams {
 
 pub struct DeepgramRealtimeManager {
     app_handle: AppHandle,
-    active_session: Mutex<Option<ActiveSession>>,
+    active_session: Mutex<super::realtime_audio::RealtimeAudio<ActiveSession>>,
     session_params: Mutex<Option<SessionParams>>,
-    pending_audio: Mutex<Vec<Vec<u8>>>,
 }
 
 impl DeepgramRealtimeManager {
     pub fn new(app_handle: &AppHandle) -> Result<Self> {
         Ok(Self {
             app_handle: app_handle.clone(),
-            active_session: Mutex::new(None),
+            active_session: Mutex::new(super::realtime_audio::RealtimeAudio::new()),
             session_params: Mutex::new(None),
-            pending_audio: Mutex::new(Vec::new()),
         })
     }
 
@@ -377,7 +375,7 @@ impl DeepgramRealtimeManager {
         }
 
         let mut active_session_guard = self.active_session.lock();
-        if active_session_guard.is_some() {
+        if active_session_guard.active.is_some() {
             return Err(anyhow!(
                 "Deepgram live session is already active for this profile"
             ));
@@ -503,18 +501,8 @@ impl DeepgramRealtimeManager {
             final_text,
             join_handle,
         };
-        *active_session_guard = Some(active);
+        active_session_guard.publish(active, &session_audio_tx);
         drop(active_session_guard);
-
-        let buffered = {
-            let mut guard = self.pending_audio.lock();
-            std::mem::take(&mut *guard)
-        };
-        for chunk in buffered {
-            if session_audio_tx.try_send(chunk).is_err() {
-                break;
-            }
-        }
 
         // Live Sound has its own UI — skip shared overlay preview state entirely
         // to avoid interfering with regular transcription's preview.
@@ -533,7 +521,7 @@ impl DeepgramRealtimeManager {
     }
 
     pub fn has_active_session(&self) -> bool {
-        self.active_session.lock().is_some()
+        self.active_session.lock().active.is_some()
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -785,23 +773,8 @@ impl DeepgramRealtimeManager {
     }
 
     pub fn push_audio_frame(&self, frame_16khz_mono: Vec<f32>) {
-        let sender = self
-            .active_session
-            .lock()
-            .as_ref()
-            .map(|session| session.audio_tx.clone());
-
-        let Some(sender) = sender else {
-            let mut pending = self.pending_audio.lock();
-            if pending.len() > AUDIO_QUEUE_CAPACITY {
-                let _ = pending.remove(0);
-            }
-            pending.push(frame_16khz_mono_to_pcm_s16le_bytes(&frame_16khz_mono));
-            return;
-        };
-
         let bytes = frame_16khz_mono_to_pcm_s16le_bytes(&frame_16khz_mono);
-        if let Err(e) = sender.try_send(bytes) {
+        if let Err(e) = self.active_session.lock().push(bytes, AUDIO_QUEUE_CAPACITY, |session| &session.audio_tx) {
             match e {
                 mpsc::error::TrySendError::Full(_) => {
                     debug!("Deepgram live audio queue is full; dropping one audio chunk");
@@ -912,7 +885,7 @@ impl DeepgramRealtimeManager {
     /// Instant stop: drops the unfinalized tail and returns the text finalized so far.
     /// Whether the active session already holds finalized text.
     pub fn has_final_text(&self) -> bool {
-        self.active_session.lock().as_ref().is_some_and(|session| !session.final_text.lock().trim().is_empty())
+        self.active_session.lock().active.as_ref().is_some_and(|session| !session.final_text.lock().trim().is_empty())
     }
 
     pub fn cancel_and_take_text(&self) -> String {
@@ -939,7 +912,6 @@ impl DeepgramRealtimeManager {
                 session.binding_id
             );
         }
-        self.pending_audio.lock().clear();
         hide_preview_if_needed(cancelled_binding_id.as_deref());
         text
     }

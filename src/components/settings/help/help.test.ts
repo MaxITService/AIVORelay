@@ -56,6 +56,7 @@ it("maintains catalog integrity with unique anchors and valid sidebar navigation
   const allAnchors: string[] = [];
   const validSidebarDestinations = new Set<SidebarSection>([
     "general",
+    "notes",
     "models",
     "advanced",
     "postprocessing",
@@ -66,6 +67,7 @@ it("maintains catalog integrity with unique anchors and valid sidebar navigation
     "textReplacement",
     "userInterface",
     "history",
+    "benchmark",
     "audioProcessing",
     "debug",
     "liveSoundTranscription",
@@ -107,6 +109,11 @@ it("maintains catalog integrity with unique anchors and valid sidebar navigation
   const searchResults = searchHelp("transcription");
   expect(searchResults.length).toBeGreaterThan(0);
   expect(searchResults.every(r => uniqueAnchors.has(r.anchor))).toBe(true);
+
+  expect(searchHelp("send selected text")[0]?.anchor).toBe("help-send-selected-text");
+  expect(searchHelp("notes")[0]?.anchor).toBe("help-notes");
+  expect(searchHelp("benchmark")[0]?.anchor).toBe("help-benchmark");
+  expect(searchHelp("vad silence")[0]?.anchor).toBe("help-speech-processing");
 });
 
 it("preserves subsection structural hierarchy, dedicated sub-anchors, and contextual warnings", () => {
@@ -122,7 +129,7 @@ it("preserves subsection structural hierarchy, dedicated sub-anchors, and contex
   expect(subsectionIds).toEqual(["models", "speechProcessing", "advanced"]);
 
   const destinations = subsections.map(sub => sub.destination);
-  expect(destinations).toEqual(["models", "general", "advanced"]);
+  expect(destinations).toEqual(["models", "audioProcessing", "advanced"]);
 
   // Subsection anchors are strictly distinct from parent section anchor
   for (const sub of subsections) {

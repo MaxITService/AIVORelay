@@ -68,6 +68,9 @@ use strsim::normalized_levenshtein;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
+#[cfg(target_os = "windows")]
+static MICROPHONE_PERMISSION_WARNING_SHOWN: AtomicBool = AtomicBool::new(false);
+
 // Shortcut Action Trait
 pub trait ShortcutAction: Send + Sync {
     fn start(&self, app: &AppHandle, binding_id: &str, shortcut_str: &str);
@@ -248,11 +251,14 @@ pub(crate) const OPENAI_REALTIME_WHISPER_LIVE_FINALIZE_TIMEOUT_MS: u32 = 5_000;
 const LOCAL_PREVIEW_AUTO_MIN_SAMPLES: usize = 16_000;
 const LOCAL_PREVIEW_MANUAL_MIN_SAMPLES: usize = 1;
 
+type LocalFlushResult = Result<Option<String>, String>;
+type PendingLocalFlush = tokio::sync::oneshot::Receiver<LocalFlushResult>;
+
 #[derive(Debug, Default)]
 struct LocalPreviewAutoFlushRuntime {
-    next_generation: u64,
     active_generations: HashMap<String, u64>,
-    in_flight: HashSet<String>,
+    in_flight: HashMap<String, (u64, PendingLocalFlush)>,
+    recovery_audio: HashMap<String, (u64, Vec<f32>)>,
     sliding_lm_in_flight: HashSet<String>,
     sliding_lm_dirty: HashSet<String>,
     sliding_lm_states: HashMap<String, SlidingLmWindowState>,
@@ -2154,12 +2160,20 @@ pub async fn run_llm_post_process_benchmark(
         timing.first_token_ms = completion.first_token_at
             .map(|at| at.saturating_duration_since(started).as_millis() as u64);
         timing.streamed = completion.streamed;
-        completion.content
+        (completion.content, completion.truncated)
     }).map_err(|error| error.to_string());
     timing.duration_ms = started.elapsed().as_millis() as u64;
 
     Ok(match benchmark_response {
-        Ok(Some(response_text)) => {
+        Ok((content, truncated)) => {
+            let error = if truncated {
+                Some("Incomplete benchmark result. The LLM response was truncated.".to_string())
+            } else if content.is_none() {
+                Some("LLM response had no content.".to_string())
+            } else {
+                None
+            };
+            let response_text = content.unwrap_or_default();
             let response_text = if settings.zero_width_filter_enabled {
                 response_text
                     .replace('\u{200B}', "")
@@ -2178,20 +2192,9 @@ pub async fn run_llm_post_process_benchmark(
                 system_prompt,
                 user_message,
                 response_text,
-                None,
+                error,
             )
         }
-        Ok(None) => build_llm_post_process_benchmark_result(
-            timestamp_ms,
-            provider.id,
-            provider.label,
-            model,
-            timing,
-            system_prompt,
-            user_message,
-            String::new(),
-            Some("LLM response had no content.".to_string()),
-        ),
         Err(error) => build_llm_post_process_benchmark_result(
             timestamp_ms,
             provider.id,
@@ -2352,22 +2355,22 @@ fn llm_live_insert_is_protected(
 
 /// Settings for the automatic LLM pass of a stopped recording. The Preview LLM button runs
 /// its own pass over the whole Preview text right after, so its last chunk is not processed twice.
-fn automatic_post_process_settings<'a>(
-    settings: &'a AppSettings,
+fn automatic_post_process_settings(
+    mut snapshot: Arc<AppSettings>,
     profile_id: Option<&str>,
     stopped_by_preview_llm: bool,
-) -> std::borrow::Cow<'a, AppSettings> {
+) -> Arc<AppSettings> {
     if !stopped_by_preview_llm {
-        return std::borrow::Cow::Borrowed(settings);
+        return snapshot;
     }
-    let mut settings = settings.clone();
+    let settings = Arc::make_mut(&mut snapshot);
     settings.post_process_enabled = false;
     if let Some(profile) = profile_id
         .and_then(|id| settings.transcription_profiles.iter_mut().find(|p| p.id == id))
     {
         profile.llm_post_process_enabled = false;
     }
-    std::borrow::Cow::Owned(settings)
+    snapshot
 }
 
 fn buffers_profile_output(settings: &AppSettings, profile: Option<&TranscriptionProfile>) -> bool {
@@ -2638,7 +2641,7 @@ fn maybe_restore_ai_replace_selection(
 /// race conditions when the user rapidly presses the shortcut key.
 fn start_recording_with_feedback(app: &AppHandle, binding_id: &str) -> bool {
     let settings = settings_for_binding(app, binding_id);
-    start_recording_with_feedback_with_settings(app, binding_id, settings, None, true, false)
+    start_recording_with_feedback_with_settings(app, binding_id, settings, None, true, false, None)
 }
 
 fn start_recording_with_feedback_with_settings(
@@ -2648,6 +2651,7 @@ fn start_recording_with_feedback_with_settings(
     captured_active_app: Option<&ActiveAppContext>,
     allow_active_app_lookup: bool,
     force_post_process: bool,
+    shared: Option<&crate::platform_shortcuts::SharedPress>,
 ) -> bool {
     if crate::live_output_buffer::recover_waiting_before_recording(app) {
         return false;
@@ -2698,7 +2702,7 @@ fn start_recording_with_feedback_with_settings(
     let state = app.state::<ManagedSessionState>();
     let mut state_guard =
         session_manager::lock_session_state(&state, "start_recording_with_feedback");
-    if session_manager::recording_start_is_blocked() {
+    if session_manager::recording_start_is_blocked() || shared.is_some_and(|press| !press.admissible()) {
         debug!("Recording start deferred while startup or stop/cancel cleanup is active");
         return false;
     }
@@ -3054,8 +3058,13 @@ fn start_recording_with_feedback_with_settings(
 
     // Show the waiting state before opening/arming the capture stream. The
     // overlay switches to reactive levels only after the first real sample.
+    // Taps and queued holds can start without a preroll token.
+    let shared_profile = (settings.shared_shortcut_show_profile
+        && crate::shortcut::is_shared_profile_binding(&settings, binding_id))
+        .then(|| resolve_profile_name(resolve_profile_for_binding(&settings, binding_id)));
     show_recording_overlay(
         app,
+        shared_profile,
         operation_id,
         captured_active_app,
         allow_active_app_lookup,
@@ -3064,7 +3073,7 @@ fn start_recording_with_feedback_with_settings(
     let mut recording_error: Option<StartRecordingError> = None;
     let mut recording_started_at: Option<Instant> = None;
     let recording_start_time = Instant::now();
-    match rm.try_start_recording_detailed(binding_id, operation_id, gemini_stream_callback) {
+    match rm.try_start_recording_detailed(binding_id, operation_id, gemini_stream_callback, shared) {
         Ok(readiness) => {
             recording_started_at = Some(Instant::now());
             let generation = readiness.generation();
@@ -3114,6 +3123,9 @@ fn start_recording_with_feedback_with_settings(
     let recording_started = recording_error.is_none();
 
     if recording_started {
+        #[cfg(target_os = "windows")]
+        MICROPHONE_PERMISSION_WARNING_SHOWN.store(false, Ordering::Relaxed);
+
         let mut session_still_recording = false;
         let mut tray_ticket = None;
         if let Some(started_at) = recording_started_at {
@@ -3224,7 +3236,9 @@ fn start_recording_with_feedback_with_settings(
         drop(state_guard);
         crate::clipboard::end_dictation_output_session_if_matches(operation_id);
 
-        if let Some(err) = recording_error.as_ref() {
+        if matches!(recording_error, Some(StartRecordingError::Cancelled)) {
+            utils::hide_recording_overlay(app);
+        } else if let Some(err) = recording_error.as_ref() {
             show_recording_start_error_overlay(app, err);
             let detail = err.to_string();
             let error_type = if is_microphone_access_denied(&detail) {
@@ -3234,6 +3248,15 @@ fn start_recording_with_feedback_with_settings(
             } else {
                 "unknown"
             };
+            #[cfg(target_os = "windows")]
+            if error_type == "microphone_permission_denied"
+                && crate::commands::audio::get_windows_microphone_permission_status()
+                    .overall_access
+                    == crate::commands::audio::PermissionAccess::Denied
+                && !MICROPHONE_PERMISSION_WARNING_SHOWN.swap(true, Ordering::Relaxed)
+            {
+                crate::show_main_window(app);
+            }
             let _ = app.emit(
                 "recording-error",
                 RecordingErrorPayload { error_type, detail },
@@ -3268,6 +3291,7 @@ pub enum TranscriptionOutcome {
 
 struct StoppedTranscribeRecording {
     samples: Vec<f32>,
+    recovered_flush_samples: usize,
     pre_saved_file_name: Option<String>,
     post_process_requested: bool,
     quick_tap_skipped: bool,
@@ -3296,6 +3320,7 @@ enum TranscriptionFetchOutcome {
 /// The captured_profile_id parameter is the profile that was active when recording started.
 /// This ensures transcription uses the correct profile even if the user switches profiles
 /// mid-recording. If None, no profile is used (global settings apply).
+// Keep the provider state machine out of callers, including retry and live preview.
 pub(crate) async fn perform_transcription_for_profile(
     app: &AppHandle,
     samples: Vec<f32>,
@@ -3303,7 +3328,7 @@ pub(crate) async fn perform_transcription_for_profile(
     captured_profile_id: Option<String>,
     settings: &AppSettings,
 ) -> TranscriptionOutcome {
-    perform_transcription_for_profile_with_retry_action(
+    Box::pin(perform_transcription_for_profile_with_retry_action(
         app,
         samples,
         binding_id,
@@ -3312,7 +3337,7 @@ pub(crate) async fn perform_transcription_for_profile(
         false,
         true,
         None,
-    )
+    ))
     .await
 }
 
@@ -3324,7 +3349,7 @@ pub(crate) async fn perform_transcription_for_profile_without_overlay(
     captured_profile_id: Option<String>,
     settings: &AppSettings,
 ) -> TranscriptionOutcome {
-    perform_transcription_for_profile_with_retry_action(
+    Box::pin(perform_transcription_for_profile_with_retry_action(
         app,
         samples,
         None,
@@ -3333,7 +3358,7 @@ pub(crate) async fn perform_transcription_for_profile_without_overlay(
         false,
         false,
         None,
-    )
+    ))
     .await
 }
 
@@ -3911,8 +3936,8 @@ async fn perform_transcription_for_profile_with_retry_action(
         }
 
         // Use profile overrides for local transcription if available
-        // Only a stopped recording supplies its capture-time cancellation generation.
-        // Local preview flushes, History and Benchmark also use this transcription path.
+        // Only stopped dictation supplies both a binding and its capture generation.
+        // Preview flushes, History and Benchmark also use this transcription path.
         let chunk_whisper_dictation = settings.dictation_whisper_chunking
             && audio_cancel_generation.is_some()
             && binding_id.is_some_and(is_transcribe_binding_id);
@@ -4185,18 +4210,31 @@ async fn get_transcription_or_cleanup_detailed(
 
     let rm_for_stop = Arc::clone(&rm);
     let binding_for_stop = binding_id.to_string();
-    let samples = match tauri::async_runtime::spawn_blocking(move || {
+    let stop_result = match tauri::async_runtime::spawn_blocking(move || {
         rm_for_stop.stop_recording_if_matches(&binding_for_stop, recording_operation_id)
     }).await {
-        Ok(samples) => samples,
+        Ok(result) => result,
         Err(error) => {
-            error!("Audio stop task failed for operation {}: {}", recording_operation_id, error);
-            None
+            Err(format!("Audio stop task failed: {error}"))
         }
     };
     if !session_manager::is_operation_current(app, recording_operation_id) {
         return TranscriptionFetchOutcome::Cancelled;
     }
+    let samples = match stop_result {
+        Ok(samples) => samples,
+        Err(message) => {
+            rm.clear_stream_frame_callback();
+            soniox_live_manager.cancel();
+            deepgram_live_manager.cancel();
+            openai_realtime_whisper_manager.cancel();
+            gemini_realtime_manager.cancel_if_matches(Some(recording_operation_id));
+            reson8_realtime_manager.cancel_if_matches(Some(recording_operation_id));
+            elevenlabs_realtime_manager.cancel_if_matches(Some(recording_operation_id));
+            report_audio_capture_failure(app, recording_operation_id, &message);
+            return TranscriptionFetchOutcome::ErrorOverlayShown;
+        }
+    };
     if let Some(samples) = samples {
         if should_skip_transcription_for_quick_tap(binding_id, &recording_settings, samples.len()) {
             debug!(
@@ -4413,7 +4451,7 @@ async fn get_transcription_or_cleanup_detailed(
 
         match crate::managers::astra_stt::with_dictation_recording(
             recording_operation_id,
-            perform_transcription_for_profile_with_retry_action(
+            Box::pin(perform_transcription_for_profile_with_retry_action(
                 app,
                 samples.clone(),
                 Some(binding_id),
@@ -4422,7 +4460,7 @@ async fn get_transcription_or_cleanup_detailed(
                 false,
                 true,
                 Some(audio_cancel_generation),
-            ),
+            )),
         )
         .await
         {
@@ -4494,6 +4532,11 @@ async fn save_recording_wav_for_history(app: &AppHandle, samples: &[f32]) -> Opt
     }
 }
 
+fn report_audio_capture_failure(app: &AppHandle, operation_id: u64, message: &str) {
+    error!("Audio capture failed for operation {}: {}", operation_id, message);
+    crate::plus_overlay_state::handle_transcription_error(app, message);
+}
+
 fn save_failed_transcription_entry(
     app: &AppHandle,
     file_name: String,
@@ -4515,33 +4558,23 @@ fn save_failed_transcription_entry(
 async fn stop_recording_for_transcribe_action(
     app: &AppHandle,
     binding_id: &str,
+    operation_id: u64,
     captured_profile_id: Option<&String>,
     recording_settings: &AppSettings,
-) -> Option<StoppedTranscribeRecording> {
+    pending_flush: Option<PendingLocalFlush>,
+) -> Result<Option<(StoppedTranscribeRecording, LocalFlushResult)>, String> {
     let rm = Arc::clone(&app.state::<Arc<AudioRecordingManager>>());
     let is_soniox_optimized_delivery =
         should_use_soniox_optimized_delivery(recording_settings, binding_id, captured_profile_id);
-    let should_clear_local_preview_callback = recording_settings.transcription_provider
-        == TranscriptionProvider::Local
-        && should_route_output_to_preview_for_captured_profile(
-            recording_settings,
-            captured_profile_id,
-        );
-
-    let samples = match rm.stop_recording(binding_id) {
-        Some(samples) => {
-            if is_soniox_optimized_delivery
-                || should_clear_local_preview_callback
-                || app
-                    .state::<Arc<TranscriptionManager>>()
-                    .stream_router()
-                    .is_open()
-            {
-                rm.clear_stream_frame_callback();
-            }
-            samples
-        }
-        None => {
+    // finish_capture_stop clears the callback before making the recorder reusable.
+    let samples = rm.stop_recording_if_matches(binding_id, operation_id);
+    if !session_manager::is_operation_current(app, operation_id) {
+        return Ok(None);
+    }
+    let samples = match samples {
+        Err(message) => return Err(message),
+        Ok(Some(samples)) => samples,
+        Ok(None) => {
             if is_soniox_optimized_delivery {
                 rm.clear_stream_frame_callback();
                 app.state::<Arc<SonioxRealtimeManager>>().cancel();
@@ -4550,23 +4583,52 @@ async fn stop_recording_for_transcribe_action(
             debug!("No samples retrieved from recording stop");
             utils::hide_recording_overlay(app);
             change_tray_icon(app, TrayIconState::Idle);
-            return None;
+            return Ok(None);
         }
     };
 
-    if should_skip_transcription_for_quick_tap(binding_id, recording_settings, samples.len()) {
+    let Some((samples, flush_result)) = stop_and_drain_local_preview(
+        async move { Ok(Some(samples)) },
+        pending_flush,
+        Duration::from_secs(20),
+    )
+    .await?
+    else {
+        return Ok(None);
+    };
+    if !session_manager::is_operation_current(app, operation_id) {
+        return Ok(None);
+    }
+
+    // The in-flight flush can retain its drained samples only after capture
+    // stops. Wait for that handoff before taking recovery audio.
+    let recovered_flush_audio = LOCAL_PREVIEW_AUTO_FLUSH
+        .lock()
+        .ok()
+        .map(|mut runtime| runtime.take_recovery_audio(binding_id, operation_id))
+        .unwrap_or_default();
+    let recovered_flush_samples = recovered_flush_audio.len();
+    let samples = prepend_local_preview_recovery(samples, recovered_flush_audio);
+
+    if recovered_flush_samples == 0
+        && should_skip_transcription_for_quick_tap(binding_id, recording_settings, samples.len())
+    {
         debug!(
             "Quick tap detected for {} ({} samples), skipping transcription/finalization",
             binding_id,
             samples.len()
         );
         app.state::<Arc<TranscriptionManager>>().cancel_stream();
-        return Some(StoppedTranscribeRecording {
-            samples,
-            pre_saved_file_name: None,
-            post_process_requested: false,
-            quick_tap_skipped: true,
-        });
+        return Ok(Some((
+            StoppedTranscribeRecording {
+                samples,
+                recovered_flush_samples,
+                pre_saved_file_name: None,
+                post_process_requested: false,
+                quick_tap_skipped: true,
+            },
+            flush_result,
+        )));
     }
 
     if is_transcribe_binding_id(binding_id)
@@ -4584,19 +4646,33 @@ async fn stop_recording_for_transcribe_action(
         resolve_history_post_process_requested(recording_settings, profile);
     let pre_saved_file_name = save_recording_wav_for_history(app, &samples).await;
 
-    Some(StoppedTranscribeRecording {
-        samples,
-        pre_saved_file_name,
-        post_process_requested,
-        quick_tap_skipped: false,
-    })
+    Ok(Some((
+        StoppedTranscribeRecording {
+            samples,
+            recovered_flush_samples,
+            pre_saved_file_name,
+            post_process_requested,
+            quick_tap_skipped: false,
+        },
+        flush_result,
+    )))
+}
+
+fn prepend_local_preview_recovery(samples: Vec<f32>, recovered: Vec<f32>) -> Vec<f32> {
+    if recovered.is_empty() {
+        return samples;
+    }
+    let mut complete = Vec::with_capacity(recovered.len().saturating_add(samples.len()));
+    complete.extend(recovered);
+    complete.extend(samples);
+    complete
 }
 
 async fn transcribe_stopped_recording_for_transcribe_action(
     app: &AppHandle,
     binding_id: &str,
     captured_profile_id: Option<String>,
-    recording_settings: AppSettings,
+    recording_settings: Arc<AppSettings>,
     current_app: String,
     stopped: StoppedTranscribeRecording,
     audio_cancel_generation: u64,
@@ -4613,7 +4689,7 @@ async fn transcribe_stopped_recording_for_transcribe_action(
         && is_transcribe_binding_id(binding_id)
         && !preview_output_only_enabled;
 
-    match perform_transcription_for_profile_with_retry_action(
+    match Box::pin(perform_transcription_for_profile_with_retry_action(
         app,
         samples.clone(),
         Some(binding_id),
@@ -4622,7 +4698,7 @@ async fn transcribe_stopped_recording_for_transcribe_action(
         false,
         !remote_retry_enabled,
         Some(audio_cancel_generation),
-    )
+    ))
     .await
     {
         TranscriptionOutcome::Success(text, language) => {
@@ -4653,7 +4729,7 @@ async fn transcribe_stopped_recording_for_transcribe_action(
                             samples: samples.clone(),
                             binding_id: binding_id.to_string(),
                             captured_profile_id: captured_profile_id.clone(),
-                            recording_settings: recording_settings.clone(),
+                            recording_settings,
                             current_app: current_app.clone(),
                             pre_saved_file_name: pre_saved_file_name.clone(),
                             failed_history_entry_id,
@@ -4694,14 +4770,14 @@ pub async fn retry_last_remote_transcription(app: AppHandle) -> Result<(), Strin
     let request = begin_last_remote_recording_retry(&app)?;
     let retry_id = request.retry_id;
 
-    tauri::async_runtime::spawn(crate::managers::astra_stt::capture_history(async move {
+    tauri::async_runtime::spawn(crate::managers::astra_stt::capture_history(Box::pin(async move {
         debug!(
             "Retrying failed Remote API transcription for binding '{}'",
             request.binding_id
         );
         show_sending_overlay(&app);
 
-        let outcome = perform_transcription_for_profile_with_retry_action(
+        let outcome = Box::pin(perform_transcription_for_profile_with_retry_action(
             &app,
             request.samples.clone(),
             Some(&request.binding_id),
@@ -4710,7 +4786,7 @@ pub async fn retry_last_remote_transcription(app: AppHandle) -> Result<(), Strin
             false,
             false,
             None,
-        )
+        ))
         .await;
 
         let transcription = match outcome {
@@ -4799,7 +4875,7 @@ pub async fn retry_last_remote_transcription(app: AppHandle) -> Result<(), Strin
                 overlay_generation,
             );
         }
-    }));
+    })));
 
     Ok(())
 }
@@ -5004,7 +5080,10 @@ fn prepared_transcribe_start_for_binding(
     app: &AppHandle,
     binding_id: &str,
 ) -> PreparedTranscribeStart {
-    let mut settings = get_settings(app);
+    prepare_binding_snapshot(app, binding_id, get_settings(app))
+}
+
+fn prepare_binding_snapshot(app: &AppHandle, binding_id: &str, mut settings: AppSettings) -> PreparedTranscribeStart {
     let should_capture_process_context = settings.automatic_app_profiles_enabled
         && (binding_id == "transcribe"
             || (!crate::webview_mode::webviews_disabled()
@@ -5788,17 +5867,18 @@ pub(crate) fn should_use_native_local_streaming(
 fn active_recording_settings_for_binding(
     app: &AppHandle,
     expected_binding_id: &str,
-) -> Option<(Option<String>, AppSettings)> {
+) -> Option<(u64, Option<String>, AppSettings)> {
     let state = app.state::<ManagedSessionState>();
     let guard = state.lock().ok()?;
     match &*guard {
         session_manager::SessionState::Recording {
             binding_id,
+            operation_id,
             captured_profile_id,
             captured_settings,
             ..
         } if binding_id == expected_binding_id => {
-            Some((captured_profile_id.clone(), captured_settings.clone()))
+            Some((*operation_id, captured_profile_id.clone(), captured_settings.clone()))
         }
         _ => None,
     }
@@ -5845,19 +5925,20 @@ fn is_local_preview_auto_flush_current(binding_id: &str, generation: u64) -> boo
         .unwrap_or(false)
 }
 
-fn start_local_preview_auto_flush(app: &AppHandle, binding_id: String, interval: Duration) {
-    let generation = {
+fn start_local_preview_auto_flush(
+    app: &AppHandle,
+    binding_id: String,
+    generation: u64,
+    interval: Duration,
+) {
+    {
         let mut runtime = match LOCAL_PREVIEW_AUTO_FLUSH.lock() {
             Ok(runtime) => runtime,
             Err(_) => return,
         };
-        runtime.next_generation = runtime.next_generation.saturating_add(1);
-        let generation = runtime.next_generation;
-        runtime
-            .active_generations
-            .insert(binding_id.clone(), generation);
-        generation
-    };
+        runtime.stop_timer(&binding_id);
+        runtime.active_generations.insert(binding_id.clone(), generation);
+    }
 
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -5867,14 +5948,17 @@ fn start_local_preview_auto_flush(app: &AppHandle, binding_id: String, interval:
             if !is_local_preview_auto_flush_current(&binding_id, generation) {
                 return;
             }
-            if !is_recording_for_binding(&app, &binding_id) {
-                stop_local_preview_auto_flush(&binding_id);
+            if session_manager::recording_operation_id(&app, &binding_id) != Some(generation) {
+                if let Ok(mut runtime) = LOCAL_PREVIEW_AUTO_FLUSH.lock() {
+                    runtime.stop_timer_if_matches(&binding_id, generation);
+                }
                 return;
             }
 
             let _ = run_local_preview_flush(
                 app.clone(),
                 binding_id.clone(),
+                generation,
                 LOCAL_PREVIEW_AUTO_MIN_SAMPLES,
             )
             .await;
@@ -5882,127 +5966,246 @@ fn start_local_preview_auto_flush(app: &AppHandle, binding_id: String, interval:
     });
 }
 
-fn stop_local_preview_auto_flush(binding_id: &str) {
-    if let Ok(mut runtime) = LOCAL_PREVIEW_AUTO_FLUSH.lock() {
-        runtime.active_generations.remove(binding_id);
-        runtime.in_flight.remove(binding_id);
-        runtime.sliding_lm_in_flight.remove(binding_id);
-        runtime.sliding_lm_dirty.remove(binding_id);
-        runtime.sliding_lm_states.remove(binding_id);
+impl LocalPreviewAutoFlushRuntime {
+    fn stop_timer(&mut self, binding_id: &str) {
+        self.active_generations.remove(binding_id);
+        self.sliding_lm_in_flight.remove(binding_id);
+        self.sliding_lm_dirty.remove(binding_id);
+        self.sliding_lm_states.remove(binding_id);
     }
-}
 
-fn try_mark_local_preview_flush_in_flight(binding_id: &str) -> bool {
-    LOCAL_PREVIEW_AUTO_FLUSH
-        .lock()
-        .map(|mut runtime| {
-            if runtime.in_flight.contains(binding_id) {
-                false
-            } else {
-                runtime.in_flight.insert(binding_id.to_string());
-                true
-            }
+    fn stop_timer_if_matches(&mut self, binding_id: &str, operation_id: u64) {
+        if self.active_generations.get(binding_id) == Some(&operation_id) {
+            self.stop_timer(binding_id);
+        }
+    }
+
+    fn begin_flush(
+        &mut self,
+        binding_id: &str,
+        operation_id: u64,
+    ) -> Option<tokio::sync::oneshot::Sender<LocalFlushResult>> {
+        if self.recovery_audio.get(binding_id).is_some_and(|(owner, _)| *owner == operation_id) {
+            return None;
+        }
+        if self.recovery_audio.get(binding_id).is_some_and(|(owner, _)| *owner != operation_id) {
+            self.recovery_audio.remove(binding_id);
+        }
+        if self.in_flight.get(binding_id).is_some_and(|(owner, _)| *owner == operation_id) {
+            return None;
+        }
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        self.in_flight.insert(binding_id.to_string(), (operation_id, receiver));
+        Some(sender)
+    }
+
+    fn retain_recovery_audio(&mut self, binding_id: &str, operation_id: u64, samples: Vec<f32>) {
+        if samples.is_empty() {
+            return;
+        }
+        self.recovery_audio.insert(binding_id.to_string(), (operation_id, samples));
+    }
+
+    fn take_recovery_audio(&mut self, binding_id: &str, operation_id: u64) -> Vec<f32> {
+        match self.recovery_audio.remove(binding_id) {
+            Some((owner, samples)) if owner == operation_id => samples,
+            _ => Vec::new(),
+        }
+    }
+
+    fn clear_recovery_audio(&mut self, binding_id: &str, operation_id: u64) {
+        if self.recovery_audio.get(binding_id).is_some_and(|(owner, _)| *owner == operation_id) {
+            self.recovery_audio.remove(binding_id);
+        }
+    }
+
+    fn clear_recovery_audio_for_binding(&mut self, binding_id: &str) {
+        self.recovery_audio.remove(binding_id);
+    }
+
+    fn has_recovery_audio(&self, binding_id: &str, operation_id: u64) -> bool {
+        self.recovery_audio.get(binding_id).is_some_and(|(owner, samples)| {
+            *owner == operation_id && !samples.is_empty()
         })
-        .unwrap_or(false)
-}
+    }
 
-fn clear_local_preview_flush_in_flight(binding_id: &str) {
-    if let Ok(mut runtime) = LOCAL_PREVIEW_AUTO_FLUSH.lock() {
-        runtime.in_flight.remove(binding_id);
+    fn finish_flush(
+        &mut self,
+        owner: &session_manager::SessionState,
+        binding_id: &str,
+        operation_id: u64,
+        sender: tokio::sync::oneshot::Sender<LocalFlushResult>,
+        result: LocalFlushResult,
+    ) -> Option<LocalFlushResult> {
+        use session_manager::SessionState;
+        // Stop owns the result even if it hasn't taken the receiver yet. After
+        // timeout the receiver is gone and the worker has no publication path.
+        if matches!(owner, SessionState::Processing { operation_id: current, .. }
+            if *current == operation_id)
+        {
+            let _ = sender.send(result);
+            return None;
+        }
+        self.take_flush(binding_id, operation_id)?;
+        matches!(owner, SessionState::Recording { operation_id: current, .. }
+            if *current == operation_id).then_some(result)
+    }
+
+    fn take_flush(&mut self, binding_id: &str, operation_id: u64) -> Option<PendingLocalFlush> {
+        if self.in_flight.get(binding_id)?.0 != operation_id {
+            return None;
+        }
+        self.in_flight.remove(binding_id).map(|(_, receiver)| receiver)
     }
 }
 
-async fn wait_for_local_preview_flush_idle(binding_id: &str, timeout: Duration) -> bool {
-    let start = Instant::now();
-    loop {
-        let is_idle = LOCAL_PREVIEW_AUTO_FLUSH
-            .lock()
-            .map(|runtime| !runtime.in_flight.contains(binding_id))
-            .unwrap_or(true);
-        if is_idle {
-            return true;
-        }
-        if start.elapsed() >= timeout {
-            return false;
-        }
-        tokio::time::sleep(Duration::from_millis(25)).await;
+async fn stop_and_drain_local_preview<T>(
+    stop: impl std::future::Future<Output = Result<Option<T>, String>>,
+    pending: Option<PendingLocalFlush>,
+    timeout: Duration,
+) -> Result<Option<(T, LocalFlushResult)>, String> {
+    // Recorder flush drains its samples. Stop capture first, then commit that
+    // missing prefix before transcribing the remaining tail.
+    let Some(stopped) = stop.await? else {
+        return Ok(None);
+    };
+    let result = match pending {
+        None => Ok(None),
+        Some(receiver) => match tokio::time::timeout(timeout, receiver).await {
+            Ok(Ok(result)) => result,
+            Ok(Err(_)) => Err("Local preview flush was interrupted.".to_string()),
+            Err(_) => Err("Timed out while waiting for local preview flush.".to_string()),
+        },
+    };
+    Ok(Some((stopped, result)))
+}
+
+fn publish_local_preview_flush(app: &AppHandle, text: &str) -> Option<(String, String)> {
+    let existing = crate::managers::preview_output_mode::recording_prefix_text();
+    let text = filter_local_preview_flush_text(&existing, text);
+    if text.trim().is_empty() {
+        return None;
     }
+    let next_final = append_preview_text_with_overlap(&existing, &text);
+    crate::managers::preview_output_mode::set_recording_prefix_text(app, next_final.clone());
+    crate::overlay::emit_live_preview_update(app, &next_final, "");
+    Some((next_final, text))
 }
 
 async fn run_local_preview_flush(
     app: AppHandle,
     binding_id: String,
+    operation_id: u64,
     min_samples: usize,
-) -> Result<bool, String> {
-    if !try_mark_local_preview_flush_in_flight(&binding_id) {
-        return Ok(false);
-    }
-
-    let result = async {
-        let (captured_profile_id, recording_settings) =
-            active_recording_settings_for_binding(&app, &binding_id)
-                .ok_or_else(|| "No active local preview recording session to flush.".to_string())?;
-
-        if recording_settings.transcription_provider != TranscriptionProvider::Local {
-            return Ok(false);
-        }
-
-        let rm = Arc::clone(&app.state::<Arc<AudioRecordingManager>>());
-        let samples = rm
-            .flush_recording(
-                &binding_id,
-                local_preview_auto_flush_overlap_samples(&recording_settings),
-                min_samples,
-            )
-            .unwrap_or_default();
-        if samples.is_empty() {
-            return Ok(false);
-        }
-
-        match perform_transcription_for_profile(
-            &app,
-            samples,
-            Some(&binding_id),
-            captured_profile_id.clone(),
-            &recording_settings,
-        )
-        .await
+) -> Result<(), String> {
+    // Admission and publication serialize with Recording -> Processing. Never hold
+    // either lock while waiting for the recorder or running inference.
+    let state = app.state::<ManagedSessionState>();
+    let (sender, captured_profile_id, recording_settings) = {
+        let owner = session_manager::lock_session_state(&state, "begin local preview flush");
+        let session_manager::SessionState::Recording {
+            operation_id: current, captured_profile_id, captured_settings, ..
+        } = &*owner else { return Ok(()) };
+        if *current != operation_id
+            || captured_settings.transcription_provider != TranscriptionProvider::Local
         {
-            TranscriptionOutcome::Success(text, _) => {
+            return Ok(());
+        }
+        let Some(sender) = LOCAL_PREVIEW_AUTO_FLUSH.lock().ok()
+            .and_then(|mut runtime| runtime.begin_flush(&binding_id, operation_id))
+        else { return Ok(()) };
+        (sender, captured_profile_id.clone(), captured_settings.clone())
+    };
+
+    let rm = app.state::<Arc<AudioRecordingManager>>();
+    let cancel_generation = rm.cancel_generation();
+    let samples = match rm.flush_recording(
+            &binding_id,
+            operation_id,
+            local_preview_auto_flush_overlap_samples(&recording_settings),
+            min_samples,
+        ) {
+        Ok(Some(samples)) => samples,
+        Ok(None) => Vec::new(),
+        Err(message) => {
+            let owner = session_manager::lock_session_state(&state, "finish failed local preview flush");
+            let result = LOCAL_PREVIEW_AUTO_FLUSH.lock().ok().and_then(|mut runtime| {
+                runtime.finish_flush(&owner, &binding_id, operation_id, sender, Err(message))
+            });
+            if let Some(Err(message)) = result {
                 if crate::managers::preview_output_mode::is_active_for_binding(&binding_id) {
-                    let existing = crate::managers::preview_output_mode::recording_prefix_text();
-                    let text = filter_local_preview_flush_text(&existing, &text);
-                    if text.trim().is_empty() {
-                        return Ok(false);
-                    }
-                    let next_final = append_preview_text_with_overlap(&existing, &text);
-                    crate::managers::preview_output_mode::set_recording_prefix_text(
-                        &app,
-                        next_final.clone(),
-                    );
-                    crate::overlay::emit_live_preview_update(&app, &next_final, "");
-                    maybe_schedule_sliding_lm_window(
-                        &app,
-                        binding_id.clone(),
-                        recording_settings.clone(),
-                        captured_profile_id,
-                        next_final,
-                        text,
-                    );
+                    crate::managers::preview_output_mode::set_error(&app, Some(message));
                 }
-                Ok(true)
+                if let Ok(mut runtime) = LOCAL_PREVIEW_AUTO_FLUSH.lock() {
+                    runtime.stop_timer_if_matches(&binding_id, operation_id);
+                }
             }
-            TranscriptionOutcome::Cancelled => Ok(false),
-            TranscriptionOutcome::Error { message, .. } => {
-                crate::managers::preview_output_mode::set_error(&app, Some(message.clone()));
-                Err(message)
-            }
+            return Ok(());
+        }
+    };
+    let result = if samples.is_empty() {
+        Ok(None)
+    } else {
+        if let Ok(mut runtime) = LOCAL_PREVIEW_AUTO_FLUSH.lock() {
+            runtime.retain_recovery_audio(&binding_id, operation_id, samples.clone());
+        }
+        // Observe cancellation across the recorder handoff without enabling
+        // stopped-dictation Whisper chunking for this preview fragment.
+        match Box::pin(perform_transcription_for_profile_with_retry_action(
+            &app, samples, None, captured_profile_id.clone(), &recording_settings,
+            false, false, Some(cancel_generation),
+        )).await {
+            TranscriptionOutcome::Success(text, _) => Ok(Some(text)),
+            TranscriptionOutcome::Cancelled => Ok(None),
+            TranscriptionOutcome::Error { message, .. } => Err(message),
+        }
+    };
+
+    let owner = session_manager::lock_session_state(&state, "finish local preview flush");
+    let Some(result) = LOCAL_PREVIEW_AUTO_FLUSH.lock().ok().and_then(|mut runtime| {
+        runtime.finish_flush(&owner, &binding_id, operation_id, sender, result)
+    }) else {
+        return Ok(());
+    };
+    if !crate::managers::preview_output_mode::is_active_for_binding(&binding_id) {
+        if let Ok(mut runtime) = LOCAL_PREVIEW_AUTO_FLUSH.lock() {
+            runtime.clear_recovery_audio(&binding_id, operation_id);
+        }
+        return Ok(());
+    }
+    let flush_error = result.as_ref().err().cloned();
+    if flush_error.is_some() || min_samples == LOCAL_PREVIEW_MANUAL_MIN_SAMPLES {
+        crate::managers::preview_output_mode::set_error(&app, flush_error.clone());
+    }
+    if flush_error.is_some() {
+        if let Ok(mut runtime) = LOCAL_PREVIEW_AUTO_FLUSH.lock() {
+            runtime.stop_timer_if_matches(&binding_id, operation_id);
         }
     }
-    .await;
-
-    clear_local_preview_flush_in_flight(&binding_id);
-    result
+    let published = match result {
+        Ok(text) => text.and_then(|text| publish_local_preview_flush(&app, &text)),
+        Err(message) => return Err(message),
+    };
+    let recovery_audio_pending = LOCAL_PREVIEW_AUTO_FLUSH
+        .lock()
+        .ok()
+        .is_some_and(|runtime| runtime.has_recovery_audio(&binding_id, operation_id));
+    if published.is_some() {
+        if let Ok(mut runtime) = LOCAL_PREVIEW_AUTO_FLUSH.lock() {
+            runtime.clear_recovery_audio(&binding_id, operation_id);
+        }
+    } else if recovery_audio_pending {
+        if let Ok(mut runtime) = LOCAL_PREVIEW_AUTO_FLUSH.lock() {
+            runtime.stop_timer_if_matches(&binding_id, operation_id);
+        }
+    }
+    drop(owner);
+    if let Some((next_final, text)) = published {
+        maybe_schedule_sliding_lm_window(
+            &app, binding_id, operation_id, recording_settings, captured_profile_id, next_final, text,
+        );
+    }
+    Ok(())
 }
 
 fn normalized_preview_word(word: &str) -> String {
@@ -6485,6 +6688,14 @@ fn common_prefix_char_count(a: &[char], b: &[char]) -> usize {
         .count()
 }
 
+fn sliding_lm_replacement(content: Option<String>, truncated: bool) -> Result<String, String> {
+    // A replacement overwrites the entire editable tail, even for a partial answer.
+    if truncated {
+        return Err("Sliding LM response reached the output limit; keeping the original text.".to_string());
+    }
+    content.ok_or_else(|| "LLM response had no content.".to_string())
+}
+
 fn sanitize_sliding_lm_response(response: String, request: &SlidingLmRequest) -> Option<String> {
     let mut text = response
         .replace('\u{200B}', "")
@@ -6539,15 +6750,9 @@ fn sanitize_sliding_lm_response(response: String, request: &SlidingLmRequest) ->
     Some(text)
 }
 
-fn active_local_preview_auto_flush_generation(binding_id: &str) -> Option<u64> {
-    LOCAL_PREVIEW_AUTO_FLUSH
-        .lock()
-        .ok()
-        .and_then(|runtime| runtime.active_generations.get(binding_id).copied())
-}
-
 fn update_sliding_lm_window_state(
     binding_id: &str,
+    generation: u64,
     current_preview: &str,
     editable_tail_words: u16,
 ) -> Option<SlidingLmWindowState> {
@@ -6557,6 +6762,9 @@ fn update_sliding_lm_window_state(
     }
 
     if let Ok(mut runtime) = LOCAL_PREVIEW_AUTO_FLUSH.lock() {
+        if runtime.active_generations.get(binding_id) != Some(&generation) {
+            return None;
+        }
         runtime
             .sliding_lm_states
             .insert(binding_id.to_string(), state.clone());
@@ -6564,10 +6772,13 @@ fn update_sliding_lm_window_state(
     Some(state)
 }
 
-fn try_mark_sliding_lm_in_flight(binding_id: &str) -> bool {
+fn try_mark_sliding_lm_in_flight(binding_id: &str, generation: u64) -> bool {
     LOCAL_PREVIEW_AUTO_FLUSH
         .lock()
         .map(|mut runtime| {
+            if runtime.active_generations.get(binding_id) != Some(&generation) {
+                return false;
+            }
             if runtime.sliding_lm_in_flight.contains(binding_id) {
                 runtime.sliding_lm_dirty.insert(binding_id.to_string());
                 false
@@ -6580,19 +6791,13 @@ fn try_mark_sliding_lm_in_flight(binding_id: &str) -> bool {
         .unwrap_or(false)
 }
 
-fn finish_sliding_lm_request(binding_id: &str) -> bool {
-    LOCAL_PREVIEW_AUTO_FLUSH
-        .lock()
-        .map(|mut runtime| {
-            runtime.sliding_lm_in_flight.remove(binding_id);
-            runtime.sliding_lm_dirty.remove(binding_id)
-        })
-        .unwrap_or(false)
-}
-
-fn mark_sliding_lm_dirty(binding_id: &str) {
-    if let Ok(mut runtime) = LOCAL_PREVIEW_AUTO_FLUSH.lock() {
-        runtime.sliding_lm_dirty.insert(binding_id.to_string());
+impl LocalPreviewAutoFlushRuntime {
+    fn finish_sliding_lm_request(&mut self, binding_id: &str, generation: u64) -> bool {
+        if self.active_generations.get(binding_id) != Some(&generation) {
+            return false;
+        }
+        self.sliding_lm_in_flight.remove(binding_id);
+        self.sliding_lm_dirty.remove(binding_id)
     }
 }
 
@@ -6626,6 +6831,7 @@ fn build_sliding_lm_request_from_state(
 fn maybe_schedule_sliding_lm_window(
     app: &AppHandle,
     binding_id: String,
+    generation: u64,
     settings: AppSettings,
     profile_id: Option<String>,
     current_preview: String,
@@ -6642,18 +6848,16 @@ fn maybe_schedule_sliding_lm_window(
         return;
     }
 
-    let Some(generation) = active_local_preview_auto_flush_generation(&binding_id) else {
-        return;
-    };
     let Some(state) = update_sliding_lm_window_state(
         &binding_id,
+        generation,
         &current_preview,
         settings.soniox_live_preview_sliding_lm_window_tail_words,
     ) else {
         return;
     };
 
-    if !try_mark_sliding_lm_in_flight(&binding_id) {
+    if !try_mark_sliding_lm_in_flight(&binding_id, generation) {
         return;
     }
 
@@ -6672,7 +6876,7 @@ fn maybe_schedule_dirty_sliding_lm_window(app: AppHandle, binding_id: String, ge
         return;
     }
 
-    let Some((profile_id, settings)) = active_recording_settings_for_binding(&app, &binding_id)
+    let Some((_, profile_id, settings)) = active_recording_settings_for_binding(&app, &binding_id)
     else {
         return;
     };
@@ -6687,7 +6891,10 @@ fn maybe_schedule_dirty_sliding_lm_window(app: AppHandle, binding_id: String, ge
     let Some(state) = state else {
         return;
     };
-    if !try_mark_sliding_lm_in_flight(&binding_id) {
+    if crate::managers::preview_output_mode::recording_prefix_text() != state.current_preview {
+        return;
+    }
+    if !try_mark_sliding_lm_in_flight(&binding_id, generation) {
         return;
     }
 
@@ -6711,7 +6918,9 @@ fn spawn_sliding_lm_request(app: AppHandle, request: SlidingLmRequest) {
         if let Err(err) = run_sliding_lm_request(app.clone(), request).await {
             debug!("Sliding LM Window pass skipped/failed: {}", err);
         }
-        let dirty = finish_sliding_lm_request(&binding_id);
+        let dirty = LOCAL_PREVIEW_AUTO_FLUSH.lock()
+            .map(|mut runtime| runtime.finish_sliding_lm_request(&binding_id, generation))
+            .unwrap_or(false);
         if dirty {
             maybe_schedule_dirty_sliding_lm_window(app, binding_id, generation);
         }
@@ -6800,8 +7009,8 @@ async fn run_sliding_lm_request(app: AppHandle, request: SlidingLmRequest) -> Re
         biased;
         _ = stale => return Ok(()),
         result = llm_dispatch::complete(&app, settings, completion, &mut sink) => result,
-    }.map_err(|error| error.to_string())?.content
-    .ok_or_else(|| "LLM response had no content.".to_string())?;
+    }.map_err(|error| error.to_string())?;
+    let response = sliding_lm_replacement(response.content, response.truncated)?;
 
     let corrected_tail = sanitize_sliding_lm_response(response, &request)
         .ok_or_else(|| "LLM response was empty or too large.".to_string())?;
@@ -6810,7 +7019,12 @@ async fn run_sliding_lm_request(app: AppHandle, request: SlidingLmRequest) -> Re
 }
 
 fn apply_sliding_lm_result(app: &AppHandle, request: &SlidingLmRequest, corrected_tail: String) {
-    if !is_local_preview_auto_flush_current(&request.binding_id, request.generation) {
+    let state = app.state::<ManagedSessionState>();
+    let owner = session_manager::lock_session_state(&state, "apply sliding LM result");
+    if !matches!(&*owner, session_manager::SessionState::Recording { operation_id, .. }
+        if *operation_id == request.generation)
+        || !is_local_preview_auto_flush_current(&request.binding_id, request.generation)
+    {
         return;
     }
 
@@ -6820,7 +7034,8 @@ fn apply_sliding_lm_result(app: &AppHandle, request: &SlidingLmRequest, correcte
     } else if let Some(suffix) = current_preview.strip_prefix(&request.current_preview) {
         suffix
     } else {
-        mark_sliding_lm_dirty(&request.binding_id);
+        // Clear or a manual edit invalidates this snapshot. Only an actual
+        // newer flush marks it dirty, otherwise we'd resubmit it forever.
         return;
     };
 
@@ -6843,6 +7058,7 @@ fn apply_sliding_lm_result(app: &AppHandle, request: &SlidingLmRequest, correcte
     );
     let _ = update_sliding_lm_window_state(
         &request.binding_id,
+        request.generation,
         &final_text,
         request
             .settings
@@ -6964,6 +7180,227 @@ mod local_preview_text_tests {
             filter_local_preview_flush_text("", "Thanks for watching."),
             ""
         );
+    }
+
+    fn processing(operation_id: u64) -> session_manager::SessionState {
+        session_manager::SessionState::Processing { binding_id: "dictate".into(), operation_id }
+    }
+
+    #[tokio::test]
+    async fn shared_key_preroll_failed_in_flight_flush_is_recovered_once_and_next_capture_is_clean() {
+        const FRAME_SAMPLES: usize = 480;
+        let (flushed, stopped, next) =
+            crate::audio_toolkit::audio::test_capture_shared_key_sequence();
+        let expected_flushed = [vec![1.0; FRAME_SAMPLES], vec![2.0; FRAME_SAMPLES]].concat();
+        assert_eq!(flushed, expected_flushed);
+
+        let mut runtime = LocalPreviewAutoFlushRuntime::default();
+        let sender = runtime.begin_flush("dictate", 1).unwrap();
+        runtime.retain_recovery_audio("dictate", 1, flushed);
+        let pending = runtime.take_flush("dictate", 1);
+        let drain = stop_and_drain_local_preview(
+            async move { Ok(Some(stopped)) }, pending, Duration::from_secs(20),
+        );
+        tokio::pin!(drain);
+        assert!(futures::poll!(&mut drain).is_pending());
+        assert!(runtime.finish_flush(
+            &processing(1), "dictate", 1, sender, Err("flush failed".into()),
+        ).is_none());
+
+        let (tail, flush_result) = drain.await.unwrap().unwrap();
+        assert_eq!(flush_result, Err("flush failed".into()));
+        let recovered = runtime.take_recovery_audio("dictate", 1);
+        let expected_recovered = [
+            vec![1.0; FRAME_SAMPLES], vec![2.0; FRAME_SAMPLES],
+            vec![3.0; FRAME_SAMPLES], vec![4.0; FRAME_SAMPLES],
+        ].concat();
+        assert_eq!(prepend_local_preview_recovery(tail.clone(), recovered.clone()), expected_recovered);
+        assert_eq!(runtime.take_recovery_audio("dictate", 1), Vec::<f32>::new());
+        assert_eq!(prepend_local_preview_recovery(tail, recovered), expected_recovered);
+        assert_eq!(next, vec![5.0; FRAME_SAMPLES]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn local_flush_recovery_audio_arriving_after_stop_is_not_lost() {
+        for expected_flush_result in [Err("transcription failed".into()), Ok(None)] {
+            let runtime = std::rc::Rc::new(std::cell::RefCell::new(
+                LocalPreviewAutoFlushRuntime::default(),
+            ));
+            let sender = runtime.borrow_mut().begin_flush("dictate", 1).unwrap();
+            let pending = runtime.borrow_mut().take_flush("dictate", 1);
+            let drain = stop_and_drain_local_preview(
+                async { Ok(Some(vec![3.0, 4.0])) },
+                pending,
+                Duration::from_secs(20),
+            );
+            tokio::pin!(drain);
+            assert!(futures::poll!(&mut drain).is_pending());
+
+            // The flush drains a pre-roll prefix before stop, then retains it
+            // after capture stops but before its error or empty result arrives.
+            runtime
+                .borrow_mut()
+                .retain_recovery_audio("dictate", 1, vec![1.0, 2.0]);
+            assert!(runtime.borrow_mut().finish_flush(
+                &processing(1),
+                "dictate",
+                1,
+                sender,
+                expected_flush_result.clone(),
+            ).is_none());
+
+            let (tail, flush_result) = drain.await.unwrap().unwrap();
+            assert_eq!(flush_result, expected_flush_result);
+            let recovered = runtime.borrow_mut().take_recovery_audio("dictate", 1);
+            assert_eq!(
+                prepend_local_preview_recovery(tail, recovered),
+                [1.0, 2.0, 3.0, 4.0],
+            );
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn local_flush_stop_captures_tail_before_waiting_and_keeps_prefix_once() {
+        let mut runtime = LocalPreviewAutoFlushRuntime::default();
+        runtime.active_generations.insert("dictate".into(), 1);
+        let sender = runtime.begin_flush("dictate", 1).unwrap();
+        assert!(runtime.begin_flush("dictate", 1).is_none());
+        runtime.stop_timer_if_matches("dictate", 1);
+        let pending = runtime.take_flush("dictate", 1);
+        let captured = std::cell::Cell::new(false);
+        let stop = async {
+            captured.set(true);
+            Ok(Some("the final words."))
+        };
+        let drain = stop_and_drain_local_preview(stop, pending, Duration::from_secs(20));
+        tokio::pin!(drain);
+        assert!(futures::poll!(&mut drain).is_pending());
+        assert!(captured.get());
+        assert!(runtime.finish_flush(
+            &processing(1), "dictate", 1, sender, Ok(Some("We saved".into())),
+        ).is_none());
+        let (tail, prefix) = drain.await.unwrap().unwrap();
+        let prefix = prefix.unwrap().unwrap();
+        assert_eq!(append_preview_text_with_overlap(&prefix, tail), "We saved the final words.");
+        assert_eq!(append_preview_text_with_overlap(&prefix, ""), "We saved");
+        assert!(runtime.take_flush("dictate", 1).is_none());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn local_flush_error_between_stop_and_receiver_take_reaches_only_stop() {
+        let mut runtime = LocalPreviewAutoFlushRuntime::default();
+        let sender = runtime.begin_flush("dictate", 1).unwrap();
+        assert!(runtime.finish_flush(
+            &processing(1), "dictate", 1, sender, Err("failed".into()),
+        ).is_none());
+        let pending = runtime.take_flush("dictate", 1);
+        let result = stop_and_drain_local_preview(
+            async { Ok(Some("tail")) }, pending, Duration::from_secs(20),
+        ).await;
+        assert_eq!(result, Ok(Some(("tail", Err("failed".into())))));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn local_flush_timeout_drops_late_result_and_preserves_next_recording() {
+        let mut runtime = LocalPreviewAutoFlushRuntime::default();
+        let sender = runtime.begin_flush("dictate", 1).unwrap();
+        let pending = runtime.take_flush("dictate", 1);
+        let (tail, result) = stop_and_drain_local_preview(
+            async { Ok(Some("tail")) }, pending, Duration::from_secs(20),
+        ).await.unwrap().unwrap();
+        assert_eq!(tail, "tail");
+        assert!(result.unwrap_err().contains("Timed out"));
+        assert!(sender.is_closed());
+        let _next = runtime.begin_flush("dictate", 2).unwrap();
+        assert!(runtime.finish_flush(
+            &processing(2), "dictate", 1, sender, Ok(Some("stale".into())),
+        ).is_none());
+        assert!(runtime.take_flush("dictate", 2).is_some());
+    }
+
+    #[test]
+    fn failed_local_flush_audio_is_retained_once_for_its_recording() {
+        let mut runtime = LocalPreviewAutoFlushRuntime::default();
+        runtime.retain_recovery_audio("dictate", 7, vec![1.0, 2.0]);
+
+        assert!(runtime.begin_flush("dictate", 7).is_none());
+        assert_eq!(runtime.take_recovery_audio("dictate", 7), [1.0, 2.0]);
+        assert!(runtime.take_recovery_audio("dictate", 7).is_empty());
+        assert!(runtime.take_recovery_audio("dictate", 8).is_empty());
+    }
+
+    #[test]
+    fn recovered_flush_audio_precedes_the_unflushed_stop_tail() {
+        assert_eq!(
+            prepend_local_preview_recovery(vec![3.0, 4.0], vec![1.0, 2.0]),
+            [1.0, 2.0, 3.0, 4.0],
+        );
+        assert_eq!(prepend_local_preview_recovery(vec![3.0], Vec::new()), [3.0]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn local_flush_failed_stop_and_interrupted_worker_release_both_ends() {
+        let mut runtime = LocalPreviewAutoFlushRuntime::default();
+        let sender = runtime.begin_flush("dictate", 1).unwrap();
+        let pending = runtime.take_flush("dictate", 1);
+        assert!(stop_and_drain_local_preview(
+            async { Ok(None::<()>) }, pending, Duration::from_secs(20),
+        ).await.unwrap().is_none());
+        assert!(sender.is_closed());
+
+        drop(runtime.begin_flush("dictate", 2).unwrap());
+        let pending = runtime.take_flush("dictate", 2);
+        let (_, result) = stop_and_drain_local_preview(
+            async { Ok(Some(())) }, pending, Duration::from_secs(20),
+        ).await.unwrap().unwrap();
+        assert!(result.unwrap_err().contains("interrupted"));
+    }
+
+    #[tokio::test]
+    async fn local_preview_stop_capture_failure_is_propagated() {
+        let result = stop_and_drain_local_preview(
+            async { Err::<Option<()>, _>("capture failed".to_string()) },
+            None,
+            Duration::from_secs(20),
+        )
+        .await;
+        assert_eq!(result, Err("capture failed".to_string()));
+    }
+
+    #[test]
+    fn local_flush_cancel_and_immediate_restart_reject_stale_errors() {
+        let mut runtime = LocalPreviewAutoFlushRuntime::default();
+        let sender = runtime.begin_flush("dictate", 1).unwrap();
+        runtime.active_generations.insert("dictate".into(), 2);
+        let _next = runtime.begin_flush("dictate", 2).unwrap();
+        runtime.stop_timer_if_matches("dictate", 1);
+        assert_eq!(runtime.active_generations.get("dictate"), Some(&2));
+        assert!(runtime.finish_flush(
+            &session_manager::SessionState::Idle, "dictate", 1, sender, Err("old".into()),
+        ).is_none());
+        assert!(runtime.take_flush("dictate", 1).is_none());
+        assert!(runtime.take_flush("dictate", 2).is_some());
+    }
+
+    #[test]
+    fn stale_sliding_lm_completion_leaves_new_recording_and_queued_work_intact() {
+        let mut runtime = LocalPreviewAutoFlushRuntime::default();
+        runtime.active_generations.insert("dictate".into(), 2);
+        runtime.sliding_lm_in_flight.insert("dictate".into());
+        runtime.sliding_lm_dirty.insert("dictate".into());
+        assert!(!runtime.finish_sliding_lm_request("dictate", 1));
+        assert!(runtime.sliding_lm_in_flight.contains("dictate"));
+        assert!(runtime.finish_sliding_lm_request("dictate", 2));
+        assert!(!runtime.sliding_lm_in_flight.contains("dictate"));
+        assert!(!runtime.finish_sliding_lm_request("dictate", 2));
+    }
+
+    #[test]
+    fn sliding_lm_rejects_partial_replacements_even_with_nonempty_text() {
+        let text = Some("First sentence.".to_string());
+        assert!(sliding_lm_replacement(text.clone(), true).is_err());
+        assert!(sliding_lm_replacement(None, false).is_err());
+        assert_eq!(sliding_lm_replacement(text, false).unwrap(), "First sentence.");
     }
 
     #[test]
@@ -8210,7 +8647,10 @@ async fn wait_for_session_idle(app: &AppHandle, timeout: Duration) -> bool {
 
 fn close_preview_output_mode_workflow(app: &AppHandle, clear_text: bool) {
     if let Some(binding_id) = crate::managers::preview_output_mode::get_state_payload().binding_id {
-        stop_local_preview_auto_flush(&binding_id);
+        if let Ok(mut runtime) = LOCAL_PREVIEW_AUTO_FLUSH.lock() {
+            runtime.stop_timer(&binding_id);
+            runtime.clear_recovery_audio_for_binding(&binding_id);
+        }
     }
     crate::managers::preview_output_mode::deactivate_session(app);
     crate::overlay::end_live_preview_session();
@@ -9118,6 +9558,15 @@ mod transcription_post_process_tests {
         assert!(!should_cancel_live_quick_stop_without_finalize(Duration::from_millis(750), 500, false, false));
         assert!(!should_cancel_live_quick_stop_without_finalize(Duration::from_millis(100), 1000, false, true));
         assert!(!should_cancel_live_quick_stop_without_finalize(Duration::ZERO, 0, false, false));
+    }
+
+    #[test]
+    fn ai_replace_validates_the_filtered_text_before_applying_it() {
+        use super::checked_ai_replacement;
+        assert!(checked_ai_replacement(" \u{200B}\u{200C}\u{200D}\u{FEFF}\n".into(), true).is_err());
+        assert!(checked_ai_replacement("\n".into(), false).is_err());
+        assert_eq!(checked_ai_replacement(" a\u{200B}b ".into(), true).unwrap(), " ab ");
+        assert_eq!(checked_ai_replacement("a\u{200D}b".into(), false).unwrap(), "a\u{200D}b");
     }
 
     #[test]
@@ -10032,6 +10481,16 @@ fn build_extension_message(
     }
 }
 
+fn checked_ai_replacement(mut content: String, filter_zero_width: bool) -> Result<String, String> {
+    if filter_zero_width {
+        content.retain(|c| !matches!(c, '\u{200B}' | '\u{200C}' | '\u{200D}' | '\u{FEFF}'));
+    }
+    if content.trim().is_empty() {
+        return Err("LLM API response is empty".to_string());
+    }
+    Ok(content)
+}
+
 async fn ai_replace_with_llm(
     app: &AppHandle,
     settings: &AppSettings,
@@ -10122,31 +10581,24 @@ async fn ai_replace_with_llm(
         feature: LlmFeature::AiReplace, recording: Some(recording), profile: Some(settings.active_profile_id.clone()),
         stream: false, cancel: app.state::<Arc<LlmOperationTracker>>().token_for(operation_id),
     };
-    match llm_dispatch::complete(app, settings, request, &mut llm_dispatch::Collect).await.map(|a| a.content) {
-        Ok(Some(content)) => {
-            if content.trim().is_empty() {
-                return Err("LLM API response is empty".to_string());
-            }
-            // Strip invisible Unicode characters that some LLMs may insert
-            let content = if settings.zero_width_filter_enabled {
-                content
-                    .replace('\u{200B}', "") // Zero-Width Space
-                    .replace('\u{200C}', "") // Zero-Width Non-Joiner
-                    .replace('\u{200D}', "") // Zero-Width Joiner
-                    .replace('\u{FEFF}', "") // Byte Order Mark / Zero-Width No-Break Space
-            } else {
-                content
-            };
+    match llm_dispatch::complete(app, settings, request, &mut llm_dispatch::Collect).await {
+        Ok(answer) if answer.truncated => Err("AI Replace stopped because the LLM response was truncated.".to_string()),
+        Ok(llm_dispatch::Answer { content: Some(content), .. }) => {
+            let content = checked_ai_replacement(content, settings.zero_width_filter_enabled)?;
             debug!("AI replace LLM response length: {} chars", content.len());
             Ok(content)
         }
-        Ok(None) => Err("LLM API response has no content".to_string()),
+        Ok(_) => Err("LLM API response has no content".to_string()),
         Err(e) => Err(format!("LLM request failed: {}", e)),
     }
 }
 
-impl ShortcutAction for TranscribeAction {
-    fn start(&self, app: &AppHandle, binding_id: &str, shortcut_str: &str) {
+pub(crate) fn start_shared_hold(app: &AppHandle, binding_id: &str, shortcut_str: &str, press: &crate::platform_shortcuts::SharedPress) {
+    TranscribeAction.start_with_press(app, binding_id, shortcut_str, Some(press));
+}
+
+impl TranscribeAction {
+    fn start_with_press(&self, app: &AppHandle, binding_id: &str, shortcut_str: &str, shared: Option<&crate::platform_shortcuts::SharedPress>) {
         if binding_id == LIVE_SOUND_TRANSCRIPTION_BINDING_ID
             && crate::webview_mode::webviews_disabled()
         {
@@ -10159,7 +10611,12 @@ impl ShortcutAction for TranscribeAction {
         debug!("TranscribeAction::start called for binding: {}", binding_id);
 
         let from_cli = shortcut_str == "CLI" || shortcut_str == "CLI_POST_PROCESS";
-        let prepared = if from_cli {
+        let prepared = if let Some(press) = shared {
+            // This start must not consume a Preview/manual snapshot for the same binding.
+            let settings = get_settings(app);
+            if !press.accepts(binding_id, &settings) { return; }
+            prepare_binding_snapshot(app, binding_id, settings)
+        } else if from_cli {
             // CLI cannot reliably identify the user's target application.
             // Capture the manually selected profile without sharing pending
             // hotkey snapshots with a concurrent shortcut press.
@@ -10222,6 +10679,7 @@ impl ShortcutAction for TranscribeAction {
             active_app_context.as_ref(),
             false,
             shortcut_str == "CLI_POST_PROCESS",
+            shared,
         ) {
             // Recording failed to start (e.g., system busy) - reset toggle state
             // so next press will try to start again instead of calling stop
@@ -10286,6 +10744,7 @@ impl ShortcutAction for TranscribeAction {
                 start_local_preview_auto_flush(
                     app,
                     binding_id.to_string(),
+                    recording_operation_id,
                     local_preview_auto_flush_interval(&settings),
                 );
             }
@@ -11113,6 +11572,12 @@ impl ShortcutAction for TranscribeAction {
             start_time.elapsed()
         );
     }
+}
+
+impl ShortcutAction for TranscribeAction {
+    fn start(&self, app: &AppHandle, binding_id: &str, shortcut_str: &str) {
+        self.start_with_press(app, binding_id, shortcut_str, None);
+    }
 
     fn stop(&self, app: &AppHandle, binding_id: &str, shortcut_str: &str) {
         let soniox_live_manager = Arc::clone(&app.state::<Arc<SonioxRealtimeManager>>());
@@ -11139,7 +11604,8 @@ impl ShortcutAction for TranscribeAction {
             };
             crate::live_output_buffer::stop(stop_context.operation_id);
             let stop_foreground_target = crate::live_output_buffer::foreground_target();
-            let recording_settings = stop_context.recording_settings.clone();
+            let operation_stamp = stop_context.operation_stamp();
+            let recording_settings = Arc::new(stop_context.recording_settings);
             let buffered_output = crate::clipboard::dictation_output_is_buffered(stop_context.operation_id);
             let protected_live_output = crate::live_output_buffer::enabled(stop_context.operation_id);
             // An opening key pressed at recording start needs the normal finish (after-insertion
@@ -11197,7 +11663,6 @@ impl ShortcutAction for TranscribeAction {
             } else {
                 recording_settings.soniox_live_finalize_timeout_ms
             };
-            let operation_stamp = stop_context.operation_stamp();
             let recording_operation_id = stop_context.operation_id;
             let processing_generation = crate::plus_overlay_state::current_recording_overlay_generation();
             let gemini_runtime_error_shown = is_gemini_live_provider
@@ -11314,18 +11779,33 @@ impl ShortcutAction for TranscribeAction {
                 // atomically claims the capture by operation ID before stopping.
                 let rm_for_stop = Arc::clone(&rm);
                 let binding_for_stop = binding_id.clone();
-                let samples = match tauri::async_runtime::spawn_blocking(move || {
+                let stop_result = match tauri::async_runtime::spawn_blocking(move || {
                     rm_for_stop.stop_recording_if_matches(&binding_for_stop, recording_operation_id)
                 }).await {
-                    Ok(samples) => samples,
+                    Ok(result) => result,
                     Err(error) => {
-                        error!("Audio stop task failed for operation {}: {}", recording_operation_id, error);
-                        None
+                        Err(format!("Audio stop task failed: {error}"))
                     }
                 };
-                let samples = match samples {
-                    Some(samples) => samples,
-                    None => {
+                let samples = match stop_result {
+                    Ok(Some(samples)) => samples,
+                    Err(message) => {
+                        if !finish_guard.is_current() {
+                            finish_guard.finish();
+                            return;
+                        }
+                        rm.clear_stream_frame_callback();
+                        soniox_live_manager.cancel();
+                        deepgram_live_manager.cancel();
+                        openai_realtime_whisper_manager.cancel();
+                        gemini_realtime_manager.cancel_if_matches(Some(recording_operation_id));
+                        reson8_realtime_manager.cancel_if_matches(Some(recording_operation_id));
+                        elevenlabs_realtime_manager.cancel_if_matches(Some(recording_operation_id));
+                        report_audio_capture_failure(&ah, recording_operation_id, &message);
+                        finish_guard.finish();
+                        return;
+                    }
+                    Ok(None) => {
                         if (is_gemini_live_provider
                             || is_reson8_live_provider
                             || is_elevenlabs_live_provider)
@@ -11944,11 +12424,11 @@ impl ShortcutAction for TranscribeAction {
                             // Do not flush a partial safety-buffer tail after the replay;
                             // the replay result represents the complete recording.
                             stream_processor = None;
-                            let mut replay_settings = recording_settings.clone();
+                            let mut replay_settings = Box::new((*recording_settings).clone());
                             replay_settings.soniox_live_enabled = false;
                             replay_settings.soniox_optimize_delivery_preconnect_enabled = false;
 
-                            match perform_transcription_for_profile_with_retry_action(
+                            match Box::pin(perform_transcription_for_profile_with_retry_action(
                                 &ah,
                                 samples.clone(),
                                 Some(&binding_id),
@@ -11957,7 +12437,7 @@ impl ShortcutAction for TranscribeAction {
                                 false,
                                 false,
                                 Some(operation_stamp.audio_cancel_generation),
-                            )
+                            ))
                             .await
                             {
                                 TranscriptionOutcome::Success(text, _) => {
@@ -12298,7 +12778,7 @@ impl ShortcutAction for TranscribeAction {
                 }
 
                 let post_process_settings = automatic_post_process_settings(
-                    &recording_settings,
+                    recording_settings,
                     profile_id_for_postprocess.as_deref(),
                     invoked_from_preview_llm,
                 );
@@ -12430,7 +12910,7 @@ impl ShortcutAction for TranscribeAction {
                         llm_live_final_text.as_deref().unwrap_or(&final_text),
                     );
                 }
-                let output_timeout_ms = recording_settings.paste_delay_ms.saturating_add(1500);
+                let output_timeout_ms = post_process_settings.paste_delay_ms.saturating_add(1500);
                 let overlay_generation = if is_gemini_live_provider && !llm_post_process_will_run {
                     stop_overlay_generation
                 } else {
@@ -12660,8 +13140,8 @@ impl ShortcutAction for TranscribeAction {
         crate::live_output_buffer::stop(stop_context.operation_id);
         let captured_profile_id = stop_context.captured_profile_id.clone();
         let current_app = stop_context.current_app.clone();
-        let recording_settings = stop_context.recording_settings.clone();
         let operation_stamp = stop_context.operation_stamp();
+        let recording_settings = Arc::new(stop_context.recording_settings);
         let recording_operation_id = stop_context.operation_id;
         let mut output_settings = crate::settings::ResolvedOutputSettings::resolve(
             &recording_settings, captured_profile_id.as_deref(),
@@ -12690,7 +13170,7 @@ impl ShortcutAction for TranscribeAction {
         let invoked_from_preview_action = invoked_from_preview_action;
         let invoked_from_preview_llm = invoked_from_preview_llm;
 
-        tauri::async_runtime::spawn(crate::managers::astra_stt::capture_history(async move {
+        tauri::async_runtime::spawn(crate::managers::astra_stt::capture_history(Box::pin(async move {
             let mut finish_guard = FinishGuard::new(
                 ah.clone(),
                 binding_id.clone(),
@@ -12708,33 +13188,34 @@ impl ShortcutAction for TranscribeAction {
                 &binding_id,
                 captured_profile_id.as_ref(),
             );
-            if preview_output_only_enabled
+            let pending_flush = if preview_output_only_enabled
                 && recording_settings.transcription_provider == TranscriptionProvider::Local
             {
-                stop_local_preview_auto_flush(&binding_id);
-                if !wait_for_local_preview_flush_idle(&binding_id, Duration::from_secs(20)).await {
-                    crate::managers::preview_output_mode::set_error(
-                        &ah,
-                        Some("Timed out while waiting for local preview flush.".to_string()),
-                    );
-                    return;
-                }
-            }
+                LOCAL_PREVIEW_AUTO_FLUSH.lock().ok().and_then(|mut runtime| {
+                    runtime.stop_timer_if_matches(&binding_id, recording_operation_id);
+                    runtime.take_flush(&binding_id, recording_operation_id)
+                })
+            } else {
+                None
+            };
             if is_soniox_streaming_insert && !preview_output_only_enabled {
                 queue_streaming_paste_session_begin(&ah, recording_operation_id);
             }
             let profile_id_for_postprocess = captured_profile_id.clone();
             clear_last_remote_recording_retry();
-            let stopped = match stop_recording_for_transcribe_action(
+            let stopped = stop_recording_for_transcribe_action(
                 &ah,
                 &binding_id,
+                recording_operation_id,
                 captured_profile_id.as_ref(),
                 &recording_settings,
+                pending_flush,
             )
-            .await
-            {
-                Some(stopped) => stopped,
-                None => {
+            .await;
+            let (mut stopped, flush_result) = match stopped {
+                Ok(Some(result)) => result,
+                Ok(None) if !finish_guard.is_current() => return,
+                Ok(None) => {
                     if is_soniox_optimized_delivery {
                         ah.state::<Arc<SonioxRealtimeManager>>().cancel();
                     }
@@ -12750,8 +13231,65 @@ impl ShortcutAction for TranscribeAction {
                     finish_guard.finish();
                     return;
                 }
+                Err(message) => {
+                    ah.state::<Arc<SonioxRealtimeManager>>().cancel();
+                    ah.state::<Arc<DeepgramRealtimeManager>>().cancel();
+                    ah.state::<Arc<OpenAiRealtimeWhisperManager>>().cancel();
+                    ah.state::<Arc<GeminiRealtimeManager>>()
+                        .cancel_if_matches(Some(recording_operation_id));
+                    ah.state::<Arc<Reson8RealtimeManager>>()
+                        .cancel_if_matches(Some(recording_operation_id));
+                    ah.state::<Arc<ElevenLabsRealtimeManager>>()
+                        .cancel_if_matches(Some(recording_operation_id));
+                    ah.state::<Arc<TranscriptionManager>>().cancel_stream();
+                    if uses_streaming_insert && !preview_output_only_enabled {
+                        end_streaming_paste_session_after_output_queue(
+                            &ah,
+                            recording_operation_id,
+                            streaming_clipboard_timeout_ms,
+                        );
+                    }
+                    if preview_output_only_enabled && !invoked_from_preview_action {
+                        close_preview_output_mode_workflow(&ah, true);
+                    }
+                    report_audio_capture_failure(&ah, recording_operation_id, &message);
+                    finish_guard.finish();
+                    return;
+                }
             };
 
+            if !finish_guard.is_current() {
+                return;
+            }
+            let mut committed_flush_audio = false;
+            if !matches!(flush_result, Ok(None)) {
+                let state = ah.state::<ManagedSessionState>();
+                let owner = session_manager::lock_session_state(&state, "drain local preview flush");
+                if !matches!(&*owner, session_manager::SessionState::Processing { operation_id, .. }
+                    if *operation_id == recording_operation_id)
+                {
+                    return;
+                }
+                match flush_result {
+                    Ok(Some(text)) => {
+                        committed_flush_audio = publish_local_preview_flush(&ah, &text).is_some();
+                    }
+                    Err(message) => {
+                        crate::managers::preview_output_mode::set_error(&ah, Some(message));
+                    }
+                    Ok(None) => {}
+                }
+            }
+            if committed_flush_audio && stopped.recovered_flush_samples > 0 {
+                let recovered_samples = stopped.recovered_flush_samples.min(stopped.samples.len());
+                stopped.samples.drain(..recovered_samples);
+            }
+
+            // A flush may have consumed the entire utterance. Its committed text
+            // equals the preview prefix, so preview_has_new_output() misses it.
+            let has_local_preview_prefix = preview_output_only_enabled
+                && recording_settings.transcription_provider == TranscriptionProvider::Local
+                && !crate::managers::preview_output_mode::recording_prefix_text().trim().is_empty();
             let native_stream_text = if recording_settings.transcription_provider
                 == TranscriptionProvider::Local
                 && (preview_output_only_enabled || is_native_streaming_insert)
@@ -12808,15 +13346,15 @@ impl ShortcutAction for TranscribeAction {
                     let inference_started = Instant::now();
                     let result = crate::managers::astra_stt::with_dictation_recording(
                         recording_operation_id,
-                        transcribe_stopped_recording_for_transcribe_action(
+                        Box::pin(transcribe_stopped_recording_for_transcribe_action(
                             &ah,
                             &binding_id,
                             captured_profile_id,
-                            recording_settings.clone(),
+                            Arc::clone(&recording_settings),
                             current_app.clone(),
                             stopped,
                             operation_stamp.audio_cancel_generation,
-                        ),
+                        )),
                     )
                     .await;
                     if recording_settings.transcription_provider == TranscriptionProvider::Local {
@@ -12824,6 +13362,7 @@ impl ShortcutAction for TranscribeAction {
                     }
                     match result {
                         Some(res) => res,
+                        None if !finish_guard.is_current() => return,
                         None => {
                             if is_soniox_optimized_delivery {
                                 ah.state::<Arc<SonioxRealtimeManager>>().cancel();
@@ -12834,7 +13373,10 @@ impl ShortcutAction for TranscribeAction {
                                     recording_operation_id,
                                     streaming_clipboard_timeout_ms,
                                 );
-                            } else if preview_output_only_enabled && !invoked_from_preview_action {
+                            } else if preview_output_only_enabled
+                                && !invoked_from_preview_action
+                                && !has_local_preview_prefix
+                            {
                                 close_preview_output_mode_workflow(&ah, true);
                             }
                             finish_guard.finish();
@@ -12853,7 +13395,8 @@ impl ShortcutAction for TranscribeAction {
             }
 
             if is_blank_transcription(&transcription) {
-                let had_preview_output = preview_output_only_enabled && preview_has_new_output();
+                let had_preview_output = has_local_preview_prefix
+                    || (preview_output_only_enabled && preview_has_new_output());
                 if is_soniox_optimized_delivery {
                     ah.state::<Arc<SonioxRealtimeManager>>().cancel();
                 }
@@ -12913,7 +13456,7 @@ impl ShortcutAction for TranscribeAction {
             }
 
             let post_process_settings = automatic_post_process_settings(
-                &recording_settings,
+                recording_settings,
                 profile_id_for_postprocess.as_deref(),
                 invoked_from_preview_llm,
             );
@@ -13082,7 +13625,7 @@ impl ShortcutAction for TranscribeAction {
             }
 
             finish_guard.finish();
-        }));
+        })));
     }
 }
 
@@ -14674,7 +15217,7 @@ struct RemoteRecordingRetryRequest {
     samples: Vec<f32>,
     binding_id: String,
     captured_profile_id: Option<String>,
-    recording_settings: AppSettings,
+    recording_settings: Arc<AppSettings>,
     current_app: String,
     pre_saved_file_name: Option<String>,
     failed_history_entry_id: i64,
@@ -15094,8 +15637,9 @@ async fn generate_command_with_llm_with_settings(
         feature: LlmFeature::VoiceCommand, recording, profile: Some(settings.active_profile_id.clone()),
         stream: false, cancel,
     };
-    match llm_dispatch::complete(app, settings, request, &mut llm_dispatch::Collect).await.map(|a| a.content) {
-        Ok(Some(content)) => {
+    match llm_dispatch::complete(app, settings, request, &mut llm_dispatch::Collect).await {
+        Ok(answer) if answer.truncated => Err("The LLM response was truncated. The command may be incomplete.".to_string()),
+        Ok(llm_dispatch::Answer { content: Some(content), .. }) => {
             let trimmed = content.trim();
             if trimmed == "UNSAFE_REQUEST" {
                 Err("Request was deemed unsafe by the LLM".to_string())
@@ -15103,7 +15647,7 @@ async fn generate_command_with_llm_with_settings(
                 Ok(trimmed.to_string())
             }
         }
-        Ok(None) => Err("LLM returned empty response".to_string()),
+        Ok(_) => Err("LLM returned empty response".to_string()),
         Err(e) => Err(format!("LLM request failed: {}", e)),
     }
 }
@@ -15617,23 +16161,13 @@ pub async fn preview_flush_action(app: AppHandle) -> Result<(), String> {
         "No active transcription binding for Output to Preview workflow.".to_string()
     })?;
 
-    let was_recording = is_recording_for_binding(&app, &binding_id);
-    if was_recording {
-        if active_recording_settings_for_binding(&app, &binding_id)
-            .map(|(_, settings)| {
-                settings.transcription_provider == TranscriptionProvider::Local
-                    && settings.local_preview_auto_flush_enabled
-            })
-            .unwrap_or(false)
+    if let Some((operation_id, _, settings)) = active_recording_settings_for_binding(&app, &binding_id) {
+        if settings.transcription_provider == TranscriptionProvider::Local
+            && settings.local_preview_auto_flush_enabled
         {
-            run_local_preview_flush(
-                app.clone(),
-                binding_id.clone(),
-                LOCAL_PREVIEW_MANUAL_MIN_SAMPLES,
-            )
-            .await?;
-            crate::managers::preview_output_mode::set_error(&app, None);
-            return Ok(());
+            return run_local_preview_flush(
+                app, binding_id, operation_id, LOCAL_PREVIEW_MANUAL_MIN_SAMPLES,
+            ).await;
         }
 
         crate::managers::preview_output_mode::set_recording(&app, false);
@@ -15879,6 +16413,7 @@ pub(crate) fn start_note_recording(app: &AppHandle) -> Result<(), String> {
         None,
         false,
         false,
+        None,
     ) {
         let msg = "Could not start recording. Check your microphone and try again.".to_string();
         notes_manager.finish_with_error(None, msg.clone());
@@ -15924,18 +16459,14 @@ pub(crate) fn stop_and_transcribe_note_recording(app: &AppHandle) -> Result<(), 
         );
 
         let rm_for_stop = Arc::clone(&rm);
-        let samples = match tauri::async_runtime::spawn_blocking(move || {
+        let stop_result = match tauri::async_runtime::spawn_blocking(move || {
             rm_for_stop.stop_recording_if_matches(NOTE_RECORD_BINDING_ID, operation_id)
         })
         .await
         {
-            Ok(samples) => samples,
+            Ok(result) => result,
             Err(error) => {
-                error!(
-                    "Audio stop task failed for note recording operation {}: {}",
-                    operation_id, error
-                );
-                None
+                Err(format!("Audio stop task failed: {error}"))
             }
         };
 
@@ -15944,15 +16475,25 @@ pub(crate) fn stop_and_transcribe_note_recording(app: &AppHandle) -> Result<(), 
             return;
         }
 
-        let Some(samples) = samples else {
-            notes_manager.finish_with_error(
-                Some(operation_id),
-                "No audio captured. Check your microphone and try again.".to_string(),
-            );
-            utils::hide_recording_overlay(&ah);
-            change_tray_icon(&ah, TrayIconState::Idle);
-            finish_guard.finish();
-            return;
+        let samples = match stop_result {
+            Ok(Some(samples)) => samples,
+            Ok(None) => {
+                notes_manager.finish_with_error(
+                    Some(operation_id),
+                    "No audio captured. Check your microphone and try again.".to_string(),
+                );
+                utils::hide_recording_overlay(&ah);
+                change_tray_icon(&ah, TrayIconState::Idle);
+                finish_guard.finish();
+                return;
+            }
+            Err(message) => {
+                notes_manager.finish_with_error(Some(operation_id), message);
+                utils::hide_recording_overlay(&ah);
+                change_tray_icon(&ah, TrayIconState::Idle);
+                finish_guard.finish();
+                return;
+            }
         };
 
         let peak = samples.iter().fold(0.0_f32, |acc, &s| acc.max(s.abs()));

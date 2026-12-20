@@ -53,7 +53,6 @@ const MIN_DECAPITALIZE_TIMEOUT_MS: u32 = 100;
 const MAX_DECAPITALIZE_TIMEOUT_MS: u32 = 60_000;
 const MIN_DECAPITALIZE_STANDARD_POST_MONITOR_MS: u32 = 0;
 const MAX_DECAPITALIZE_STANDARD_POST_MONITOR_MS: u32 = 60_000;
-const AUTO_SHORTCUT_HOLD_THRESHOLD: std::time::Duration = std::time::Duration::from_millis(300);
 const SONIOX_LIVE_PREVIEW_MIN_OPACITY_PERCENT: u8 = 35;
 const SONIOX_LIVE_PREVIEW_MAX_OPACITY_PERCENT: u8 = 100;
 const SONIOX_LIVE_PREVIEW_MIN_INTERIM_OPACITY_PERCENT: u8 = 20;
@@ -572,6 +571,7 @@ fn sync_feature_shortcut_registration(
         if binding.current_binding.trim().is_empty() {
             return Ok(());
         }
+        validate_assignment(settings, binding_id)?;
         if !is_binding_currently_registered(app, &binding) {
             if let Some(other) =
                 find_conflicting_binding(settings, binding_id, &binding.current_binding, true)
@@ -590,57 +590,21 @@ fn sync_feature_shortcut_registration(
     Ok(())
 }
 
-pub fn prepare_tts_play_history_fallback_binding(
+pub fn commit_tts_settings(
     app: &AppHandle,
-    app_settings: &mut settings::AppSettings,
-    next_tts: &settings::TtsSettings,
+    before: &settings::AppSettings,
+    tts: &settings::TtsSettings,
 ) -> Result<(), String> {
-    let binding_id = settings::TTS_PLAY_HISTORY_FALLBACK_BINDING_ID;
-    let previous_binding = app_settings
-        .bindings
-        .get(binding_id)
-        .cloned()
-        .ok_or_else(|| "TTS Play history fallback shortcut is unavailable".to_string())?;
-    let was_registered = is_binding_currently_registered(app, &previous_binding);
-    let next_hotkey = next_tts.play_pause_hotkey.trim().to_string();
-    let should_register = next_tts.enabled
-        && next_tts.interactive_history_enabled
-        && next_tts.play_history_when_overlay_closed;
-
-    if previous_binding.current_binding == next_hotkey && was_registered == should_register {
-        return Ok(());
+    let id = settings::TTS_PLAY_HISTORY_FALLBACK_BINDING_ID;
+    let mut next = before.clone();
+    next.tts = tts.clone();
+    let hotkey = tts.play_pause_hotkey.trim();
+    if is_binding_enabled_for_settings(&next, id) && hotkey.is_empty() {
+        return Err("Set a Play / Pause key before enabling the Interactive History fallback".into());
     }
-
-    if was_registered {
-        unregister_shortcut(app, previous_binding.clone())?;
-    }
-
-    let mut next_binding = previous_binding.clone();
-    next_binding.current_binding = next_hotkey;
-    app_settings
-        .bindings
-        .insert(binding_id.to_string(), next_binding.clone());
-
-    if !should_register {
-        return Ok(());
-    }
-    if next_binding.current_binding.is_empty() {
-        if was_registered {
-            let _ = register_shortcut(app, previous_binding);
-        }
-        return Err(
-            "Set a Play / Pause key before enabling the Interactive History fallback".to_string(),
-        );
-    }
-
-    if let Err(error) = register_shortcut(app, next_binding) {
-        if was_registered {
-            let _ = register_shortcut(app, previous_binding);
-        }
-        return Err(error);
-    }
-
-    Ok(())
+    next.bindings.get_mut(id).ok_or("TTS Play history fallback shortcut is unavailable")?
+        .current_binding = hotkey.to_owned();
+    commit_bindings(app, before, next, id)
 }
 
 pub fn init_shortcuts(app: &AppHandle) {
@@ -734,6 +698,7 @@ pub fn init_shortcuts(app: &AppHandle) {
     let mut registered = Vec::new();
     let mut failed = Vec::new();
     let mut register = |binding: ShortcutBinding| {
+        if secondary(&user_settings, &binding.id) { return; }
         match register_shortcut(app, binding.clone()) {
             Ok(()) => registered.push(binding),
             Err(error) => {
@@ -817,6 +782,7 @@ fn clear_failed_shortcut_duplicates(
 ) -> Vec<(ShortcutBinding, String)> {
     let mut cleared = Vec::new();
     for binding in failed {
+        if partner(settings, &binding.id).is_some() { continue; }
         let Some(other) = registered.iter().find(|other| {
             other.id != binding.id
                 && shortcuts_overlap(&binding.current_binding, &other.current_binding)
@@ -1017,7 +983,9 @@ fn handle_shortcut_event_inner(
         return;
     }
 
+    let received_at = std::time::Instant::now();
     let mut settings = get_settings(app);
+    let shared = shared_toggle(&settings, binding_id).map(str::to_owned);
 
     if is_decapitalize_monitor_shortcut_id(binding_id) {
         if pressed && settings.text_replacement_decapitalize_after_edit_key_enabled {
@@ -1049,7 +1017,9 @@ fn handle_shortcut_event_inner(
 
     if binding_id == "cancel" {
         let audio_manager = app.state::<Arc<AudioRecordingManager>>();
-        if audio_manager.is_recording() && pressed {
+        if pressed && !audio_manager.is_recording() {
+            crate::platform_shortcuts::cancel_pending_shared(app);
+        } else if pressed {
             action.start(app, binding_id, shortcut_string);
         } else {
             log::debug!(
@@ -1072,6 +1042,7 @@ fn handle_shortcut_event_inner(
     // matches that profile. A running recording keeps its captured mode, and
     // presses that cannot start skip the foreground-app inspection.
     if pressed
+        && shared.is_none()
         && crate::platform_shortcuts::is_transcribe_binding(binding_id)
         && crate::platform_shortcuts::press_may_start(app)
     {
@@ -1121,9 +1092,11 @@ fn handle_shortcut_event_inner(
         _ => false,
     };
 
+    let hold_threshold = std::time::Duration::from_millis(settings.shortcut_hold_threshold_ms.into());
     if crate::platform_shortcuts::is_transcribe_binding(binding_id) {
         crate::platform_shortcuts::send_input(app, binding_id, shortcut_string, pressed,
-            use_push_to_talk, use_auto_shortcut_activation);
+            use_push_to_talk, use_auto_shortcut_activation, hold_threshold,
+            shared.map(|toggle| (toggle, &settings, received_at)));
         return;
     }
 
@@ -1236,7 +1209,7 @@ fn handle_shortcut_event_inner(
                     // engine from receiving keyup. Do not count that delay as
                     // physical hold time or a quick tap can stop immediately.
                     let held = recording_started_at.is_some_and(|started_at| {
-                        started_at.elapsed() >= AUTO_SHORTCUT_HOLD_THRESHOLD
+                        started_at.elapsed() >= hold_threshold
                     });
                     states
                         .active_toggles
@@ -1318,88 +1291,15 @@ pub fn change_binding(
         .cloned()
         .ok_or_else(|| format!("Binding with id '{}' not found", id))?;
 
-    // If this is the cancel binding, just update the settings and return
-    // It's managed dynamically, so we don't register/unregister here
-    if id == "cancel" {
-        let mut b = binding_to_modify;
-        b.current_binding = binding;
-        settings.bindings.insert(id.clone(), b.clone());
-        settings::write_settings_checked(&app, settings)?;
-        return Ok(BindingResponse {
-            success: true,
-            binding: Some(b),
-            error: None,
-        });
-    }
-
-    // 1. Validate the new shortcut BEFORE unregistering the old one
-    //    This prevents losing the shortcut if the new one is invalid
-    if let Err(e) = validate_shortcut_string(&app, &binding) {
-        warn!("change_binding validation error: {}", e);
-        return Err(e);
-    }
-    // Disabled features are not registered, so the engines cannot see their keys.
-    if let Some(other) = find_conflicting_binding(&settings, &id, &binding, false) {
-        let error = shortcut_conflict_error(&binding, other);
-        warn!("change_binding conflict for '{}': {}", id, error);
-        return Err(error);
-    }
-
-    // 2. Create the updated binding
-    let mut updated_binding = binding_to_modify.clone();
+    validate_shortcut_string(&app, &binding)?;
+    let mut updated_binding = binding_to_modify;
     updated_binding.current_binding = binding;
-
-    // 3. Unregister the existing binding
-    //    We proceed even if this fails (shortcut might already be unregistered)
-    if let Err(e) = unregister_shortcut(&app, binding_to_modify.clone()) {
-        warn!(
-            "change_binding: failed to unregister old shortcut (proceeding anyway): {}",
-            e
-        );
+    let before = settings.clone();
+    if id == settings::PREVIEW_DELETE_LAST_WORD_BINDING_ID {
+        settings.soniox_live_preview_delete_last_word_hotkey = updated_binding.current_binding.clone();
     }
-
-    // 4. Register the new binding WITH ROLLBACK on failure
-    //    Only register if this binding's feature is currently enabled.
-    let should_register = is_binding_enabled_for_settings(&settings, &id);
-    if should_register {
-        if let Err(e) = register_shortcut(&app, updated_binding.clone()) {
-            error!("change_binding: failed to register new shortcut: {}", e);
-
-            // Rollback: attempt to restore the old binding (only if it wasn't empty)
-            if !binding_to_modify.current_binding.is_empty() {
-                if let Err(rollback_err) = register_shortcut(&app, binding_to_modify) {
-                    let combined_error = format!(
-                        "Failed to register shortcut: {}. Additionally, failed to restore previous shortcut: {}",
-                        e, rollback_err
-                    );
-                    error!("change_binding: CRITICAL - {}", combined_error);
-                    return Err(combined_error);
-                } else {
-                    warn!("change_binding: rolled back to previous shortcut");
-                }
-            }
-
-            return Err(format!("Failed to register shortcut: {}", e));
-        }
-    }
-
-    // 5. Update the binding in the settings
-    settings.bindings.insert(id, updated_binding.clone());
-
-    // 6. Save the settings
-    if let Err(save_error) = settings::write_settings_checked(&app, settings) {
-        if should_register {
-            let _ = unregister_shortcut(&app, updated_binding.clone());
-            if !binding_to_modify.current_binding.is_empty() {
-                if let Err(rollback_error) = register_shortcut(&app, binding_to_modify) {
-                    return Err(format!(
-                        "{save_error} Also failed to restore the previous shortcut: {rollback_error}"
-                    ));
-                }
-            }
-        }
-        return Err(save_error);
-    }
+    settings.bindings.insert(id.clone(), updated_binding.clone());
+    commit_bindings(&app, &before, settings, &id)?;
 
     // Return the updated binding
     Ok(BindingResponse {
@@ -1419,12 +1319,44 @@ pub fn reset_binding(app: AppHandle, id: String) -> Result<BindingResponse, Stri
 
 #[tauri::command]
 #[specta::specta]
+pub fn change_shared_shortcut_show_profile(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let _guard = settings::lock_settings_mutation("shared shortcut profile indicator")?;
+    let mut settings = settings::get_settings(&app);
+    settings.shared_shortcut_show_profile = enabled;
+    settings::write_settings_checked(&app, settings)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn change_allow_shared_profile_shortcuts(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let _guard = settings::lock_settings_mutation("shared profile shortcuts")?;
+    let mut settings = get_settings(&app);
+    if !enabled && settings.bindings.keys().any(|id| shared_toggle(&settings, id).is_some()) {
+        return Err("shared_shortcut_disable".into());
+    }
+    settings.allow_shared_profile_shortcuts = enabled;
+    settings::write_settings_checked(&app, settings)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn change_shortcut_hold_threshold_ms(app: AppHandle, value_ms: u32) -> Result<(), String> {
+    let _guard = settings::lock_settings_mutation("shortcut hold threshold")?;
+    let mut settings = get_settings(&app);
+    settings.shortcut_hold_threshold_ms = value_ms;
+    settings::write_settings_checked(&app, settings)
+}
+
+#[tauri::command]
+#[specta::specta]
 pub fn change_ptt_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let _guard = settings::lock_settings_mutation("profile activation")?;
     let mut settings = settings::get_settings(&app);
 
     // Update the setting
     settings.push_to_talk = enabled;
 
+    validate_assignment(&settings, "transcribe_default")?;
     settings::write_settings_checked(&app, settings)?;
     let _ = app.emit(
         "settings-changed",
@@ -1440,9 +1372,11 @@ pub fn change_auto_shortcut_activation_setting(
     app: AppHandle,
     enabled: bool,
 ) -> Result<(), String> {
+    let _guard = settings::lock_settings_mutation("profile activation")?;
     let mut settings = settings::get_settings(&app);
     settings.auto_shortcut_activation = enabled;
-    settings::write_settings(&app, settings);
+    validate_assignment(&settings, "transcribe_default")?;
+    settings::write_settings_checked(&app, settings)?;
     Ok(())
 }
 
@@ -1470,8 +1404,7 @@ pub fn change_preview_output_only_enabled_setting(
 pub fn change_audio_feedback_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
     settings.audio_feedback = enabled;
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 #[tauri::command]
@@ -1482,8 +1415,7 @@ pub fn change_result_ready_audio_feedback_setting(
 ) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
     settings.result_ready_audio_feedback = enabled;
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 #[tauri::command]
@@ -1491,8 +1423,7 @@ pub fn change_result_ready_audio_feedback_setting(
 pub fn change_audio_feedback_volume_setting(app: AppHandle, volume: f32) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
     settings.audio_feedback_volume = volume;
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 #[tauri::command]
@@ -1509,8 +1440,7 @@ pub fn change_sound_theme_setting(app: AppHandle, theme: String) -> Result<(), S
         }
     };
     settings.sound_theme = parsed;
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 #[tauri::command]
@@ -1556,7 +1486,7 @@ pub fn change_transcription_provider_setting(
 
     let mut settings = settings::get_settings(&app);
     settings.transcription_provider = parsed;
-    settings::write_settings(&app, settings);
+    settings::write_settings_checked(&app, settings)?;
     crate::tray::refresh_tray_menu(&app, None);
 
     if parsed == TranscriptionProvider::Local {
@@ -3011,51 +2941,16 @@ pub fn change_soniox_live_preview_delete_last_word_hotkey_setting(
     app: AppHandle,
     hotkey: String,
 ) -> Result<(), String> {
+    let _guard = settings::lock_settings_mutation("preview shortcut")?;
     let normalized_hotkey = normalize_soniox_live_preview_hotkey(&hotkey);
     validate_shortcut_string(&app, &normalized_hotkey)?;
 
     let mut settings = settings::get_settings(&app);
     let binding_id = settings::PREVIEW_DELETE_LAST_WORD_BINDING_ID.to_string();
-    let previous_binding = settings
-        .bindings
-        .get(&binding_id)
-        .cloned()
-        .unwrap_or_else(|| settings::build_preview_delete_last_word_binding(String::new()));
-
-    let mut updated_binding = previous_binding.clone();
-    updated_binding.current_binding = normalized_hotkey.clone();
-
-    if let Err(err) = unregister_shortcut(&app, previous_binding.clone()) {
-        warn!(
-            "change_soniox_live_preview_delete_last_word_hotkey_setting: failed to unregister old shortcut (proceeding anyway): {}",
-            err
-        );
-    }
-
-    if let Err(err) = register_shortcut(&app, updated_binding.clone()) {
-        error!(
-            "change_soniox_live_preview_delete_last_word_hotkey_setting: failed to register new shortcut: {}",
-            err
-        );
-
-        if !previous_binding.current_binding.is_empty() {
-            if let Err(rollback_err) = register_shortcut(&app, previous_binding.clone()) {
-                return Err(format!(
-                    "Failed to register preview delete-last-word shortcut: {}. Additionally, failed to restore previous shortcut: {}",
-                    err, rollback_err
-                ));
-            }
-        }
-
-        return Err(format!(
-            "Failed to register preview delete-last-word shortcut: {}",
-            err
-        ));
-    }
-
+    let before = settings.clone();
+    settings.bindings.insert(binding_id.clone(), settings::build_preview_delete_last_word_binding(normalized_hotkey.clone()));
     settings.soniox_live_preview_delete_last_word_hotkey = normalized_hotkey;
-    settings.bindings.insert(binding_id, updated_binding);
-    settings::write_settings(&app, settings);
+    commit_bindings(&app, &before, settings, &binding_id)?;
     refresh_soniox_live_preview_window(&app);
     Ok(())
 }
@@ -4387,6 +4282,7 @@ pub fn change_convert_lf_to_crlf_setting(app: AppHandle, enabled: bool) -> Resul
 #[tauri::command]
 #[specta::specta]
 pub fn change_remote_stt_base_url_setting(app: AppHandle, base_url: String) -> Result<(), String> {
+    let _settings_guard = settings::lock_settings_mutation("changing Remote STT base URL")?;
     let mut settings = settings::get_settings(&app);
     if settings.remote_stt.provider_preset != REMOTE_STT_PRESET_CUSTOM {
         return Err("Only the Custom Remote STT provider allows editing the base URL.".to_string());
@@ -4397,8 +4293,7 @@ pub fn change_remote_stt_base_url_setting(app: AppHandle, base_url: String) -> R
     let normalized = validate_remote_stt_base_url(&candidate, None)?;
 
     settings.remote_stt.base_url = normalized;
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 #[tauri::command]
@@ -4407,6 +4302,7 @@ pub fn change_remote_stt_provider_preset_setting(
     app: AppHandle,
     preset: String,
 ) -> Result<(), String> {
+    let _settings_guard = settings::lock_settings_mutation("changing Remote STT provider")?;
     let mut settings = settings::get_settings(&app);
 
     if preset != "custom" && remote_stt_base_url_for_preset(&preset).is_none() {
@@ -4427,8 +4323,7 @@ pub fn change_remote_stt_provider_preset_setting(
         settings.remote_stt.model_id = REMOTE_STT_CUSTOM_DEFAULT_MODEL.to_string();
     }
 
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 #[tauri::command]
@@ -4437,6 +4332,7 @@ pub fn change_remote_stt_allow_insecure_http_setting(
     app: AppHandle,
     enabled: bool,
 ) -> Result<(), String> {
+    let _settings_guard = settings::lock_settings_mutation("changing Remote STT HTTP policy")?;
     let mut settings = settings::get_settings(&app);
 
     if enabled && settings.remote_stt.provider_preset != REMOTE_STT_PRESET_CUSTOM {
@@ -4452,17 +4348,19 @@ pub fn change_remote_stt_allow_insecure_http_setting(
     }
 
     settings.remote_stt.allow_insecure_http = enabled;
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 #[tauri::command]
 #[specta::specta]
 pub fn change_remote_stt_model_id_setting(app: AppHandle, model_id: String) -> Result<(), String> {
+    let _settings_guard = settings::lock_settings_mutation("changing Remote STT model ID")?;
+    if model_id.trim().is_empty() {
+        return Err("Remote STT model ID is empty".to_string());
+    }
     let mut settings = settings::get_settings(&app);
     settings.remote_stt.model_id = model_id;
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 #[tauri::command]
@@ -4477,8 +4375,7 @@ pub fn change_astra_reasoning_effort_setting(app: AppHandle, effort: String) -> 
     })?;
     let mut settings = settings::get_settings(&app);
     settings.astra_reasoning_effort = normalized.to_string();
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 /// Global preference: when the Codex sign-in app-server process runs between
@@ -4492,10 +4389,9 @@ pub fn change_astra_codex_process_mode_setting(
     let mut settings = settings::get_settings(&app);
     settings.astra_codex_process_mode = Some(mode);
     settings.astra_codex_keep_alive = mode == settings::AstraCodexProcessMode::Always;
-    crate::managers::astra_stt::set_codex_process_mode(
-        crate::managers::astra_stt::codex_process_mode(&settings),
-    );
-    settings::write_settings(&app, settings);
+    let process_mode = crate::managers::astra_stt::codex_process_mode(&settings);
+    settings::write_settings_checked(&app, settings)?;
+    crate::managers::astra_stt::set_codex_process_mode(process_mode);
     Ok(())
 }
 
@@ -4507,10 +4403,9 @@ pub fn change_astra_codex_idle_timeout_setting(app: AppHandle, minutes: u32) -> 
     let mut settings = settings::get_settings(&app);
     settings.astra_codex_idle_timeout_minutes =
         settings::clamp_astra_codex_idle_timeout_minutes(minutes);
-    crate::managers::astra_stt::set_codex_process_mode(
-        crate::managers::astra_stt::codex_process_mode(&settings),
-    );
-    settings::write_settings(&app, settings);
+    let process_mode = crate::managers::astra_stt::codex_process_mode(&settings);
+    settings::write_settings_checked(&app, settings)?;
+    crate::managers::astra_stt::set_codex_process_mode(process_mode);
     Ok(())
 }
 
@@ -4520,18 +4415,112 @@ pub fn change_astra_codex_idle_timeout_setting(app: AppHandle, minutes: u32) -> 
 pub fn change_astra_fast_mode_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
     settings.astra_fast_mode = enabled;
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
-/// Global preference: retry a failed Codex Astra request with a saved API key.
+/// Global permission for explicitly selected Astra API fallback routes.
 #[tauri::command]
 #[specta::specta]
 pub fn change_astra_codex_api_fallback_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let _guard = settings::lock_settings_mutation("changing the Astra API fallback toggle")?;
     let mut settings = settings::get_settings(&app);
     settings.astra_codex_api_fallback = enabled;
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
+}
+
+/// Global cooldown length for the primary Codex Astra profile.
+#[tauri::command]
+#[specta::specta]
+pub fn change_astra_codex_fallback_cooldown_setting(
+    app: AppHandle,
+    hours: u32,
+) -> Result<(), String> {
+    let _guard = settings::lock_settings_mutation("changing the Astra fallback cooldown")?;
+    let mut current = settings::get_settings(&app);
+    current.astra_codex_fallback_cooldown_hours =
+        settings::clamp_astra_fallback_cooldown_hours(hours);
+    settings::write_settings_checked(&app, current)
+}
+
+/// Global absolute timeout for the complete Astra route chain. Zero preserves
+/// the existing per-request timeout behavior.
+#[tauri::command]
+#[specta::specta]
+pub fn change_astra_fallback_chain_timeout_setting(
+    app: AppHandle,
+    minutes: u32,
+) -> Result<(), String> {
+    let _guard = settings::lock_settings_mutation("changing the Astra fallback chain timeout")?;
+    let mut current = settings::get_settings(&app);
+    current.astra_fallback_chain_timeout_minutes = (minutes > 0).then_some(
+        minutes.min(settings::ASTRA_FALLBACK_CHAIN_TIMEOUT_MINUTES_MAX),
+    );
+    settings::write_settings_checked(&app, current)
+}
+
+/// Stores the user-ordered, explicitly selected fallback route chain.
+#[tauri::command]
+#[specta::specta]
+pub fn change_astra_fallback_chain_setting(
+    app: AppHandle,
+    mut chain: Vec<settings::AstraFallbackStep>,
+) -> Result<(), String> {
+    let _guard = settings::lock_settings_mutation("changing the Astra fallback chain")?;
+    let mut current = settings::get_settings(&app);
+    for step in &mut chain {
+        step.cooldown_hours = settings::clamp_astra_fallback_cooldown_hours(step.cooldown_hours);
+    }
+    crate::managers::astra_stt::fallback::validate_chain(&current, &chain)?;
+    current.astra_fallback_chain = Some(chain);
+    settings::write_settings_checked(&app, current)
+}
+
+/// Returns safe route availability and remaining cooldown time for the Astra UI.
+#[tauri::command]
+#[specta::specta]
+pub fn get_astra_fallback_status(
+    app: AppHandle,
+) -> Vec<crate::managers::astra_stt::fallback::FallbackStatus> {
+    crate::managers::astra_stt::fallback_status(&app)
+}
+
+/// Available Codex profiles except the configured primary profile.
+#[tauri::command]
+#[specta::specta]
+pub fn get_astra_codex_fallback_profiles(app: AppHandle) -> Vec<String> {
+    use std::path::Path;
+
+    let settings = settings::get_settings(&app);
+    let primary = crate::managers::subscription_cli::profiles::resolve(
+        crate::settings::CliKind::Codex,
+        settings.post_process_cli.codex.profile.as_deref(),
+    )
+    .ok()
+    .flatten()
+    .map(|profile| profile.path)
+    .map(|path| path.canonicalize().unwrap_or(path))
+    .map(|path| {
+        let value = path.to_string_lossy().replace('\\', "/");
+        if cfg!(windows) { value.to_lowercase() } else { value }
+    });
+
+    crate::managers::subscription_cli::profiles::list(crate::settings::CliKind::Codex)
+        .into_iter()
+        .filter(|profile| {
+            let path = Path::new(profile);
+            let canonical = path.canonicalize().unwrap_or_else(|_| path.to_owned());
+            let value = canonical.to_string_lossy().replace('\\', "/");
+            let value = if cfg!(windows) { value.to_lowercase() } else { value };
+            primary.as_deref() != Some(value.as_str())
+        })
+        .collect()
+}
+
+/// Clears one route's cooldown so the next Astra request can try it.
+#[tauri::command]
+#[specta::specta]
+pub fn reset_astra_fallback_cooldown(app: AppHandle, step_id: String) -> Result<(), String> {
+    crate::managers::astra_stt::fallback::reset(&app, &step_id)
 }
 
 fn validate_astra_prompt_fields(name: &str, prompt: &str) -> Result<(), String> {
@@ -4557,7 +4546,7 @@ pub fn add_astra_prompt(app: AppHandle, name: String, prompt: String) -> Result<
     };
 
     settings.astra_prompts.push(new_prompt.clone());
-    settings::write_settings(&app, settings);
+    settings::write_settings_checked(&app, settings)?;
 
     Ok(new_prompt)
 }
@@ -4580,8 +4569,7 @@ pub fn update_astra_prompt(
         .ok_or_else(|| format!("Prompt with id '{}' not found", id))?;
     existing_prompt.name = name;
     existing_prompt.prompt = prompt;
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 #[tauri::command]
@@ -4602,8 +4590,7 @@ pub fn delete_astra_prompt(app: AppHandle, id: String) -> Result<(), String> {
         settings.astra_selected_prompt_id = Some(settings::ASTRA_DEFAULT_PROMPT_ID.to_string());
     }
 
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 #[tauri::command]
@@ -4616,8 +4603,7 @@ pub fn set_astra_selected_prompt(app: AppHandle, id: String) -> Result<(), Strin
     }
 
     settings.astra_selected_prompt_id = Some(id);
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 #[tauri::command]
@@ -5325,9 +5311,11 @@ pub fn change_remote_stt_debug_capture_setting(
     enabled: bool,
     remote_manager: State<'_, Arc<RemoteSttManager>>,
 ) -> Result<(), String> {
+    let settings_guard = settings::lock_settings_mutation("changing Remote STT debug capture")?;
     let mut settings = settings::get_settings(&app);
     settings.remote_stt.debug_capture = enabled;
-    settings::write_settings(&app, settings);
+    settings::write_settings_checked(&app, settings)?;
+    drop(settings_guard);
 
     if !enabled {
         remote_manager.clear_debug();
@@ -5339,6 +5327,7 @@ pub fn change_remote_stt_debug_capture_setting(
 #[tauri::command]
 #[specta::specta]
 pub fn change_remote_stt_debug_mode_setting(app: AppHandle, mode: String) -> Result<(), String> {
+    let _settings_guard = settings::lock_settings_mutation("changing Remote STT debug mode")?;
     let parsed = match mode.as_str() {
         "normal" => RemoteSttDebugMode::Normal,
         "verbose" => RemoteSttDebugMode::Verbose,
@@ -5353,8 +5342,7 @@ pub fn change_remote_stt_debug_mode_setting(app: AppHandle, mode: String) -> Res
 
     let mut settings = settings::get_settings(&app);
     settings.remote_stt.debug_mode = parsed;
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 #[tauri::command]
@@ -5364,9 +5352,11 @@ pub fn change_remote_stt_unsafe_log_secrets_setting(
     enabled: bool,
     remote_manager: State<'_, Arc<RemoteSttManager>>,
 ) -> Result<(), String> {
+    let settings_guard = settings::lock_settings_mutation("changing Remote STT secret logging")?;
     let mut settings = settings::get_settings(&app);
     settings.remote_stt.unsafe_log_secrets = enabled;
-    settings::write_settings(&app, settings);
+    settings::write_settings_checked(&app, settings)?;
+    drop(settings_guard);
 
     if !enabled {
         remote_manager.clear_debug();
@@ -6547,6 +6537,7 @@ pub fn update_transcription_profile(
     }
 
     synchronize_active_profile_preview(&mut settings);
+    validate_assignment(&settings, &binding_id)?;
     settings::write_settings_checked(&app, settings)?;
     drop(_settings_guard);
     let _ = app.emit(
@@ -6594,10 +6585,10 @@ pub fn change_active_profile_stt_model_selection_override(
     apply_active_profile_stt_model_selection_override(&mut settings, selection)?;
     if let Some(model_id) = local_model_id {
         crate::commands::models::with_model_deletion_cancelled_for_selection(
-            &app, &model_id, || settings::write_settings(&app, settings),
-        )?;
+            &app, &model_id, || settings::write_settings_checked(&app, settings),
+        )??;
     } else {
-        settings::write_settings(&app, settings);
+        settings::write_settings_checked(&app, settings)?;
     }
     crate::tray::refresh_tray_menu(&app, None);
     Ok(())
@@ -6797,8 +6788,12 @@ pub fn delete_transcription_profile(app: AppHandle, id: String) -> Result<(), St
     // This includes both the globally active profile AND any profile captured
     // for the current recording session (e.g., via a profile-specific shortcut)
     let state = app.state::<crate::session_manager::ManagedSessionState>();
-    let session_state =
-        crate::session_manager::lock_session_state(&state, "delete_transcription_profile");
+    let shared = partner(&settings, &format!("transcribe_{id}")).is_some();
+    let session_state = if shared {
+        state.try_lock().map_err(|_| "shared_shortcut_busy".to_string())?
+    } else {
+        crate::session_manager::lock_session_state(&state, "delete_transcription_profile")
+    };
     let profile_in_use = match &*session_state {
         crate::session_manager::SessionState::Recording {
             captured_profile_id,
@@ -6814,12 +6809,16 @@ pub fn delete_transcription_profile(app: AppHandle, id: String) -> Result<(), St
     drop(session_state); // Release lock before continuing
 
     if profile_in_use {
+        if shared {
+            return Err("shared_shortcut_busy".into());
+        }
         return Err(
             "Cannot delete a profile that is currently in use for recording or processing"
                 .to_string(),
         );
     }
 
+    let before = settings.clone();
     // Find and remove the profile
     let original_len = settings.transcription_profiles.len();
     settings.transcription_profiles.retain(|p| p.id != id);
@@ -6836,16 +6835,8 @@ pub fn delete_transcription_profile(app: AppHandle, id: String) -> Result<(), St
 
     // Unregister and remove the shortcut binding
     let binding_id = format!("transcribe_{}", id);
-    let removed_binding = settings.bindings.remove(&binding_id);
-
-    // Persist first so a disk error cannot leave an existing profile with its
-    // shortcut unregistered for the rest of the session.
-    settings::write_settings_checked(&app, settings)?;
-    if let Some(binding) = removed_binding {
-        if !binding.current_binding.is_empty() {
-            let _ = unregister_shortcut(&app, binding);
-        }
-    }
+    settings.bindings.remove(&binding_id);
+    commit_bindings(&app, &before, settings, &binding_id)?;
 
     refresh_soniox_live_preview_window(&app);
     Ok(())
@@ -8142,6 +8133,7 @@ pub fn set_shortcut_engine_setting(app: AppHandle, engine: ShortcutEngine) -> Re
         if engine == ShortcutEngine::None {
             return Err("The None shortcut backend is only available on Linux".to_string());
         }
+        let _guard = settings::lock_settings_mutation("switching shortcut engine")?;
         let mut settings = settings::get_settings(&app);
         let old_engine = settings.shortcut_engine;
 
@@ -8155,6 +8147,7 @@ pub fn set_shortcut_engine_setting(app: AppHandle, engine: ShortcutEngine) -> Re
             engine, old_engine
         );
 
+        let _edit = crate::platform_shortcuts::invalidate_shared(&app, shared_ids(&settings))?;
         settings.shortcut_engine = engine;
 
         // When switching to Tauri engine, clear any incompatible bindings
@@ -8173,7 +8166,7 @@ pub fn set_shortcut_engine_setting(app: AppHandle, engine: ShortcutEngine) -> Re
             }
         }
 
-        settings::write_settings(&app, settings);
+        settings::write_settings_checked(&app, settings)?;
 
         // Emit event to notify frontend of the change
         let _ = app.emit(
@@ -8291,10 +8284,12 @@ fn validate_shortcut_string(app: &AppHandle, raw: &str) -> Result<(), String> {
 /// Temporarily unregister every active binding while the user is recording a
 /// new shortcut in the UI. This prevents another action from firing or
 /// swallowing the keys being captured.
-pub fn suspend_all_shortcuts(app: &AppHandle) {
+pub fn suspend_all_shortcuts(app: &AppHandle) -> Result<(), String> {
+    let _guard = settings::lock_settings_mutation("suspending shortcuts")?;
     let settings = get_settings(app);
+    let _edit = crate::platform_shortcuts::invalidate_shared(app, shared_ids(&settings))?;
     for (id, binding) in &settings.bindings {
-        if id == "cancel"
+        if secondary(&settings, id) || id == "cancel"
             || binding.current_binding.trim().is_empty()
             || !is_binding_enabled_for_settings(&settings, id)
             || !is_binding_currently_registered(app, &binding)
@@ -8310,15 +8305,20 @@ pub fn suspend_all_shortcuts(app: &AppHandle) {
             );
         }
     }
+    Ok(())
 }
 
 /// Re-register every binding that should currently be active after shortcut
 /// recording ends. Registration is idempotent from this helper's perspective:
 /// already-active or feature-disabled bindings are skipped.
 pub fn resume_all_shortcuts(app: &AppHandle) {
+    let Ok(_guard) = settings::lock_settings_mutation("resuming shortcuts") else {
+        error!("Cannot resume shortcuts: settings lock unavailable");
+        return;
+    };
     let settings = get_settings(app);
     for (id, binding) in &settings.bindings {
-        if id == "cancel"
+        if secondary(&settings, id) || id == "cancel"
             || binding.current_binding.trim().is_empty()
             || !is_binding_enabled_for_settings(&settings, id)
             || is_binding_currently_registered(app, binding)
@@ -8339,8 +8339,7 @@ pub fn resume_all_shortcuts(app: &AppHandle) {
 #[tauri::command]
 #[specta::specta]
 pub fn suspend_all_bindings(app: AppHandle) -> Result<(), String> {
-    suspend_all_shortcuts(&app);
-    Ok(())
+    suspend_all_shortcuts(&app)
 }
 
 #[tauri::command]
@@ -8355,7 +8354,13 @@ pub fn resume_all_bindings(app: AppHandle) -> Result<(), String> {
 #[tauri::command]
 #[specta::specta]
 pub fn suspend_binding(app: AppHandle, id: String) -> Result<(), String> {
-    if let Some(b) = settings::get_bindings(&app).get(&id).cloned() {
+    let _guard = settings::lock_settings_mutation("suspending a shortcut")?;
+    let settings = get_settings(&app);
+    let _edit = if partner(&settings, &id).is_some() {
+        crate::platform_shortcuts::invalidate_shared(&app, shared_ids(&settings))?
+    } else { None };
+    let owner = if secondary(&settings, &id) { partner(&settings, &id).unwrap() } else { &id };
+    if let Some(b) = settings.bindings.get(owner).cloned() {
         if let Err(e) = unregister_shortcut(&app, b) {
             error!("suspend_binding error for id '{}': {}", id, e);
             return Err(e);
@@ -8369,7 +8374,9 @@ pub fn suspend_binding(app: AppHandle, id: String) -> Result<(), String> {
 #[tauri::command]
 #[specta::specta]
 pub fn resume_binding(app: AppHandle, id: String) -> Result<(), String> {
-    if let Some(b) = settings::get_bindings(&app).get(&id).cloned() {
+    let settings = get_settings(&app);
+    let owner = if secondary(&settings, &id) { partner(&settings, &id).unwrap() } else { &id };
+    if let Some(b) = settings.bindings.get(owner).cloned() {
         if let Err(e) = register_shortcut(&app, b) {
             error!("resume_binding error for id '{}': {}", id, e);
             return Err(e);
@@ -8584,8 +8591,152 @@ fn shortcuts_overlap(left: &str, right: &str) -> bool {
         })
 }
 
-/// Find another configured binding that would share the physical shortcut.
-/// `only_enabled` restricts the search to bindings whose feature is enabled.
+/// Only explicit profiles with a fixed activation mode may share a key.
+fn profile_mode(s: &settings::AppSettings, id: &str) -> Option<bool> {
+    if id == "transcribe_default" {
+        return (!s.auto_shortcut_activation).then_some(s.push_to_talk);
+    }
+    if !id.starts_with("transcribe_profile_") { return None; }
+    let p = s.transcription_profile_by_binding(id)?;
+    (!p.auto_shortcut_activation).then_some(p.push_to_talk)
+}
+
+fn partner<'a>(s: &'a settings::AppSettings, id: &str) -> Option<&'a str> {
+    let mode = profile_mode(s, id)?;
+    let raw = &s.bindings.get(id)?.current_binding;
+    matching_partner(s, id, raw, mode)
+}
+
+fn matching_partner<'a>(s: &'a settings::AppSettings, id: &str, raw: &str, mode: bool) -> Option<&'a str> {
+    if !s.allow_shared_profile_shortcuts { return None; }
+    let shape = shortcut_shape(raw)?;
+    let mut matches = overlaps(s, id, raw);
+    let b = matches.next()?;
+    (matches.next().is_none() && profile_mode(s, &b.id) == Some(!mode)
+        && shortcut_shape(&b.current_binding) == Some(shape)).then_some(b.id.as_str())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn draft_profile_shortcut_conflict(
+    app: AppHandle, binding: String, push_to_talk: bool, auto: bool,
+) -> Option<(String, String, String)> {
+    let s = settings::get_settings(&app);
+    // The draft has no binding ID to exclude.
+    if !auto && matching_partner(&s, "", &binding, push_to_talk).is_some() {
+        return None;
+    }
+    let mut matches: Vec<_> = overlaps(&s, "", &binding).collect();
+    matches.sort_by(|a, b| a.id.cmp(&b.id));
+    let other = matches.first()?;
+    let reason = if matches.len() > 1 {
+        "multiple"
+    } else if other.id != "transcribe_default" && !other.id.starts_with("transcribe_profile_") {
+        "exclusive"
+    } else if shortcut_shape(&binding) != shortcut_shape(&other.current_binding) {
+        "different"
+    } else if !s.allow_shared_profile_shortcuts {
+        "sharingOff"
+    } else if auto || profile_mode(&s, &other.id).is_none() {
+        "autoOn"
+    } else if push_to_talk {
+        "turnOff"
+    } else {
+        "turnOn"
+    };
+    Some((other.id.clone(), other.name.clone(), reason.into()))
+}
+
+pub(crate) fn is_shared_profile_binding(s: &settings::AppSettings, id: &str) -> bool {
+    partner(s, id).is_some()
+}
+
+pub(crate) fn shared_toggle<'a>(s: &'a settings::AppSettings, id: &str) -> Option<&'a str> {
+    partner(s, id).filter(|_| profile_mode(s, id) == Some(true))
+}
+
+pub(crate) fn secondary(s: &settings::AppSettings, id: &str) -> bool {
+    partner(s, id).is_some() && profile_mode(s, id) == Some(false)
+}
+
+fn overlaps<'a, 'b>(s: &'a settings::AppSettings, id: &'b str, raw: &'b str) -> impl Iterator<Item = &'a ShortcutBinding> + 'b where 'a: 'b {
+    s.bindings.values().filter(move |b| b.id != id
+        && (b.id != settings::TTS_PLAY_HISTORY_FALLBACK_BINDING_ID || is_binding_enabled_for_settings(s, &b.id))
+        && shortcuts_overlap(raw, &b.current_binding))
+}
+
+pub(crate) fn validate_assignment(s: &settings::AppSettings, id: &str) -> Result<(), String> {
+    let Some(b) = s.bindings.get(id) else { return Ok(()); };
+    if id == settings::TTS_PLAY_HISTORY_FALLBACK_BINDING_ID && !is_binding_enabled_for_settings(s, id) {
+        return Ok(());
+    }
+    if partner(s, id).is_none() && overlaps(s, id, &b.current_binding).next().is_some() {
+        return Err("shared_shortcut_conflict".into());
+    }
+    Ok(())
+}
+
+fn shared_ids(s: &settings::AppSettings) -> Vec<String> {
+    s.bindings.keys().filter(|id| partner(s, id).is_some()).cloned().collect()
+}
+
+fn physical(s: &settings::AppSettings, b: &ShortcutBinding) -> bool {
+    b.id != "cancel" && !b.current_binding.trim().is_empty()
+        && is_binding_enabled_for_settings(s, &b.id) && !secondary(s, &b.id)
+}
+
+fn commit_bindings(app: &AppHandle, before: &settings::AppSettings, next: settings::AppSettings, id: &str) -> Result<(), String> {
+    validate_assignment(&next, id)?;
+    let partners = partner(before, id).into_iter().chain(partner(&next, id));
+    let mut affected: Vec<String> = partners.map(str::to_owned).collect();
+    let _edit = if !affected.is_empty() {
+        affected.push(id.to_owned());
+        crate::platform_shortcuts::invalidate_shared(app, affected)?
+    } else { None };
+    let difference = |a: &settings::AppSettings, b: &settings::AppSettings| {
+        a.bindings.values().filter(|x| physical(a, x) && !b.bindings.get(&x.id)
+            .is_some_and(|y| y.current_binding == x.current_binding && physical(b, y)))
+            .cloned().collect::<Vec<_>>()
+    };
+    let removed = difference(before, &next);
+    let added = difference(&next, before);
+    apply_registration_changes(
+        removed.into_iter().filter(|b| is_binding_currently_registered(app, b)).collect(),
+        added,
+        |register, b| if register { register_shortcut(app, b) } else { unregister_shortcut(app, b) },
+        || settings::write_settings_checked(app, next),
+    )
+}
+
+fn apply_registration_changes(
+    removed: Vec<ShortcutBinding>,
+    added: Vec<ShortcutBinding>,
+    mut change: impl FnMut(bool, ShortcutBinding) -> Result<(), String>,
+    save: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    let mut undo = Vec::new();
+    let result = (|| {
+        for b in removed {
+            change(false, b.clone())?;
+            undo.push((true, b));
+        }
+        for b in added {
+            change(true, b.clone())?;
+            undo.push((false, b));
+        }
+        save()
+    })();
+    if let Err(mut error) = result {
+        for (restore, b) in undo.into_iter().rev() {
+            if let Err(e) = change(restore, b) {
+                error.push_str(&format!("; rollback: {e}"));
+            }
+        }
+        return Err(error);
+    }
+    Ok(())
+}
+
 fn find_conflicting_binding<'a>(
     settings: &'a settings::AppSettings,
     binding_id: &str,
@@ -8966,11 +9117,9 @@ pub fn change_text_replacement_decapitalize_after_edit_key_setting(
     key: String,
 ) -> Result<(), String> {
     let normalized_key = normalize_shortcut_binding(&key);
-    if normalized_key.is_empty() {
-        return Err("Monitored key cannot be empty".to_string());
+    if !normalized_key.is_empty() {
+        crate::managers::key_listener::parse_shortcut_string(&normalized_key)?;
     }
-
-    crate::managers::key_listener::parse_shortcut_string(&normalized_key)?;
 
     let mut settings = settings::get_settings(&app);
     settings.text_replacement_decapitalize_after_edit_key = normalized_key;
@@ -8997,11 +9146,9 @@ pub fn change_text_replacement_decapitalize_after_edit_secondary_key_setting(
     key: String,
 ) -> Result<(), String> {
     let normalized_key = normalize_shortcut_binding(&key);
-    if normalized_key.is_empty() {
-        return Err("Secondary monitored key cannot be empty".to_string());
+    if !normalized_key.is_empty() {
+        crate::managers::key_listener::parse_shortcut_string(&normalized_key)?;
     }
-
-    crate::managers::key_listener::parse_shortcut_string(&normalized_key)?;
 
     let mut settings = settings::get_settings(&app);
     settings.text_replacement_decapitalize_after_edit_secondary_key = normalized_key;
@@ -9393,6 +9540,66 @@ mod recording_overlay_user_preset_tests {
 mod shortcut_conflict_tests {
     use super::{clear_failed_shortcut_duplicates, find_conflicting_binding, shortcuts_overlap};
     use crate::settings::get_default_settings;
+
+    #[test]
+    fn shared_shortcut_rollback() {
+        let s = get_default_settings();
+        let old = s.bindings["transcribe_default"].clone();
+        let new = s.bindings["transcribe"].clone();
+        for fail_registration in [true, false] {
+            let mut active = vec![old.id.clone()];
+            let result = super::apply_registration_changes(vec![old.clone()], vec![new.clone()], |register, b| {
+                if register {
+                    if fail_registration && b.id == new.id { return Err("register".into()); }
+                    active.push(b.id);
+                } else {
+                    active.retain(|id| id != &b.id);
+                }
+                Ok(())
+            }, || Err("save".into()));
+            assert_eq!(result.unwrap_err(), if fail_registration { "register" } else { "save" });
+            assert_eq!(active, [old.id.clone()]);
+        }
+    }
+
+    #[test]
+    fn shared_shortcut_matrix() {
+        let mut s = get_default_settings();
+        let a = "transcribe_default";
+        let b = "transcribe_profile_1";
+        let mut binding = s.bindings[a].clone();
+        binding.id = b.into();
+        binding.current_binding = "Control+F8".into();
+        s.bindings.insert(b.into(), binding);
+        s.bindings.get_mut(a).unwrap().current_binding = "ctrl+f8".into();
+        s.transcription_profiles = vec![serde_json::from_value(serde_json::json!({
+            "id": "profile_1", "name": "one", "language": "auto", "translate_to_english": false
+        })).unwrap()];
+        for bits in 0..32 {
+            s.allow_shared_profile_shortcuts = bits & 1 != 0;
+            s.push_to_talk = bits & 2 != 0;
+            s.transcription_profiles[0].push_to_talk = bits & 4 != 0;
+            s.auto_shortcut_activation = bits & 8 != 0;
+            s.transcription_profiles[0].auto_shortcut_activation = bits & 16 != 0;
+            let valid = matches!(bits, 3 | 5);
+            assert_eq!(super::validate_assignment(&s, a).is_ok(), valid);
+            assert_eq!(super::validate_assignment(&s, b).is_ok(), valid);
+            if valid {
+                assert_eq!(super::physical(&s, &s.bindings[a]), s.push_to_talk);
+                assert_eq!(super::physical(&s, &s.bindings[b]), !s.push_to_talk);
+            }
+        }
+        s.auto_shortcut_activation = false;
+        s.transcription_profiles[0].auto_shortcut_activation = false;
+        s.push_to_talk = false;
+        s.bindings.get_mut("transcribe").unwrap().current_binding = "Ctrl+F8".into();
+        assert!(super::validate_assignment(&s, a).is_err());
+        s.bindings.get_mut("transcribe").unwrap().current_binding.clear();
+        s.bindings.get_mut(b).unwrap().current_binding = "ctrl_left+f8".into();
+        assert!(super::validate_assignment(&s, b).is_err());
+        s.bindings.remove(b);
+        assert!(super::physical(&s, &s.bindings[a]));
+    }
 
     #[test]
     fn overlap_ignores_engine_spelling_and_modifier_order() {

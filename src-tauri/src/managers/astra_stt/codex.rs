@@ -1,5 +1,6 @@
 use anyhow::{bail, Result};
-use crate::managers::subscription_cli::codex::{check_login_with, Session};
+use crate::managers::subscription_cli::codex::{check_login_with, check_login_with_resolved, Session};
+use crate::managers::subscription_cli::discovery::ResolvedExe;
 pub(crate) use crate::managers::subscription_cli::codex::{check_login, codex_path};
 
 /// One-shot transcription: fresh app-server, one ephemeral thread, then shutdown.
@@ -16,9 +17,9 @@ pub(super) async fn transcribe(
     }
 
     let exe = codex_path()?;
-    check_login_with(&exe).await?;
+    let checked = check_login_with(&exe).await?;
 
-    let mut session = Session::start(&exe, None).await?;
+    let mut session = Session::start(&checked, None).await?;
     let result = async {
         let thread_id = session.start_thread(prompt).await?;
         let audio_path = session.attach_audio(wav)?;
@@ -28,6 +29,32 @@ pub(super) async fn transcribe(
     }
     .await;
     // Ends the process before its working directory and audio are removed.
+    session.shutdown().await;
+    result
+}
+
+/// A secondary Codex profile is deliberately run outside the shared selected
+/// profile pool. Its resolved executable and CODEX_HOME remain request-local.
+pub(super) async fn transcribe_with_profile(
+    exe: &ResolvedExe,
+    wav: &[u8],
+    prompt: &str,
+    effort: &str,
+    fast: bool,
+    fallback_ready: bool,
+) -> Result<String> {
+    if wav.is_empty() {
+        bail!("Audio input is empty");
+    }
+
+    check_login_with_resolved(exe).await?;
+    let mut session = Session::start_for_profile(exe).await?;
+    let result = async {
+        let thread_id = session.start_thread(prompt).await?;
+        let audio_path = session.attach_audio(wav)?;
+        session.run_turn(&thread_id, &audio_path, effort, fast, fallback_ready).await
+    }
+    .await;
     session.shutdown().await;
     result
 }
@@ -110,7 +137,24 @@ mod tests {
     }
 
     async fn turn_result(script: &str, fallback_ready: bool) -> Result<String> {
-        read_turn_result(&mut BufReader::new(script.as_bytes()), "t1", fallback_ready).await
+        let script = format!("{}\n{script}", json!({"id":1,"result":{"turn":{"id":"v"}}}));
+        read_turn_result(&mut BufReader::new(script.as_bytes()), "t1", fallback_ready, 1).await
+    }
+
+    #[tokio::test]
+    async fn early_transcript_and_completion_wait_for_start_reply() {
+        let mut messages = vec![
+            agent_message("t1", "Hello"),
+            agent_message("t2", "foreign"),
+            agent_message("t1", "world"),
+            completed("t1"),
+            json!({"id":1,"result":{"turn":{"id":"v"}}}),
+        ];
+        let script = ndjson(&messages);
+        assert_eq!(read_turn_result(&mut script.as_bytes(), "t1", false, 1).await.unwrap(), "Hello world");
+        messages[4] = json!({"id":1,"error":{"message":"failed"}});
+        let script = ndjson(&messages);
+        assert!(read_turn_result(&mut script.as_bytes(), "t1", false, 1).await.is_err());
     }
 
     #[tokio::test]
@@ -133,17 +177,67 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn last_profile_can_recover_when_the_only_later_route_is_disabled() {
+        use super::super::{any_usable_after, Stage, StageTarget};
+        use crate::settings::{get_default_settings, AstraFallbackRoute};
+
+        let settings = get_default_settings();
+        let stages = [
+            Stage {
+                target: StageTarget::Fallback(AstraFallbackRoute::CodexProfile { profile: "secondary".into() }),
+                step_id: "secondary".into(),
+                initial_key_id: None,
+                cooldown_hours: 0,
+            },
+            Stage {
+                target: StageTarget::Fallback(AstraFallbackRoute::OpenAi),
+                step_id: "api-openai".into(),
+                initial_key_id: None,
+                cooldown_hours: 0,
+            },
+        ];
+        let ready = any_usable_after(&stages, 0, &settings, &settings.remote_stt, false);
+        let script = ndjson(&[
+            retry_notice("t1"), retry_notice("t1"),
+            agent_message("t1", "Recovered"), completed("t1"),
+        ]);
+        assert_eq!(turn_result(&script, ready).await.unwrap(), "Recovered");
+    }
+
+    #[tokio::test]
     async fn early_fallback_exit_leaves_the_rest_of_the_stream_unread() {
         let script = ndjson(&[
+            json!({"id":1,"result":{"turn":{"id":"v"}}}),
             retry_notice("t1"),
             retry_notice("t1"),
             agent_message("t1", "Recovered"),
         ]);
         let mut reader = BufReader::new(script.as_bytes());
-        assert!(read_turn_result(&mut reader, "t1", true).await.is_err());
+        assert!(read_turn_result(&mut reader, "t1", true, 1).await.is_err());
         let mut rest = String::new();
         reader.read_line(&mut rest).await.unwrap();
         assert!(rest.contains("Recovered"), "{rest}");
+    }
+
+    #[tokio::test]
+    async fn transcript_excludes_commentary_even_when_only_announced_at_start() {
+        let script = ndjson(&[
+            json!({"method":"item/started","params":{"threadId":"t1","item":{
+                "type":"agentMessage","id":"a","phase":"commentary"
+            }}}),
+            json!({"method":"item/completed","params":{"threadId":"t1","item":{
+                "type":"agentMessage","id":"a","text":"Checking audio"
+            }}}),
+            json!({"method":"item/completed","params":{"threadId":"t1","item":{
+                "type":"agentMessage","phase":"commentary","text":"Almost done"
+            }}}),
+            json!({"method":"item/completed","params":{"threadId":"t1","item":{
+                "type":"agentMessage","phase":"final_answer","text":"Hello"
+            }}}),
+            agent_message("t1", "world"),
+            completed("t1"),
+        ]);
+        assert_eq!(turn_result(&script, false).await.unwrap(), "Hello world");
     }
 
     #[tokio::test]

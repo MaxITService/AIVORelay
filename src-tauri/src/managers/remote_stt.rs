@@ -1284,6 +1284,19 @@ pub(crate) fn record_external_remote_stt_debug(
     manager.record_line(&settings.remote_stt, line, is_error);
 }
 
+/// Astra diagnostics use the request's settings snapshot and metadata-only lines.
+pub(crate) fn record_astra_remote_stt_debug(
+    app_handle: &AppHandle,
+    settings: &RemoteSttSettings,
+    line: String,
+    is_error: bool,
+) {
+    let Some(manager) = app_handle.try_state::<Arc<RemoteSttManager>>() else {
+        return;
+    };
+    manager.record_line(settings, line, is_error);
+}
+
 impl RemoteSttManager {
     pub fn new(app_handle: &AppHandle) -> Result<Self> {
         // Every request of this client carries an API key (Bearer or
@@ -1523,19 +1536,17 @@ impl RemoteSttManager {
                 .unwrap_or_else(|| crate::settings::resolve_astra_prompt(&app_settings));
             return super::astra_stt::transcribe(
                 &self.client,
+                &self.app_handle,
                 settings,
                 audio_samples,
                 &app_settings.astra_reasoning_effort,
                 app_settings.astra_fast_mode,
                 &prompt,
                 app_settings.astra_codex_api_fallback,
+                || crate::settings::get_settings(&self.app_handle).astra_codex_api_fallback,
             )
                 .await
-                .map(|text| RemoteFileTranscription { text, ..Default::default() })
-                .map_err(|error| {
-                    self.record_error(settings, error.to_string());
-                    error
-                });
+                .map(|text| RemoteFileTranscription { text, ..Default::default() });
         }
 
         let gemini_expected_model = match settings.provider_preset.as_str() {

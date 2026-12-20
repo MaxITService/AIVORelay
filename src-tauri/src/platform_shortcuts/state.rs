@@ -9,7 +9,13 @@ use std::time::{Duration, Instant};
 pub(super) enum ShortcutActivation { Toggle, PushToTalk, HoldOrToggle }
 
 const DEBOUNCE: Duration = Duration::from_millis(30);
-pub(super) const RELEASE_GRACE: Duration = Duration::from_millis(50);
+const X11_RELEASE_GRACE: Duration = Duration::from_millis(50);
+// Windows auto-repeat sends key-downs without synthetic key-ups.
+pub(super) const RELEASE_GRACE: Duration = if cfg!(target_os = "windows") {
+    Duration::ZERO
+} else {
+    X11_RELEASE_GRACE
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PttAction {
@@ -112,9 +118,8 @@ fn classify_busy_input(
         (PushToTalk | HoldOrToggle, true, None) => BusyAction::Remember,
         (PushToTalk | HoldOrToggle, true, Some(Remembered::Locked)) => BusyAction::Forget,
         (PushToTalk | HoldOrToggle, true, Some(Remembered::Held)) => BusyAction::Ignore,
-        // Releases of a held pending press are deferred by the grace window
-        // before reaching here and resolved by `finish_pending_hold`; any
-        // other release (no press remembered, or already locked) is noise.
+        // `finish_pending_hold` handles releases of held pending presses.
+        // Any other release (no press remembered, or already locked) is noise.
         (PushToTalk | HoldOrToggle, false, _) => BusyAction::Ignore,
     }
 }
@@ -261,6 +266,10 @@ impl CoordinatorState {
     }
 
     pub(super) fn on_input(&mut self, input: InputEvent, now: Instant) -> Option<Effect> {
+        self.on_input_with_grace(input, now, RELEASE_GRACE)
+    }
+
+    fn on_input_with_grace(&mut self, input: InputEvent, now: Instant, grace: Duration) -> Option<Effect> {
         let pending_release_binding = self
             .pending_release
             .as_ref()
@@ -288,16 +297,21 @@ impl CoordinatorState {
                     hold_threshold: input.effective_hold_threshold(),
                     binding_id: input.binding_id,
                     hotkey_string: input.hotkey_string,
-                    deadline: now + RELEASE_GRACE,
+                    deadline: now + grace,
                     released_at: now,
                 });
+                // A zero-timeout receive could still dequeue a press and
+                // cancel this release. Resolve it before returning instead.
+                if grace.is_zero() {
+                    return self.on_grace_expired();
+                }
                 return None;
             }
             PttAction::Passthrough => {}
         }
 
         // Debounce rapid-fire press events (key repeat / double-tap).
-        // Releases in the hold modes are deferred above to absorb X11 auto-repeat.
+        // Releases in the hold modes are handled above.
         // External triggers are exempt: each one is a deliberate edge from the
         // user's own integration, and dropping it desyncs toggle parity.
         if input.is_pressed && !input.external {
@@ -471,6 +485,13 @@ impl CoordinatorState {
         None
     }
 
+    pub(super) fn discard_queued_bindings(&mut self, affected: &[String]) {
+        if self.pending_press.as_ref().is_some_and(|p| affected.contains(&p.binding_id)) {
+            self.pending_press = None;
+            self.pending_release = None;
+        }
+    }
+
     pub(super) fn on_cancel(&mut self, recording_was_active: bool) {
         self.pending_release = None;
         // An explicit cancel abandons any remembered start too — the user
@@ -534,6 +555,21 @@ impl CoordinatorState {
         Effect::Stop {
             binding_id,
             hotkey_string,
+        }
+    }
+}
+
+#[cfg(test)]
+impl CoordinatorState {
+    /// Check the platform timing before advancing the synthetic clock.
+    pub(super) fn check_release(&mut self, effect: Option<Effect>, at: Instant) -> Option<Effect> {
+        if cfg!(target_os = "windows") {
+            assert!(self.grace_deadline().is_none());
+            effect
+        } else {
+            assert!(effect.is_none());
+            assert_eq!(self.grace_deadline(), Some(at + Duration::from_millis(50)));
+            self.on_grace_expired()
         }
     }
 }
@@ -743,7 +779,7 @@ mod tests {
             let effect = match ev {
                 Ev::Grace => state.on_grace_expired(),
                 Ev::Press | Ev::Release => {
-                    state.on_input(ptt_input(matches!(ev, Ev::Press)), clock)
+                    state.on_input_with_grace(ptt_input(matches!(ev, Ev::Press)), clock, X11_RELEASE_GRACE)
                 }
             };
             match effect {
@@ -814,6 +850,11 @@ mod tests {
     // through the real machine.
     // ---------------------------------------------------------------------
 
+    fn release(state: &mut CoordinatorState, input: InputEvent, at: Instant) -> Option<Effect> {
+        let effect = state.on_input(input, at);
+        state.check_release(effect, at)
+    }
+
     /// PTT press while the pipeline is busy is remembered and starts recording
     /// once the pipeline drains.
     #[test]
@@ -824,10 +865,7 @@ mod tests {
         let effect = state.on_input(ptt_input(true), now);
         assert!(matches!(effect, Some(Effect::Start { .. })));
 
-        let effect = state.on_input(ptt_input(false), now + Duration::from_millis(100));
-        assert!(effect.is_none(), "release should be deferred, not fired");
-
-        let effect = state.on_grace_expired();
+        let effect = release(&mut state, ptt_input(false), now + ms(100));
         assert!(matches!(effect, Some(Effect::Stop { .. })));
 
         let effect = state.on_input(ptt_input(true), now + Duration::from_millis(200));
@@ -849,9 +887,7 @@ mod tests {
 
         let effect = state.on_input(ptt_input(true), now);
         assert!(matches!(effect, Some(Effect::Start { .. })));
-        let effect = state.on_input(ptt_input(false), now + Duration::from_millis(100));
-        assert!(effect.is_none());
-        let effect = state.on_grace_expired();
+        let effect = release(&mut state, ptt_input(false), now + ms(100));
         assert!(matches!(effect, Some(Effect::Stop { .. })));
 
         let toggle = |state: &mut CoordinatorState, at: Instant| {
@@ -890,9 +926,7 @@ mod tests {
 
         let effect = state.on_input(ptt_input(true), now);
         assert!(matches!(effect, Some(Effect::Start { .. })));
-        let effect = state.on_input(ptt_input(false), now + Duration::from_millis(100));
-        assert!(effect.is_none());
-        let effect = state.on_grace_expired();
+        let effect = release(&mut state, ptt_input(false), now + ms(100));
         assert!(matches!(effect, Some(Effect::Stop { .. })));
 
         let effect = state.on_input(ptt_input(true), now + Duration::from_millis(200));
@@ -1058,7 +1092,7 @@ mod tests {
     }
 
     /// Hold-or-toggle: a key held past the threshold is push-to-talk — the
-    /// (deferred) release stops recording.
+    /// release stops recording.
     #[test]
     fn hold_or_toggle_long_hold_stops_on_release() {
         let mode = ShortcutActivation::HoldOrToggle;
@@ -1069,12 +1103,23 @@ mod tests {
             state.on_input(input(mode, true), t0),
             Some(Effect::Start { .. })
         ));
-        assert!(state.on_input(input(mode, false), t0 + ms(800)).is_none());
         assert!(
-            matches!(state.on_grace_expired(), Some(Effect::Stop { .. })),
-            "an 800ms hold must stop when its release grace elapses"
+            matches!(release(&mut state, input(mode, false), t0 + ms(800)), Some(Effect::Stop { .. })),
+            "an 800ms hold must stop on release"
         );
         assert_eq!(state.stage, Stage::Processing);
+    }
+
+    #[test]
+    fn immediate_tap_locks_before_the_next_queued_press() {
+        let mode = ShortcutActivation::HoldOrToggle;
+        let mut state = CoordinatorState::new();
+        let start = Instant::now();
+        state.on_input(input(mode, true), start);
+        assert!(state.on_input_with_grace(input(mode, false), start + ms(299), Duration::ZERO).is_none());
+        assert!(state.grace_deadline().is_none());
+        assert!(state.is_locked());
+        assert!(matches!(state.on_input(input(mode, true), start + ms(300)), Some(Effect::Stop { .. })));
     }
 
     /// Hold-or-toggle: a tap keeps recording (locked on); the next press stops.
@@ -1161,7 +1206,7 @@ mod tests {
         // ~600ms of auto-repeat pairs a few ms apart.
         for _ in 0..60 {
             clock += ms(5);
-            assert!(state.on_input(input(mode, false), clock).is_none());
+            assert!(state.on_input_with_grace(input(mode, false), clock, X11_RELEASE_GRACE).is_none());
             clock += ms(5);
             assert!(state.on_input(input(mode, true), clock).is_none());
             assert!(
@@ -1172,7 +1217,7 @@ mod tests {
         assert!(!state.is_locked(), "no tap may be classified mid-burst");
 
         clock += ms(5);
-        assert!(state.on_input(input(mode, false), clock).is_none());
+        assert!(state.on_input_with_grace(input(mode, false), clock, X11_RELEASE_GRACE).is_none());
         assert!(
             matches!(state.on_grace_expired(), Some(Effect::Stop { .. })),
             "the genuine release after a ~600ms hold must stop recording"
@@ -1190,9 +1235,8 @@ mod tests {
 
         // Previous session: hold, release, stop → Processing.
         state.on_input(input(mode, true), t0);
-        state.on_input(input(mode, false), t0 + ms(800));
         assert!(matches!(
-            state.on_grace_expired(),
+            release(&mut state, input(mode, false), t0 + ms(800)),
             Some(Effect::Stop { .. })
         ));
 
@@ -1203,9 +1247,8 @@ mod tests {
             Some(Effect::Start { .. })
         ));
         // Released 100ms after recording began — but 800ms after key-down.
-        assert!(state.on_input(input(mode, false), t0 + ms(1800)).is_none());
         assert!(
-            matches!(state.on_grace_expired(), Some(Effect::Stop { .. })),
+            matches!(release(&mut state, input(mode, false), t0 + ms(1800)), Some(Effect::Stop { .. })),
             "held 800ms overall: must stop, not lock"
         );
     }
@@ -1247,9 +1290,8 @@ mod tests {
             state.on_input(input(mode, true), t0),
             Some(Effect::Start { .. })
         ));
-        assert!(state.on_input(input(mode, false), t0 + ms(40)).is_none());
         assert!(matches!(
-            state.on_grace_expired(),
+            release(&mut state, input(mode, false), t0 + ms(40)),
             Some(Effect::Stop { .. })
         ));
     }
@@ -1298,9 +1340,8 @@ mod tests {
             state.on_input(input(mode, true), t0),
             Some(Effect::Start { .. })
         ));
-        assert!(state.on_input(input(mode, false), t0 + ms(800)).is_none());
         assert!(matches!(
-            state.on_grace_expired(),
+            release(state, input(mode, false), t0 + ms(800)),
             Some(Effect::Stop { .. })
         ));
         assert_eq!(state.stage, Stage::Processing);
@@ -1390,7 +1431,7 @@ mod tests {
         hold_or_toggle_into_processing(&mut state, t0);
 
         assert!(state.on_input(input(mode, true), t0 + ms(1000)).is_none());
-        assert!(state.on_input(input(mode, false), t0 + ms(1100)).is_none());
+        assert!(state.on_input_with_grace(input(mode, false), t0 + ms(1100), X11_RELEASE_GRACE).is_none());
         assert!(matches!(
             state.on_processing_finished(),
             Some(Effect::Start { .. })
@@ -1416,7 +1457,7 @@ mod tests {
         assert!(state.on_input(input(mode, true), clock).is_none());
         for _ in 0..30 {
             clock += ms(5);
-            assert!(state.on_input(input(mode, false), clock).is_none());
+            assert!(state.on_input_with_grace(input(mode, false), clock, X11_RELEASE_GRACE).is_none());
             clock += ms(5);
             assert!(state.on_input(input(mode, true), clock).is_none());
             assert!(state.grace_deadline().is_none());
@@ -1431,12 +1472,12 @@ mod tests {
 
         for _ in 0..10 {
             clock += ms(5);
-            assert!(state.on_input(input(mode, false), clock).is_none());
+            assert!(state.on_input_with_grace(input(mode, false), clock, X11_RELEASE_GRACE).is_none());
             clock += ms(5);
             assert!(state.on_input(input(mode, true), clock).is_none());
         }
         assert_eq!(clock, t0 + ms(1400));
-        assert!(state.on_input(input(mode, false), clock).is_none());
+        assert!(state.on_input_with_grace(input(mode, false), clock, X11_RELEASE_GRACE).is_none());
         assert!(
             matches!(state.on_grace_expired(), Some(Effect::Stop { .. })),
             "held 400ms since the real key-down: must stop, not lock"

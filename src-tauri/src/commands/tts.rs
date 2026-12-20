@@ -24,7 +24,7 @@ use crate::managers::tts_resume::UiFileJobSummary;
 use crate::managers::windows_tts::{self, WindowsVoiceCatalog};
 use crate::settings::{
     elevenlabs_supports_speed,
-    get_settings, write_settings, LlmPostProcessBenchmarkResult, TtsLlmScope, TtsOperationScope,
+    get_settings, LlmPostProcessBenchmarkResult, TtsLlmScope, TtsOperationScope,
     TtsOutputFormat, TtsPlaybackEffect, TtsProvider, TtsScopeSynthesisSettings, TtsSettings,
     TtsSynthesisConfig, APPLE_INTELLIGENCE_PROVIDER_ID, DEFAULT_TTS_CARTESIA_VOICE,
     DEFAULT_TTS_DEEPGRAM_MODEL, DEFAULT_TTS_ELEVENLABS_MODEL, DEFAULT_TTS_ELEVENLABS_VOICE,
@@ -2328,7 +2328,8 @@ pub fn update_tts_settings(
     }
     settings.apply_scope_to_flat(TtsOperationScope::Interactive);
     let response = settings.effective_for_scope(scope.unwrap_or(TtsOperationScope::Interactive));
-    let mut app_settings = get_settings(&app);
+    let guard = crate::settings::lock_settings_mutation("updating TTS shortcuts")?;
+    let app_settings = get_settings(&app);
     let previous = app_settings.tts.clone();
     let watcher_configuration_changed = watcher_configuration_changed(&previous, &settings);
     let interactive_retention_changed = previous.interactive_history_max_entries
@@ -2338,13 +2339,12 @@ pub fn update_tts_settings(
     let file_retention_changed = previous.file_history_max_entries
         != settings.file_history_max_entries
         || previous.file_history_max_storage_mb != settings.file_history_max_storage_mb;
-    crate::shortcut::prepare_tts_play_history_fallback_binding(&app, &mut app_settings, &settings)?;
+    crate::shortcut::commit_tts_settings(&app, &app_settings, &settings)?;
+    drop(guard);
     let listen_queue_changed = previous.listen_queue_enabled != settings.listen_queue_enabled;
     let queue_operation_to_cancel = listen_queue_changed
         .then(|| set_listen_queue_runtime_enabled(&app, settings.listen_queue_enabled).0)
         .flatten();
-    app_settings.tts = settings.clone();
-    write_settings(&app, app_settings);
     let overlay_snapshot = {
         let runtime = app.state::<TtsOverlayRuntime>();
         let mut runtime = runtime.inner.lock();
@@ -2373,14 +2373,26 @@ pub fn update_tts_settings(
     if watcher_configuration_changed {
         let manager = app.state::<Arc<TtsManager>>().inner().clone();
         if let Err(error) = manager.sync_folder_watcher() {
-            let mut rollback = get_settings(&app);
-            let _ = crate::shortcut::prepare_tts_play_history_fallback_binding(
-                &app,
-                &mut rollback,
-                &previous,
-            );
-            rollback.tts = previous.clone();
-            write_settings(&app, rollback);
+            let mut rollback_error: Option<String> = None;
+            match crate::settings::lock_settings_mutation("restoring TTS shortcuts") {
+                Ok(guard) => {
+                    if let Err(commit_err) =
+                        crate::shortcut::commit_tts_settings(&app, &get_settings(&app), &previous)
+                    {
+                        log::warn!(
+                            "Failed to restore previous TTS settings after folder watcher error: {commit_err}"
+                        );
+                        rollback_error = Some(commit_err);
+                    }
+                    drop(guard);
+                }
+                Err(lock_err) => {
+                    log::warn!(
+                        "Failed to acquire settings lock while restoring TTS settings: {lock_err}"
+                    );
+                    rollback_error = Some(lock_err);
+                }
+            }
             if listen_queue_changed {
                 let (rollback_operation_id, rollback_snapshot) =
                     set_listen_queue_runtime_enabled(&app, previous.listen_queue_enabled);
@@ -2391,7 +2403,12 @@ pub fn update_tts_settings(
                 }
             }
             let _ = manager.sync_folder_watcher();
-            return Err(error.to_string());
+            return match rollback_error {
+                Some(rb) => Err(format!(
+                    "{error} (failed to restore previous settings: {rb})"
+                )),
+                None => Err(error.to_string()),
+            };
         }
     }
     if let Some(history) = app.try_state::<Arc<TtsHistoryManager>>() {

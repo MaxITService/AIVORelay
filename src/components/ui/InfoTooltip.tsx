@@ -1,3 +1,4 @@
+import { t as uiText } from "i18next";
 import React, {
   useCallback,
   useEffect,
@@ -161,7 +162,7 @@ export const InfoTooltip: React.FC<InfoTooltipProps> = ({
         fill="none"
         stroke="currentColor"
         viewBox="0 0 24 24"
-        aria-label="More information"
+        aria-label={uiText("uiText.More_information_f925f9b")}
       >
         <path
           strokeLinecap="round"

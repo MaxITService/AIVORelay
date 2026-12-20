@@ -43,8 +43,8 @@ export const HELP_SECTIONS: readonly HelpSectionDefinition[] = [
         anchor: "help-speech-processing",
         titleKey: "help.sections.transcription.speechProcessing.title",
         summaryKey: "help.sections.transcription.speechProcessing.summary",
-        destination: "general",
-        destinationLabelKey: "sidebar.general",
+        destination: "audioProcessing",
+        destinationLabelKey: "sidebar.audioProcessing",
       },
       {
         id: "advanced",
@@ -71,6 +71,14 @@ export const HELP_SECTIONS: readonly HelpSectionDefinition[] = [
     summaryKey: "help.sections.aiReplace.summary",
     destination: "aiReplace",
     destinationLabelKey: "sidebar.aiReplace",
+  },
+  {
+    id: "sendSelectedText",
+    anchor: "help-send-selected-text",
+    titleKey: "help.sections.sendSelectedText.title",
+    summaryKey: "help.sections.sendSelectedText.summary",
+    destination: "sendSelectedText",
+    destinationLabelKey: "sidebar.sendSelectedText",
   },
   {
     id: "transcribeFile",
@@ -113,6 +121,14 @@ export const HELP_SECTIONS: readonly HelpSectionDefinition[] = [
     destinationLabelKey: "sidebar.debug",
   },
   {
+    id: "notes",
+    anchor: "help-notes",
+    titleKey: "help.sections.notes.title",
+    summaryKey: "help.sections.notes.summary",
+    destination: "notes",
+    destinationLabelKey: "sidebar.notes",
+  },
+  {
     id: "connector",
     anchor: "help-connector",
     titleKey: "help.sections.connector.title",
@@ -135,6 +151,14 @@ export const HELP_SECTIONS: readonly HelpSectionDefinition[] = [
     summaryKey: "help.sections.history.summary",
     destination: "history",
     destinationLabelKey: "sidebar.history",
+  },
+  {
+    id: "benchmark",
+    anchor: "help-benchmark",
+    titleKey: "help.sections.benchmark.title",
+    summaryKey: "help.sections.benchmark.summary",
+    destination: "benchmark",
+    destinationLabelKey: "sidebar.benchmark",
   },
   {
     id: "userInterface",

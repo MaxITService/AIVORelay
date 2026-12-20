@@ -8,7 +8,7 @@ import {
   type OSType,
 } from "../../lib/utils/keyboard";
 import { useKeyboardCapture } from "@/hooks/useKeyboardCapture";
-import { ResetButton } from "../ui/ResetButton";
+import { ShortcutActions } from "../ui/ShortcutActions";
 import { SettingContainer } from "../ui/SettingContainer";
 import { useSettings } from "../../hooks/useSettings";
 import { sessionToast as toast } from "@/lib/sessionToast";
@@ -48,7 +48,6 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
   const [editingShortcutId, setEditingShortcutId] = useState<string | null>(
     null,
   );
-  const [originalBinding, setOriginalBinding] = useState<string>("");
   const [osType, setOsType] = useState<OSType>("unknown");
   const suspensionRef = useRef<BindingSuspension | null>(null);
   const isDraft = onDraftBindingChange !== undefined;
@@ -112,30 +111,14 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
 
   const finishRecording = useCallback(() => {
     setEditingShortcutId(null);
-    setOriginalBinding("");
   }, []);
 
   const cancelRecording = useCallback(async () => {
-    if (editingShortcutId && originalBinding) {
-      try {
-        await updateBinding(editingShortcutId, originalBinding);
-      } catch (error) {
-        toast.error(
-          t("settings.general.shortcut.errors.restore", {
-            error: String(error),
-          }),
-        );
-      }
-    }
     await releaseBindingSuspension();
     finishRecording();
   }, [
-    editingShortcutId,
     finishRecording,
-    originalBinding,
     releaseBindingSuspension,
-    t,
-    updateBinding,
   ]);
 
   const saveCapturedShortcut = useCallback(
@@ -165,18 +148,6 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
       } catch (error) {
         console.error("Failed to change binding:", error);
         showShortcutSetErrorToast(error, configuredShortcutEngine, t);
-
-        if (originalBinding) {
-          try {
-            await updateBinding(activeShortcutId, originalBinding);
-          } catch (resetError) {
-            toast.error(
-              t("settings.general.shortcut.errors.reset", {
-                error: String(resetError),
-              }),
-            );
-          }
-        }
       }
 
       await releaseBindingSuspension();
@@ -188,7 +159,6 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
       editingShortcutId,
       finishRecording,
       onDraftBindingChange,
-      originalBinding,
       osType,
       releaseBindingSuspension,
       t,
@@ -214,7 +184,7 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
     suspension.promise = invoke("suspend_all_bindings")
       .then(() => true)
       .catch((error) => {
-        console.error(error);
+        showShortcutSetErrorToast(error, configuredShortcutEngine, t);
         return false;
       });
     suspensionRef.current = suspension;
@@ -231,7 +201,6 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
       return;
     }
 
-    setOriginalBinding(bindings[id]?.current_binding || "");
     setEditingShortcutId(id);
   };
 
@@ -266,7 +235,7 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
   }
 
   const binding = isDraft
-    ? { name: title ?? "", description: description ?? "", current_binding: draftBinding ?? "" }
+    ? { name: title ?? "", description: description ?? "", current_binding: draftBinding ?? "", default_binding: "" }
     : bindings[shortcutId];
   if (!binding) {
     return (
@@ -323,10 +292,15 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
               : t("settings.general.shortcut.notSet")}
           </button>
         )}
-        <ResetButton
-          ariaLabel={t("common.resetSetting", { setting: translatedName })}
-          onClick={() => onDraftBindingChange ? onDraftBindingChange("") : resetBinding(shortcutId)}
-          disabled={isDraft ? !draftBinding : isUpdating(`binding_${shortcutId}`)}
+        <ShortcutActions
+          value={binding.current_binding}
+          defaultValue={binding.default_binding}
+          osType={osType}
+          disabled={disabled || editingShortcutId === shortcutId || isUpdating(`binding_${shortcutId}`)}
+          onClear={() => onDraftBindingChange
+            ? onDraftBindingChange("")
+            : updateBinding(shortcutId, "").catch(error => showShortcutSetErrorToast(error, configuredShortcutEngine, t))}
+          onReset={() => resetBinding(shortcutId).catch(error => showShortcutSetErrorToast(error, configuredShortcutEngine, t))}
         />
       </div>
     </SettingContainer>

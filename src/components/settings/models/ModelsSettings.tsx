@@ -1,3 +1,4 @@
+import { t as uiText } from "i18next";
 import React, { useLayoutEffect, useMemo, useState, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
@@ -29,16 +30,13 @@ import { ModelSelectionProfileNotice } from "./ModelSelectionProfileNotice";
 import { ModelFilterBar } from "./ModelFilterBar";
 import { ModelReleaseDate } from "../../shared/ModelReleaseDate";
 import { invalidateModelDownloadActivationIntent } from "@/lib/modelDownloadActivation";
-import {
-  navigateToSettingsAnchor,
-  scrollAndFocusAnchor,
-} from "@/lib/anchorNavigation";
-import { getTranscriptionProfileAnchorId } from "@/lib/transcriptionProfileNavigation";
-import { useNavigationStore } from "@/stores/navigationStore";
+import { scrollAndFocusAnchor } from "@/lib/anchorNavigation";
+import { openDefaultProfile } from "@/lib/transcriptionProfileNavigation";
 import { languageIdentity } from "@handy-computer/models";
 import { MODEL_CAPABILITY_LANGUAGES } from "@/lib/constants/languages";
 import { readModelLanguagePreference, saveModelLanguagePreference } from "@/components/onboarding/modelLanguages";
 import { modelLanguageGrades } from "@/components/onboarding/modelGrades";
+import { resolveRemoteSttProfileContext } from "@/lib/remoteSttProfileContext";
 import {
   getRemoteApiRows,
   resolveRemoteApiRow,
@@ -227,16 +225,8 @@ export const ModelsSettings: React.FC = () => {
     profileModelSelection?.provider ?? transcriptionProvider,
   );
   const remoteStt = (getSetting("remote_stt") || {}) as RemoteSttSettingsConfig;
-  const remotePreset =
-    profileModelSelection?.provider === "remote_openai_compatible"
-      ? profileModelSelection.provider_preset ||
-        remoteStt.provider_preset ||
-        "groq"
-      : remoteStt.provider_preset ?? "groq";
-  const remoteModelId =
-    profileModelSelection?.provider === "remote_openai_compatible"
-      ? profileModelSelection.model_id || remoteStt.model_id || ""
-      : remoteStt.model_id ?? "";
+  const { remotePreset, effectiveRemoteModelId: remoteModelId } =
+    resolveRemoteSttProfileContext(settings, activeProfile);
   const isRemoteProvider =
     effectiveTranscriptionProvider === "remote_openai_compatible" ||
     effectiveTranscriptionProvider === "remote_soniox" ||
@@ -273,8 +263,20 @@ export const ModelsSettings: React.FC = () => {
             ? "openai_realtime2_1"
           : remoteModelId === "gpt-realtime-translate"
             ? "openai_translate"
-            : "openai_realtime2_1";
+            : "openai_other";
   const remoteApiRows = getRemoteApiRows(t);
+  // The wizard accepts arbitrary OpenAI model IDs, including whisper-1.
+  // Keep the active model's settings accessible without adding it to the catalog.
+  if (activeRemoteApiId === "openai_other") {
+    remoteApiRows.push({
+      id: "openai_other",
+      title: `OpenAI ${remoteModelId}`.trim(),
+      description: t("modelSelector.remoteModeDescription"),
+      preset: "openai",
+      modelId: remoteModelId,
+      iconClassName: "text-emerald-400",
+    });
+  }
   const [modelSortDirection, setModelSortDirection] =
     useListSortDirection("models-page");
   // Streaming providers sort together with the recommended API rows; the
@@ -457,15 +459,6 @@ export const ModelsSettings: React.FC = () => {
     await downloadModel(modelId);
   };
 
-  const openDefaultProfile = () => {
-    navigateToSettingsAnchor({
-      activateSection: () =>
-        useNavigationStore.getState().setSection("general"),
-      targetId: getTranscriptionProfileAnchorId("default"),
-      block: "center",
-    });
-  };
-
   const handleRemoteApiSelect = async (row: RemoteApiRow) => {
     const plan = resolveRemoteApiSelection(row, {
       isCustomProfile: Boolean(activeProfile),
@@ -486,11 +479,13 @@ export const ModelsSettings: React.FC = () => {
         return;
       }
 
-      const presetResult = await commands.changeRemoteSttProviderPresetSetting(
-        plan.preset,
-      );
-      if (presetResult.status === "error") {
-        throw new Error(presetResult.error);
+      if (plan.preset) {
+        const presetResult = await commands.changeRemoteSttProviderPresetSetting(
+          plan.preset,
+        );
+        if (presetResult.status === "error") {
+          throw new Error(presetResult.error);
+        }
       }
       if (plan.modelId) {
         await updateRemoteSttModelId(plan.modelId);
@@ -585,7 +580,7 @@ export const ModelsSettings: React.FC = () => {
                     {row.notRecommended && (
                       <>
                         <span className="font-medium text-red-400">
-                          (Not recommended)
+                          {uiText("uiText.Not_recommended_0f40fb2")}
                         </span>{" "}
                       </>
                     )}

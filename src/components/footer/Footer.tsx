@@ -86,8 +86,8 @@ const Footer: React.FC = () => {
 
   return (
     <div className="w-full shrink-0 bg-[#0f0f0f] border-t border-[#282828] pt-3">
-      <div className="flex justify-between items-center text-xs px-4 pb-3 text-[#b8b8b8]">
-        <div className="flex items-center gap-4">
+      <div className="flex justify-between items-center gap-4 text-xs px-4 pb-3 text-[#b8b8b8]">
+        <div className="flex min-w-0 flex-1 items-center gap-4">
           <ModelSelector
             onInteraction={() => setVramRefreshNonce((prev) => prev + 1)}
           />

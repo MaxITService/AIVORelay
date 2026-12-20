@@ -46,7 +46,7 @@ impl Session {
         let resolved = super::resolved(CliKind::Claude)?;
         if resolved.path != exe { return Err(CliError::Unsafe); }
         let identity = resolved.identity()?;
-        let child = child::spawn_owned(exe, &args(model)?, child::Purpose::Worker).await?;
+        let child = child::spawn_owned(&resolved, &args(model)?, child::Purpose::Worker).await?;
         Ok(Self { child, identity, model: model.trim().into() })
     }
 
