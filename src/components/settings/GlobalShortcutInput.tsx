@@ -48,7 +48,6 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
   const [editingShortcutId, setEditingShortcutId] = useState<string | null>(
     null,
   );
-  const [originalBinding, setOriginalBinding] = useState<string>("");
   const [osType, setOsType] = useState<OSType>("unknown");
   const suspensionRef = useRef<BindingSuspension | null>(null);
   const isDraft = onDraftBindingChange !== undefined;
@@ -112,30 +111,14 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
 
   const finishRecording = useCallback(() => {
     setEditingShortcutId(null);
-    setOriginalBinding("");
   }, []);
 
   const cancelRecording = useCallback(async () => {
-    if (editingShortcutId && originalBinding) {
-      try {
-        await updateBinding(editingShortcutId, originalBinding);
-      } catch (error) {
-        toast.error(
-          t("settings.general.shortcut.errors.restore", {
-            error: String(error),
-          }),
-        );
-      }
-    }
     await releaseBindingSuspension();
     finishRecording();
   }, [
-    editingShortcutId,
     finishRecording,
-    originalBinding,
     releaseBindingSuspension,
-    t,
-    updateBinding,
   ]);
 
   const saveCapturedShortcut = useCallback(
@@ -165,18 +148,6 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
       } catch (error) {
         console.error("Failed to change binding:", error);
         showShortcutSetErrorToast(error, configuredShortcutEngine, t);
-
-        if (originalBinding) {
-          try {
-            await updateBinding(activeShortcutId, originalBinding);
-          } catch (resetError) {
-            toast.error(
-              t("settings.general.shortcut.errors.reset", {
-                error: String(resetError),
-              }),
-            );
-          }
-        }
       }
 
       await releaseBindingSuspension();
@@ -188,7 +159,6 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
       editingShortcutId,
       finishRecording,
       onDraftBindingChange,
-      originalBinding,
       osType,
       releaseBindingSuspension,
       t,
@@ -214,7 +184,7 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
     suspension.promise = invoke("suspend_all_bindings")
       .then(() => true)
       .catch((error) => {
-        console.error(error);
+        showShortcutSetErrorToast(error, configuredShortcutEngine, t);
         return false;
       });
     suspensionRef.current = suspension;
@@ -231,7 +201,6 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
       return;
     }
 
-    setOriginalBinding(bindings[id]?.current_binding || "");
     setEditingShortcutId(id);
   };
 
@@ -325,7 +294,7 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
         )}
         <ResetButton
           ariaLabel={t("common.resetSetting", { setting: translatedName })}
-          onClick={() => onDraftBindingChange ? onDraftBindingChange("") : resetBinding(shortcutId)}
+          onClick={() => onDraftBindingChange ? onDraftBindingChange("") : resetBinding(shortcutId).catch(error => showShortcutSetErrorToast(error, configuredShortcutEngine, t))}
           disabled={isDraft ? !draftBinding : isUpdating(`binding_${shortcutId}`)}
         />
       </div>

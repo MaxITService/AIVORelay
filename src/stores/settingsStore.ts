@@ -21,6 +21,7 @@ import type { ProfileOutputSettings } from "@/lib/profileOutputSettings";
 export type ChineseScript = "as_transcribed" | "simplified" | "traditional" | "traditional_tw" | "traditional_hk";
 export type MicrophoneNoiseCancellationMethod = "rnnoise" | "dpdfnet4";
 export type Settings = GeneratedSettings & {
+  allow_shared_profile_shortcuts?: boolean;
   chinese_script?: ChineseScript;
   dictation_whisper_chunking?: boolean;
   external_script_capture_stdout?: boolean;
@@ -228,6 +229,8 @@ const settingUpdaters: {
     commands.changeTrayIconBlinkFrequencyHzSetting(value as number),
   update_checks_enabled: (value) =>
     commands.changeUpdateChecksSetting(value as boolean),
+  allow_shared_profile_shortcuts: (value) =>
+    invoke("change_allow_shared_profile_shortcuts", { enabled: value }),
   push_to_talk: (value) => commands.changePttSetting(value as boolean),
   auto_shortcut_activation: (value) =>
     commands.changeAutoShortcutActivationSetting(value as boolean),
@@ -1563,10 +1566,12 @@ export const useSettingsStore = create<SettingsStore>()(
       setUpdating(updateKey, true);
 
       try {
-        await commands.resetBinding(id);
+        const result = await commands.resetBinding(id);
+        if (result.status === "error") throw new Error(result.error);
+        if (!result.data.success) throw new Error(result.data.error ?? "Reset failed");
         await refreshSettings();
       } catch (error) {
-        console.error(`Failed to reset binding ${id}:`, error);
+        throw error;
       } finally {
         setUpdating(updateKey, false);
       }

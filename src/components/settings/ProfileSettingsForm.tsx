@@ -767,6 +767,8 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
     setIsUpdating(true);
     try {
       await onCommit({ push_to_talk: newValue });
+    } catch {
+      // The commit handler reports the error and keeps the confirmed value.
     } finally {
       setIsUpdating(false);
     }
@@ -776,6 +778,8 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
     setIsUpdating(true);
     try {
       await onCommit({ auto_shortcut_activation: newValue });
+    } catch {
+      // The commit handler reports the error and keeps the confirmed value.
     } finally {
       setIsUpdating(false);
     }

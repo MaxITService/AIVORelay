@@ -184,3 +184,17 @@ test("rollback of a deleted profile does not change default-profile settings", a
   expect(useSettingsStore.getState().settings?.post_process_enabled).toBe(true);
   expect(useSettingsStore.getState().settings?.transcription_profiles).toEqual([]);
 });
+
+test("rejected shared shortcut edits restore confirmed settings and propagate one error", async () => {
+  const store = useSettingsStore.getState();
+  store.setSettings({ ...settings(), allow_shared_profile_shortcuts: true, push_to_talk: true, auto_shortcut_activation: false });
+  let calls = 0;
+  invokeBackend = async () => { calls++; throw "shared_shortcut_conflict"; };
+  for (const key of ["allow_shared_profile_shortcuts", "push_to_talk", "auto_shortcut_activation"] as const) {
+    const before = useSettingsStore.getState().settings?.[key];
+    await expect(store.updateSetting(key, !before, { throwOnError: true })).rejects.toBeDefined();
+    expect(useSettingsStore.getState().settings?.[key]).toBe(before);
+  }
+  await expect(store.resetBinding("transcribe_default")).rejects.toThrow("shared_shortcut_conflict");
+  expect(calls).toBe(4);
+});

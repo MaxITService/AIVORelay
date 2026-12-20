@@ -1,3 +1,4 @@
+import { shortcutMessage } from "@/lib/utils/shortcutEngineErrorToast";
 import { useProviderModels } from "@/lib/subscriptionCli";
 import React, { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -795,7 +796,7 @@ export const TranscriptionProfiles: React.FC = () => {
           await updateBinding(`transcribe_${newProfile.id}`, newShortcut);
         } catch (error) {
           toast.error(t("settings.transcriptionProfiles.shortcutAssignFailed", {
-            error: error instanceof Error ? error.message : String(error),
+            error: shortcutMessage(error, t),
           }));
         }
       }
@@ -856,7 +857,7 @@ export const TranscriptionProfiles: React.FC = () => {
       } else await refreshSettings();
     } catch (error) {
       const nameError = profileNameErrorFromBackend(error);
-      if (!nameError || !("name" in patch)) toast.error(profileNameErrorMessage(nameError, t) ?? String(error));
+      if (!nameError || !("name" in patch)) toast.error(profileNameErrorMessage(nameError, t) ?? shortcutMessage(error, t));
       throw error;
     }
   });
@@ -900,7 +901,7 @@ export const TranscriptionProfiles: React.FC = () => {
       await refreshSettings();
     } catch (error) {
       await refreshSettings();
-      toast.error(String(error));
+      toast.error(shortcutMessage(error, t));
       throw error;
     }
   });
@@ -924,7 +925,7 @@ export const TranscriptionProfiles: React.FC = () => {
           "Could not delete profile.",
         ),
         {
-          description: error instanceof Error ? error.message : String(error),
+          description: shortcutMessage(error, t),
         },
       );
     }

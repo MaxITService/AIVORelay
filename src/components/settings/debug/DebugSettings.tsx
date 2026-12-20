@@ -1,3 +1,5 @@
+import { shortcutMessage } from "@/lib/utils/shortcutEngineErrorToast";
+import { sessionToast as toast } from "@/lib/sessionToast";
 import { cliSettings, requiresOptIn } from "@/lib/subscriptionCli";
 import { openCliSettings } from "../post-processing/CliStatusPanel";
 import React, { useEffect, useState } from "react";
@@ -266,6 +268,16 @@ export const DebugSettings: React.FC = () => {
             <ShortcutEngineSelector />
           </>
         )}
+        <ToggleSwitch
+          checked={settings?.allow_shared_profile_shortcuts ?? false}
+          isUpdating={isUpdating("allow_shared_profile_shortcuts")}
+          onChange={(enabled) => updateSetting("allow_shared_profile_shortcuts", enabled, { throwOnError: true })
+            .catch(error => { toast.error(shortcutMessage(error, t)); })}
+          label={t("sharedShortcut.title")}
+          description={t("sharedShortcut.description")}
+          descriptionMode="inline"
+          grouped
+        />
       </SettingsGroup>
 
       <SettingsGroup title={t("settings.debug.tools.title")}>

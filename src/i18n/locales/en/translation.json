@@ -1,4 +1,11 @@
 {
+  "sharedShortcut": {
+    "title": "Allow different profiles for tap and hold",
+    "description": "Tap to toggle recording. Hold for Push-to-Talk. Recording starts on release for a tap or after 300 ms for a hold. Earlier speech may be lost. Turn Auto off for both profiles.",
+    "conflict": "This shortcut overlaps another assignment. Only two profiles can share the exact same shortcut with sharing enabled, Auto off and Push-to-Talk on for just one profile.",
+    "disable": "Change one profile’s shortcut before turning off sharing.",
+    "busy": "Stop recording before changing shared shortcuts."
+  },
   "notices": {
     "duplicateShortcutRemoved": "An inactive duplicate shortcut was removed. Its key still runs the other action; you can assign a new shortcut in settings.",
     "active": "Notices: {{count}}",
