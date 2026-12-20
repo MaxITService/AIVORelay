@@ -117,21 +117,27 @@ Confirm-AivoRelayLaunch -TargetRoot 'Q:\AIVORelay' -Ports @() -NoSwitch
 $script:checks++
 
 # Test port ownership using only an ephemeral listener created by this test.
-$listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
-try {
-    $listener.Start()
-    $port = ([Net.IPEndPoint]$listener.LocalEndpoint).Port
-    $blocked = $false
-    try { Assert-AivoRelayLaunchPorts -Ports @($port) }
-    catch {
-        if ($_.Exception.Message -notlike "Dev port $port is still in use*") { throw }
-        $blocked = $true
-    }
-    Assert-Equal $blocked $true 'Unknown port owners are refused without stopping them'
-} finally {
-    $listener.Stop()
+$loopbackAddresses = @([Net.IPAddress]::Loopback)
+if ([Net.Sockets.Socket]::OSSupportsIPv6) {
+    $loopbackAddresses += [Net.IPAddress]::IPv6Loopback
 }
-Assert-AivoRelayLaunchPorts -Ports @($port, $port)
-$script:checks++
+foreach ($address in $loopbackAddresses) {
+    $listener = [Net.Sockets.TcpListener]::new($address, 0)
+    try {
+        $listener.Start()
+        $port = ([Net.IPEndPoint]$listener.LocalEndpoint).Port
+        $blocked = $false
+        try { Assert-AivoRelayLaunchPorts -Ports @($port) }
+        catch {
+            if ($_.Exception.Message -notlike "Dev port $port is still in use*") { throw }
+            $blocked = $true
+        }
+        Assert-Equal $blocked $true "Unknown port owners on $address are refused without stopping them"
+    } finally {
+        $listener.Stop()
+    }
+    Assert-AivoRelayLaunchPorts -Ports @($port, $port)
+    $script:checks++
+}
 
 Write-Host "PASS: $script:checks launcher checks; no real process was stopped."

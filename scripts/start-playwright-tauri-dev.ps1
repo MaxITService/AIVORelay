@@ -95,7 +95,7 @@ try {
     Write-Host "Using CARGO_TARGET_DIR=$($context.CargoTargetDir)" -ForegroundColor DarkGray
     Write-Host "Playwright CDP enabled on port $PlaywrightPort." -ForegroundColor Cyan
     Write-Host "Verify from another shell: python .\scripts\check-playwright-tauri.py --port $PlaywrightPort" -ForegroundColor DarkGray
-    Write-Host "Starting 'bun x tauri dev' in $repoRoot" -ForegroundColor Green
+    Write-Host "Starting 'bun run tauri dev' in $repoRoot" -ForegroundColor Green
 
     Push-Location -LiteralPath $repoRoot
     try {

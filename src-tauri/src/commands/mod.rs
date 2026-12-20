@@ -177,7 +177,7 @@ pub fn set_plaintext_key_storage(enabled: bool, folder: Option<String>) -> Resul
 
 #[tauri::command]
 #[specta::specta]
-pub fn get_app_settings(app: AppHandle) -> Result<AppSettings, String> {
+pub async fn get_app_settings(app: AppHandle) -> Result<AppSettings, String> {
     let mut settings = get_settings(&app);
     catalog::inject_allowed(&mut settings);
 
@@ -211,7 +211,7 @@ pub fn consume_speech_only_recovery_notice(app: AppHandle) -> Result<bool, Strin
 
 #[tauri::command]
 #[specta::specta]
-pub fn get_default_settings() -> Result<AppSettings, String> {
+pub async fn get_default_settings() -> Result<AppSettings, String> {
     Ok(crate::settings::get_default_settings())
 }
 

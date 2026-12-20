@@ -1327,6 +1327,23 @@ pub fn run(cli_args: CliArgs) {
         return;
     }
 
+    // Match the 8 MiB stack reserve used on the main thread and Unix defaults.
+    // Rust spawns Tokio worker threads with a 2 MiB stack by default, which
+    // unoptimized debug futures in the transcription pipeline can overflow.
+    static TOKIO_RUNTIME: std::sync::OnceLock<tokio::runtime::Runtime> =
+        std::sync::OnceLock::new();
+    if TOKIO_RUNTIME.get().is_none() {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .thread_stack_size(8 * 1024 * 1024)
+            .build()
+            .expect("Failed to initialize Tokio runtime");
+        let handle = runtime.handle().clone();
+        if TOKIO_RUNTIME.set(runtime).is_ok() {
+            tauri::async_runtime::set(handle);
+        }
+    }
+
     // Headless commands must not perform GUI-only startup work such as
     // regenerating TypeScript bindings. In particular, a directly invoked
     // debug executable must behave the same regardless of its working

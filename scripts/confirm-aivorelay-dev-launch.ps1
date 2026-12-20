@@ -105,16 +105,23 @@ function Assert-AivoRelayLaunchPorts {
     [CmdletBinding()]
     param([int[]]$Ports)
 
+    $addresses = @([System.Net.IPAddress]::Loopback)
+    if ([System.Net.Sockets.Socket]::OSSupportsIPv6) {
+        $addresses += [System.Net.IPAddress]::IPv6Loopback
+    }
+
     foreach ($port in ($Ports | Select-Object -Unique)) {
-        $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, $port)
-        try {
-            $listener.Start()
-        }
-        catch {
-            throw "Dev port $port is still in use by another process. Close its owner or select another port before launching AivoRelay."
-        }
-        finally {
-            $listener.Stop()
+        foreach ($address in $addresses) {
+            $listener = [System.Net.Sockets.TcpListener]::new($address, $port)
+            try {
+                $listener.Start()
+            }
+            catch {
+                throw "Dev port $port is still in use by another process. Close its owner or select another port before launching AivoRelay."
+            }
+            finally {
+                $listener.Stop()
+            }
         }
     }
 }

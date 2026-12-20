@@ -4764,7 +4764,7 @@ pub async fn retry_last_remote_transcription(app: AppHandle) -> Result<(), Strin
     let request = begin_last_remote_recording_retry(&app)?;
     let retry_id = request.retry_id;
 
-    tauri::async_runtime::spawn(crate::managers::astra_stt::capture_history(async move {
+    tauri::async_runtime::spawn(crate::managers::astra_stt::capture_history(Box::pin(async move {
         debug!(
             "Retrying failed Remote API transcription for binding '{}'",
             request.binding_id
@@ -4869,7 +4869,7 @@ pub async fn retry_last_remote_transcription(app: AppHandle) -> Result<(), Strin
                 overlay_generation,
             );
         }
-    }));
+    })));
 
     Ok(())
 }
@@ -13164,7 +13164,7 @@ impl ShortcutAction for TranscribeAction {
         let invoked_from_preview_action = invoked_from_preview_action;
         let invoked_from_preview_llm = invoked_from_preview_llm;
 
-        tauri::async_runtime::spawn(crate::managers::astra_stt::capture_history(async move {
+        tauri::async_runtime::spawn(crate::managers::astra_stt::capture_history(Box::pin(async move {
             let mut finish_guard = FinishGuard::new(
                 ah.clone(),
                 binding_id.clone(),
@@ -13340,7 +13340,7 @@ impl ShortcutAction for TranscribeAction {
                     let inference_started = Instant::now();
                     let result = crate::managers::astra_stt::with_dictation_recording(
                         recording_operation_id,
-                        transcribe_stopped_recording_for_transcribe_action(
+                        Box::pin(transcribe_stopped_recording_for_transcribe_action(
                             &ah,
                             &binding_id,
                             captured_profile_id,
@@ -13348,7 +13348,7 @@ impl ShortcutAction for TranscribeAction {
                             current_app.clone(),
                             stopped,
                             operation_stamp.audio_cancel_generation,
-                        ),
+                        )),
                     )
                     .await;
                     if recording_settings.transcription_provider == TranscriptionProvider::Local {
@@ -13619,7 +13619,7 @@ impl ShortcutAction for TranscribeAction {
             }
 
             finish_guard.finish();
-        }));
+        })));
     }
 }
 

@@ -149,7 +149,7 @@ function Invoke-AivoRelayDevSession {
         # Only the supervisor reads console keys; child tools must not consume them.
         $startInfo.RedirectStandardInput = $true
         $startInfo.WorkingDirectory = $TargetRoot
-        foreach ($argument in @('x', 'tauri', 'dev', '--', '--config', $runnerConfig)) {
+        foreach ($argument in @('run', 'tauri', 'dev', '--', '--config', $runnerConfig)) {
             $startInfo.ArgumentList.Add($argument)
         }
         if ($NoSwitch) {
@@ -200,7 +200,7 @@ function Invoke-AivoRelayDevSession {
             $controller.Refresh()
         }
         if ($controller.HasExited -and $controller.ExitCode -ne 0) {
-            throw "bun x tauri dev exited with code $($controller.ExitCode)"
+            throw "bun run tauri dev exited with code $($controller.ExitCode)"
         }
     }
     finally {

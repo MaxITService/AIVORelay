@@ -125,11 +125,11 @@ pub async fn retry_history_entry_transcription(
             result = perform_history_live_transcription(&app, &samples, &settings, &guard.replay) => result?,
         }
     } else {
-        let outcome = crate::managers::astra_stt::capture_history(async {
+        let outcome = crate::managers::astra_stt::capture_history(Box::pin(async {
             let result = perform_transcription_for_profile(&app, samples, None, profile_id.clone(), &settings).await;
             astra = crate::managers::astra_stt::history_route();
             result
-        }).await;
+        })).await;
         match outcome {
             TranscriptionOutcome::Success(text, _) => text,
             TranscriptionOutcome::Cancelled => {
