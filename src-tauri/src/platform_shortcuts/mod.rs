@@ -109,11 +109,14 @@ fn keep_queued_start(app: &AppHandle) -> bool {
         && !crate::managers::preview_output_mode::is_active()
 }
 
-fn allow_input(input: &QueuedInput, snapshot: &Snapshot, blocked: bool, queue: bool) -> bool {
+fn input_admission() -> std::sync::MutexGuard<'static, busy_admission::InputAdmission> {
     static ADMISSION: std::sync::OnceLock<std::sync::Mutex<busy_admission::InputAdmission>> = std::sync::OnceLock::new();
     ADMISSION.get_or_init(|| std::sync::Mutex::new(busy_admission::InputAdmission::default()))
         .lock().unwrap_or_else(|error| error.into_inner())
-        .allows(&input.event, input.received_at, ignore_busy_input(snapshot, blocked, queue))
+}
+
+fn allow_input(input: &QueuedInput, snapshot: &Snapshot, blocked: bool, queue: bool) -> bool {
+    input_admission().allows(&input.event, input.received_at, ignore_busy_input(snapshot, blocked, queue))
 }
 
 /// A press can open a recording only from Idle, or from Processing when the
@@ -145,6 +148,15 @@ impl RuntimeState {
     /// completions are generation-checked by its arbiter. Physical keys stay put.
     fn cancel(&mut self) {
         *self = Self { keys: std::mem::take(&mut self.keys), ..Self::new() };
+    }
+
+    fn forget_shared(&mut self, ids: &[String]) {
+        self.machine.discard_queued_bindings(ids);
+        let mut admission = input_admission();
+        for id in ids {
+            self.keys.remove(id);
+            admission.forget(id);
+        }
     }
 
     /// Tracks a physical edge after the reconcile that saw it. A busy-rejected
@@ -347,6 +359,34 @@ struct SharedGesture {
 }
 
 impl SharedGesture {
+    // Escape can observe an idle audio manager just as the start passes
+    // its last cancellation check. Only cancel that exact dispatched hold.
+    fn pending_cancel_target(&self, current: &Snapshot, runtime: &RuntimeState) -> Option<u64> {
+        match current {
+            Snapshot::Recording { binding, operation } if self.dispatched
+                && binding == &self.down.event.binding_id && runtime.operation == Some(*operation)
+                && !runtime.processing => Some(*operation),
+            _ => None,
+        }
+    }
+
+    // Cancel/Stop are explicit boundaries even if the OS lost the release.
+    // A session notification can also end a dispatched hold (e.g. auto-stop).
+    // A remembered press during Processing still needs its eventual release.
+    fn should_reset(&self, command: &Command, current: &Snapshot, runtime: &RuntimeState) -> bool {
+        match command {
+            Command::Cancel | Command::Recording(RecordingCommand::Stop) => true,
+            Command::CancelPending => !self.dispatched || !matches!(current, Snapshot::Recording { .. }),
+            Command::SessionChanged => self.dispatched && runtime.operation.is_some()
+                && !runtime.processing && !matches!(current, Snapshot::Recording { .. }),
+            _ => false,
+        }
+    }
+
+    fn reset(self, runtime: &mut RuntimeState) {
+        runtime.forget_shared(&[self.down.event.binding_id, self.toggle]);
+    }
+
     fn dispatch_due(&mut self, now: Instant, mut send: impl FnMut(QueuedInput, Option<&SharedPress>)) {
         for edge in self.due(now) {
             // Keep the stream open through a tap start, but never authorize
@@ -424,14 +464,6 @@ pub(crate) fn install(app: &AppHandle) {
             } else {
                 match receiver.recv() { Ok(command) => command, Err(_) => break }
             };
-            if matches!(command, Command::CancelPending) {
-                if let Some(g) = gesture.as_mut().filter(|g| !g.dispatched) {
-                    g.suppressed = true;
-                    g.press = None;
-                    crate::shortcut::unregister_cancel_shortcut(&app);
-                }
-                continue;
-            }
             if let Command::Invalidate(affected, finished) = &command {
                 if gesture.as_ref().is_some_and(|g| affected.contains(&g.down.event.binding_id) || affected.contains(&g.toggle)) {
                     gesture = None;
@@ -439,21 +471,35 @@ pub(crate) fn install(app: &AppHandle) {
                         crate::shortcut::unregister_cancel_shortcut(&app);
                     }
                 }
-                runtime.machine.discard_queued_bindings(affected);
-                for id in affected { runtime.keys.remove(id); }
+                runtime.forget_shared(affected);
                 app.state::<Coordinator>().gate.lock().unwrap_or_else(|e| e.into_inner()).drained(affected, *finished);
                 continue;
             }
-            if matches!(command, Command::Cancel) {
-                if let Some(g) = gesture.as_mut() {
-                    g.suppressed = true;
-                    g.press = None;
+            let current = snapshot(&app);
+            if matches!(command, Command::CancelPending) {
+                if let Some(g) = &gesture {
+                    if let Some(operation) = g.pending_cancel_target(&current, &runtime) {
+                        if let Some(guard) = session_manager::try_begin_operation_control(
+                            &app, Some((&g.down.event.binding_id, operation)),
+                        ) {
+                            crate::utils::cancel_current_operation_guarded(&app, &guard);
+                        }
+                        continue;
+                    }
+                }
+            }
+            if gesture.as_ref().is_some_and(|g| g.should_reset(&command, &current, &runtime)) {
+                gesture.take().unwrap().reset(&mut runtime);
+                if !matches!(current, Snapshot::Recording { .. }) {
                     crate::shortcut::unregister_cancel_shortcut(&app);
                 }
+            }
+            if matches!(command, Command::CancelPending) { continue; }
+            if matches!(command, Command::Cancel) {
                 runtime.cancel();
                 continue;
             }
-            if let Some(effect) = runtime.reconcile(snapshot(&app), session_manager::recording_start_is_blocked(),
+            if let Some(effect) = runtime.reconcile(current, session_manager::recording_start_is_blocked(),
                 || keep_queued_start(&app)) {
                 run_effect(&app, &mut runtime, effect, None);
             }
@@ -889,6 +935,74 @@ mod tests {
         SharedGesture {
             down: busy_press(ShortcutActivation::PushToTalk), toggle: "transcribe_default".into(),
             press: None, release: None, suppressed: false, dispatched: false,
+        }
+    }
+
+    #[test]
+    fn shared_hold_without_release_lasts_until_cancel_stop_or_session_end() {
+        for command in [Command::Cancel, Command::Recording(RecordingCommand::Stop), Command::SessionChanged] {
+            let mut gesture = shared_down();
+            let mut runtime = RuntimeState::new();
+            let start = gesture.deadline().unwrap();
+            gesture.dispatch_due(start, |mut edge, _| {
+                runtime.track(&mut edge);
+                assert!(matches!(runtime.on_input(edge, &Snapshot::Idle, false, false), Some(Effect::Start { .. })));
+            });
+            runtime.operation = Some(7);
+            let binding = gesture.down.event.binding_id.clone();
+            let active = Snapshot::Recording { binding: binding.clone(), operation: 7 };
+            let later = start + Duration::from_secs(86_400);
+            assert_eq!(gesture.pending_cancel_target(&active, &runtime), Some(7));
+            assert_eq!(gesture.pending_cancel_target(&Snapshot::Recording {
+                binding: binding.clone(), operation: 8,
+            }, &runtime), None);
+            assert_eq!(gesture.pending_cancel_target(&Snapshot::Recording {
+                binding: gesture.toggle.clone(), operation: 7,
+            }, &runtime), None);
+            assert!(gesture.deadline().is_none());
+            assert!(gesture.due(later).is_empty());
+            assert!(!gesture.should_reset(&Command::SessionChanged, &active, &runtime));
+            let current = if matches!(command, Command::Recording(_)) { &active } else { &Snapshot::Idle };
+            assert!(gesture.should_reset(&command, current, &runtime));
+            gesture.reset(&mut runtime);
+            assert!(!runtime.keys.contains_key(&binding));
+            match command {
+                Command::Cancel => runtime.cancel(),
+                Command::Recording(action) => {
+                    assert!(matches!(send_cli(&mut runtime, action, current), Some(Effect::Stop { .. })));
+                }
+                _ => {}
+            }
+            assert!(runtime.reconcile(Snapshot::Idle, false, || true).is_none());
+            let mut next = shared_down();
+            next.down.received_at = later;
+            next.release = Some(later + Duration::from_millis(50));
+            let tap = next.due(next.deadline().unwrap()).remove(0);
+            assert_eq!(runtime.on_input(tap, &Snapshot::Idle, false, false), Some(Effect::Start {
+                binding_id: next.toggle, hotkey_string: "test".into(),
+            }));
+        }
+    }
+
+    #[test]
+    fn cancelling_a_shared_press_before_start_clears_its_queue_without_release() {
+        for queued in [false, true] {
+            let mut gesture = shared_down();
+            let mut runtime = RuntimeState::new();
+            let current = if queued {
+                let processing = Snapshot::Processing { operation: 7 };
+                runtime.reconcile(Snapshot::Processing { operation: 7 }, false, || true);
+                gesture.dispatch_due(gesture.deadline().unwrap(), |mut edge, _| {
+                    runtime.track(&mut edge);
+                    assert!(runtime.on_input(edge, &processing, false, true).is_none());
+                });
+                assert!(!gesture.should_reset(&Command::SessionChanged, &Snapshot::Idle, &runtime));
+                processing
+            } else { Snapshot::Idle };
+            assert!(gesture.should_reset(&Command::CancelPending, &current, &runtime));
+            gesture.reset(&mut runtime);
+            assert!(runtime.keys.is_empty());
+            assert!(runtime.reconcile(Snapshot::Idle, false, || true).is_none());
         }
     }
 

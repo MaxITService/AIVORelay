@@ -18,6 +18,10 @@ struct RejectedPress {
 }
 
 impl InputAdmission {
+    pub(super) fn forget(&mut self, binding: &str) {
+        self.rejected.remove(binding);
+    }
+
     pub(super) fn allows(&mut self, input: &InputEvent, now: Instant, busy: bool) -> bool {
         if input.external { return !busy; }
         self.rejected.retain(|_, press| {
