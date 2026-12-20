@@ -15,6 +15,7 @@ export type RemoteApiRowId =
   | "openai_realtime2"
   | "openai_realtime2_1"
   | "openai_translate"
+  | "openai_other"
   | "custom";
 
 export type RemoteApiRow = {

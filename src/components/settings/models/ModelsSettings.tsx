@@ -39,6 +39,7 @@ import { languageIdentity } from "@handy-computer/models";
 import { MODEL_CAPABILITY_LANGUAGES } from "@/lib/constants/languages";
 import { readModelLanguagePreference, saveModelLanguagePreference } from "@/components/onboarding/modelLanguages";
 import { modelLanguageGrades } from "@/components/onboarding/modelGrades";
+import { resolveRemoteSttProfileContext } from "@/lib/remoteSttProfileContext";
 import {
   getRemoteApiRows,
   resolveRemoteApiRow,
@@ -227,16 +228,8 @@ export const ModelsSettings: React.FC = () => {
     profileModelSelection?.provider ?? transcriptionProvider,
   );
   const remoteStt = (getSetting("remote_stt") || {}) as RemoteSttSettingsConfig;
-  const remotePreset =
-    profileModelSelection?.provider === "remote_openai_compatible"
-      ? profileModelSelection.provider_preset ||
-        remoteStt.provider_preset ||
-        "groq"
-      : remoteStt.provider_preset ?? "groq";
-  const remoteModelId =
-    profileModelSelection?.provider === "remote_openai_compatible"
-      ? profileModelSelection.model_id || remoteStt.model_id || ""
-      : remoteStt.model_id ?? "";
+  const { remotePreset, effectiveRemoteModelId: remoteModelId } =
+    resolveRemoteSttProfileContext(settings, activeProfile);
   const isRemoteProvider =
     effectiveTranscriptionProvider === "remote_openai_compatible" ||
     effectiveTranscriptionProvider === "remote_soniox" ||
@@ -273,8 +266,20 @@ export const ModelsSettings: React.FC = () => {
             ? "openai_realtime2_1"
           : remoteModelId === "gpt-realtime-translate"
             ? "openai_translate"
-            : "openai_realtime2_1";
+            : "openai_other";
   const remoteApiRows = getRemoteApiRows(t);
+  // The wizard accepts arbitrary OpenAI model IDs, including whisper-1.
+  // Keep the active model's settings accessible without adding it to the catalog.
+  if (activeRemoteApiId === "openai_other") {
+    remoteApiRows.push({
+      id: "openai_other",
+      title: `OpenAI ${remoteModelId}`.trim(),
+      description: t("modelSelector.remoteModeDescription"),
+      preset: "openai",
+      modelId: remoteModelId,
+      iconClassName: "text-emerald-400",
+    });
+  }
   const [modelSortDirection, setModelSortDirection] =
     useListSortDirection("models-page");
   // Streaming providers sort together with the recommended API rows; the

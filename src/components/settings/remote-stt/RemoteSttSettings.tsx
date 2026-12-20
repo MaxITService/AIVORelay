@@ -519,6 +519,7 @@ type RemoteSttInterfaceId =
   | "openai_realtime_agent_legacy"
   | "openai_realtime_agent"
   | "openai_realtime_translate"
+  | "openai_other"
   | "custom";
 
 const REALTIME_AGENT_PROMPT_TEMPLATE =
@@ -865,7 +866,9 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
           ? "openai_realtime_agent_legacy"
         : effectiveRemoteModelId === "gpt-realtime-translate"
           ? "openai_realtime_translate"
-          : "openai_realtime_agent";
+        : effectiveRemoteModelId === "gpt-realtime-2.1"
+          ? "openai_realtime_agent"
+          : "openai_other";
   const isCodexPreset = isRemoteOpenAiProvider && remotePreset === "codex";
   const geminiModelDisplayName =
     currentRemoteInterface === "gemini_live"
@@ -1472,6 +1475,9 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
   const remoteInterfaceOptions = useMemo<SelectOption[]>(
     () =>
       [
+        ...(currentRemoteInterface === "openai_other"
+          ? [{ value: "openai_other", label: `OpenAI ${effectiveRemoteModelId}`.trim() }]
+          : []),
         {
           value: "groq",
           label: "Groq",
@@ -1536,11 +1542,12 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
           label: "Custom",
         },
       ],
-    [t],
+    [currentRemoteInterface, effectiveRemoteModelId, t],
   );
 
   const remoteInterfaceHint = useMemo(() => {
     const hints: Record<RemoteSttInterfaceId, string> = {
+      openai_other: t("modelSelector.remoteModeDescription"),
       groq: "Classic OpenAI-compatible /audio/transcriptions endpoint.",
       gemini_transcribe:
         "Dedicated Gemini 3.5 Transcribe API for completed recordings and audio files. Vercel AI Gateway is the default route.",
@@ -1677,6 +1684,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
   };
 
   const handleRemoteInterfaceSelect = async (interfaceId: RemoteSttInterfaceId) => {
+    if (interfaceId === "openai_other") return;
     const isGeminiInterface =
       interfaceId === "gemini_transcribe" || interfaceId === "gemini_live";
     const nextPreset: RemoteSttPreset =
