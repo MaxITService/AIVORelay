@@ -68,6 +68,9 @@ use strsim::normalized_levenshtein;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
+#[cfg(target_os = "windows")]
+static MICROPHONE_PERMISSION_WARNING_SHOWN: AtomicBool = AtomicBool::new(false);
+
 // Shortcut Action Trait
 pub trait ShortcutAction: Send + Sync {
     fn start(&self, app: &AppHandle, binding_id: &str, shortcut_str: &str);
@@ -3115,6 +3118,9 @@ fn start_recording_with_feedback_with_settings(
     let recording_started = recording_error.is_none();
 
     if recording_started {
+        #[cfg(target_os = "windows")]
+        MICROPHONE_PERMISSION_WARNING_SHOWN.store(false, Ordering::Relaxed);
+
         let mut session_still_recording = false;
         let mut tray_ticket = None;
         if let Some(started_at) = recording_started_at {
@@ -3237,6 +3243,15 @@ fn start_recording_with_feedback_with_settings(
             } else {
                 "unknown"
             };
+            #[cfg(target_os = "windows")]
+            if error_type == "microphone_permission_denied"
+                && crate::commands::audio::get_windows_microphone_permission_status()
+                    .overall_access
+                    == crate::commands::audio::PermissionAccess::Denied
+                && !MICROPHONE_PERMISSION_WARNING_SHOWN.swap(true, Ordering::Relaxed)
+            {
+                crate::show_main_window(app);
+            }
             let _ = app.emit(
                 "recording-error",
                 RecordingErrorPayload { error_type, detail },

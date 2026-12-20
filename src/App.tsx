@@ -392,6 +392,7 @@ function App() {
 
         if (error_type === "microphone_permission_denied") {
           toast.error(t("errors.microphonePermissionDeniedTitle"), {
+            id: "microphone-permission-denied",
             duration: ERROR_TOAST_DURATION_MS,
             description: t("errors.microphonePermissionDenied"),
             action: {

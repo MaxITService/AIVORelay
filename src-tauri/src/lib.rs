@@ -513,34 +513,6 @@ fn save_main_window_geometry(window: &tauri::Window, save_size: bool, save_posit
     }
 }
 
-fn should_force_show_permissions_window(app: &AppHandle) -> bool {
-    #[cfg(target_os = "windows")]
-    {
-        let settings = get_settings(app);
-        let model_manager = app.state::<Arc<ModelManager>>();
-        let has_downloaded_models = model_manager
-            .get_available_models()
-            .iter()
-            .any(|model| model.is_downloaded);
-        let uses_remote_provider =
-            settings.transcription_provider != settings::TranscriptionProvider::Local;
-
-        if !has_downloaded_models && !uses_remote_provider {
-            return false;
-        }
-
-        let status = commands::audio::get_windows_microphone_permission_status();
-        if status.supported && status.overall_access == commands::audio::PermissionAccess::Denied {
-            log::info!(
-                "Windows microphone permissions are denied; forcing main window visible for onboarding"
-            );
-            return true;
-        }
-    }
-
-    false
-}
-
 fn should_eagerly_initialize_local_backends(settings: &settings::AppSettings) -> bool {
     settings.transcription_provider == settings::TranscriptionProvider::Local
 }
@@ -2348,11 +2320,7 @@ pub fn run(cli_args: CliArgs) {
                 log::info!("Skipping local GPU accelerator pre-warm for remote transcription");
             }
 
-            let should_force_show_permissions = timed_startup("permission check", || {
-                should_force_show_permissions_window(&app_handle)
-            });
-
-            // Show main window only if not starting hidden, unless permission onboarding must be shown.
+            // Show the main window only when the user has not configured a hidden start.
             // On macOS a hidden start without a tray icon would leave the Dock as the
             // only way back in, so the window is shown anyway
             // (keep in sync with `apply_startup_activation_policy`).
@@ -2360,7 +2328,7 @@ pub fn run(cli_args: CliArgs) {
             let tray_unavailable = !settings.show_tray_icon;
             #[cfg(not(target_os = "macos"))]
             let tray_unavailable = false;
-            if !settings.start_hidden || should_force_show_permissions || tray_unavailable {
+            if !settings.start_hidden || tray_unavailable {
                 show_main_window(&app_handle);
             }
 
