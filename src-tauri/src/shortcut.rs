@@ -4456,6 +4456,9 @@ pub fn change_remote_stt_allow_insecure_http_setting(
 #[tauri::command]
 #[specta::specta]
 pub fn change_remote_stt_model_id_setting(app: AppHandle, model_id: String) -> Result<(), String> {
+    if model_id.trim().is_empty() {
+        return Err("Remote STT model ID is empty".to_string());
+    }
     let mut settings = settings::get_settings(&app);
     settings.remote_stt.model_id = model_id;
     settings::write_settings_checked(&app, settings)

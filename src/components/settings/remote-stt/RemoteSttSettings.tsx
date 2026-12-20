@@ -1833,19 +1833,14 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
 
   const handleModelIdBlur = () => {
     const trimmed = modelIdInput.trim();
-    if (isProfileScoped) {
-      if (remotePreset === "custom" && !canEditCustomEndpoint) {
-        setModelIdInput(effectiveRemoteModelId);
+    if (!trimmed || (isProfileScoped && remotePreset === "custom" && !canEditCustomEndpoint)) {
+      setModelIdInput(effectiveRemoteModelId);
+      if (remotePreset === "custom") {
         setCustomModelId(effectiveRemoteModelId);
-        return;
       }
-      if (!trimmed) {
-        setModelIdInput(effectiveRemoteModelId);
-        if (remotePreset === "custom") {
-          setCustomModelId(effectiveRemoteModelId);
-        }
-        return;
-      }
+      return;
+    }
+    if (isProfileScoped) {
       if (remotePreset === "custom") {
         setCustomModelId(trimmed);
       }
@@ -3753,6 +3748,8 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                   <Input
                     type="text"
                     value={modelIdInput}
+                    required
+                    aria-invalid={!modelIdInput.trim()}
                     onChange={(event) => {
                       const nextValue = event.target.value;
                       setModelIdInput(nextValue);
