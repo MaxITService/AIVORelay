@@ -6,6 +6,8 @@
 
 mod state;
 mod busy_admission;
+mod preroll;
+pub(crate) use preroll::SharedPress;
 #[cfg(not(target_os = "windows"))]
 pub(crate) mod tauri_backend;
 #[cfg(target_os = "macos")]
@@ -22,7 +24,7 @@ use crate::cli::RecordingCommand;
 struct QueuedInput { event: InputEvent, received_at: Instant }
 /// `Rejected` input was refused as busy on arrival. It still reports where the
 /// physical key is, and controls only a recording that key is still holding.
-enum Command { Shared(QueuedInput, String, bool, Option<u64>), Invalidate(Vec<String>), CancelPending, Wake, Input(QueuedInput), Rejected(QueuedInput), Recording(RecordingCommand), SessionChanged, Cancel }
+enum Command { Shared(QueuedInput, String, bool, Option<u64>, Option<Box<SharedPress>>), Invalidate(Vec<String>), CancelPending, Wake, Input(QueuedInput), Rejected(QueuedInput), Recording(RecordingCommand), SessionChanged, Cancel }
 
 /// The latest edges of one binding's physical key, including busy-rejected ones.
 struct PhysicalKey {
@@ -263,7 +265,7 @@ fn snapshot(app: &AppHandle) -> Snapshot {
     }
 }
 
-fn run_effect(app: &AppHandle, runtime: &mut RuntimeState, effect: Effect) {
+fn run_effect(app: &AppHandle, runtime: &mut RuntimeState, effect: Effect, press: Option<&SharedPress>) {
     // Once the machine acts, rejected edges must not reach it: after a failed
     // stop they could queue a start that busy admission refused.
     runtime.adopted = false;
@@ -272,10 +274,12 @@ fn run_effect(app: &AppHandle, runtime: &mut RuntimeState, effect: Effect) {
             // Resolve application-aware profiles when the remembered press is
             // actually admitted, rather than retaining a stale busy-time choice.
             // CLI starts ignore application profiles, so they skip the inspection.
-            if hotkey_string != "CLI" && hotkey_string != "CLI_POST_PROCESS" {
-                crate::actions::prepare_transcribe_settings(app, &binding_id);
-            }
-            if let Some(action) = crate::actions::transcribe_action_for_binding(&binding_id) {
+            if let Some(press) = press {
+                crate::actions::start_shared_hold(app, &binding_id, &hotkey_string, press);
+            } else if let Some(action) = crate::actions::transcribe_action_for_binding(&binding_id) {
+                if hotkey_string != "CLI" && hotkey_string != "CLI_POST_PROCESS" {
+                    crate::actions::prepare_transcribe_settings(app, &binding_id);
+                }
                 action.start(app, &binding_id, &hotkey_string);
             }
             let started = match snapshot(app) {
@@ -307,6 +311,7 @@ fn run_effect(app: &AppHandle, runtime: &mut RuntimeState, effect: Effect) {
 }
 
 pub(crate) fn cancel_pending_shared(app: &AppHandle) {
+    preroll::cancel();
     send(app, Command::CancelPending);
 }
 
@@ -320,6 +325,7 @@ pub(crate) fn invalidate_shared(app: &AppHandle, affected: Vec<String>) -> Resul
 }
 
 struct SharedGesture {
+    press: Option<Box<SharedPress>>,
     down: QueuedInput,
     toggle: String,
     release: Option<Instant>,
@@ -328,6 +334,17 @@ struct SharedGesture {
 }
 
 impl SharedGesture {
+    fn dispatch_due(&mut self, now: Instant, mut send: impl FnMut(QueuedInput, Option<&SharedPress>)) {
+        for edge in self.due(now) {
+            // Keep the stream open through a tap start, but never authorize
+            // that start to read the pending hold audio.
+            let press = self.press.take();
+            let hold = press.as_deref().filter(|_| edge.event.is_pressed
+                && edge.event.binding_id == self.down.event.binding_id);
+            send(edge, hold);
+        }
+    }
+
     fn observe(&mut self, input: &QueuedInput) {
         if self.down.event.binding_id != input.event.binding_id { return; }
         // A re-press before the release deadline is an X11 repeat.
@@ -364,14 +381,14 @@ impl SharedGesture {
     }
 }
 
-fn deliver(app: &AppHandle, runtime: &mut RuntimeState, mut input: QueuedInput, rejected: bool) {
+fn deliver(app: &AppHandle, runtime: &mut RuntimeState, mut input: QueuedInput, rejected: bool, press: Option<&SharedPress>) {
     let current = snapshot(app);
     let blocked = session_manager::recording_start_is_blocked();
     let queue = queue_applies(app, &current);
     use_captured_activation(app, &mut input);
     if !runtime.admit(&mut input, &current, rejected, |input| allow_input(input, &current, blocked, queue)) { return; }
     if let Some(effect) = runtime.on_input(input, &current, blocked, queue) {
-        run_effect(app, runtime, effect);
+        run_effect(app, runtime, effect, press);
     }
 }
 
@@ -397,6 +414,7 @@ pub(crate) fn install(app: &AppHandle) {
             if matches!(command, Command::CancelPending) {
                 if let Some(g) = gesture.as_mut().filter(|g| !g.dispatched) {
                     g.suppressed = true;
+                    g.press = None;
                     crate::shortcut::unregister_cancel_shortcut(&app);
                 }
                 continue;
@@ -414,6 +432,7 @@ pub(crate) fn install(app: &AppHandle) {
             if matches!(command, Command::Cancel) {
                 if let Some(g) = gesture.as_mut() {
                     g.suppressed = true;
+                    g.press = None;
                     crate::shortcut::unregister_cancel_shortcut(&app);
                 }
                 runtime.cancel();
@@ -421,11 +440,15 @@ pub(crate) fn install(app: &AppHandle) {
             }
             if let Some(effect) = runtime.reconcile(snapshot(&app), session_manager::recording_start_is_blocked(),
                 || keep_queued_start(&app)) {
-                run_effect(&app, &mut runtime, effect);
+                run_effect(&app, &mut runtime, effect, None);
             }
             if let Some(g) = gesture.as_mut() {
                 if !g.dispatched && matches!(snapshot(&app), Snapshot::Recording { .. }) {
                     g.suppressed = true;
+                    g.press = None;
+                } else if g.press.is_some() && (!matches!(snapshot(&app), Snapshot::Idle)
+                    || session_manager::recording_start_is_blocked()) {
+                    g.press = None;
                 }
             }
             let now = match &command {
@@ -436,12 +459,12 @@ pub(crate) fn install(app: &AppHandle) {
             if let Some(now) = now {
                 if runtime.machine.grace_deadline().is_some_and(|at| at <= now) {
                     if let Some(effect) = runtime.machine.on_grace_expired() {
-                        run_effect(&app, &mut runtime, effect);
+                        run_effect(&app, &mut runtime, effect, None);
                     }
                 }
                 if let Some(g) = gesture.as_mut() {
                     let finished = g.release.is_some_and(|at| now >= at + RELEASE_GRACE);
-                    for edge in g.due(now) { deliver(&app, &mut runtime, edge, false); }
+                    g.dispatch_due(now, |edge, hold| deliver(&app, &mut runtime, edge, false, hold));
                     if finished {
                         gesture = None;
                         if !matches!(snapshot(&app), Snapshot::Recording { .. }) {
@@ -450,7 +473,7 @@ pub(crate) fn install(app: &AppHandle) {
                     }
                 }
             }
-            if let Command::Shared(input, toggle, allowed, stop_operation) = command {
+            if let Command::Shared(input, toggle, allowed, stop_operation, press) = command {
                 if let Some(g) = gesture.as_mut() {
                     g.observe(&input);
                     continue;
@@ -461,12 +484,16 @@ pub(crate) fn install(app: &AppHandle) {
                     if binding == &toggle && stop_operation.is_none_or(|op| op == *operation));
                 let suppressed = stop || stop_operation.is_some() || !allowed || matches!(current, Snapshot::Recording { .. })
                     || ignore_busy_input(&current, session_manager::recording_start_is_blocked(), queue_applies(&app, &current));
-                let g = SharedGesture { down: input, toggle, release: None, suppressed, dispatched: false };
+                let mut g = SharedGesture { down: input, toggle, release: None, suppressed, dispatched: false, press: None };
                 if stop {
                     for pressed in [true, false] {
-                        deliver(&app, &mut runtime, g.edge(true, pressed, g.down.received_at), false);
+                        deliver(&app, &mut runtime, g.edge(true, pressed, g.down.received_at), false, None);
                     }
                 } else if !suppressed {
+                    if matches!(current, Snapshot::Idle) {
+                        g.press = press;
+                        if let Some(press) = &mut g.press { press.arm(&app); }
+                    }
                     crate::shortcut::register_cancel_shortcut(&app);
                 }
                 gesture = Some(g);
@@ -479,7 +506,7 @@ pub(crate) fn install(app: &AppHandle) {
                     .map(|event| QueuedInput { event, received_at: Instant::now() }),
                 _ => None,
             };
-            if let Some(input) = input { deliver(&app, &mut runtime, input, rejected); }
+            if let Some(input) = input { deliver(&app, &mut runtime, input, rejected, None); }
         }
     }).expect("create transcription shortcut coordinator");
 }
@@ -488,7 +515,7 @@ pub(crate) fn is_transcribe_binding(binding: &str) -> bool {
     binding == "transcribe" || binding.starts_with("transcribe_")
 }
 
-pub(crate) fn send_input(app: &AppHandle, binding: &str, source: &str, pressed: bool, ptt: bool, auto: bool, shared: Option<String>) {
+pub(crate) fn send_input(app: &AppHandle, binding: &str, source: &str, pressed: bool, ptt: bool, auto: bool, shared: Option<(String, &crate::settings::AppSettings)>) {
     let mode = activation_mode(ptt, auto);
     let input = QueuedInput { received_at: Instant::now(), event: InputEvent {
         binding_id: binding.into(), hotkey_string: source.into(), is_pressed: pressed,
@@ -499,14 +526,16 @@ pub(crate) fn send_input(app: &AppHandle, binding: &str, source: &str, pressed: 
     // A rejected edge is still sent so the executor knows where the key is.
     let current = snapshot(app);
     let queue = queue_applies(app, &current);
-    if let Some(toggle) = shared {
+    if let Some((toggle, settings)) = shared {
         let allowed = !matches!(&current, Snapshot::Recording { binding, .. } if binding != &toggle)
             && !ignore_busy_input(&current, session_manager::recording_start_is_blocked(), queue);
         let stop_operation = match current {
             Snapshot::Recording { operation, .. } => Some(operation),
             _ => None,
         };
-        send(app, Command::Shared(input, toggle, allowed, stop_operation));
+        let press = (pressed && allowed && matches!(current, Snapshot::Idle))
+            .then(|| Box::new(SharedPress::new(settings, binding, &toggle)));
+        send(app, Command::Shared(input, toggle, allowed, stop_operation, press));
         return;
     }
     let allowed = allow_input(&input, &current, session_manager::recording_start_is_blocked(), queue);
@@ -540,7 +569,10 @@ pub(crate) fn send_recording(app: &AppHandle, action: RecordingCommand) {
 }
 
 pub(crate) fn notify_session_changed(app: &AppHandle) { send(app, Command::SessionChanged); }
-pub(crate) fn notify_cancel(app: &AppHandle) { send(app, Command::Cancel); }
+pub(crate) fn notify_cancel(app: &AppHandle) {
+    preroll::cancel();
+    send(app, Command::Cancel);
+}
 
 fn send(app: &AppHandle, command: Command) {
     if let Some(coordinator) = app.try_state::<Coordinator>() {
@@ -1086,6 +1118,7 @@ fn shared_shortcut_boundary() {
         let start = Instant::now();
         let end = start + Duration::from_millis(ms);
         let mut g = SharedGesture {
+            press: None,
             down: QueuedInput { received_at: start, event: InputEvent {
                 binding_id: "hold".into(), hotkey_string: "F8".into(), is_pressed: true,
                 mode: ShortcutActivation::PushToTalk, hold_threshold: Duration::from_millis(300), external: false,

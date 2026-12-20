@@ -211,6 +211,12 @@ pub fn next_operation_id() -> u64 {
     NEXT_OPERATION_ID.fetch_add(1, Ordering::Relaxed)
 }
 
+/// A pending physical gesture can hand off audio only to the very next
+/// operation. Merely returning to Idle does not restore that permission.
+pub(crate) fn upcoming_operation_id() -> u64 {
+    NEXT_OPERATION_ID.load(Ordering::Relaxed)
+}
+
 /// Idle alone cannot establish ownership: a newer operation may have started
 /// and already finished while a detached provider was still finalizing.
 pub(crate) fn is_latest_operation(operation_id: u64) -> bool {

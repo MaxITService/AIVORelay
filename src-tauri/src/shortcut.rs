@@ -1094,7 +1094,7 @@ fn handle_shortcut_event_inner(
 
     if crate::platform_shortcuts::is_transcribe_binding(binding_id) {
         crate::platform_shortcuts::send_input(app, binding_id, shortcut_string, pressed,
-            use_push_to_talk, use_auto_shortcut_activation, shared);
+            use_push_to_talk, use_auto_shortcut_activation, shared.map(|toggle| (toggle, &settings)));
         return;
     }
 

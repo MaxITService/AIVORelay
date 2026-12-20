@@ -25,6 +25,8 @@ use crate::audio_toolkit::{
 };
 use crate::settings::MicrophoneNoiseCancellationMethod;
 
+mod preroll;
+
 const CONTROL_REPLY_TIMEOUT: Duration = Duration::from_secs(5);
 const SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(3);
 const AUDIO_RING_SECONDS: usize = 2;
@@ -41,9 +43,11 @@ const STALL_TIMEOUT: Duration = Duration::from_secs(5);
 const SLEEP_DETECT_MIN: Duration = Duration::from_secs(1);
 
 enum Cmd {
+    ArmPreRoll { id: u64, fresh_stream: bool },
+    DiscardPreRoll(u64),
     /// Begin capturing and acknowledge only after the first real audio chunk
     /// has passed through the active capture pipeline.
-    Start(Instant, mpsc::Sender<()>),
+    Start(Instant, mpsc::Sender<()>, Option<u64>),
     Flush {
         keep_samples: usize,
         min_samples: usize,
@@ -226,6 +230,15 @@ impl AudioRecorder {
         device: Option<Device>,
         source: AudioCaptureSource,
     ) -> Result<(), Box<dyn std::error::Error>> {
+        self.open_with_preroll(device, source, None)
+    }
+
+    pub(crate) fn open_with_preroll(
+        &mut self,
+        device: Option<Device>,
+        source: AudioCaptureSource,
+        preroll: Option<u64>,
+    ) -> Result<(), Box<dyn std::error::Error>> {
         if self.worker_handle.is_some() {
             if !self.needs_reopen() {
                 return Ok(()); // already open
@@ -237,6 +250,9 @@ impl AudioRecorder {
         self.stream_error.store(false, Ordering::Relaxed);
 
         let (cmd_tx, cmd_rx) = mpsc::channel::<Cmd>();
+        if let Some(id) = preroll {
+            cmd_tx.send(Cmd::ArmPreRoll { id, fresh_stream: true })?;
+        }
         let (init_tx, init_rx) = mpsc::channel::<Result<(), String>>();
 
         let host = crate::audio_toolkit::get_cpal_host();
@@ -467,12 +483,28 @@ impl AudioRecorder {
     }
 
     pub fn start(&self) -> Result<mpsc::Receiver<()>, Box<dyn std::error::Error>> {
+        self.start_with_preroll(None)
+    }
+
+    pub(crate) fn arm_preroll(&self, id: u64) {
+        if let Some(tx) = &self.cmd_tx {
+            let _ = tx.send(Cmd::ArmPreRoll { id, fresh_stream: false });
+        }
+    }
+
+    pub(crate) fn discard_preroll(&self, id: u64) {
+        if let Some(tx) = &self.cmd_tx {
+            let _ = tx.send(Cmd::DiscardPreRoll(id));
+        }
+    }
+
+    pub(crate) fn start_with_preroll(&self, preroll: Option<u64>) -> Result<mpsc::Receiver<()>, Box<dyn std::error::Error>> {
         let tx = self
             .cmd_tx
             .as_ref()
             .ok_or_else(|| Error::other("Recorder is not open"))?;
         let (ready_tx, ready_rx) = mpsc::channel();
-        tx.send(Cmd::Start(Instant::now(), ready_tx))?;
+        tx.send(Cmd::Start(Instant::now(), ready_tx, preroll))?;
         Ok(ready_rx)
     }
 
@@ -2079,6 +2111,7 @@ fn run_consumer(
         noise_cancellation,
     );
     let mut recording = false;
+    let mut preroll = preroll::PreRoll::default();
     let mut stream_error_logged = false;
     let mut watchdog =
         CaptureWatchdog::new(Instant::now(), source == AudioCaptureSource::Microphone);
@@ -2090,7 +2123,7 @@ fn run_consumer(
     loop {
         // Commands are checked before every bounded drain so Stop cannot wait
         // behind a multi-second ring backlog.
-        let mut command = if sample_consumer.slots() > 0 {
+        let mut command = if !preroll.pending() && sample_consumer.slots() > 0 {
             match cmd_rx.try_recv() {
                 Ok(command) => Some(command),
                 Err(mpsc::TryRecvError::Empty) => None,
@@ -2107,9 +2140,20 @@ fn run_consumer(
         loop {
             if let Some(cmd) = command.take() {
                 match cmd {
-                    Cmd::Start(sent_at, ready_tx) => {
+                    Cmd::ArmPreRoll { id, fresh_stream } => {
+                        if !recording && source == AudioCaptureSource::Microphone {
+                            preroll.arm(id, fresh_stream, &mut sample_consumer);
+                            if !fresh_stream {
+                                transport.overrun_samples.store(0, Ordering::Release);
+                            }
+                        }
+                    }
+                    Cmd::DiscardPreRoll(id) => preroll.cancel(id, &mut sample_consumer),
+                    Cmd::Start(sent_at, ready_tx, owner) => {
                         hold_headset(true);
-                        transport.overrun_samples.store(0, Ordering::Release);
+                        if !preroll.start(owner, &mut sample_consumer) {
+                            transport.overrun_samples.store(0, Ordering::Release);
+                        }
                         pipeline.begin_recording(sent_at, ready_tx);
                         recording = true;
                     }
@@ -2218,11 +2262,12 @@ fn run_consumer(
         } else {
             ChunkDisposition::Discard
         };
-        pipeline.drain(&mut sample_consumer, disposition);
-
-        let overrun_samples = transport.overrun_samples.swap(0, Ordering::AcqRel);
-        if recording {
-            pipeline.observe_overrun(overrun_samples);
+        if !preroll.pending() {
+            pipeline.drain(&mut sample_consumer, disposition);
+            let overrun_samples = transport.overrun_samples.swap(0, Ordering::AcqRel);
+            if recording {
+                pipeline.observe_overrun(overrun_samples);
+            }
         }
 
         if stream_error.load(Ordering::Acquire) {

@@ -2638,7 +2638,7 @@ fn maybe_restore_ai_replace_selection(
 /// race conditions when the user rapidly presses the shortcut key.
 fn start_recording_with_feedback(app: &AppHandle, binding_id: &str) -> bool {
     let settings = settings_for_binding(app, binding_id);
-    start_recording_with_feedback_with_settings(app, binding_id, settings, None, true, false)
+    start_recording_with_feedback_with_settings(app, binding_id, settings, None, true, false, None)
 }
 
 fn start_recording_with_feedback_with_settings(
@@ -2648,6 +2648,7 @@ fn start_recording_with_feedback_with_settings(
     captured_active_app: Option<&ActiveAppContext>,
     allow_active_app_lookup: bool,
     force_post_process: bool,
+    shared: Option<&crate::platform_shortcuts::SharedPress>,
 ) -> bool {
     if crate::live_output_buffer::recover_waiting_before_recording(app) {
         return false;
@@ -2698,7 +2699,7 @@ fn start_recording_with_feedback_with_settings(
     let state = app.state::<ManagedSessionState>();
     let mut state_guard =
         session_manager::lock_session_state(&state, "start_recording_with_feedback");
-    if session_manager::recording_start_is_blocked() {
+    if session_manager::recording_start_is_blocked() || shared.is_some_and(|press| !press.admissible()) {
         debug!("Recording start deferred while startup or stop/cancel cleanup is active");
         return false;
     }
@@ -3064,7 +3065,7 @@ fn start_recording_with_feedback_with_settings(
     let mut recording_error: Option<StartRecordingError> = None;
     let mut recording_started_at: Option<Instant> = None;
     let recording_start_time = Instant::now();
-    match rm.try_start_recording_detailed(binding_id, operation_id, gemini_stream_callback) {
+    match rm.try_start_recording_detailed(binding_id, operation_id, gemini_stream_callback, shared) {
         Ok(readiness) => {
             recording_started_at = Some(Instant::now());
             let generation = readiness.generation();
@@ -3224,7 +3225,9 @@ fn start_recording_with_feedback_with_settings(
         drop(state_guard);
         crate::clipboard::end_dictation_output_session_if_matches(operation_id);
 
-        if let Some(err) = recording_error.as_ref() {
+        if matches!(recording_error, Some(StartRecordingError::Cancelled)) {
+            utils::hide_recording_overlay(app);
+        } else if let Some(err) = recording_error.as_ref() {
             show_recording_start_error_overlay(app, err);
             let detail = err.to_string();
             let error_type = if is_microphone_access_denied(&detail) {
@@ -5034,7 +5037,10 @@ fn prepared_transcribe_start_for_binding(
     app: &AppHandle,
     binding_id: &str,
 ) -> PreparedTranscribeStart {
-    let mut settings = get_settings(app);
+    prepare_binding_snapshot(app, binding_id, get_settings(app))
+}
+
+fn prepare_binding_snapshot(app: &AppHandle, binding_id: &str, mut settings: AppSettings) -> PreparedTranscribeStart {
     let should_capture_process_context = settings.automatic_app_profiles_enabled
         && (binding_id == "transcribe"
             || (!crate::webview_mode::webviews_disabled()
@@ -10471,8 +10477,12 @@ async fn ai_replace_with_llm(
     }
 }
 
-impl ShortcutAction for TranscribeAction {
-    fn start(&self, app: &AppHandle, binding_id: &str, shortcut_str: &str) {
+pub(crate) fn start_shared_hold(app: &AppHandle, binding_id: &str, shortcut_str: &str, press: &crate::platform_shortcuts::SharedPress) {
+    TranscribeAction.start_with_press(app, binding_id, shortcut_str, Some(press));
+}
+
+impl TranscribeAction {
+    fn start_with_press(&self, app: &AppHandle, binding_id: &str, shortcut_str: &str, shared: Option<&crate::platform_shortcuts::SharedPress>) {
         if binding_id == LIVE_SOUND_TRANSCRIPTION_BINDING_ID
             && crate::webview_mode::webviews_disabled()
         {
@@ -10485,7 +10495,12 @@ impl ShortcutAction for TranscribeAction {
         debug!("TranscribeAction::start called for binding: {}", binding_id);
 
         let from_cli = shortcut_str == "CLI" || shortcut_str == "CLI_POST_PROCESS";
-        let prepared = if from_cli {
+        let prepared = if let Some(press) = shared {
+            // This start must not consume a Preview/manual snapshot for the same binding.
+            let settings = get_settings(app);
+            if !press.accepts(binding_id, &settings) { return; }
+            prepare_binding_snapshot(app, binding_id, settings)
+        } else if from_cli {
             // CLI cannot reliably identify the user's target application.
             // Capture the manually selected profile without sharing pending
             // hotkey snapshots with a concurrent shortcut press.
@@ -10548,6 +10563,7 @@ impl ShortcutAction for TranscribeAction {
             active_app_context.as_ref(),
             false,
             shortcut_str == "CLI_POST_PROCESS",
+            shared,
         ) {
             // Recording failed to start (e.g., system busy) - reset toggle state
             // so next press will try to start again instead of calling stop
@@ -11439,6 +11455,12 @@ impl ShortcutAction for TranscribeAction {
             "TranscribeAction::start completed in {:?}",
             start_time.elapsed()
         );
+    }
+}
+
+impl ShortcutAction for TranscribeAction {
+    fn start(&self, app: &AppHandle, binding_id: &str, shortcut_str: &str) {
+        self.start_with_press(app, binding_id, shortcut_str, None);
     }
 
     fn stop(&self, app: &AppHandle, binding_id: &str, shortcut_str: &str) {
@@ -16275,6 +16297,7 @@ pub(crate) fn start_note_recording(app: &AppHandle) -> Result<(), String> {
         None,
         false,
         false,
+        None,
     ) {
         let msg = "Could not start recording. Check your microphone and try again.".to_string();
         notes_manager.finish_with_error(None, msg.clone());
