@@ -9159,6 +9159,15 @@ mod transcription_post_process_tests {
     }
 
     #[test]
+    fn ai_replace_validates_the_filtered_text_before_applying_it() {
+        use super::checked_ai_replacement;
+        assert!(checked_ai_replacement(" \u{200B}\u{200C}\u{200D}\u{FEFF}\n".into(), true).is_err());
+        assert!(checked_ai_replacement("\n".into(), false).is_err());
+        assert_eq!(checked_ai_replacement(" a\u{200B}b ".into(), true).unwrap(), " ab ");
+        assert_eq!(checked_ai_replacement("a\u{200D}b".into(), false).unwrap(), "a\u{200D}b");
+    }
+
+    #[test]
     fn blank_transcription_is_detected() {
         assert!(is_blank_transcription(""));
         assert!(is_blank_transcription("   "));
@@ -10070,6 +10079,16 @@ fn build_extension_message(
     }
 }
 
+fn checked_ai_replacement(mut content: String, filter_zero_width: bool) -> Result<String, String> {
+    if filter_zero_width {
+        content.retain(|c| !matches!(c, '\u{200B}' | '\u{200C}' | '\u{200D}' | '\u{FEFF}'));
+    }
+    if content.trim().is_empty() {
+        return Err("LLM API response is empty".to_string());
+    }
+    Ok(content)
+}
+
 async fn ai_replace_with_llm(
     app: &AppHandle,
     settings: &AppSettings,
@@ -10163,19 +10182,7 @@ async fn ai_replace_with_llm(
     match llm_dispatch::complete(app, settings, request, &mut llm_dispatch::Collect).await {
         Ok(answer) if answer.truncated => Err("AI Replace stopped because the LLM response was truncated.".to_string()),
         Ok(llm_dispatch::Answer { content: Some(content), .. }) => {
-            if content.trim().is_empty() {
-                return Err("LLM API response is empty".to_string());
-            }
-            // Strip invisible Unicode characters that some LLMs may insert
-            let content = if settings.zero_width_filter_enabled {
-                content
-                    .replace('\u{200B}', "") // Zero-Width Space
-                    .replace('\u{200C}', "") // Zero-Width Non-Joiner
-                    .replace('\u{200D}', "") // Zero-Width Joiner
-                    .replace('\u{FEFF}', "") // Byte Order Mark / Zero-Width No-Break Space
-            } else {
-                content
-            };
+            let content = checked_ai_replacement(content, settings.zero_width_filter_enabled)?;
             debug!("AI replace LLM response length: {} chars", content.len());
             Ok(content)
         }
