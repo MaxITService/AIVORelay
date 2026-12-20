@@ -2771,14 +2771,10 @@ impl ModelManager {
     }
 
     pub async fn download_model(&self, model_id: &str) -> Result<()> {
-        let cancel_token = CancellationToken::new();
-        {
+        let cancel_token = {
             let mut tokens = self.cancellation_tokens.lock().unwrap();
-            if tokens.contains_key(model_id) {
-                anyhow::bail!("A download for this model is still running or stopping");
-            }
-            tokens.insert(model_id.to_string(), cancel_token.clone());
-        }
+            reserve_model_download(&mut tokens, model_id)?
+        };
         let _download_guard = ModelDownloadGuard { manager: self, model_id };
         let model_info = {
             let mut models = self.available_models.lock().unwrap();
@@ -3318,12 +3314,38 @@ impl ModelManager {
     }
 }
 
+fn reserve_model_download(
+    tokens: &mut HashMap<String, CancellationToken>,
+    model_id: &str,
+) -> Result<CancellationToken> {
+    if tokens.contains_key(model_id) {
+        anyhow::bail!("A download for this model is still running or stopping");
+    }
+    let cancel_token = CancellationToken::new();
+    tokens.insert(model_id.to_string(), cancel_token.clone());
+    Ok(cancel_token)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        effective_language, hf_source_url, model_hf_source, HfDownloadProgressState, ModelManager,
+        effective_language, hf_source_url, model_hf_source, reserve_model_download,
+        HfDownloadProgressState, ModelManager,
     };
     use std::collections::HashMap;
+
+    #[test]
+    fn cancelled_download_keeps_model_reserved_until_worker_releases_it() {
+        let mut tokens = HashMap::new();
+        let worker_token = reserve_model_download(&mut tokens, "model-a").unwrap();
+        worker_token.cancel();
+
+        let retry = reserve_model_download(&mut tokens, "model-a");
+        assert!(retry.is_err());
+
+        tokens.remove("model-a");
+        assert!(reserve_model_download(&mut tokens, "model-a").is_ok());
+    }
 
     #[test]
     fn recent_models_keep_newest_first_without_duplicates_and_stay_bounded() {

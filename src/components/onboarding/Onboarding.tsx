@@ -28,9 +28,16 @@ import { readModelLanguagePreference, saveModelLanguagePreference, suggestedMode
 import { languageIdentity } from "@handy-computer/models";
 import { recommendedModels } from "./modelRecommendations";
 import { isSlowLocalDictation } from "./practiceTiming";
+import { cancelModelDownloadAndWaitForWorker } from "./cancelModelDownload";
 
 type WelcomeVariant = "local" | "remote";
 type OnboardingMode = "permissions" | "select" | "local" | "welcome";
+type DownloadAttempt = {
+  dispatched: boolean;
+  finished: boolean;
+  cancelRequested: boolean;
+  completion: Promise<Awaited<ReturnType<typeof commands.downloadModel>>> | null;
+};
 
 const readActiveProfileId = async () => {
   const result = await commands.getAppSettings();
@@ -102,8 +109,9 @@ const Onboarding: React.FC<OnboardingProps> = ({
   const initialProgress = resolveOnboardingProgress(savedProgress, needsPermissions);
   const [availableModels, setAvailableModels] = useState<ModelInfo[]>([]);
   const [downloading, setDownloading] = useState(false);
+  const [cancelRequested, setCancelRequested] = useState(false);
   const [activationSkipped, setActivationSkipped] = useState(false);
-  const downloadAttempt = useRef<{ dispatched: boolean; finished: boolean } | null>(null);
+  const downloadAttempt = useRef<DownloadAttempt | null>(null);
   const [downloadingModelId, setDownloadingModelId] = useState<string | null>(
     null,
   );
@@ -241,9 +249,15 @@ const Onboarding: React.FC<OnboardingProps> = ({
       return;
     }
 
-    const attempt = { dispatched: false, finished: false };
+    const attempt: DownloadAttempt = {
+      dispatched: false,
+      finished: false,
+      cancelRequested: false,
+      completion: null,
+    };
     downloadAttempt.current = attempt;
     setDownloading(true);
+    setCancelRequested(false);
     setDownloadingModelId(model.id);
 
     // Start download in background, show welcome screen
@@ -254,7 +268,8 @@ const Onboarding: React.FC<OnboardingProps> = ({
       await beginModelDownloadActivationIntent(model.id);
       if (downloadAttempt.current !== attempt) return;
       attempt.dispatched = true;
-      const result = await commands.downloadModel(model.id);
+      attempt.completion = commands.downloadModel(model.id);
+      const result = await attempt.completion;
       if (downloadAttempt.current !== attempt) return;
       if (result.status === "error") throw result.error;
       // The worker has finished. Cancellation no longer applies during activation.
@@ -300,6 +315,7 @@ const Onboarding: React.FC<OnboardingProps> = ({
       if (downloadAttempt.current === attempt) {
         downloadAttempt.current = null;
         setDownloading(false);
+        setCancelRequested(false);
         setDownloadingModelId(null);
       }
     }
@@ -307,33 +323,40 @@ const Onboarding: React.FC<OnboardingProps> = ({
 
   const handleCancelDownload = async () => {
     const attempt = downloadAttempt.current;
-    if (!downloadingModelId || !attempt || attempt.finished) return;
+    if (!downloadingModelId || !attempt || attempt.finished || attempt.cancelRequested) return;
 
     if (!attempt.dispatched) {
       downloadAttempt.current = null;
       invalidateModelDownloadActivationIntent();
       setDownloading(false);
+      setCancelRequested(false);
       setDownloadingModelId(null);
       setSelectedModelId(null);
       setMode("local");
       return;
     }
 
+    attempt.cancelRequested = true;
+    setCancelRequested(true);
     try {
-      const result = await commands.cancelDownload(downloadingModelId);
+      await cancelModelDownloadAndWaitForWorker(
+        () => commands.cancelDownload(downloadingModelId),
+        attempt.completion ?? Promise.resolve(),
+      );
       if (downloadAttempt.current !== attempt || attempt.finished) return;
-      if (result.status === "error") throw result.error;
     } catch (err) {
-      if (downloadAttempt.current === attempt && !attempt.finished) setError(String(err));
+      if (downloadAttempt.current === attempt && !attempt.finished) {
+        attempt.cancelRequested = false;
+        setCancelRequested(false);
+        setError(String(err));
+      }
       return;
     }
 
-    downloadAttempt.current = null;
-    cancelModelDownloadActivationIntent(downloadingModelId);
-    setDownloading(false);
-    setDownloadingModelId(null);
-    setSelectedModelId(null);
-    setMode("local");
+    // The backend acknowledges cancellation before its worker has necessarily
+    // stopped using the partial file. Keep this attempt active until the
+    // original download command settles; its finally block releases the UI.
+    await attempt.completion?.then(() => undefined, () => undefined);
   };
 
   const getRecommendedBadge = (model: ModelInfo): boolean => {
@@ -489,6 +512,7 @@ const Onboarding: React.FC<OnboardingProps> = ({
                   <button
                     className="px-5 py-2 rounded-lg border border-[#4a4a4a] text-[#d0d0d0] text-sm hover:border-[#ff4d8d] hover:text-white transition-colors"
                     onClick={() => void handleCancelDownload()}
+                    disabled={cancelRequested}
                     type="button"
                   >
                     {t("common.cancel")}
