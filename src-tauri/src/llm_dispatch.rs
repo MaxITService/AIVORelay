@@ -165,7 +165,7 @@ pub(crate) fn validate_fallback_changes(s: &AppSettings, previous: Option<&serde
 
 fn may_retry(code: CliError, committed: bool, cancelled: bool) -> bool {
     use CliError::*;
-    !committed && !cancelled && matches!(code, NotFound | FoundNotRunnable | FoundNotSignedIn |
+    !committed && !cancelled && matches!(code, NotFound | FoundNotRunnable | ProfileUnavailable | FoundNotSignedIn |
         VersionTooOld | Timeout | RateLimited | QuotaExceeded | SpendLimit | RetryLimit | Empty | Protocol)
 }
 
@@ -423,7 +423,7 @@ mod tests {
         for error in [Disabled, Cancelled, Unsafe, ApiFailed] {
             assert!(!may_retry(error, false, false));
         }
-        for error in [NotFound, Timeout, Protocol, RateLimited, QuotaExceeded, SpendLimit, Empty, RetryLimit] {
+        for error in [NotFound, ProfileUnavailable, Timeout, Protocol, RateLimited, QuotaExceeded, SpendLimit, Empty, RetryLimit] {
             assert!(may_retry(error, false, false));
             assert!(!may_retry(error, true, false));
             assert!(!may_retry(error, false, true));
