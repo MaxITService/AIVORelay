@@ -964,6 +964,7 @@ fn confirmed_fallback<T>(
 
 /// Settings for the first Astra API route with a saved key: OpenAI, then
 /// OpenRouter. Nothing is looked up unless the fallback is `enabled`.
+#[cfg(test)]
 fn api_fallback_with(
     settings: &RemoteSttSettings,
     enabled: bool,
