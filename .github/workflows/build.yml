@@ -984,6 +984,10 @@ jobs:
                 exit 1
               }
             }
+            if (-not (Test-Path (Join-Path $stagingDir "ggml-vulkan.dll"))) {
+              Write-Error "Portable package is missing the ggml Vulkan backend module ggml-vulkan.dll"
+              exit 1
+            }
           }
 
           # Copy the resources directory
@@ -1074,6 +1078,9 @@ jobs:
             if (-not ($stagedDlls | Where-Object { $_.Name -like "*ggml*" })) {
               throw "Runtime staging is missing dynamic ggml backend modules"
             }
+            if (-not ($stagedDlls | Where-Object { $_.Name -ieq "ggml-vulkan.dll" })) {
+              throw "Runtime staging is missing the ggml Vulkan backend module ggml-vulkan.dll"
+            }
           }
 
           $installDir = Join-Path $env:RUNNER_TEMP "aivorelay-msi-runtime-audit"
@@ -1092,6 +1099,11 @@ jobs:
           foreach ($dll in $stagedDlls) {
             if (-not (Get-ChildItem $installDir -Filter $dll.Name -Recurse)) {
               throw "MSI package is missing staged runtime DLL $($dll.Name)"
+            }
+          }
+          if ("${{ inputs.target }}" -notlike "aarch64*") {
+            if (-not (Get-ChildItem $installDir -Filter "ggml-vulkan.dll" -Recurse)) {
+              throw "MSI package is missing the ggml Vulkan backend module ggml-vulkan.dll"
             }
           }
 
