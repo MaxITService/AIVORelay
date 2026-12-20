@@ -1989,13 +1989,15 @@ impl TranscriptionManager {
                     caps.languages.clone(),
                 );
                 let bound_device = model.bound_device();
+                let bound_device_uuid = model.bound_device_uuid().unwrap_or("none");
                 info!(
-                    "Loaded transcribe.cpp model '{}' (requested backend {:?}, requested device '{}', bound backend '{}', bound device '{}', supports_streaming={}, supports_translate={}, supports_language_detect={})",
+                    "Loaded transcribe.cpp model '{}' (requested backend {:?}, requested device '{}', bound backend '{}', bound device '{}' (uuid {}), supports_streaming={}, supports_translate={}, supports_language_detect={})",
                     model_id,
                     backend,
                     requested_device,
                     bound_backend,
                     bound_device,
+                    bound_device_uuid,
                     caps.supports_streaming,
                     caps.supports_translate,
                     caps.supports_language_detect
