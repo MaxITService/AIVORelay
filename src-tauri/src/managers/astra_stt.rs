@@ -660,7 +660,7 @@ async fn transcribe_codex_chain(
     remote: &RemoteSttSettings,
     initial_settings: &AppSettings,
     wav: &[u8],
-    effort: &str,
+    effort: &'static str,
     fast: bool,
     prompt: &str,
     deadline: Duration,
@@ -763,7 +763,7 @@ async fn transcribe_codex_chain(
                 attempted.pop();
                 continue;
             };
-            let origin = fallback_from.take().map(|from| (from.route, from.reason));
+            let origin = fallback_from.take();
             let result = transcribe_api(
                 client,
                 app,
