@@ -11,17 +11,23 @@
 
 .sst-page-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px 16px;
   margin-bottom: 16px;
 }
 
 .sst-page-title {
   display: flex;
+  flex: 1 1 240px;
   min-width: 0;
   align-items: flex-start;
   gap: 10px;
+}
+
+.sst-page-title > div {
+  min-width: 0;
 }
 
 .sst-page-title > svg {
@@ -244,6 +250,10 @@
   padding: 11px;
   border-left: 2px solid rgba(255, 91, 152, 0.65);
   background: rgba(255, 91, 152, 0.045);
+}
+
+.sst-hotkey-row > * {
+  min-width: 0;
 }
 
 .sst-status-chip,
@@ -695,6 +705,10 @@
   .sst-history-entry > header {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .sst-page-title {
+    flex: 0 1 auto;
   }
 
   .sst-tabs {

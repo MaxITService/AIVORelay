@@ -1756,14 +1756,14 @@ export default function SendSelectedTextSettings() {
       <header className="sst-page-header">
         <div className="sst-page-title">
           <Send size={22} />
-          <div>
+          <div className="min-w-0">
             <h1 id="settings-selected-text-presets" tabIndex={-1}>{t("sendSelectedText.title")}</h1>
             <p>
               {t("sendSelectedText.description")}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
           {tab === "presets" && (
             <NameSortControl
               direction={presetSortDirection}
@@ -1773,11 +1773,12 @@ export default function SendSelectedTextSettings() {
           )}
           <Button
             variant="primary"
+            className="shrink-0 whitespace-nowrap"
             disabled={creatingPreset}
             onClick={createPreset}
           >
-            <span className="flex items-center gap-2">
-              <Plus size={16} /> {t("sendSelectedText.actions.addPreset")}
+            <span className="flex items-center gap-2 whitespace-nowrap">
+              <Plus size={16} className="shrink-0" /> {t("sendSelectedText.actions.addPreset")}
             </span>
           </Button>
         </div>
