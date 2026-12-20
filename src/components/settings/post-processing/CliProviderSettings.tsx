@@ -53,7 +53,7 @@ const Editor = ({ kind, state, saved }: Props & { saved: CliOptions }) => {
       await refreshSettings();
     } catch { setFailed(true); } finally { setBusy(false); }
   };
-  return <fieldset disabled={busy} className="space-y-4 px-6 pb-4 text-sm">
+  return <fieldset disabled={busy} className="min-w-0 space-y-4 px-6 pb-4 text-sm">
     <strong>{c("experimental")}</strong>
     <div>{t("settings.postProcessing.api.model.title")}</div>
     <ModelSelect sortKey={"cli:" + kind} value={state.model} disabled={state.isModelUpdating}

@@ -72,13 +72,19 @@ export const CliStatusPanel = ({ kind, surface, path, draft, change, profile, fo
     return item;
   };
 
-  const picker = (value: string, paths: string[], update: (path: string) => void, label: string) =>
+  const profileCaption = (item: string) => {
+    const name = item.split(/[/\\]/).filter(Boolean).pop();
+    return name && name !== item ? `${name} · ${item}` : item;
+  };
+
+  const picker = (value: string, paths: string[], update: (path: string) => void,
+    label: string, automatic: string | null | undefined, describe = caption) =>
     <label className="block min-w-0">{label}
       <select className="mt-1 w-full rounded border border-mid-gray/40 bg-background p-2"
-        value={value} title={value || paths[0]} onChange={event => update(event.target.value)}>
-        <option value="">{t("auto")}{paths[0] && ` · ${caption(paths[0])}`}</option>
-        {value && !paths.includes(value) && <option value={value}>{value}</option>}
-        {paths.map(item => <option key={item} value={item}>{caption(item)}</option>)}
+        value={value} title={value || automatic || undefined} onChange={event => update(event.target.value)}>
+        <option value="">{t("auto")}{automatic && ` · ${describe(automatic)}`}</option>
+        {value && !paths.includes(value) && <option value={value}>{describe(value)}</option>}
+        {paths.map(item => <option key={item} value={item}>{describe(item)}</option>)}
       </select>
     </label>;
 
@@ -91,12 +97,14 @@ export const CliStatusPanel = ({ kind, surface, path, draft, change, profile, fo
   return <div className="space-y-2 text-sm">
     {kind === "antigravity" && <p>{t("userMessageOnly")}</p>}
     <SttDetails inline={surface !== "astra"} label={translate("settings.advanced.remoteStt.sections.cli")}>
-    {kind !== "antigravity" && picker(draft, choices[0], change, t("installation"))}
+    {kind !== "antigravity" && picker(draft, choices[0], change, t("installation"), choices[0][0])}
     <label className="block">{t("path")}
       <input className="mt-1 w-full rounded border border-mid-gray/40 bg-transparent p-2"
         placeholder={t("auto")} value={draft} onChange={event => change(event.target.value)} />
     </label>
-    {kind !== "antigravity" && picker(folder, choices[1], changeFolder, t("profile"))}
+    {/* A missing environment override can block Auto even when other folders exist. */}
+    {kind !== "antigravity" && picker(folder, choices[1], changeFolder,
+      t("profile"), profile ? null : report?.profile, profileCaption)}
     <div className="flex flex-wrap gap-4">
       <button type="button" className="underline" onClick={() => void browse(false)}>{t("browse")}</button>
       {kind !== "antigravity" && <button type="button" className="underline"
@@ -104,7 +112,7 @@ export const CliStatusPanel = ({ kind, surface, path, draft, change, profile, fo
       <button type="button" className="underline" disabled={checking || pending}
         onClick={() => void probe(true)}>{t("recheck")}</button>
     </div>
-      {surface === "astra" && !pending && details}
+      {surface === "astra" && !pending && <div className="select-text break-all">{details}</div>}
     </SttDetails>
     <div role="status" className="select-text break-all">
       {pending ? t("pending") : report?.reason === "profile_unavailable" ? t("profileUnavailable")
@@ -143,7 +151,7 @@ export const AstraCliSettings = () => {
       await refreshSettings();
     } catch { setFailed(true); } finally { setBusy(false); }
   };
-  return <fieldset disabled={busy} className="space-y-3">
+  return <fieldset disabled={busy} className="min-w-0 space-y-3">
     <CliStatusPanel kind="codex" surface="astra" path={path} draft={draft} change={setDraft}
       profile={profile} folder={folder} changeFolder={setFolder} />
     <button type="button" className="underline" disabled={draft.trim() === (path ?? "") && folder.trim() === (profile ?? "")} onClick={save}>{t("save")}</button>
