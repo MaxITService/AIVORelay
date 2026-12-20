@@ -1,4 +1,13 @@
+import { type as getOsType } from "@tauri-apps/plugin-os";
 import type { SettingsSearchEntry } from "../settingsSearchTypes";
+
+const cancelShortcutAvailable = (() => {
+  try {
+    return getOsType() !== "linux";
+  } catch {
+    return false;
+  }
+})();
 
 export const generalSearchEntries = [
   { id: "profile-buffer-live-until-stop", section: "general", anchor: "profile-output-default-buffer_live_output_until_stop", expandAnchor: "transcription-profile-default", fallbackAnchor: "profile-output-default", labelKey: "profileOutput.bufferLiveUntilStop", fallbackLabel: "Insert live text only after stopping, but process it right away", groupLabelKey: "profileOutput.title", groupFallbackLabel: "Text insertion and clipboard", keywords: ["live", "buffer", "defer", "deferred", "batch", "streaming", "cloud", "after stopping", "experimental", "живые модели", "буфер", "после остановки", "отложенная вставка", "экспериментально"] },
@@ -20,6 +29,7 @@ export const generalSearchEntries = [
   { id: "microphone", section: "general", labelKey: "settingsSearch.items.microphone", fallbackLabel: "Microphone and dictation shortcut", groupLabelKey: "settingsSearch.groups.audioAndShortcuts", groupFallbackLabel: "Audio & shortcuts", keywords: ["mic", "input device", "shortcut", "hotkey", "microphone", "микрофон", "шорткат"] },
   { id: "profiles", section: "general", labelKey: "settingsSearch.items.profiles", fallbackLabel: "Transcription profiles", groupLabelKey: "settingsSearch.groups.profiles", groupFallbackLabel: "Profiles", keywords: ["profile", "model override", "dictation", "профиль", "диктовка"] },
   { id: "active-profile-shortcut", section: "general", anchor: "shortcut-transcribe", labelKey: "settings.transcriptionProfiles.transcribeActiveProfile", fallbackLabel: "Transcribe with Active Profile", groupLabelKey: "settingsSearch.groups.shortcuts", groupFallbackLabel: "Shortcuts", keywords: ["dictation shortcut", "active profile hotkey", "transcribe", "диктовка", "активный профиль", "горячая клавиша"] },
+  { id: "cancel-shortcut", section: "general", anchor: "shortcut-cancel", labelKey: "settings.general.shortcut.bindings.cancel.name", fallbackLabel: "Cancel", groupLabelKey: "settingsSearch.groups.shortcuts", groupFallbackLabel: "Shortcuts", isAvailable: () => cancelShortcutAvailable, keywords: ["cancel recording", "cancel processing", "cancel shortcut", "cancel hotkey", "escape", "отмена записи", "отмена обработки", "горячая клавиша отмены"] },
   { id: "cycle-profile-shortcut", section: "general", anchor: "shortcut-cycle_profile", labelKey: "settings.transcriptionProfiles.cycleActiveProfilesShort", fallbackLabel: "Global shortcut to cycle through active profiles", groupLabelKey: "settingsSearch.groups.shortcuts", groupFallbackLabel: "Shortcuts", keywords: ["cycle profile", "switch profile", "profile shortcut", "переключить профиль", "цикл профилей", "горячая клавиша"] },
   { id: "default-profile", section: "general", anchor: "transcription-profile-default", labelKey: "settings.transcriptionProfiles.defaultProfile", fallbackLabel: "Default (Global)", groupLabelKey: "settingsSearch.groups.profiles", groupFallbackLabel: "Profiles", keywords: ["default profile", "global profile", "language", "model", "профиль по умолчанию", "глобальный профиль"] },
   { id: "microphone-device", section: "general", anchor: "settings-microphone-device", labelKey: "settings.sound.microphone.title", fallbackLabel: "Microphone", groupLabelKey: "settings.sound.title", groupFallbackLabel: "Sound", keywords: ["input device","recording device","audio input","mic","микрофон","устройство ввода"] },

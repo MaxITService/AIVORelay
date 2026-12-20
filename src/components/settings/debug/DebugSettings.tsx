@@ -21,7 +21,6 @@ import { AirPodsMode } from "./AirPodsMode";
 import { RecordingBuffer } from "./RecordingBuffer";
 import { DictationQuickTapThreshold } from "./DictationQuickTapThreshold";
 import { ClamshellMicrophoneSelector } from "../ClamshellMicrophoneSelector";
-import { HandyShortcut } from "../HandyShortcut";
 import { UpdateChecksToggle } from "../UpdateChecksToggle";
 import { ToggleSwitch } from "../../ui/ToggleSwitch";
 import { ConfirmationModal } from "../../ui/ConfirmationModal";
@@ -36,7 +35,6 @@ import {
 export const DebugSettings: React.FC = () => {
   const { t } = useTranslation();
   const {
-    getSetting,
     updateSetting,
     isUpdating,
     settings,
@@ -45,7 +43,6 @@ export const DebugSettings: React.FC = () => {
   } = useSettings();
   const [cliOptIn, setCliOptIn] = useState(false);
   useEffect(() => { void requiresOptIn().then(setCliOptIn).catch(() => {}); }, []);
-  const pushToTalk = getSetting("push_to_talk");
   const isLinux = type() === "linux";
   const isWindows = type() === "windows";
 
@@ -158,14 +155,6 @@ export const DebugSettings: React.FC = () => {
         <ClamshellMicrophoneSelector descriptionMode="tooltip" grouped={true} />
         <RecordingBuffer descriptionMode="tooltip" grouped={true} />
         <DictationQuickTapThreshold />
-        {/* Cancel shortcut is disabled on Linux due to instability with dynamic shortcut registration */}
-        {!isLinux && (
-          <HandyShortcut
-            shortcutId="cancel"
-            grouped={true}
-            disabled={pushToTalk}
-          />
-        )}
       </SettingsGroup>
 
       {/* Beta Features Section */}
