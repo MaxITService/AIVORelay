@@ -550,7 +550,7 @@
       },
       "updateChecks": {
         "label": "アップデートを確認",
-        "description": "AivoRelayの新しいバージョンを自動的にチェック",
+        "description": "AivoRelay はメインウィンドウの読み込み時（通常は起動時）と、この設定をオンにしたときに更新を確認します。定期的な確認は行いません。",
         "lockedDescription": "システム設定により無効化されています (AIVORELAY_DISABLE_UPDATER)"
       },
       "soundTheme": {

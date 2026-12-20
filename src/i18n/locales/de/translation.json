@@ -556,7 +556,7 @@
       },
       "updateChecks": {
         "label": "Nach Updates suchen",
-        "description": "Automatisch nach neuen Versionen von AivoRelay suchen",
+        "description": "AivoRelay sucht beim Laden des Hauptfensters (meist beim Start) und beim Aktivieren dieser Option nach Updates. Es gibt keine regelmäßigen Prüfungen.",
         "lockedDescription": "Durch Systemkonfiguration deaktiviert (AIVORELAY_DISABLE_UPDATER)"
       },
       "soundTheme": {

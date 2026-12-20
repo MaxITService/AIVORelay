@@ -550,7 +550,7 @@
       },
       "updateChecks": {
         "label": "Sprawdzaj aktualizacje",
-        "description": "Automatycznie sprawdzaj nowe wersje AivoRelay",
+        "description": "AivoRelay sprawdza dostępność aktualizacji po załadowaniu głównego okna (zwykle przy uruchomieniu) oraz po włączeniu tej opcji. Nie sprawdza ich cyklicznie.",
         "lockedDescription": "Wyłączone przez konfigurację systemową (AIVORELAY_DISABLE_UPDATER)"
       },
       "soundTheme": {

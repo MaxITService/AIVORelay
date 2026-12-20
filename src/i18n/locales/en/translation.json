@@ -5160,7 +5160,7 @@
       },
       "updateChecks": {
         "label": "Check for Updates",
-        "description": "Automatically check for new versions of AivoRelay",
+        "description": "AivoRelay checks for updates when the main window loads (usually at startup) and when you turn this on. There are no periodic checks.",
         "lockedDescription": "Self-updates are disabled for this edition or by system configuration."
       },
       "soundTheme": {

@@ -550,7 +550,7 @@
       },
       "updateChecks": {
         "label": "Buscar Actualizaciones",
-        "description": "Buscar automáticamente nuevas versiones de AivoRelay",
+        "description": "AivoRelay busca actualizaciones cuando se carga la ventana principal (normalmente al iniciar la aplicación) y cuando activas esta opción. No hay comprobaciones periódicas.",
         "lockedDescription": "Deshabilitado por la configuración del sistema (AIVORELAY_DISABLE_UPDATER)"
       },
       "soundTheme": {

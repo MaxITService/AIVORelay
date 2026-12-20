@@ -551,7 +551,7 @@
       },
       "updateChecks": {
         "label": "Kiểm tra cập nhật",
-        "description": "Tự động kiểm tra phiên bản mới của AivoRelay",
+        "description": "AivoRelay kiểm tra bản cập nhật khi cửa sổ chính được tải (thường là lúc khởi động) và khi bạn bật tùy chọn này. Ứng dụng không kiểm tra định kỳ.",
         "lockedDescription": "Đã bị vô hiệu hóa bởi cấu hình hệ thống (AIVORELAY_DISABLE_UPDATER)"
       },
       "soundTheme": {

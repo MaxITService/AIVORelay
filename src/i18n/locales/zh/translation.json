@@ -4979,7 +4979,7 @@
       },
       "updateChecks": {
         "label": "检查更新",
-        "description": "自动检查 AivoRelay 的新版本",
+        "description": "AivoRelay 会在主窗口加载时（通常为启动时）和开启此选项时检查更新，不会定期检查。",
         "lockedDescription": "此版本或系统配置已禁用自动更新。"
       },
       "soundTheme": {

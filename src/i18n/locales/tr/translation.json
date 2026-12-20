@@ -570,7 +570,7 @@
       },
       "updateChecks": {
         "label": "Güncellemeleri Kontrol Et",
-        "description": "AivoRelay için yeni sürümleri otomatik olarak kontrol eder",
+        "description": "AivoRelay, ana pencere yüklendiğinde (genellikle başlangıçta) ve bu ayarı açtığınızda güncellemeleri denetler. Düzenli aralıklarla denetim yapılmaz.",
         "lockedDescription": "Sistem yapılandırması tarafından devre dışı bırakıldı (AIVORELAY_DISABLE_UPDATER)"
       },
       "soundTheme": {

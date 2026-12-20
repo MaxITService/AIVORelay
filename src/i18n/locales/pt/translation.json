@@ -550,7 +550,7 @@
       },
       "updateChecks": {
         "label": "Verificar Atualizações",
-        "description": "Verificar automaticamente novas versões do AivoRelay",
+        "description": "O AivoRelay procura atualizações quando a janela principal é carregada (geralmente ao iniciar) e quando você ativa esta opção. Não há verificações periódicas.",
         "lockedDescription": "Desativado pela configuração do sistema (AIVORELAY_DISABLE_UPDATER)"
       },
       "soundTheme": {

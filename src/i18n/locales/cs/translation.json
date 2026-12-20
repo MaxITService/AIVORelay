@@ -550,7 +550,7 @@
       },
       "updateChecks": {
         "label": "Kontrolovat aktualizace",
-        "description": "Automaticky kontrolovat nové verze AivoRelay",
+        "description": "AivoRelay kontroluje aktualizace při načtení hlavního okna (obvykle při spuštění) a při zapnutí této možnosti. Pravidelné kontroly neprobíhají.",
         "lockedDescription": "Zakázáno systémovou konfigurací (AIVORELAY_DISABLE_UPDATER)"
       },
       "soundTheme": {
