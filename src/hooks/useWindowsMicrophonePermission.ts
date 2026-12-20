@@ -42,6 +42,7 @@ export const useWindowsMicrophonePermission = () => {
       const status = await commands.getWindowsMicrophonePermissionStatus();
       const granted = !status.supported || status.overall_access !== "denied";
 
+      if (granted) setOpenError(null);
       setPermissionState((current) =>
         granted ? "granted" : current === "waiting" ? "waiting" : "needed",
       );
@@ -51,8 +52,9 @@ export const useWindowsMicrophonePermission = () => {
         "Failed to check Windows microphone permissions:",
         checkError,
       );
-      setPermissionState("granted");
-      return true;
+      // Allow startup to continue, but never dismiss a known denial on a failed recheck.
+      setPermissionState((current) => current === "checking" ? "granted" : current);
+      return false;
     }
   }, [isWindows]);
 
@@ -71,7 +73,7 @@ export const useWindowsMicrophonePermission = () => {
     try {
       const result = await commands.openMicrophonePrivacySettings();
       if (result.status === "error") throw result.error;
-      setPermissionState("waiting");
+      setPermissionState((current) => current === "granted" ? current : "waiting");
     } catch (error) {
       console.error(
         "Failed to open Windows microphone privacy settings:",

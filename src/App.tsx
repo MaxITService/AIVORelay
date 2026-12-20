@@ -396,14 +396,14 @@ function App() {
             description: t("errors.microphonePermissionDenied"),
             action: {
               label: t("onboarding.permissions.openSettings"),
-              onClick: () => {
-                commands.openMicrophonePrivacySettings().then((result) => {
-                  if (result.status === "error") {
-                    toast.error(
-                      t("onboarding.permissions.errors.openSettingsFailed"),
-                    );
-                  }
-                });
+              onClick: async () => {
+                try {
+                  const result = await commands.openMicrophonePrivacySettings();
+                  if (result.status === "error") throw result.error;
+                } catch (error) {
+                  console.error("Failed to open microphone privacy settings:", error);
+                  toast.error(t("onboarding.permissions.errors.openSettingsFailed"));
+                }
               },
             },
           });
