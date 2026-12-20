@@ -5850,6 +5850,9 @@ fn start_local_preview_auto_flush(app: &AppHandle, binding_id: String, interval:
         };
         runtime.next_generation = runtime.next_generation.saturating_add(1);
         let generation = runtime.next_generation;
+        runtime.sliding_lm_in_flight.remove(&binding_id);
+        runtime.sliding_lm_dirty.remove(&binding_id);
+        runtime.sliding_lm_states.remove(&binding_id);
         runtime
             .active_generations
             .insert(binding_id.clone(), generation);
@@ -6553,6 +6556,7 @@ fn active_local_preview_auto_flush_generation(binding_id: &str) -> Option<u64> {
 
 fn update_sliding_lm_window_state(
     binding_id: &str,
+    generation: u64,
     current_preview: &str,
     editable_tail_words: u16,
 ) -> Option<SlidingLmWindowState> {
@@ -6562,6 +6566,9 @@ fn update_sliding_lm_window_state(
     }
 
     if let Ok(mut runtime) = LOCAL_PREVIEW_AUTO_FLUSH.lock() {
+        if runtime.active_generations.get(binding_id) != Some(&generation) {
+            return None;
+        }
         runtime
             .sliding_lm_states
             .insert(binding_id.to_string(), state.clone());
@@ -6569,10 +6576,13 @@ fn update_sliding_lm_window_state(
     Some(state)
 }
 
-fn try_mark_sliding_lm_in_flight(binding_id: &str) -> bool {
+fn try_mark_sliding_lm_in_flight(binding_id: &str, generation: u64) -> bool {
     LOCAL_PREVIEW_AUTO_FLUSH
         .lock()
         .map(|mut runtime| {
+            if runtime.active_generations.get(binding_id) != Some(&generation) {
+                return false;
+            }
             if runtime.sliding_lm_in_flight.contains(binding_id) {
                 runtime.sliding_lm_dirty.insert(binding_id.to_string());
                 false
@@ -6585,19 +6595,13 @@ fn try_mark_sliding_lm_in_flight(binding_id: &str) -> bool {
         .unwrap_or(false)
 }
 
-fn finish_sliding_lm_request(binding_id: &str) -> bool {
-    LOCAL_PREVIEW_AUTO_FLUSH
-        .lock()
-        .map(|mut runtime| {
-            runtime.sliding_lm_in_flight.remove(binding_id);
-            runtime.sliding_lm_dirty.remove(binding_id)
-        })
-        .unwrap_or(false)
-}
-
-fn mark_sliding_lm_dirty(binding_id: &str) {
-    if let Ok(mut runtime) = LOCAL_PREVIEW_AUTO_FLUSH.lock() {
-        runtime.sliding_lm_dirty.insert(binding_id.to_string());
+impl LocalPreviewAutoFlushRuntime {
+    fn finish_sliding_lm_request(&mut self, binding_id: &str, generation: u64) -> bool {
+        if self.active_generations.get(binding_id) != Some(&generation) {
+            return false;
+        }
+        self.sliding_lm_in_flight.remove(binding_id);
+        self.sliding_lm_dirty.remove(binding_id)
     }
 }
 
@@ -6652,13 +6656,14 @@ fn maybe_schedule_sliding_lm_window(
     };
     let Some(state) = update_sliding_lm_window_state(
         &binding_id,
+        generation,
         &current_preview,
         settings.soniox_live_preview_sliding_lm_window_tail_words,
     ) else {
         return;
     };
 
-    if !try_mark_sliding_lm_in_flight(&binding_id) {
+    if !try_mark_sliding_lm_in_flight(&binding_id, generation) {
         return;
     }
 
@@ -6692,7 +6697,10 @@ fn maybe_schedule_dirty_sliding_lm_window(app: AppHandle, binding_id: String, ge
     let Some(state) = state else {
         return;
     };
-    if !try_mark_sliding_lm_in_flight(&binding_id) {
+    if crate::managers::preview_output_mode::recording_prefix_text() != state.current_preview {
+        return;
+    }
+    if !try_mark_sliding_lm_in_flight(&binding_id, generation) {
         return;
     }
 
@@ -6716,7 +6724,9 @@ fn spawn_sliding_lm_request(app: AppHandle, request: SlidingLmRequest) {
         if let Err(err) = run_sliding_lm_request(app.clone(), request).await {
             debug!("Sliding LM Window pass skipped/failed: {}", err);
         }
-        let dirty = finish_sliding_lm_request(&binding_id);
+        let dirty = LOCAL_PREVIEW_AUTO_FLUSH.lock()
+            .map(|mut runtime| runtime.finish_sliding_lm_request(&binding_id, generation))
+            .unwrap_or(false);
         if dirty {
             maybe_schedule_dirty_sliding_lm_window(app, binding_id, generation);
         }
@@ -6825,7 +6835,8 @@ fn apply_sliding_lm_result(app: &AppHandle, request: &SlidingLmRequest, correcte
     } else if let Some(suffix) = current_preview.strip_prefix(&request.current_preview) {
         suffix
     } else {
-        mark_sliding_lm_dirty(&request.binding_id);
+        // Clear or a manual edit invalidates this snapshot. Only an actual
+        // newer flush marks it dirty, otherwise we'd resubmit it forever.
         return;
     };
 
@@ -6848,6 +6859,7 @@ fn apply_sliding_lm_result(app: &AppHandle, request: &SlidingLmRequest, correcte
     );
     let _ = update_sliding_lm_window_state(
         &request.binding_id,
+        request.generation,
         &final_text,
         request
             .settings
@@ -6969,6 +6981,19 @@ mod local_preview_text_tests {
             filter_local_preview_flush_text("", "Thanks for watching."),
             ""
         );
+    }
+
+    #[test]
+    fn stale_sliding_lm_completion_leaves_new_recording_and_queued_work_intact() {
+        let mut runtime = LocalPreviewAutoFlushRuntime::default();
+        runtime.active_generations.insert("dictate".into(), 2);
+        runtime.sliding_lm_in_flight.insert("dictate".into());
+        runtime.sliding_lm_dirty.insert("dictate".into());
+        assert!(!runtime.finish_sliding_lm_request("dictate", 1));
+        assert!(runtime.sliding_lm_in_flight.contains("dictate"));
+        assert!(runtime.finish_sliding_lm_request("dictate", 2));
+        assert!(!runtime.sliding_lm_in_flight.contains("dictate"));
+        assert!(!runtime.finish_sliding_lm_request("dictate", 2));
     }
 
     #[test]
