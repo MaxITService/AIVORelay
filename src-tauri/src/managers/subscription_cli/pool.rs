@@ -570,6 +570,7 @@ pub(super) fn invalidate_path(kind: CliKind) {
         p.refill_failed = false;
         (p.retire(), std::mem::take(&mut p.pending))
     }));
+    AVAILABLE.notify_waiters();
     reconcile(kind, None);
 }
 
@@ -828,14 +829,29 @@ pub(super) fn cancel_kind(kind: CliKind, owner: Owner) {
 pub(crate) async fn acquire(
     key: Option<WarmKey>, spec: SessionSpec, reason: StartReason, cancel: CancellationToken,
 ) -> Result<Lease> {
+    let (kind, generation) = (spec.kind, spec.exe_generation);
     tokio::select! {
         biased;
-        _ = cancel.cancelled() => bail!("Codex request cancelled"),
+        _ = cancel.cancelled() => Err(super::codex::TextError(super::catalog::CliError::Cancelled).into()),
         result = checkout(key, spec, reason) => {
-            let lease = result?;
-            state(lease.reservation.kind, |p| p.phase(lease.reservation.id, ActivityState::Busy));
-            Ok(lease)
+            state(kind, |p| {
+                p.ensure_current(generation)?;
+                if let Ok(lease) = &result {
+                    p.phase(lease.reservation.id, ActivityState::Busy);
+                }
+                Ok::<_, super::codex::TextError>(())
+            })?;
+            result
         },
+    }
+}
+
+impl Pool {
+    fn ensure_current(&self, generation: u64) -> Result<(), super::codex::TextError> {
+        if self.shut_down || self.exe_generation != generation {
+            return Err(super::codex::TextError(super::catalog::CliError::Cancelled));
+        }
+        Ok(())
     }
 }
 
@@ -871,10 +887,8 @@ async fn checkout(key: Option<WarmKey>, spec: SessionSpec, reason: StartReason) 
         }
         let notified = AVAILABLE.notified();
         let slot = state(kind, |p| {
-            if p.shut_down || spec.exe_generation != p.exe_generation {
-                bail!("Codex configuration changed or app is closing");
-            }
-            Ok((!p.busy(owner)).then(|| p.reserve(kind, reason.take().unwrap())))
+            p.ensure_current(spec.exe_generation)?;
+            Ok::<_, super::codex::TextError>((!p.busy(owner)).then(|| p.reserve(kind, reason.take().unwrap())))
         })?;
         if let Some((reservation, source)) = slot {
             return prepare(reservation, source, spec).await;
@@ -1237,6 +1251,15 @@ mod tests {
         recycle(first).await;
         let other = acquire(Some(text_key(42)), preview, reason(PostProcess), CancellationToken::new()).await.unwrap();
         assert_eq!(other.reservation.id, id);
+        // A waiter must not wait for the old profile's turn to finish, or
+        // turn a profile switch into a retryable protocol error.
+        let waiting = acquire(None, spec("stale"), reason(PostProcess), CancellationToken::new());
+        tokio::pin!(waiting);
+        assert!(tokio::time::timeout(Duration::from_millis(5), &mut waiting).await.is_err());
+        invalidate_path(KIND);
+        let error = tokio::time::timeout(Duration::from_secs(1), &mut waiting).await.unwrap().err().unwrap();
+        assert_eq!(error.downcast_ref::<super::super::codex::TextError>().unwrap().0,
+            super::super::catalog::CliError::Cancelled);
         state(KIND, |p| p.shut_down = true);
         recycle(other).await;
         begin(key(Astra), spec("late"), reason(Astra));
