@@ -107,6 +107,8 @@ For formatting only, prefer `rustfmt <touched files>` when a full Cargo command 
 - If a short target dir itself appears corrupted, ask before deleting build cache directories.
 - `FTK1011` with `The file exists` under `%LOCALAPPDATA%\tcs` can also be a junction-path FileTracker failure, not cache corruption. Confirmed locally: the same native target fails with tracking logs addressed through the junction and succeeds through the real path. For this signature, a process-local `$env:TrackFileAccess = 'false'` allows `test-local.ps1 -LibOnly` to compile and run tests without changing compiler settings. Restore the previous environment value afterward. This disables MSBuild file-access tracking for that invocation; do not persist it globally or use a shared `TLogLocation` across projects. Keep all process and running-app guards enabled.
 - A successful `npm run typecheck` does not prove Rust command bindings are regenerated; it only proves the current checked-in `src/bindings.ts` is type-compatible.
+- `CVTRES : fatal error CVT1101` / `LINK : fatal error LNK1123` on Windows MSVC can be caused by stale `%TEMP%\bunx-*` caches when running `bun x tauri dev`. Always invoke Tauri dev via `bun run tauri dev` (project-local binary), never `bun x tauri dev`.
+- Blank dev window with a missing `chunk-*.js` error after clearing `node_modules/.vite`: clear the WebView2 disk cache at `%LOCALAPPDATA%\fi.maxits.aivorelay\EBWebView\Default\Cache` (do not delete user settings/DB files) so WebView2 stops serving stale immutable Vite dep URLs.
 
 ## Output Markers
 

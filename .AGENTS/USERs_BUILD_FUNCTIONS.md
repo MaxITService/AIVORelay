@@ -37,30 +37,6 @@ function Ensure-AivoRelayVulkanDll {
   Copy-Item -LiteralPath $copySource -Destination $targetDll -Force
 }
 
-# Checks that WebView2 can bind the requested loopback CDP port.
-function Assert-AivoRelayTcpPortAvailable {
-  [CmdletBinding()]
-  param(
-    [Parameter(Mandatory)]
-    [ValidateRange(1, 65535)]
-    [int]$Port
-  )
-
-  $listener = [System.Net.Sockets.TcpListener]::new(
-    [System.Net.IPAddress]::Loopback,
-    $Port
-  )
-  try {
-    $listener.Start()
-  }
-  catch {
-    throw "Playwright CDP port $Port is already in use. Close the stale AivoRelay instance or choose -PlaywrightPort <port>."
-  }
-  finally {
-    $listener.Stop()
-  }
-}
-
 # Checks for an existing session only with -NoSwitch; never prompts or stops it.
 function Confirm-AivoRelayDevLaunch {
   [CmdletBinding()]
@@ -127,7 +103,6 @@ function Dev-AivoRelay {
     $env:CARGO_TARGET_DIR = $cargoTargetDir
 
     if ($EnablePlaywright) {
-      Assert-AivoRelayTcpPortAvailable -Port $PlaywrightPort
       $env:PLAYWRIGHT_TAURI_REMOTE_DEBUGGING_PORT = $PlaywrightPort.ToString()
       Write-Host "Playwright CDP enabled on port $PlaywrightPort." -ForegroundColor Cyan
       Write-Host "Verify from another shell: Test-AivoRelayPlaywright -PlaywrightPort $PlaywrightPort" -ForegroundColor DarkGray
@@ -136,7 +111,7 @@ function Dev-AivoRelay {
     Push-Location -LiteralPath $target
     $locationPushed = $true
     Write-Host "Using CARGO_TARGET_DIR=$cargoTargetDir for AIVORelay dev." -ForegroundColor DarkGray
-    Write-Host "Starting 'bun x tauri dev' in $target" -ForegroundColor Green
+    Write-Host "Starting 'bun run tauri dev' in $target" -ForegroundColor Green
 
     $sessionScript = Join-Path $target 'scripts\aivorelay-dev-session.ps1'
     . $sessionScript
@@ -295,7 +270,7 @@ debug = false
     Write-Host "Fast dev config enabled:" -ForegroundColor Cyan
     Write-Host "  linker = lld-link.exe" -ForegroundColor DarkGray
     Write-Host "  profile.dev.debug = limited" -ForegroundColor DarkGray
-    Write-Host "  profile.dev.package.\"*\".debug = false" -ForegroundColor DarkGray
+    Write-Host "  profile.dev.package.`"*`".debug = false" -ForegroundColor DarkGray
 
     Dev-AivoRelay -EnablePlaywright:$EnablePlaywright -PlaywrightPort $PlaywrightPort -NoSwitch:$NoSwitch
   }
@@ -352,7 +327,7 @@ Behavior notes:
 - the checked-in `scripts/aivorelay-dev-session.ps1` and `scripts/run-aivorelay-dev-app.ps1` supply the same switching behavior for regular, Fast, and Playwright dev launchers
 - with `-NoSwitch`, Fast mode rejects an existing session before changing `.cargo/config.toml`
 - the checked-in `scripts/confirm-aivorelay-dev-launch.ps1` supplies the same preflight for both profile functions and `start-playwright-tauri-dev.ps1`
-- when enabled, the same visible `bun x tauri dev` instance exposes WebView2 CDP on the selected port
+- when enabled, the same visible `bun run tauri dev` instance exposes WebView2 CDP on the selected port
 - the launcher rejects an already occupied CDP port before starting a long build
 - the previous `PLAYWRIGHT_TAURI_REMOTE_DEBUGGING_PORT` environment value is restored after the dev session exits
 - the previous `CARGO_TARGET_DIR` value is restored after the dev session exits
