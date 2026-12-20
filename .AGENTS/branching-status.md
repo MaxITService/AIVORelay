@@ -6,7 +6,9 @@ Before starting a new `main` -> branch sync, verify the target branch directly w
 
 ## release/microsoft-store
 
-Last synced commit from `main` is `48cfd3cd2` — chore: bump version to 1.0.63.
+Last synced commit from `main` is `556441ac1` — chore: bump version to 1.0.64.
+
+Current alignment (2026-12-20): main 556441ac1 maps to Store 4ece21850. Shared sources match. Store packaging retained. Release builds pending.
 
 Current alignment (2026-12-18): main 48cfd3cd2 maps to Store b44b53647. Shared application sources match. Store packaging retained. Release builds pending.
 Current alignment (2026-12-16): main d9464a932 (chore: bump version to 1.0.62) maps to Store f181e8e80. Picks: Astra 19.5-minute limit and Codex-to-API fallback (b208e917b), CLI-SPEECH-TO-TEXT.md brought to main state (f2de8a5b0), 1.0.62 bump (release-notes/main.md excluded). Application source identical to main. No Store-side build or tests.
