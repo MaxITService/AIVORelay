@@ -1384,6 +1384,7 @@ pub fn run(cli_args: CliArgs) {
             collect_commands![
         shortcut::change_binding,
         shortcut::reset_binding,
+        shortcut::change_allow_shared_profile_shortcuts,
         shortcut::change_ptt_setting,
         shortcut::change_auto_shortcut_activation_setting,
         shortcut::change_preview_output_only_enabled_setting,

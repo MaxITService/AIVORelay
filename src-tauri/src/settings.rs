@@ -4086,6 +4086,8 @@ pub struct AppSettings {
     #[serde(default)]
     pub auto_shortcut_activation: bool,
     #[serde(default)]
+    pub allow_shared_profile_shortcuts: bool,
+    #[serde(default)]
     pub preview_output_only_enabled: bool,
     pub audio_feedback: bool,
     #[serde(default)]
@@ -6868,6 +6870,7 @@ pub fn get_default_settings() -> AppSettings {
         bindings,
         push_to_talk: true,
         auto_shortcut_activation: false,
+        allow_shared_profile_shortcuts: false,
         preview_output_only_enabled: false,
         audio_feedback: false,
         result_ready_audio_feedback: false,

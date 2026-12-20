@@ -62,6 +62,7 @@ pub fn update_send_selected_text_preset(
             build_send_selected_text_binding(&preset.id, &previous_preset.name, String::new())
         });
 
+    crate::shortcut::validate_assignment(&settings, &binding_id)?;
     if !previous_binding.current_binding.trim().is_empty() {
         let _ = crate::shortcut::unregister_shortcut(&app, previous_binding.clone());
     }

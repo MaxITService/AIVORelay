@@ -471,6 +471,13 @@ impl CoordinatorState {
         None
     }
 
+    pub(super) fn discard_queued_bindings(&mut self, affected: &[String]) {
+        if self.pending_press.as_ref().is_some_and(|p| affected.contains(&p.binding_id)) {
+            self.pending_press = None;
+            self.pending_release = None;
+        }
+    }
+
     pub(super) fn on_cancel(&mut self, recording_was_active: bool) {
         self.pending_release = None;
         // An explicit cancel abandons any remembered start too — the user

@@ -507,7 +507,7 @@ pub fn start_handy_keys_recording(app: AppHandle, binding_id: String) -> Result<
 
     // Suspend every registered shortcut so an existing action cannot fire or
     // swallow keys while the HandyKeys recorder captures the new combination.
-    crate::shortcut::suspend_all_shortcuts(&app);
+    crate::shortcut::suspend_all_shortcuts(&app)?;
     let result = state.start_recording(&app);
     if result.is_err() {
         crate::shortcut::resume_all_shortcuts(&app);
