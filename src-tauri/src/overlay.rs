@@ -118,6 +118,8 @@ struct OverlayStatePayload {
     recording_session_id: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     active_app: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    shared_profile: Option<String>,
 }
 
 #[derive(Serialize, Clone)]
@@ -373,6 +375,7 @@ fn build_overlay_state_payload(
         decapitalize_armed: indicator.armed,
         recording_session_id: None,
         active_app,
+        shared_profile: None,
     }
 }
 
@@ -2570,6 +2573,7 @@ pub(crate) fn show_pending_recording_overlay(app: &AppHandle) -> Option<PendingR
 /// Shows the recording overlay window after applying the latest layout/state.
 pub fn show_recording_overlay(
     app_handle: &AppHandle,
+    shared_profile: Option<String>,
     recording_session_id: u64,
     captured_active_app: Option<&crate::active_app::ActiveAppContext>,
     allow_active_app_lookup: bool,
@@ -2589,6 +2593,7 @@ pub fn show_recording_overlay(
         captured_active_app,
         allow_active_app_lookup,
     );
+    payload.shared_profile = shared_profile;
     payload.recording_session_id = Some(recording_session_id);
     present_recording_overlay(app_handle, overlay_generation, payload);
 }

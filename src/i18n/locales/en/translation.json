@@ -8,6 +8,15 @@
     "description": "How long a press must last to count as a hold in Auto mode or when two profiles share a shortcut. Range 50–1000 ms, default 300 ms."
   },
   "sharedShortcut": {
+    "showProfile": "Show the profile on the recording overlay",
+    "showProfileHelp": "Only for a shared shortcut. The profile name appears once AivoRelay recognizes a tap or hold.",
+    "sharingOff": "Enable shortcut sharing in Debug.",
+    "autoOn": "Turn off Auto for both profiles.",
+    "turnOff": "Turn off Push to Talk for the new profile to use it on tap.",
+    "turnOn": "Turn on Push to Talk for the new profile to use it on hold.",
+    "exclusive": "This action requires its own shortcut.",
+    "different": "Use the exact same key combination to share it.",
+    "multiple": "This shortcut overlaps multiple assignments. Choose another shortcut.",
     "occupied": "This shortcut is already assigned to “{{owner}}”.",
     "checking": "Checking shortcut…",
     "title": "Allow different profiles for tap and hold",
@@ -3005,9 +3014,9 @@
         "sectionTitle": "I want to have a different profile for different applications.",
         "clickIfYes": "click if yes",
         "enabledStatus": "enabled",
-        "sectionHelp": "Turn this on, then open any profile above: it gets a new blue box, “Automatically use this profile in applications”, where you list the applications for that profile, for example chrome.exe. When you start dictating in one of them, that profile is used automatically. Other applications use the profile you selected manually. While this is off, AivoRelay does not check which application is active.",
+        "sectionHelp": "Enable this option, then open a profile above and add application rules such as chrome.exe. Only “Transcribe with Active Profile” uses these rules. If no rule matches, it uses the manually selected profile.",
         "masterToggle": "Different applications to use different profiles",
-        "masterToggleDescription": "Enable application detection for the main Transcribe hotkey. The floating Voice Activation Button continues to use the profile selected manually.",
+        "masterToggleDescription": "Direct shortcuts always use their assigned profile. With a shared shortcut, tap selects the toggle profile and hold selects the Push to Talk profile, regardless of the application. The floating Voice Activation Button uses the manually selected profile.",
         "showAppInOverlay": "Show active application in recording overlay",
         "showAppInOverlayDescription": "Show the active program name in a compact pill above the recording visualization.",
         "title": "Automatically use this profile in applications",
@@ -5030,7 +5039,7 @@
           "description": "Show supported command-line providers. Requests use the account signed in through the CLI."
         },
         "title": "Experimental Features",
-        "warning": "These features are experimental and may change or be removed in future versions."
+        "warning": "Experimental features may fail or behave unexpectedly. They may change or be removed in future versions."
       },
       "notes": {
         "title": "Notes (experimental)",

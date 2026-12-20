@@ -1319,6 +1319,15 @@ pub fn reset_binding(app: AppHandle, id: String) -> Result<BindingResponse, Stri
 
 #[tauri::command]
 #[specta::specta]
+pub fn change_shared_shortcut_show_profile(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let _guard = settings::lock_settings_mutation("shared shortcut profile indicator")?;
+    let mut settings = settings::get_settings(&app);
+    settings.shared_shortcut_show_profile = enabled;
+    settings::write_settings_checked(&app, settings)
+}
+
+#[tauri::command]
+#[specta::specta]
 pub fn change_allow_shared_profile_shortcuts(app: AppHandle, enabled: bool) -> Result<(), String> {
     let _guard = settings::lock_settings_mutation("shared profile shortcuts")?;
     let mut settings = get_settings(&app);
@@ -8611,14 +8620,35 @@ fn matching_partner<'a>(s: &'a settings::AppSettings, id: &str, raw: &str, mode:
 #[specta::specta]
 pub fn draft_profile_shortcut_conflict(
     app: AppHandle, binding: String, push_to_talk: bool, auto: bool,
-) -> Option<(String, String)> {
+) -> Option<(String, String, String)> {
     let s = settings::get_settings(&app);
     // The draft has no binding ID to exclude.
     if !auto && matching_partner(&s, "", &binding, push_to_talk).is_some() {
         return None;
     }
-    let other = overlaps(&s, "", &binding).min_by_key(|b| &b.id)?;
-    Some((other.id.clone(), other.name.clone()))
+    let mut matches: Vec<_> = overlaps(&s, "", &binding).collect();
+    matches.sort_by(|a, b| a.id.cmp(&b.id));
+    let other = matches.first()?;
+    let reason = if matches.len() > 1 {
+        "multiple"
+    } else if other.id != "transcribe_default" && !other.id.starts_with("transcribe_profile_") {
+        "exclusive"
+    } else if shortcut_shape(&binding) != shortcut_shape(&other.current_binding) {
+        "different"
+    } else if !s.allow_shared_profile_shortcuts {
+        "sharingOff"
+    } else if auto || profile_mode(&s, &other.id).is_none() {
+        "autoOn"
+    } else if push_to_talk {
+        "turnOff"
+    } else {
+        "turnOn"
+    };
+    Some((other.id.clone(), other.name.clone(), reason.into()))
+}
+
+pub(crate) fn is_shared_profile_binding(s: &settings::AppSettings, id: &str) -> bool {
+    partner(s, id).is_some()
 }
 
 pub(crate) fn shared_toggle<'a>(s: &'a settings::AppSettings, id: &str) -> Option<&'a str> {

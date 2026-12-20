@@ -821,6 +821,7 @@ const RecordingOverlay: React.FC = () => {
   const [transientMessage, setTransientMessage] = useState<string>("");
   const [decapIndicatorEligible, setDecapIndicatorEligible] = useState(false);
   const [decapIndicatorArmed, setDecapIndicatorArmed] = useState(false);
+  const [sharedProfile, setSharedProfile] = useState<string | null>(null);
   const [activeApp, setActiveApp] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [errorModelsTarget, setErrorModelsTarget] = useState<"models" | "detector" | null>(null);
@@ -1311,6 +1312,7 @@ const RecordingOverlay: React.FC = () => {
           setDecapIndicatorEligible(payload.decapitalize_eligible ?? false);
           setDecapIndicatorArmed(payload.decapitalize_armed ?? false);
           setActiveApp(payload.active_app ?? null);
+          setSharedProfile(payload.shared_profile ?? null);
           if (payload.state === "error") {
             const envelope = payload.error_envelope;
             const copy = getOverlayErrorCopy(
@@ -1866,9 +1868,10 @@ const RecordingOverlay: React.FC = () => {
         const compactActiveApp = activeApp
           ? compactActiveAppName(activeApp)
           : "";
+        const profile = state === "recording" ? sharedProfile : null;
         const hasApp = Boolean(compactActiveApp);
         const showChip =
-          (hasDecap || hasApp) &&
+          (hasDecap || hasApp || profile) &&
           state !== "profile_switch" &&
           state !== "microphone_switch" &&
           state !== "gemini_live_completion" &&
@@ -1878,6 +1881,8 @@ const RecordingOverlay: React.FC = () => {
 
         return (
           <div className="overlay-meta-chip">
+            {profile && <span className="overlay-chip-app">{profile}</span>}
+            {profile && (hasApp || hasDecap) && <span className="overlay-chip-separator">•</span>}
             {hasApp && (
               <span className="overlay-chip-app">{compactActiveApp}</span>
             )}

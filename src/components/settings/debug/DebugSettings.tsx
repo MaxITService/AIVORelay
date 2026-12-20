@@ -259,7 +259,7 @@ export const DebugSettings: React.FC = () => {
             <ShortcutEngineSelector />
           </>
         )}
-        <div>
+        <div id="settings-shared-shortcut">
           <ToggleSwitch
             checked={settings?.allow_shared_profile_shortcuts ?? false}
             isUpdating={isUpdating("allow_shared_profile_shortcuts")}
@@ -267,6 +267,15 @@ export const DebugSettings: React.FC = () => {
               .catch(error => { toast.error(shortcutMessage(error, t)); })}
             label={t("sharedShortcut.title")}
             description={t("sharedShortcut.description", { holdMs })}
+            descriptionMode="inline"
+            grouped
+          />
+          <ToggleSwitch
+            checked={settings?.shared_shortcut_show_profile ?? false}
+            isUpdating={isUpdating("shared_shortcut_show_profile")}
+            onChange={enabled => void updateSetting("shared_shortcut_show_profile", enabled)}
+            label={t("sharedShortcut.showProfile")}
+            description={t("sharedShortcut.showProfileHelp")}
             descriptionMode="inline"
             grouped
           />

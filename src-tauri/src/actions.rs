@@ -3058,8 +3058,13 @@ fn start_recording_with_feedback_with_settings(
 
     // Show the waiting state before opening/arming the capture stream. The
     // overlay switches to reactive levels only after the first real sample.
+    // Taps and queued holds can start without a preroll token.
+    let shared_profile = (settings.shared_shortcut_show_profile
+        && crate::shortcut::is_shared_profile_binding(&settings, binding_id))
+        .then(|| resolve_profile_name(resolve_profile_for_binding(&settings, binding_id)));
     show_recording_overlay(
         app,
+        shared_profile,
         operation_id,
         captured_active_app,
         allow_active_app_lookup,

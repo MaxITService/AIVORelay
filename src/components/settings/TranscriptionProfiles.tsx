@@ -1,3 +1,4 @@
+import { navigateToSettingsAnchor } from "@/lib/anchorNavigation";
 import { shortcutMessage } from "@/lib/utils/shortcutEngineErrorToast";
 import { useProviderModels } from "@/lib/subscriptionCli";
 import React, { useState, useMemo, useEffect, useCallback, useRef } from "react";
@@ -705,6 +706,7 @@ export const TranscriptionProfiles: React.FC = () => {
     auto: newProfileDraft.auto_shortcut_activation ?? false,
   }), [newShortcut, newProfileDraft.push_to_talk, newProfileDraft.auto_shortcut_activation]);
   const [shortcutCheck, setShortcutCheck] = useState<{
+    openDebug: boolean;
     request: typeof shortcutRequest;
     snapshot: typeof settings;
     message: string;
@@ -715,16 +717,16 @@ export const TranscriptionProfiles: React.FC = () => {
       return;
     }
     let active = true;
-    const finish = (message: string) => {
-      if (active) setShortcutCheck({ request: shortcutRequest, snapshot: settings, message });
+    const finish = (message: string, openDebug = false) => {
+      if (active) setShortcutCheck({ openDebug, request: shortcutRequest, snapshot: settings, message });
     };
-    void invoke<[string, string] | null>("draft_profile_shortcut_conflict", shortcutRequest)
+    void invoke<[string, string, string] | null>("draft_profile_shortcut_conflict", shortcutRequest)
       .then(other => {
         if (!other) return finish("");
-        const [id, name] = other;
+        const [id, name, reason] = other;
         const owner = id === "transcribe" ? t("settings.transcriptionProfiles.transcribeActiveProfile") : name;
-        const canShare = id === "transcribe_default" || id.startsWith("transcribe_profile_");
-        finish(t("sharedShortcut.occupied", { owner }) + (canShare ? " " + t("sharedShortcut.conflict") : ""));
+        const advice = t(`sharedShortcut.${reason}`, { defaultValue: t("sharedShortcut.conflict") });
+        finish(t("sharedShortcut.occupied", { owner }) + " " + advice, reason === "sharingOff");
       })
       .catch(error => finish(shortcutMessage(error, t)));
     return () => { active = false; };
@@ -1244,7 +1246,7 @@ export const TranscriptionProfiles: React.FC = () => {
             <p className="text-xs text-text/80 leading-relaxed">
               {t(
                 "settings.transcriptionProfiles.automaticApps.sectionHelp",
-                "Turn this on, then open any profile above: it gets a new blue box, “Automatically use this profile in applications”, where you list the applications for that profile, for example chrome.exe. When you start dictating in one of them, that profile is used automatically. Other applications use the profile you selected manually. While this is off, AivoRelay does not check which application is active.",
+                "Enable this option, then open a profile above and add application rules such as chrome.exe. Only “Transcribe with Active Profile” uses these rules. If no rule matches, it uses the manually selected profile.",
               )}
             </p>
           </div>
@@ -1261,7 +1263,7 @@ export const TranscriptionProfiles: React.FC = () => {
               <span className="text-xs text-mid-gray leading-snug">
                 {t(
                   "settings.transcriptionProfiles.automaticApps.masterToggleDescription",
-                  "Enable application detection for the main Transcribe hotkey. The floating Voice Activation Button continues to use the profile selected manually.",
+                  "Direct shortcuts always use their assigned profile. With a shared shortcut, tap selects the toggle profile and hold selects the Push to Talk profile, regardless of the application. The floating Voice Activation Button uses the manually selected profile.",
                 )}
               </span>
             </div>
@@ -1405,7 +1407,17 @@ export const TranscriptionProfiles: React.FC = () => {
             shortcut={<HandyShortcut shortcutId="transcribe_new_profile" grouped={true} disabled={isCreating}
               title={newName.trim() || t("settings.transcriptionProfiles.draft", "Draft")} description={newName.trim() || t("settings.transcriptionProfiles.draft", "Draft")}
               draftBinding={newShortcut} onDraftBindingChange={setNewShortcut} />} />
-          {shortcutWarning && <p role="alert" className="text-xs text-red-400">{shortcutWarning}</p>}
+          {shortcutWarning && (
+            <p role="alert" className="text-xs text-red-400">
+              {shortcutWarning}
+              {shortcutCheck?.openDebug && (
+                <>{" "}<button type="button" className="underline" onClick={() => navigateToSettingsAnchor({
+                  activateSection: () => useNavigationStore.getState().setSection("debug"),
+                  targetId: "settings-shared-shortcut",
+                })}>{t("settings.debug.title")} → {t("sharedShortcut.title")}</button></>
+              )}
+            </p>
+          )}
 
           {newProfileError && (
             <p className="text-xs text-red-400">{newProfileError}</p>

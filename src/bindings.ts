@@ -29,6 +29,17 @@ async changeAllowSharedProfileShortcuts(enabled: boolean) : Promise<Result<null,
     else return { status: "error", error: e  as any };
 }
 },
+async changeSharedShortcutShowProfile(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_shared_shortcut_show_profile", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async draftProfileShortcutConflict(binding: string, pushToTalk: boolean, auto: boolean) : Promise<[string, string, string] | null> {
+    return await TAURI_INVOKE("draft_profile_shortcut_conflict", { binding, pushToTalk, auto });
+},
 async changeShortcutHoldThresholdMs(valueMs: number) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_shortcut_hold_threshold_ms", { valueMs }) };
@@ -5538,7 +5549,7 @@ automatic_app_profiles_enabled?: boolean;
 /**
  * Whether to display the active foreground application in the recording overlay
  */
-recording_overlay_show_app?: boolean; send_selected_text?: SendSelectedTextSettings;
+recording_overlay_show_app?: boolean; shared_shortcut_show_profile?: boolean; send_selected_text?: SendSelectedTextSettings;
 /**
  * Whether the Voice Command feature is enabled
  */

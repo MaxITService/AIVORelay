@@ -4840,6 +4840,8 @@ pub struct AppSettings {
     /// Whether to display the active foreground application in the recording overlay
     #[serde(default)]
     pub recording_overlay_show_app: bool,
+    #[serde(default)]
+    pub shared_shortcut_show_profile: bool,
     // ==================== Send Selected Text ====================
     #[serde(default)]
     pub send_selected_text: SendSelectedTextSettings,
@@ -7219,6 +7221,7 @@ pub fn get_default_settings() -> AppSettings {
         profile_switch_overlay_enabled: true,
         automatic_app_profiles_enabled: false,
         recording_overlay_show_app: false,
+        shared_shortcut_show_profile: false,
         send_selected_text: SendSelectedTextSettings::default(),
         // Voice Command Center
         voice_command_enabled: false,

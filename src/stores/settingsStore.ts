@@ -22,6 +22,7 @@ export type ChineseScript = "as_transcribed" | "simplified" | "traditional" | "t
 export type MicrophoneNoiseCancellationMethod = "rnnoise" | "dpdfnet4";
 export type Settings = GeneratedSettings & {
   allow_shared_profile_shortcuts?: boolean;
+  shared_shortcut_show_profile?: boolean;
   shortcut_hold_threshold_ms?: number;
   chinese_script?: ChineseScript;
   dictation_whisper_chunking?: boolean;
@@ -285,6 +286,8 @@ const settingUpdaters: {
     commands.changeTrayIconBlinkFrequencyHzSetting(value as number),
   update_checks_enabled: (value) =>
     commands.changeUpdateChecksSetting(value as boolean),
+  shared_shortcut_show_profile: (value) =>
+    invoke("change_shared_shortcut_show_profile", { enabled: value }),
   allow_shared_profile_shortcuts: (value) =>
     invoke("change_allow_shared_profile_shortcuts", { enabled: value }),
   shortcut_hold_threshold_ms: (value) =>

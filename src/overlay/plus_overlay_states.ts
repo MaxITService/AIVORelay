@@ -130,6 +130,7 @@ export interface OverlayPayload {
   decapitalize_armed?: boolean;
   recording_session_id?: number;
   active_app?: string | null;
+  shared_profile?: string | null;
 }
 
 /**
