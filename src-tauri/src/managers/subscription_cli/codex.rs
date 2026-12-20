@@ -116,17 +116,15 @@ pub(crate) async fn check_login_with_resolved(
         .await
         .map_err(|_| anyhow!("Timed out checking Codex login status"))?
         .map_err(|_| anyhow!("Failed to run Codex login status"))?;
-    let combined = format!("{}\n{}", output.stdout, output.stderr);
-    let lower = combined.to_ascii_lowercase();
-
-    if output.code == Some(0) && lower.contains("chatgpt") && !lower.contains("not logged in") {
-        return Ok(());
-    }
-
     if output.code == Some(0) {
+        // A ChatGPT hint alongside an API-key login is not subscription consent.
+        if super::status::login(CliKind::Codex, output).is_ok() {
+            return Ok(());
+        }
         bail!("Codex requires a ChatGPT login. Run `codex login` and sign in with ChatGPT.");
     }
 
+    let combined = format!("{}\n{}", output.stdout, output.stderr);
     let detail = sanitize_text(&combined);
     if detail.is_empty() {
         bail!("Codex is not logged in with ChatGPT. Run `codex login` and sign in with ChatGPT.");

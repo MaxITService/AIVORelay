@@ -147,7 +147,7 @@ async fn capabilities(
     Ok(())
 }
 
-fn login(kind: CliKind, output: Output) -> Result<(), CliError> {
+pub(super) fn login(kind: CliKind, output: Output) -> Result<(), CliError> {
     let success = output.code == Some(0);
     let signed_in = match kind {
         CliKind::Codex => {
@@ -405,6 +405,7 @@ mod tests {
             (output(0, "Logged in using ChatGPT", ""), None),
             (output(1, "", "Not logged in"), Some(CliError::FoundNotSignedIn)),
             (output(0, "Logged in using an API key", ""), Some(CliError::FoundNotSignedIn)),
+            (output(0, "Logged in using an API key", "Sign in with ChatGPT instead"), Some(CliError::FoundNotSignedIn)),
             (output(2, "", "I/O error"), Some(CliError::FoundNotRunnable)),
             (output(0, "", ""), Some(CliError::Protocol)),
         ] {
