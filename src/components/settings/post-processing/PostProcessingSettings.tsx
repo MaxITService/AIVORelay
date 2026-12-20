@@ -2,6 +2,7 @@ import { useSettingsStore } from "@/stores/settingsStore";
 import React, { useEffect, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
+import { type as getOsType } from "@tauri-apps/plugin-os";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -728,6 +729,14 @@ interface StatusBlocker {
   content: React.ReactNode;
 }
 
+const isWindows = (() => {
+  try {
+    return getOsType() === "windows";
+  } catch {
+    return false;
+  }
+})();
+
 const PostProcessingStatusBanner: React.FC = () => {
   const { t } = useTranslation();
   const { settings, isUpdating } = useSettings();
@@ -1065,6 +1074,8 @@ const PostProcessingStatusBanner: React.FC = () => {
 
   // 2. Post-processing is OFF for the active profile.
   if (!configuredEnabled) {
+    const voiceCommandsEnabled =
+      isWindows && (settings?.beta_voice_commands_enabled ?? false);
     const openAiReplace = () =>
       useNavigationStore.getState().setSection("aiReplace");
     const openVoiceCommands = () =>
@@ -1075,6 +1086,32 @@ const PostProcessingStatusBanner: React.FC = () => {
         "settings-postprocess-prompts",
       );
 
+    const commonComponents: Record<string, React.ReactElement> = {
+      toggle: (
+        <button
+          type="button"
+          className={STATUS_LINK_CLASS}
+          onClick={scrollToToggle}
+        />
+      ),
+      aiReplace: (
+        <button
+          type="button"
+          className={STATUS_LINK_CLASS}
+          onClick={openAiReplace}
+        />
+      ),
+    };
+    if (voiceCommandsEnabled) {
+      commonComponents.voiceCommands = (
+        <button
+          type="button"
+          className={STATUS_LINK_CLASS}
+          onClick={openVoiceCommands}
+        />
+      );
+    }
+
     return renderBanner(
       "muted",
       t("settings.postProcessing.statusBanner.offTitle", {
@@ -1082,9 +1119,17 @@ const PostProcessingStatusBanner: React.FC = () => {
       }),
       activeProfile ? (
         <Trans
-          i18nKey="settings.postProcessing.statusBanner.offProfileBody"
+          i18nKey={
+            voiceCommandsEnabled
+              ? "settings.postProcessing.statusBanner.offProfileBody"
+              : "settings.postProcessing.statusBanner.offProfileBodyAiReplaceOnly"
+          }
           values={{ profile: activeProfileName }}
-          defaults="LLM post-processing is currently off for profile <profile>«{{profile}}»</profile>. Transcripts will be inserted as-is. <toggle>Enable it below</toggle> — <aiReplace>AI Replace</aiReplace> and <voiceCommands>Voice Commands</voiceCommands> can still use the LLM provider configured below."
+          defaults={
+            voiceCommandsEnabled
+              ? "LLM post-processing is currently off for profile <profile>«{{profile}}»</profile>. Transcripts will be inserted as-is. <toggle>Enable it below</toggle> — <aiReplace>AI Replace</aiReplace> and <voiceCommands>Voice Commands</voiceCommands> can still use the LLM provider configured below."
+              : "LLM post-processing is currently off for profile <profile>«{{profile}}»</profile>. Transcripts will be inserted as-is. <toggle>Enable it below</toggle> — <aiReplace>AI Replace</aiReplace> can still use the LLM provider configured below."
+          }
           components={{
             profile: (
               <button
@@ -1093,56 +1138,22 @@ const PostProcessingStatusBanner: React.FC = () => {
                 onClick={openActiveTranscriptionProfile}
               />
             ),
-            toggle: (
-              <button
-                type="button"
-                className={STATUS_LINK_CLASS}
-                onClick={scrollToToggle}
-              />
-            ),
-            aiReplace: (
-              <button
-                type="button"
-                className={STATUS_LINK_CLASS}
-                onClick={openAiReplace}
-              />
-            ),
-            voiceCommands: (
-              <button
-                type="button"
-                className={STATUS_LINK_CLASS}
-                onClick={openVoiceCommands}
-              />
-            ),
+            ...commonComponents,
           }}
         />
       ) : (
         <Trans
-          i18nKey="settings.postProcessing.statusBanner.offGlobalBody"
-          defaults="LLM post-processing is currently off for dictation. Transcripts will be inserted as-is. <toggle>Enable it below</toggle> — <aiReplace>AI Replace</aiReplace> and <voiceCommands>Voice Commands</voiceCommands> can still use the LLM provider configured below."
-          components={{
-            toggle: (
-              <button
-                type="button"
-                className={STATUS_LINK_CLASS}
-                onClick={scrollToToggle}
-              />
-            ),
-            aiReplace: (
-              <button
-                type="button"
-                className={STATUS_LINK_CLASS}
-                onClick={openAiReplace}
-              />
-            ),
-            voiceCommands: (
-              <button
-                type="button"
-                className={STATUS_LINK_CLASS}
-                onClick={openVoiceCommands}
-              />
-            ),
-          }}
+          i18nKey={
+            voiceCommandsEnabled
+              ? "settings.postProcessing.statusBanner.offGlobalBody"
+              : "settings.postProcessing.statusBanner.offGlobalBodyAiReplaceOnly"
+          }
+          defaults={
+            voiceCommandsEnabled
+              ? "LLM post-processing is currently off for dictation. Transcripts will be inserted as-is. <toggle>Enable it below</toggle> — <aiReplace>AI Replace</aiReplace> and <voiceCommands>Voice Commands</voiceCommands> can still use the LLM provider configured below."
+              : "LLM post-processing is currently off for dictation. Transcripts will be inserted as-is. <toggle>Enable it below</toggle> — <aiReplace>AI Replace</aiReplace> can still use the LLM provider configured below."
+          }
+          components={commonComponents}
         />
       ),
     );
