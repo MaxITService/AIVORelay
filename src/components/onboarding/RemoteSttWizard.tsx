@@ -69,8 +69,6 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
   const { t } = useTranslation();
   const {
     settings,
-    updateRemoteSttBaseUrl,
-    updateRemoteSttModelId,
     setTranscriptionProvider,
   } = useSettings();
 
@@ -229,13 +227,19 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
     }
   };
 
-  const saveWizardKey = (context: { providerPreset: string; baseUrl: string }) =>
-    invoke("remote_stt_set_api_key", {
+  const saveWizardDraft = () => {
+    const keyContext = isSoniox || isDeepgram
+      ? { providerPreset: isSoniox ? "soniox" : "deepgram", baseUrl: "" }
+      : apiKeySaveArgsOrError();
+    return invoke("remote_stt_save_wizard", {
+      providerPreset: keyContext.providerPreset,
+      baseUrl: keyContext.baseUrl,
+      modelId: modelId.trim(),
+      allowInsecureHttp,
       apiKey: apiKey.trim(),
       keyName: keyName.trim() || null,
-      providerPreset: context.providerPreset,
-      baseUrl: context.baseUrl,
     });
+  };
 
   const handleSaveAndTest = async () => {
     if (!canSave || isLoading) return;
@@ -247,31 +251,14 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
 
     try {
       if (isSoniox || isDeepgram) {
-        await saveWizardKey({ providerPreset: isSoniox ? "soniox" : "deepgram", baseUrl: "" });
+        await saveWizardDraft();
         setConnectionStatus("success");
         setConnectionMessage(
           t("onboarding.remoteSttWizard.apiKeySaved", "API key saved."),
         );
       } else {
         const keyContext = apiKeySaveArgsOrError();
-        await invoke("change_remote_stt_provider_preset_setting", {
-          preset: remotePreset,
-        });
-        if (!isGemini && !isElevenLabs) {
-          await invoke("change_remote_stt_allow_insecure_http_setting", {
-            enabled: allowInsecureHttp,
-          });
-        }
-
-        if (isCustomRemotePreset) {
-          await updateRemoteSttBaseUrl(baseUrl.trim());
-        }
-
-        // Save model ID
-        await updateRemoteSttModelId(modelId.trim());
-
-        // Save API key for the provider and server it was typed for.
-        await saveWizardKey(keyContext);
+        await saveWizardDraft();
 
         if (isElevenLabs) {
           setConnectionStatus("success");
@@ -321,24 +308,9 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
     if (connectionStatus !== "success" && apiKey.trim()) {
       try {
         if (isSoniox || isDeepgram) {
-          await saveWizardKey({ providerPreset: isSoniox ? "soniox" : "deepgram", baseUrl: "" });
+          await saveWizardDraft();
         } else if (baseUrl.trim() || !isCustomRemotePreset) {
-          const keyContext = apiKeySaveArgsOrError();
-          await invoke("change_remote_stt_provider_preset_setting", {
-            preset: remotePreset,
-          });
-          if (!isGemini && !isElevenLabs) {
-            await invoke("change_remote_stt_allow_insecure_http_setting", {
-              enabled: allowInsecureHttp,
-            });
-          }
-          if (isCustomRemotePreset) {
-            await updateRemoteSttBaseUrl(baseUrl.trim());
-          }
-          // Save model ID
-          await updateRemoteSttModelId(modelId.trim());
-          // Save API key for the provider and server it was typed for.
-          await saveWizardKey(keyContext);
+          await saveWizardDraft();
         }
       } catch (error) {
         toast.error(String(error));

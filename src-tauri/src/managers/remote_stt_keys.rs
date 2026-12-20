@@ -672,6 +672,125 @@ fn save_to_slot(
     Ok(label)
 }
 
+/// Saves the wizard's key and settings as one serialized operation. The caller
+/// holds the settings mutation lock before this function takes the credential
+/// lock, so the endpoint cannot change between slot validation and persistence.
+/// If either write fails, the prior key and key labels are restored.
+fn save_wizard_configuration_in<F>(
+    store: &dyn RemoteSttKeyStore,
+    desired: &RemoteSttSettings,
+    typed_preset: &str,
+    typed_base_url: &str,
+    key: &str,
+    name: Option<&str>,
+    persist_settings: F,
+) -> Result<()>
+where
+    F: FnOnce(&RemoteSttSettings) -> Result<(), String>,
+{
+    let _guard = lock_credential_mutations();
+    let typed_preset = typed_preset.trim();
+    let is_dedicated_provider = matches!(typed_preset, "soniox" | "deepgram");
+    if !is_dedicated_provider && desired.provider_preset != typed_preset {
+        bail!("The Remote STT provider changed while the key was being saved. Nothing was changed; try again.");
+    }
+
+    let slot = save_slot(desired, typed_preset, typed_base_url)?;
+    let user = slot_user(&slot)?;
+    let previous_key = store
+        .read(user)
+        .map_err(|_| anyhow!("The existing Remote STT key could not be read; nothing was changed."))?;
+    let previous_meta = read_meta_or_refuse(store)
+        .map_err(|_| anyhow!("The saved Remote STT key names could not be read; nothing was changed."))?;
+    let mut next_meta = previous_meta.clone();
+    if previous_key.trim() != key.trim() {
+        forget_last_copy(store, &mut next_meta, user, &previous_key);
+    }
+    next_meta.label(key, name.filter(|value| !value.trim().is_empty()))?;
+    if let KeySlot::CustomOrigin { origin, .. } = &slot {
+        next_meta.touch_origin(origin);
+    }
+
+    // Some keychain implementations can report an error after changing an
+    // entry. Always attempt restoration on a failed or unconfirmed write.
+    let write_result = store.write(user, key);
+    let key_confirmed = write_result.is_ok()
+        && store
+            .read(user)
+            .map(|saved| saved.trim() == key.trim())
+            .unwrap_or(false);
+    if !key_confirmed {
+        let rollback = restore_wizard_key(store, user, &previous_key, &previous_meta);
+        return Err(anyhow!(match rollback {
+            Ok(()) => "The API key could not be saved; the previous key was restored.",
+            Err(()) => "The API key could not be saved and rollback failed; the keychain may need review.",
+        }));
+    }
+
+    if store.write_meta(&next_meta).is_err() {
+        let rollback = restore_wizard_key(store, user, &previous_key, &previous_meta);
+        return Err(anyhow!(match rollback {
+            Ok(()) => "The API key could not be saved; the previous key was restored.",
+            Err(()) => "The API key could not be saved and rollback failed; the keychain may need review.",
+        }));
+    }
+
+    if let Err(_settings_error) = persist_settings(desired) {
+        let rollback = restore_wizard_key(store, user, &previous_key, &previous_meta);
+        return Err(anyhow!(match rollback {
+            Ok(()) => "Remote STT settings could not be saved; the previous API key was restored.".to_string(),
+            Err(()) => "Remote STT settings could not be saved and API-key rollback failed; the keychain may need review.".to_string(),
+        }));
+    }
+
+    Ok(())
+}
+
+/// Best-effort compensation for a wizard save. Errors deliberately omit store
+/// diagnostics because a keychain error must never echo the submitted secret.
+fn restore_wizard_key(
+    store: &dyn RemoteSttKeyStore,
+    user: &str,
+    previous_key: &str,
+    previous_meta: &KeyMeta,
+) -> std::result::Result<(), ()> {
+    let restored = if previous_key.is_empty() {
+        store.delete(user)
+    } else {
+        store.write(user, previous_key)
+    }
+    .is_ok()
+        && store
+            .read(user)
+            .map(|saved| saved == previous_key)
+            .unwrap_or(false);
+    let meta_restored = store.write_meta(previous_meta).is_ok();
+    if restored && meta_restored {
+        Ok(())
+    } else {
+        Err(())
+    }
+}
+
+pub(crate) fn save_wizard_configuration(
+    desired: &RemoteSttSettings,
+    typed_preset: &str,
+    typed_base_url: &str,
+    key: &str,
+    name: Option<&str>,
+    persist_settings: impl FnOnce(&RemoteSttSettings) -> Result<(), String>,
+) -> Result<()> {
+    save_wizard_configuration_in(
+        &OsKeyStore,
+        desired,
+        typed_preset,
+        typed_base_url,
+        key,
+        name,
+        persist_settings,
+    )
+}
+
 fn clear_slot(store: &dyn RemoteSttKeyStore, slot: KeySlot) -> Result<()> {
     let user = slot_user(&slot)?;
     let key = store.read(user)?;
@@ -1141,6 +1260,8 @@ mod tests {
         /// Raw JSON of the bookkeeping file; `None` when it does not exist.
         meta: Mutex<Option<String>>,
         failing_writes: Mutex<BTreeSet<String>>,
+        /// Users whose next write mutates the value and then reports failure.
+        partial_write_failures: Mutex<BTreeSet<String>>,
         failing_deletes: Mutex<BTreeSet<String>>,
         /// Users whose stored value reads back differently (a broken vault).
         corrupt_reads: Mutex<BTreeSet<String>>,
@@ -1199,6 +1320,9 @@ mod tests {
                 .lock()
                 .unwrap()
                 .insert(user.to_string(), key.to_string());
+            if self.partial_write_failures.lock().unwrap().remove(user) {
+                bail!("simulated write failure after changing the value");
+            }
             Ok(())
         }
 
@@ -2107,5 +2231,131 @@ mod tests {
             remote_stt_api_key_user(&custom("https://Example.com/v1")).as_deref(),
             Some("remote_stt_api_key_custom@https://example.com:443")
         );
+    }
+
+    #[test]
+    fn wizard_save_restores_prior_key_after_partial_keychain_write_failure() {
+        let user = provider_user("groq");
+        let store = MemoryStore::with(&[(&user, "previous-secret")]);
+        store.partial_write_failures.lock().unwrap().insert(user.clone());
+        let desired = groq();
+        let mut settings_written = false;
+
+        let error = save_wizard_configuration_in(
+            &store,
+            &desired,
+            "groq",
+            "https://api.groq.com/openai/v1",
+            "replacement-secret",
+            None,
+            |_| {
+                settings_written = true;
+                Ok(())
+            },
+        )
+        .unwrap_err()
+        .to_string();
+
+        assert!(!settings_written);
+        assert_eq!(store.get(&user).as_deref(), Some("previous-secret"));
+        assert_eq!(store.read_meta().unwrap(), KeyMeta::default());
+        assert!(error.contains("previous key was restored"));
+        assert!(!error.contains("previous-secret"));
+        assert!(!error.contains("replacement-secret"));
+    }
+
+    #[test]
+    fn wizard_save_reports_when_keychain_refuses_rollback() {
+        let user = provider_user("groq");
+        let store = MemoryStore::default();
+        store.partial_write_failures.lock().unwrap().insert(user.clone());
+        store.failing_deletes.lock().unwrap().insert(user.clone());
+        let desired = groq();
+        let mut settings_written = false;
+
+        let error = save_wizard_configuration_in(
+            &store,
+            &desired,
+            "groq",
+            "https://api.groq.com/openai/v1",
+            "replacement-secret",
+            None,
+            |_| {
+                settings_written = true;
+                Ok(())
+            },
+        )
+        .unwrap_err()
+        .to_string();
+
+        assert!(!settings_written);
+        assert_eq!(store.get(&user).as_deref(), Some("replacement-secret"));
+        assert!(error.contains("rollback failed"));
+        assert!(!error.contains("replacement-secret"));
+    }
+
+    #[test]
+    fn wizard_save_restores_prior_key_and_labels_when_settings_write_fails() {
+        let user = provider_user("groq");
+        let store = MemoryStore::with(&[(&user, "previous-secret")]);
+        let mut previous_meta = KeyMeta::default();
+        previous_meta.label("previous-secret", Some("Existing")).unwrap();
+        store.set_raw_meta(&serde_json::to_string(&previous_meta).unwrap());
+        let mut desired = groq();
+        desired.model_id = "new-model".to_string();
+
+        let error = save_wizard_configuration_in(
+            &store,
+            &desired,
+            "groq",
+            "https://api.groq.com/openai/v1",
+            "replacement-secret",
+            Some("Replacement"),
+            |_| Err("simulated settings disk failure".to_string()),
+        )
+        .unwrap_err()
+        .to_string();
+
+        assert_eq!(store.get(&user).as_deref(), Some("previous-secret"));
+        assert_eq!(store.read_meta().unwrap(), previous_meta);
+        assert!(error.contains("Remote STT settings could not be saved"));
+        assert!(error.contains("previous API key was restored"));
+        assert!(!error.contains("previous-secret"));
+        assert!(!error.contains("replacement-secret"));
+    }
+
+    #[test]
+    fn wizard_save_rejects_an_endpoint_changed_after_key_entry() {
+        let desired = custom("https://new.example.com/v1");
+        let store = MemoryStore::with(&[(
+            "remote_stt_api_key_custom@https://old.example.com:443",
+            "previous-secret",
+        )]);
+        let mut settings_written = false;
+
+        let error = save_wizard_configuration_in(
+            &store,
+            &desired,
+            "custom",
+            "https://old.example.com/v1",
+            "replacement-secret",
+            None,
+            |_| {
+                settings_written = true;
+                Ok(())
+            },
+        )
+        .unwrap_err()
+        .to_string();
+
+        assert!(!settings_written);
+        assert_eq!(store.key_count(), 1);
+        assert_eq!(
+            store.get("remote_stt_api_key_custom@https://old.example.com:443").as_deref(),
+            Some("previous-secret")
+        );
+        assert!(error.contains("Custom API base URL changed"));
+        assert!(!error.contains("previous-secret"));
+        assert!(!error.contains("replacement-secret"));
     }
 }

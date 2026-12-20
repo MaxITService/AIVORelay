@@ -1782,6 +1782,7 @@ pub fn run(cli_args: CliArgs) {
         commands::remote_stt::open_elevenlabs_stt_settings,
         commands::remote_stt::stt_model_selections_readiness,
         commands::remote_stt::remote_stt_set_api_key,
+        commands::remote_stt::remote_stt_save_wizard,
         commands::remote_stt::remote_stt_key_label,
         commands::remote_stt::remote_stt_key_reuse_offer,
         commands::remote_stt::remote_stt_reuse_saved_api_key,

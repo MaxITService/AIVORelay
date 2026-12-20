@@ -515,5 +515,7 @@ cancellation publication, or end-to-end CLI/GUI workflows have passed.
   Subtitle timestamp formatting, whitespace trimming, and file-extension mapping helpers.
 - `src-tauri/src/url_security.rs`
   Remote STT preset inference, URL validation, insecure-HTTP guardrails, and canonical LLM base-URL resolution helpers.
+- `src-tauri/src/managers/remote_stt_keys.rs`
+  `wizard_save_` uses an in-memory key store to verify restoration after a keychain write that mutates then errors, explicit reporting when the keychain also refuses rollback, restoration of the prior key and labels after a settings write error, and rejection of a Custom endpoint changed after key entry. Run with `.\test-local.ps1 -LibOnly -Filter 'managers::remote_stt_keys::tests::wizard_save_'`.
 - `src-tauri/src/text_replacement_decapitalize.rs`
   Decapitalize trigger state-machine behavior, monitor windows, indicator state, and chunk-transformation helpers.
