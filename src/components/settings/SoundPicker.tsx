@@ -1,3 +1,4 @@
+import { t as uiText } from "i18next";
 import React, { useEffect } from "react";
 import { Button } from "../ui/Button";
 import { Dropdown, DropdownOption } from "../ui/Dropdown";
@@ -34,7 +35,7 @@ export const SoundPicker: React.FC<SoundPickerProps> = ({
 
   // Only add Custom option if both custom sound files exist
   if (customSounds.start && customSounds.stop) {
-    options.push({ value: "custom", label: "Custom" });
+    options.push({ value: "custom", get label() { return uiText("uiText.Custom_081ae3f"); } });
   }
 
   const handlePlayBothSounds = async () => {
@@ -63,7 +64,7 @@ export const SoundPicker: React.FC<SoundPickerProps> = ({
           variant="ghost"
           size="sm"
           onClick={handlePlayBothSounds}
-          title="Preview sound theme (plays start then stop)"
+          title={uiText("uiText.Preview_sound_theme_plays_start_6642412")}
         >
           <PlayIcon className="h-4 w-4" />
         </Button>

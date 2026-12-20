@@ -1,3 +1,5 @@
+import { AppLanguageSelector } from "../AppLanguageSelector";
+import { t as uiText } from "i18next";
 import React from "react";
 import { type } from "@tauri-apps/plugin-os";
 import { invoke } from "@tauri-apps/api/core";
@@ -81,59 +83,56 @@ type PreviewActionButtonConfig = {
 const PREVIEW_ACTION_BUTTON_CONFIGS: PreviewActionButtonConfig[] = [
   {
     id: "close",
-    title: "Close (X)",
-    description: "Hotkey for the X button. = Full cancel, discard all text, do not insert. This button is always visible.",
+    get title() { return uiText("uiText.Close_X_0fd9970"); },
+    get description() { return uiText("uiText.Hotkey_for_the_X_button_a4c538f"); },
     hotkeyKey: "soniox_live_preview_close_hotkey",
   },
   {
     id: "clear",
-    title: "Clear all",
-    description: "Clears preview text without ending the preview workflow.",
+    get title() { return uiText("uiText.Clear_all_c043160"); },
+    get description() { return uiText("uiText.Clears_preview_text_without_ending_5833430"); },
     hotkeyKey: "soniox_live_preview_clear_hotkey",
     showVisualKey: "soniox_live_preview_show_clear_button",
   },
   {
     id: "flush",
-    title: "Flush",
-    description: "Insert current preview text and keep the workflow running.",
+    get title() { return uiText("uiText.Flush_7c936d7"); },
+    get description() { return uiText("uiText.Insert_current_preview_text_and_d9ade83"); },
     hotkeyKey: "soniox_live_preview_flush_hotkey",
     showVisualKey: "soniox_live_preview_show_flush_button",
   },
   {
     id: "process",
-    title: "Processing via LLM",
-    description: "Run manual LLM processing on finalized preview text.",
+    get title() { return uiText("uiText.Processing_via_LLM_3911165"); },
+    get description() { return uiText("uiText.Run_manual_LLM_processing_on_2845a43"); },
     hotkeyKey: "soniox_live_preview_process_hotkey",
     showVisualKey: "soniox_live_preview_show_process_button",
   },
   {
     id: "insert",
-    title: "Insert",
-    description: "Insert text and finish the preview workflow.",
+    get title() { return uiText("uiText.Insert_95802da"); },
+    get description() { return uiText("uiText.Insert_text_and_finish_the_6a75d95"); },
     hotkeyKey: "soniox_live_preview_insert_hotkey",
     showVisualKey: "soniox_live_preview_show_insert_button",
   },
   {
     id: "delete_until_dot_or_comma",
-    title: "Delete to . / ,",
-    description:
-      "Finalize current preview text if needed, delete the last clause back to the previous comma or sentence boundary, then continue recording.",
+    get title() { return uiText("uiText.Delete_to_1ab42d5"); },
+    get description() { return uiText("uiText.Finalize_current_preview_text_if_f56e183"); },
     hotkeyKey: "soniox_live_preview_delete_until_dot_or_comma_hotkey",
     showVisualKey: "soniox_live_preview_show_delete_until_dot_or_comma_button",
   },
   {
     id: "delete_until_dot",
-    title: "Delete to .",
-    description:
-      "Finalize current preview text if needed, delete the last sentence back to the previous sentence boundary, then continue recording.",
+    get title() { return uiText("uiText.Delete_to_d23d9e0"); },
+    get description() { return uiText("uiText.Finalize_current_preview_text_if_55c09f8"); },
     hotkeyKey: "soniox_live_preview_delete_until_dot_hotkey",
     showVisualKey: "soniox_live_preview_show_delete_until_dot_button",
   },
   {
     id: "delete_last_word",
-    title: "Delete last word",
-    description:
-      "Delete the last word from preview text. Its assigned hotkey works globally; Ctrl+Backspace is a separate preview-window-only option. If recording is active and no interim text is visible, the current live tail is dropped instead of being finalized first.",
+    get title() { return uiText("uiText.Delete_last_word_fe2e55b"); },
+    get description() { return uiText("uiText.Delete_the_last_word_from_5dc1057"); },
     hotkeyKey: "soniox_live_preview_delete_last_word_hotkey",
     showVisualKey: "soniox_live_preview_show_delete_last_word_button",
   },
@@ -370,6 +369,10 @@ export const UserInterfaceSettings: React.FC = () => {
 
   return (
     <div className="max-w-3xl w-full mx-auto space-y-6">
+      <SettingsGroup>
+        <AppLanguageSelector descriptionMode="tooltip" grouped />
+      </SettingsGroup>
+
       {/* Sidebar Customization Banner */}
       <div className="rounded-lg border border-[#ff4d8d]/30 bg-[#ff4d8d]/10 p-4">
         <div className="flex items-start gap-3">
@@ -399,64 +402,60 @@ export const UserInterfaceSettings: React.FC = () => {
       {isWindows && (
         <SettingsGroup
           id="live-preview-settings"
-          title="Live Preview"
+          title={uiText("uiText.Live_Preview_a62da90")}
           collapsible={true}
           collapsed={isLivePreviewCollapsed}
           onCollapsedChange={updateLivePreviewCollapsed}
         >
-          <LivePreviewSubsection title="Overview">
+          <LivePreviewSubsection title={uiText("uiText.Overview_0efc2e6")}>
             <div className="px-6">
-            <TellMeMore title="Tell me more: Live Preview">
+            <TellMeMore title={uiText("uiText.Tell_me_more_Live_Preview_d0ba230")}>
               <div className="space-y-3">
                 <p>
-                  <strong>Output to Preview is the staging workflow for dictated text before insertion.</strong>
-                  The preview window holds that buffer so you can review it before sending it to the target app.
+                  <strong>{uiText("uiText.Output_to_Preview_is_the_7ff469d")}</strong>
+                  {uiText("uiText.The_preview_window_holds_that_4096d94")}
                 </p>
 
                 <p>
-                  <strong>Basic workflow:</strong>
+                  <strong>{uiText("uiText.Basic_workflow_7ebf41c")}</strong>
                 </p>
                 <ol className="list-decimal list-inside space-y-1 ml-1 opacity-90">
-                  <li>Enable <strong>Live Preview Window</strong> in this section.</li>
-                  <li>Use <strong>Open Preview</strong> to check the preview window.</li>
-                  <li>Start dictation using your normal transcription shortcut.</li>
-                  <li>Review confirmed and draft text in the preview window.</li>
-                  <li>Use <strong>Insert</strong> when you are ready to send text to the target app.</li>
+                  <li>{uiText("uiText.Enable_20063ad")} <strong>{uiText("uiText.Live_Preview_Window_75858fe")}</strong> {uiText("uiText.in_this_section_086fe97")}</li>
+                  <li>{uiText("uiText.Use_1d4d43c")} <strong>{uiText("uiText.Open_Preview_588022e")}</strong> {uiText("uiText.to_check_the_preview_window_0826a5c")}</li>
+                  <li>{uiText("uiText.Start_dictation_using_your_normal_a1288c3")}</li>
+                  <li>{uiText("uiText.Review_confirmed_and_draft_text_397fd15")}</li>
+                  <li>{uiText("uiText.Use_1d4d43c")} <strong>{uiText("uiText.Insert_95802da")}</strong> {uiText("uiText.when_you_are_ready_to_bc534b2")}</li>
                 </ol>
 
                 <div className="p-3 bg-[#1a1a1a] border border-[#333333] rounded-md space-y-2">
                   <p>
-                    <strong>Synchronized with active profile:</strong>
+                    <strong>{uiText("uiText.Synchronized_with_active_profile_7195a1d")}</strong>
                   </p>
                   <p>
-                    <strong>Live Preview Window</strong> controls the active profile's preview window behavior.
-                    It is kept in sync with that profile's <strong>Output to Preview</strong> toggle.
-                    Changing either one updates the other immediately.
+                    <strong>{uiText("uiText.Live_Preview_Window_75858fe")}</strong> {uiText("uiText.controls_the_active_profiles_preview_c48a5c2")} <strong>{uiText("uiText.Output_to_Preview_af9e38a")}</strong> {uiText("uiText.toggle_Changing_either_one_updates_a991945")}
                   </p>
                   <p>
-                    When you switch profiles, this toggle updates to match the new profile's setting.
-                    Non-active profiles can have their own Output to Preview value that takes effect when activated.
+                    {uiText("uiText.When_you_switch_profiles_this_96dc24a")}
                   </p>
                 </div>
 
                 <div className="p-3 bg-[#1a1a1a] border border-[#333333] rounded-md space-y-2">
                   <p>
-                    <strong>Legacy local streaming preview:</strong>
+                    <strong>{uiText("uiText.Legacy_local_streaming_preview_ff64a53")}</strong>
                   </p>
                   <p>
-                    This is the old chunk-based local preview path. It is kept for compatibility,
-                    but it is not recommended when native streaming support is available.
+                    {uiText("uiText.This_is_the_old_chunkbased_ae87427")}
                   </p>
                 </div>
               </div>
             </TellMeMore>
             </div>
           </LivePreviewSubsection>
-          <LivePreviewSubsection title="Workflow">
+          <LivePreviewSubsection title={uiText("uiText.Workflow_d7a4841")}>
           <SettingContainer
             id="settings-preview-enabled"
-            title="Live Preview Window"
-            description="Shows the preview window for the active Output-to-Preview workflow. Text stays in the buffer until you insert it."
+            title={uiText("uiText.Live_Preview_Window_75858fe")}
+            description={uiText("uiText.Shows_the_preview_window_for_79331a5")}
             descriptionMode="inline"
             grouped={true}
           >
@@ -513,12 +512,12 @@ export const UserInterfaceSettings: React.FC = () => {
           </SettingContainer>
           </LivePreviewSubsection>
           <LivePreviewSubsection
-            title="Preview Controls"
+            title={uiText("uiText.Preview_Controls_065fad5")}
             disabled={!sonioxLivePreviewEnabled}
           >
           <SettingContainer
-            title="Preview of the Preview Window"
-            description="I heard you like previews? This application has a preview for the preview window, so you can open a resizable preview window that will help you adjust the looks."
+            title={uiText("uiText.Preview_of_the_Preview_Window_0158a8e")}
+            description={uiText("uiText.I_heard_you_like_previews_56820b2")}
             descriptionMode="inline"
             grouped={true}
           >
@@ -527,7 +526,7 @@ export const UserInterfaceSettings: React.FC = () => {
               onClick={handleTogglePreviewWindow}
               className="px-3 py-1.5 bg-[#2b2b2b] hover:bg-[#3c3c3c] border border-[#3c3c3c] rounded-lg text-xs text-gray-200 font-medium transition-colors"
             >
-              {isPreviewDemoOpen ? "Close Preview" : "Open Preview To See How it Looks"}
+              {isPreviewDemoOpen ? uiText("uiText.Close_Preview_ed326dd") : uiText("uiText.Open_Preview_To_See_How_12e73c5")}
             </button>
           </SettingContainer>
             <div
@@ -543,12 +542,11 @@ export const UserInterfaceSettings: React.FC = () => {
             >
               <div className="min-w-0">
                 <h3 className="text-base font-semibold tracking-[0.08em] text-orange-400">
-                  Preview Action Buttons
+                  {uiText("uiText.Preview_Action_Buttons_4c00fc8")}
                 </h3>
                 {previewActionsExpanded ? (
                   <p className="text-xs text-[#a0a0a0] mt-0.5">
-                    Configure hotkeys and button visibility for Preview actions.
-                    Hotkeys are empty by default. Delete last word also supports a separate focused-window-only Ctrl+Backspace toggle below.
+                    {uiText("uiText.Configure_hotkeys_and_button_visibility_178d1aa")}
                   </p>
                 ) : (
                   <p className="text-xs text-orange-400 mt-0.5 truncate">
@@ -596,7 +594,7 @@ export const UserInterfaceSettings: React.FC = () => {
                       {config.showVisualKey && (
                         <div className="flex items-center gap-2 shrink-0">
                           <span className="text-[11px] text-[#a0a0a0]">
-                            Show visual button
+                            {uiText("uiText.Show_visual_button_471dd49")}
                           </span>
                           <ToggleSwitch
                             checked={showVisual}
@@ -638,7 +636,7 @@ export const UserInterfaceSettings: React.FC = () => {
           <SettingContainer
             id="settings-preview-delete-word"
             title="Ctrl+Backspace Deletes Last Word"
-            description="When the preview window itself is focused, Ctrl+Backspace deletes the last word from preview text. This does not work from other windows."
+            description={uiText("uiText.When_the_preview_window_itself_fe3c99a")}
             descriptionMode="inline"
             grouped={true}
             disabled={!sonioxLivePreviewEnabled}
@@ -659,8 +657,8 @@ export const UserInterfaceSettings: React.FC = () => {
           </SettingContainer>
           <SettingContainer
             id="settings-preview-delete-character"
-            title="Backspace Deletes Last Character"
-            description="When the preview window is focused, plain Backspace removes the last character from the finalized preview text, without stopping the active recording."
+            title={uiText("uiText.Backspace_Deletes_Last_Character_2d94b58")}
+            description={uiText("uiText.When_the_preview_window_is_b2e6554")}
             descriptionMode="inline"
             grouped={true}
             disabled={!sonioxLivePreviewEnabled}
@@ -681,13 +679,13 @@ export const UserInterfaceSettings: React.FC = () => {
           </SettingContainer>
           </LivePreviewSubsection>
           <LivePreviewSubsection
-            title="Window Position & Behavior"
+            title={uiText("uiText.Window_Position_Behavior_e7e5180")}
             disabled={!sonioxLivePreviewEnabled}
           >
           <SettingContainer
             id="settings-preview-drag-handle"
-            title="Show Drag Grip"
-            description="Show a dotted grip strip at the top of the preview window so you can drag it. Dragging remembers the new window position."
+            title={uiText("uiText.Show_Drag_Grip_aef4bce")}
+            description={uiText("uiText.Show_a_dotted_grip_strip_6a19546")}
             descriptionMode="inline"
             grouped={true}
             disabled={!sonioxLivePreviewEnabled}
@@ -707,37 +705,36 @@ export const UserInterfaceSettings: React.FC = () => {
             />
           </SettingContainer>
             <div className="px-6">
-            <TellMeMore title="Tell me more: Positioning">
+            <TellMeMore title={uiText("uiText.Tell_me_more_Positioning_e36fdbe")}>
               <div className="space-y-2">
                 <p>
-                  <strong>Near Cursor (Dynamic)</strong> repositions the preview when a new live preview session starts.
-                  The window appears above your current cursor.
+                  <strong>{uiText("uiText.Near_Cursor_Dynamic_7820525")}</strong> {uiText("uiText.repositions_the_preview_when_a_5ed1850")}
                 </p>
                 <p>
-                  <strong>Cursor Distance</strong> controls how far above the cursor the preview should appear in Near Cursor mode.
+                  <strong>{uiText("uiText.Cursor_Distance_49fdac2")}</strong> {uiText("uiText.controls_how_far_above_the_42dc7fb")}
                 </p>
                 <p>
-                  <strong>Custom X/Y (px)</strong> pins the preview to exact screen coordinates instead of following the cursor.
+                  <strong>{uiText("uiText.Custom_XY_px_56a07a5")}</strong> {uiText("uiText.pins_the_preview_to_exact_554f43f")}
                 </p>
                 <p>
-                  If there is not enough space near screen edges, the app keeps the window inside the active monitor.
+                  {uiText("uiText.If_there_is_not_enough_7122c58")}
                 </p>
               </div>
             </TellMeMore>
             </div>
           <SettingContainer
             id="settings-preview-position"
-            title="Live Preview Position"
-            description="Choose where to place the live preview window."
+            title={uiText("uiText.Live_Preview_Position_228cc4b")}
+            description={uiText("uiText.Choose_where_to_place_the_856d4ca")}
             descriptionMode="inline"
             grouped={true}
           >
             <Dropdown
               options={[
-                { value: "bottom", label: "Bottom" },
-                { value: "top", label: "Top" },
-                { value: "near_cursor", label: "Near Cursor (Dynamic)" },
-                { value: "custom_xy", label: "Custom X/Y (px)" },
+                { value: "bottom", get label() { return uiText("uiText.Bottom_cce7f2f"); } },
+                { value: "top", get label() { return uiText("uiText.Top_cae0435"); } },
+                { value: "near_cursor", get label() { return uiText("uiText.Near_Cursor_Dynamic_7820525"); } },
+                { value: "custom_xy", get label() { return uiText("uiText.Custom_XY_px_56a07a5"); } },
               ]}
               selectedValue={sonioxLivePreviewPosition}
               onSelect={(value) =>
@@ -750,8 +747,8 @@ export const UserInterfaceSettings: React.FC = () => {
           </SettingContainer>
           <SettingContainer
             id="settings-preview-cursor-distance"
-            title="Cursor Distance (Dynamic Mode)"
-            description="Vertical distance from cursor to preview window when using Near Cursor position."
+            title={uiText("uiText.Cursor_Distance_Dynamic_Mode_3f78cd3")}
+            description={uiText("uiText.Vertical_distance_from_cursor_to_286097c")}
             descriptionMode="inline"
             grouped={true}
             disabled={!sonioxLivePreviewEnabled || sonioxLivePreviewPosition !== "near_cursor"}
@@ -840,8 +837,8 @@ export const UserInterfaceSettings: React.FC = () => {
             <>
               <SettingContainer
                 id="settings-preview-custom-x"
-                title="Custom X (px)"
-                description="Absolute X screen coordinate of preview window."
+                title={uiText("uiText.Custom_X_px_68ecac9")}
+                description={uiText("uiText.Absolute_X_screen_coordinate_of_21f2071")}
                 descriptionMode="inline"
                 grouped={true}
                 disabled={!sonioxLivePreviewEnabled}
@@ -926,8 +923,8 @@ export const UserInterfaceSettings: React.FC = () => {
               </SettingContainer>
               <SettingContainer
                 id="settings-preview-custom-y"
-                title="Custom Y (px)"
-                description="Absolute Y screen coordinate of preview window."
+                title={uiText("uiText.Custom_Y_px_69f4cf8")}
+                description={uiText("uiText.Absolute_Y_screen_coordinate_of_107e387")}
                 descriptionMode="inline"
                 grouped={true}
                 disabled={!sonioxLivePreviewEnabled}
@@ -1013,21 +1010,21 @@ export const UserInterfaceSettings: React.FC = () => {
             </>
           )}
           </LivePreviewSubsection>
-          <LivePreviewSubsection title="Size" disabled={!sonioxLivePreviewEnabled}>
+          <LivePreviewSubsection title={uiText("uiText.Size_b715234")} disabled={!sonioxLivePreviewEnabled}>
           <SettingContainer
             id="settings-preview-size"
-            title="Live Preview Size"
-            description="Set the size of the live preview window."
+            title={uiText("uiText.Live_Preview_Size_f4a1330")}
+            description={uiText("uiText.Set_the_size_of_the_222901f")}
             descriptionMode="inline"
             grouped={true}
             disabled={!sonioxLivePreviewEnabled}
           >
             <Dropdown
               options={[
-                { value: "small", label: "Small" },
-                { value: "medium", label: "Medium" },
-                { value: "large", label: "Large" },
-                { value: "custom", label: "Custom (px)" },
+                { value: "small", get label() { return uiText("uiText.Small_c74fd97"); } },
+                { value: "medium", get label() { return uiText("uiText.Medium_d404968"); } },
+                { value: "large", get label() { return uiText("uiText.Large_738fd1d"); } },
+                { value: "custom", get label() { return uiText("uiText.Custom_px_6183fca"); } },
               ]}
               selectedValue={sonioxLivePreviewSize}
               onSelect={(value) =>
@@ -1042,8 +1039,8 @@ export const UserInterfaceSettings: React.FC = () => {
             <>
               <SettingContainer
                 id="settings-preview-custom-width"
-                title="Custom Width (px)"
-                description="Manual window width in pixels."
+                title={uiText("uiText.Custom_Width_px_14e160c")}
+                description={uiText("uiText.Manual_window_width_in_pixels_ee27c05")}
                 descriptionMode="inline"
                 grouped={true}
                 disabled={!sonioxLivePreviewEnabled}
@@ -1128,8 +1125,8 @@ export const UserInterfaceSettings: React.FC = () => {
               </SettingContainer>
               <SettingContainer
                 id="settings-preview-custom-height"
-                title="Custom Height (px)"
-                description="Manual window height in pixels."
+                title={uiText("uiText.Custom_Height_px_06cf969")}
+                description={uiText("uiText.Manual_window_height_in_pixels_87153a4")}
                 descriptionMode="inline"
                 grouped={true}
                 disabled={!sonioxLivePreviewEnabled}
@@ -1215,44 +1212,44 @@ export const UserInterfaceSettings: React.FC = () => {
             </>
           )}
           </LivePreviewSubsection>
-          <LivePreviewSubsection title="Appearance" disabled={!sonioxLivePreviewEnabled}>
+          <LivePreviewSubsection title={uiText("uiText.Appearance_41def7a")} disabled={!sonioxLivePreviewEnabled}>
             <div className="px-6">
-            <TellMeMore title="Tell me more: Appearance">
+            <TellMeMore title={uiText("uiText.Tell_me_more_Appearance_b288b1a")}>
               <div className="space-y-2">
                 <p>
-                  <strong>Theme</strong> selects the base preview palette.
+                  <strong>{uiText("uiText.Theme_a797e30")}</strong> {uiText("uiText.selects_the_base_preview_palette_a3543ec")}
                 </p>
                 <p>
-                  <strong>Transparency</strong> controls panel background opacity.
+                  <strong>{uiText("uiText.Transparency_7cb338a")}</strong> {uiText("uiText.controls_panel_background_opacity_e5f6e6d")}
                 </p>
                 <p>
-                  <strong>Confirmed Text Color</strong> affects stable text that will not change.
+                  <strong>{uiText("uiText.Confirmed_Text_Color_05651a6")}</strong> {uiText("uiText.affects_stable_text_that_will_f2ac5ec")}
                 </p>
                 <p>
-                  <strong>Live Draft Color</strong> affects text that may still change before confirmation.
+                  <strong>{uiText("uiText.Live_Draft_Color_e17352d")}</strong> {uiText("uiText.affects_text_that_may_still_ef491ba")}
                 </p>
                 <p>
-                  <strong>Accent Color</strong> changes the header and accent tone.
+                  <strong>{uiText("uiText.Accent_Color_2bef525")}</strong> {uiText("uiText.changes_the_header_and_accent_a0f5d49")}
                 </p>
                 <p>
-                  <strong>Live Draft Opacity</strong> controls how faded the draft text looks before it becomes confirmed.
+                  <strong>{uiText("uiText.Live_Draft_Opacity_46890cb")}</strong> {uiText("uiText.controls_how_faded_the_draft_e272e6b")}
                 </p>
               </div>
             </TellMeMore>
             </div>
           <SettingContainer
             id="settings-preview-theme"
-            title="Live Preview Theme"
-            description="Use the app-matching theme by default, or switch to alternate palettes."
+            title={uiText("uiText.Live_Preview_Theme_74a0e69")}
+            description={uiText("uiText.Use_the_appmatching_theme_by_04e3c00")}
             descriptionMode="inline"
             grouped={true}
             disabled={!sonioxLivePreviewEnabled}
           >
             <Dropdown
               options={[
-                { value: "main_dark", label: "Main App Dark" },
-                { value: "ocean", label: "Ocean Glass" },
-                { value: "light", label: "Light" },
+                { value: "main_dark", get label() { return uiText("uiText.Main_App_Dark_3bd6b5d"); } },
+                { value: "ocean", get label() { return uiText("uiText.Ocean_Glass_b4a470d"); } },
+                { value: "light", get label() { return uiText("uiText.Light_a36ef8a"); } },
               ]}
               selectedValue={sonioxLivePreviewTheme}
               onSelect={(value) =>
@@ -1266,8 +1263,8 @@ export const UserInterfaceSettings: React.FC = () => {
           </SettingContainer>
           <Slider
             id="settings-preview-transparency"
-            label="Live Preview Transparency"
-            description="Controls panel transparency."
+            label={uiText("uiText.Live_Preview_Transparency_8e543ff")}
+            description={uiText("uiText.Controls_panel_transparency_b2f44a7")}
             descriptionMode="inline"
             grouped={true}
             min={35}
@@ -1288,8 +1285,8 @@ export const UserInterfaceSettings: React.FC = () => {
           />
           <SettingContainer
             id="settings-preview-confirmed-color"
-            title="Confirmed Text Color"
-            description="Color of text that is already confirmed and will not change."
+            title={uiText("uiText.Confirmed_Text_Color_05651a6")}
+            description={uiText("uiText.Color_of_text_that_is_5b4f81a")}
             descriptionMode="inline"
             grouped={true}
             disabled={!sonioxLivePreviewEnabled}
@@ -1317,8 +1314,8 @@ export const UserInterfaceSettings: React.FC = () => {
           </SettingContainer>
           <SettingContainer
             id="settings-preview-draft-color"
-            title="Live Draft Color"
-            description="Color of text that is still being refined and may change."
+            title={uiText("uiText.Live_Draft_Color_e17352d")}
+            description={uiText("uiText.Color_of_text_that_is_b63cc86")}
             descriptionMode="inline"
             grouped={true}
             disabled={!sonioxLivePreviewEnabled}
@@ -1346,8 +1343,8 @@ export const UserInterfaceSettings: React.FC = () => {
           </SettingContainer>
           <SettingContainer
             id="settings-preview-accent-color"
-            title="Live Preview Accent Color"
-            description="Header and accent color."
+            title={uiText("uiText.Live_Preview_Accent_Color_9c8e71c")}
+            description={uiText("uiText.Header_and_accent_color_b0548e9")}
             descriptionMode="inline"
             grouped={true}
             disabled={!sonioxLivePreviewEnabled}
@@ -1375,8 +1372,8 @@ export const UserInterfaceSettings: React.FC = () => {
           </SettingContainer>
           <Slider
             id="settings-preview-draft-opacity"
-            label="Live Draft Opacity"
-            description="How faded the Live Draft text appears before it becomes confirmed."
+            label={uiText("uiText.Live_Draft_Opacity_46890cb")}
+            description={uiText("uiText.How_faded_the_Live_Draft_e1b0739")}
             descriptionMode="inline"
             grouped={true}
             min={20}
@@ -1398,12 +1395,12 @@ export const UserInterfaceSettings: React.FC = () => {
           </LivePreviewSubsection>
           {usesHandyNativeLocalStreaming ? (
           <LivePreviewSubsection
-            title="Handy Native Local Streaming"
-            description="The selected local model uses Handy's native streaming path instead of the legacy chunk-based auto-flush mode."
+            title={uiText("uiText.Handy_Native_Local_Streaming_acbb51c")}
+            description={uiText("uiText.The_selected_local_model_uses_0aef04e")}
             disabled={!sonioxLivePreviewEnabled}
           >
           <SettingContainer
-            title="Native streaming model selected"
+            title={uiText("uiText.Native_streaming_model_selected_70975e9")}
             description={`${selectedLocalModel?.name ?? "This model"} sends audio directly to Handy streaming while the Live Preview workflow is active. Legacy Auto Flush is not used for this model.`}
             descriptionMode="inline"
             grouped={true}
@@ -1411,42 +1408,42 @@ export const UserInterfaceSettings: React.FC = () => {
           >
             <span
               className="inline-flex items-center gap-1.5 rounded-full border border-yellow-300/30 bg-yellow-300/10 px-2.5 py-1 text-xs font-semibold text-yellow-200"
-              title="Handy native streaming"
+              title={uiText("uiText.Handy_native_streaming_9d238f2")}
             >
               <span aria-hidden="true">⚡</span>
-              Handy streaming
+              {uiText("uiText.Handy_streaming_8805dc4")}
             </span>
           </SettingContainer>
           <SettingContainer
             title={
               <div className="flex items-center gap-1">
-                <span>Show interim chunks longer (gray text)</span>
+                <span>{uiText("uiText.Show_interim_chunks_longer_gray_1d4e901")}</span>
                 <InfoTooltip
                   wide={true}
                   content={
                     <>
-                      <strong>What this changes</strong>
+                      <strong>{uiText("uiText.What_this_changes_2f75c24")}</strong>
                       <br />
-                      Some native streaming models first publish a tentative prediction. The Preview window renders that draft in gray, then turns it white after the engine considers it stable.
-                      <br />
-                      <br />
-                      <strong>When enabled</strong>
-                      <br />
-                      Voxtral keeps its tentative tail for roughly one second instead of confirming it in about 60 ms. This makes the gray text visible and lets you see the model's live prediction.
+                      {uiText("uiText.Some_native_streaming_models_first_7689c7d")}
                       <br />
                       <br />
-                      <strong>Safety</strong>
+                      <strong>{uiText("uiText.When_enabled_7730751")}</strong>
                       <br />
-                      This affects Preview only. Gray text is never inserted into another app. If the prediction changes, only the gray tail updates; final text still appears immediately when recording stops.
+                      {uiText("uiText.Voxtral_keeps_its_tentative_tail_ef3829f")}
                       <br />
                       <br />
-                      Models that publish final chunks only, such as Parakeet and Nemotron, are unaffected. Moonshine has its own token-agreement behavior.
+                      <strong>{uiText("uiText.Safety_db6e7e4")}</strong>
+                      <br />
+                      {uiText("uiText.This_affects_Preview_only_Gray_af2d9d6")}
+                      <br />
+                      <br />
+                      {uiText("uiText.Models_that_publish_final_chunks_f4b7860")}
                     </>
                   }
                 />
               </div>
             }
-            description="Keep the model's tentative prediction visible in Preview before it becomes confirmed."
+            description={uiText("uiText.Keep_the_models_tentative_prediction_0747ecb")}
             descriptionMode="inline"
             grouped={true}
             disabled={!sonioxLivePreviewEnabled}
@@ -1466,20 +1463,19 @@ export const UserInterfaceSettings: React.FC = () => {
             />
           </SettingContainer>
           <div className="px-6 pt-2 text-xs leading-relaxed text-[#8f8f8f]">
-            Legacy Auto Flush settings are kept for non-streaming local models and
-            will become available again when you select one.
+            {uiText("uiText.Legacy_Auto_Flush_settings_are_4547bcb")}
           </div>
           </LivePreviewSubsection>
           ) : (
           <LivePreviewSubsection
-            title="Legacy Local Streaming Preview"
-            description="Old chunk-based local preview mode kept for compatibility. Not recommended when native streaming or provider live preview is available."
+            title={uiText("uiText.Legacy_Local_Streaming_Preview_2543255")}
+            description={uiText("uiText.Old_chunkbased_local_preview_mode_5ad26de")}
             disabled={!sonioxLivePreviewEnabled}
           >
           <SettingContainer
             id="settings-preview-legacy-updates"
-            title="Enable Legacy Local Preview Updates"
-            description="Use the old local auto-flush path to process repeated audio chunks while recording continues. Prefer native streaming models/providers when possible."
+            title={uiText("uiText.Enable_Legacy_Local_Preview_Updates_2544dc5")}
+            description={uiText("uiText.Use_the_old_local_autoflush_a5469e4")}
             descriptionMode="inline"
             grouped={true}
             disabled={!sonioxLivePreviewEnabled}
@@ -1500,8 +1496,8 @@ export const UserInterfaceSettings: React.FC = () => {
           </SettingContainer>
           <Slider
             id="settings-preview-legacy-period"
-            label="Legacy Update Period"
-            description="How often the legacy local preview path tries to process a new audio chunk while recording. Shorter values update the preview sooner but may make chunk boundaries more visible."
+            label={uiText("uiText.Legacy_Update_Period_4786667")}
+            description={uiText("uiText.How_often_the_legacy_local_f1a266d")}
             descriptionMode="inline"
             grouped={true}
             min={LOCAL_PREVIEW_AUTO_FLUSH_INTERVAL_MIN_MS}
@@ -1532,8 +1528,8 @@ export const UserInterfaceSettings: React.FC = () => {
           />
           <Slider
             id="settings-preview-legacy-overlap"
-            label="Legacy Chunk Overlap"
-            description="Audio kept as context across legacy local preview chunks. Higher overlap can reduce missed words at boundaries, but may increase repeated text."
+            label={uiText("uiText.Legacy_Chunk_Overlap_ff030e4")}
+            description={uiText("uiText.Audio_kept_as_context_across_ff28e24")}
             descriptionMode="inline"
             grouped={true}
             min={LOCAL_PREVIEW_AUTO_FLUSH_OVERLAP_MIN_MS}
@@ -1564,8 +1560,8 @@ export const UserInterfaceSettings: React.FC = () => {
           />
           <SettingContainer
             id="settings-preview-sliding-lm"
-            title="Sliding LM Window"
-            description="After deterministic auto-flush updates the preview, send the recent editable tail to the configured post-processing LLM provider for stitching, punctuation, and cleanup. Changed text is highlighted in green until the preview resets."
+            title={uiText("uiText.Sliding_LM_Window_43141c1")}
+            description={uiText("uiText.After_deterministic_autoflush_updates_the_afb23ed")}
             descriptionMode="inline"
             grouped={true}
             disabled={!sonioxLivePreviewEnabled || !localPreviewAutoFlushEnabled}
@@ -1587,8 +1583,8 @@ export const UserInterfaceSettings: React.FC = () => {
           </SettingContainer>
           <Slider
             id="settings-preview-sliding-lm-tail"
-            label="Sliding LM Editable Tail"
-            description="How many recent words the LLM may rewrite. Older text is sent only as stable context and is not replaced."
+            label={uiText("uiText.Sliding_LM_Editable_Tail_4f2b270")}
+            description={uiText("uiText.How_many_recent_words_the_6125733")}
             descriptionMode="inline"
             grouped={true}
             min={SLIDING_LM_WINDOW_TAIL_WORDS_MIN}
@@ -1620,8 +1616,8 @@ export const UserInterfaceSettings: React.FC = () => {
           />
           <SettingContainer
             id="settings-preview-sliding-lm-prompt"
-            title="Sliding LM Prompt"
-            description="Available variables: ${stable_context}, ${editable_tail}, ${new_chunk}, ${current_preview}, ${deterministic_notes}, ${language}, ${profile_name}, ${current_app}."
+            title={uiText("uiText.Sliding_LM_Prompt_082f117")}
+            description={uiText("uiText.Available_variables_stablecontext_editabletai_42f34db")}
             descriptionMode="inline"
             grouped={true}
             disabled={
@@ -1667,50 +1663,36 @@ export const UserInterfaceSettings: React.FC = () => {
                 }
                 className="px-3 py-1.5 bg-[#2b2b2b] hover:bg-[#3c3c3c] disabled:opacity-50 border border-[#3c3c3c] rounded-lg text-xs text-gray-200 font-medium transition-colors"
               >
-                Reset prompt
+                {uiText("uiText.Reset_prompt_0a300af")}
               </button>
             </div>
           </SettingContainer>
           <div className="px-6 pt-2 text-xs leading-relaxed text-[#8f8f8f]">
             <p className="font-semibold text-[#b8b8b8]">
-              What to expect when this is enabled
+              {uiText("uiText.What_to_expect_when_this_8517c2c")}
             </p>
             <p className="mt-1">
-              While you keep recording, local audio is periodically sent to the
-              local model and appended to the preview window. You should see text
-              arrive in small batches instead of waiting until recording stops.
+              {uiText("uiText.While_you_keep_recording_local_67e6b2d")}
             </p>
             <p className="mt-2">
-              This is a sliding-window experiment: each flush keeps a short audio
-              overlap for the next chunk and then tries to merge repeated words.
-              That helps avoid missing words at chunk boundaries, but short
-              periods can make punctuation, capitalization, repeated fragments,
-              or silence hallucinations more noticeable.
+              {uiText("uiText.This_is_a_slidingwindow_experiment_ed2d4e1")}
             </p>
             <p className="mt-2 font-semibold text-[#b8b8b8]">
-              Recommended starting points
+              {uiText("uiText.Recommended_starting_points_fcfd2c5")}
             </p>
             <ul className="mt-1 list-disc space-y-1 pl-5">
               <li>
-                Balanced: 6-8 s period, 700-1000 ms overlap. This usually keeps
-                preview updates useful without cutting too much sentence context.
+                {uiText("uiText.Balanced_68_s_period_7001000_9b19fbb")}
               </li>
               <li>
-                Faster feedback: 2.5-4 s period, 900-1200 ms overlap. Use this
-                when latency matters more than perfect punctuation.
+                {uiText("uiText.Faster_feedback_254_s_period_f6d0c29")}
               </li>
               <li>
-                Safer long dictation: 10-12 s period, 500-800 ms overlap. This
-                gives the model more context and usually behaves closer to the
-                older stop-to-finalize flow.
+                {uiText("uiText.Safer_long_dictation_1012_s_e6acc72")}
               </li>
             </ul>
             <p className="mt-2">
-              Example: if you speak continuously for a paragraph, a 3 s period may
-              show text quickly but split clauses awkwardly. A 7 s period is slower
-              but usually gives the model enough context for better commas and
-              sentence endings. If repeated words appear, lower the overlap; if
-              words disappear at boundaries, raise it.
+              {uiText("uiText.Example_if_you_speak_continuously_a22425e")}
             </p>
           </div>
           </LivePreviewSubsection>
@@ -1757,8 +1739,8 @@ export const UserInterfaceSettings: React.FC = () => {
           </div>
           <SettingContainer
             id="settings-voice-button-always-on-top"
-            title="Show AOT Toggle in Button Window"
-            description="Show the bottom always-on-top control inside the floating voice button window."
+            title={uiText("uiText.Show_AOT_Toggle_in_Button_9e4e7ec")}
+            description={uiText("uiText.Show_the_bottom_alwaysontop_control_23fafbe")}
             descriptionMode="inline"
             grouped={true}
           >
@@ -1775,8 +1757,8 @@ export const UserInterfaceSettings: React.FC = () => {
           </SettingContainer>
           <SettingContainer
             id="settings-voice-button-single-click-close"
-            title="Pressing x once, not twice closes the window"
-            description="When enabled, one click on the x button closes the floating voice button window."
+            title={uiText("uiText.Pressing_x_once_not_twice_13bfe6a")}
+            description={uiText("uiText.When_enabled_one_click_on_b398e5e")}
             descriptionMode="inline"
             grouped={true}
           >

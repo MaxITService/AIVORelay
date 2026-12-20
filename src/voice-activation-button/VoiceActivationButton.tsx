@@ -1,3 +1,4 @@
+import { t as uiText } from "i18next";
 import {
   useCallback,
   useEffect,
@@ -375,8 +376,8 @@ export default function VoiceActivationButton() {
           className="close-button"
           title={
             isSingleClickClose
-              ? "Drag to move. Click once to close."
-              : "Drag to move. Double-click to close."
+              ? uiText("uiText.Drag_to_move_Click_once_58bdf54")
+              : uiText("uiText.Drag_to_move_Doubleclick_to_9afbcc4")
           }
           onPointerDown={handleCloseButtonPointerDown}
           onPointerMove={handleCloseButtonPointerMove}
@@ -398,7 +399,7 @@ export default function VoiceActivationButton() {
           onPointerDown={stopDragPropagation}
           onClick={toggleAlwaysOnTop}
         >
-          AOT {isAlwaysOnTop ? "On" : "Off"}
+          AOT {isAlwaysOnTop ? uiText("uiText.On_e0049a6") : uiText("uiText.Off_e3de5ab")}
         </button>
       )}
     </div>

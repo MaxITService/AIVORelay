@@ -1,3 +1,4 @@
+import { t as uiText } from "i18next";
 import React, { useLayoutEffect, useMemo, useState, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
@@ -579,7 +580,7 @@ export const ModelsSettings: React.FC = () => {
                     {row.notRecommended && (
                       <>
                         <span className="font-medium text-red-400">
-                          (Not recommended)
+                          {uiText("uiText.Not_recommended_0f40fb2")}
                         </span>{" "}
                       </>
                     )}

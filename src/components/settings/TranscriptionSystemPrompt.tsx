@@ -1,3 +1,4 @@
+import { t as uiText } from "i18next";
 import React, { useMemo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { useSettings } from "../../hooks/useSettings";
@@ -213,7 +214,7 @@ export const TranscriptionSystemPrompt: React.FC<{ grouped?: boolean }> = ({
         {/* Model indicator */}
         <div className="flex items-center gap-2 text-[10px] text-mid-gray/60">
           <span className="px-1.5 py-0.5 rounded bg-white/5 border border-white/10">
-            {activeModelId || "No model"}
+            {activeModelId || uiText("uiText.No_model_8cae61b")}
           </span>
           {modelInfo.isWhisperLike && (
             <span className="text-amber-500/60">{t("settings.general.transcriptionSystemPrompt.whisperLabel", "Whisper")}</span>

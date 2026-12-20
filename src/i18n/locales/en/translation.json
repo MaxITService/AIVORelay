@@ -1,30 +1,4 @@
 {
-  "shortcutActions": {
-    "clear": "Clear shortcut",
-    "reset": "Restore default shortcut ({{shortcut}})"
-  },
-  "shortcutHoldThreshold": {
-    "title": "Hold threshold (ms)",
-    "description": "How long a press must last to count as a hold in Auto mode or when two profiles share a shortcut. Range 50–1000 ms, default 300 ms."
-  },
-  "sharedShortcut": {
-    "showProfile": "Show the profile on the recording overlay",
-    "showProfileHelp": "Only for a shared shortcut. The profile name appears once AivoRelay recognizes a tap or hold.",
-    "sharingOff": "Enable shortcut sharing in Debug.",
-    "autoOn": "Turn off Auto for both profiles.",
-    "turnOff": "Turn off Push to Talk for the new profile to use it on tap.",
-    "turnOn": "Turn on Push to Talk for the new profile to use it on hold.",
-    "exclusive": "This action requires its own shortcut.",
-    "different": "Use the exact same key combination to share it.",
-    "multiple": "This shortcut overlaps multiple assignments. Choose another shortcut.",
-    "occupied": "This shortcut is already assigned to “{{owner}}”.",
-    "checking": "Checking shortcut…",
-    "title": "Allow different profiles for tap and hold",
-    "description": "Tap to toggle recording. Hold for {{holdMs}} ms to use Push-to-Talk. Audio is buffered locally from the press and kept only for a hold. A slow microphone startup can still cut off the first words. Turn Auto off for both profiles.",
-    "conflict": "This shortcut overlaps another assignment. Only two profiles can share the exact same shortcut with sharing enabled, Auto off and Push-to-Talk on for just one profile.",
-    "disable": "Change one profile’s shortcut before turning off sharing.",
-    "busy": "Stop recording before changing shared shortcuts."
-  },
   "notices": {
     "duplicateShortcutRemoved": "An inactive duplicate shortcut was removed. Its key still runs the other action; you can assign a new shortcut in settings.",
     "active": "Notices: {{count}}",
@@ -657,7 +631,6 @@
   "quickHelp": {
     "learnMore": "Learn more",
     "general": "Set the microphone, shortcut, and transcription profiles used for everyday dictation.",
-    "notes": "Dictate or type drafts into a scratchpad and save copies to your chosen folder.",
     "models": "Choose which local or cloud transcription model turns speech into text.",
     "advanced": "Control application behaviour that is not part of everyday setup.",
     "postprocessing": "Use an LLM to clean up transcriptions after they are created.",
@@ -668,13 +641,14 @@
     "textReplacement": "Add automatic text corrections that run when results are inserted.",
     "userInterface": "Choose how the overlay and other results look and behave.",
     "history": "Review previous transcriptions and manage saved recordings.",
-    "benchmark": "Compare transcription models and audio settings side by side on sample clips.",
     "audioProcessing": "Filter silence and tune voice activity detection sensitivity before transcription.",
     "debug": "Test features, inspect diagnostic information, and troubleshoot problems.",
     "liveSoundTranscription": "Transcribe computer audio live while it plays.",
     "transcribeFile": "Turn a supported audio file into text.",
     "textToSpeech": "Choose a provider, voice, and shortcut, then read selected text aloud from any app.",
     "ttsFiles": "Convert text or Markdown files into MP3, Opus, or WAV, one file, many files, or a folder.",
+    "notes": "Dictate or type drafts into a scratchpad and save copies to your chosen folder.",
+    "benchmark": "Compare transcription models and audio settings side by side on sample clips.",
     "help": "Search built-in guides, common setup paths, and what is new in AivoRelay.",
     "about": "Check version info, updates, licenses, and project links."
   },
@@ -748,10 +722,6 @@
         "title": "Select text. Say what to change. It is replaced.",
         "summary": "Select text, then say what you want changed. AI returns replacement text for the selection."
       },
-      "sendSelectedText": {
-        "title": "Select text. Save it or run a command.",
-        "summary": "On Windows, Send Selected Text captures selected text with a shortcut, saves it to Markdown or JSON (creating, appending, or overwriting files), and can optionally run a custom command or script on the saved file."
-      },
       "transcribeFile": {
         "title": "Choose an audio file. Get text.",
         "summary": "Choose a supported audio file (WAV, MP3, M4A, OGG/OGA, Opus, FLAC, or WebM). AivoRelay creates a text transcript you can save."
@@ -775,10 +745,6 @@
         "warning": "Voice Commands can execute arbitrary PowerShell scripts or commands from voice input. A wrong or malicious trigger could change or delete data, damage the system, or create a security problem. Enable it only if you understand PowerShell and review every command.",
         "enablePath": "To enable it: open Debug → Experimental Features → Voice Commands and accept the risk confirmation. Then open Voice Commands from the sidebar and turn on Enable Voice Commands."
       },
-      "notes": {
-        "title": "Dictate into a scratchpad and save notes.",
-        "summary": "Notes is an experimental scratchpad where you can dictate or type drafts and save copies to your chosen folder as text or Markdown. To turn it on, open Debug → Experimental Features → Notes (experimental) and accept the confirmation."
-      },
       "connector": {
         "title": "Connect to an LLM chat open in Chrome via the separate extension.",
         "summary": "The Connector sends text from AivoRelay to a web chat, such as ChatGPT or Claude, open in Chrome through a separate extension. Open Connector to set up that connection."
@@ -791,10 +757,6 @@
         "title": "Find your previous transcriptions.",
         "summary": "In History, type in Search transcriptions to find saved text; matches are highlighted. To recognize a saved recording again with your active profile, click its circular-arrow button (Re-transcribe). Live models work too."
       },
-      "benchmark": {
-        "title": "Compare models and audio settings side by side.",
-        "summary": "Record or import sample clips, run them across different transcription models, boost, noise cancellation, or VAD settings, and compare transcripts and timing against a reference text."
-      },
       "userInterface": {
         "title": "Choose how results appear.",
         "summary": "Open User Interface → Recording Overlay → Preset Packs and click a preset to change the recording indicator. You can also save your own style and export or import it."
@@ -802,6 +764,18 @@
       "debug": {
         "title": "Test features and diagnose problems.",
         "summary": "Debug contains tests, logs, and diagnostic tools. Open it when a feature does not behave as expected."
+      },
+      "sendSelectedText": {
+        "title": "Select text. Save it or run a command.",
+        "summary": "On Windows, Send Selected Text captures selected text with a shortcut, saves it to Markdown or JSON (creating, appending, or overwriting files), and can optionally run a custom command or script on the saved file."
+      },
+      "notes": {
+        "title": "Dictate into a scratchpad and save notes.",
+        "summary": "Notes is an experimental scratchpad where you can dictate or type drafts and save copies to your chosen folder as text or Markdown. To turn it on, open Debug → Experimental Features → Notes (experimental) and accept the confirmation."
+      },
+      "benchmark": {
+        "title": "Compare models and audio settings side by side.",
+        "summary": "Record or import sample clips, run them across different transcription models, boost, noise cancellation, or VAD settings, and compare transcripts and timing against a reference text."
       }
     },
     "whatsNew": {
@@ -811,10 +785,10 @@
       "items": {
         "subscriptionProviders": "Try text post-processing with your Codex, Claude Code or Antigravity subscription. Install the command-line tool and sign in first (in Store or packaged builds, also turn on Debug → Experimental Features → Experimental CLI text processing).",
         "astraProcess": "Configure GPT Astra's Codex startup and idle lifecycle, ordered API fallback routing, and fallback timeout in one card.",
+        "historyLimits": "History marks answers cut short by the model’s output limit and shows when a backup API handled the request.",
         "sharedProfileShortcuts": "Share one shortcut across profiles (short tap vs hold) and tune the hold threshold in Debug.",
         "cancelShortcut": "The Cancel shortcut now lives right in Speech / Mic above Sound for faster access.",
-        "billingErrors": "Usage and quota errors in the overlay are now labeled as Billing with clickable links straight to settings.",
-        "historyLimits": "History marks answers cut short by the model’s output limit and shows when a backup API handled the request."
+        "billingErrors": "Usage and quota errors in the overlay are now labeled as Billing with clickable links straight to settings."
       }
     },
     "aboutLinkPrefix": "Version, updates, licenses, and project information:"
@@ -1089,8 +1063,8 @@
       "help": "Uses voices installed in Windows; no model or API key is needed. AivoRelay does not redistribute voices. Usage rights depend on the installed voice and its provider terms."
     },
     "edge": {
-      "unavailable": "Edge TTS is temporarily unavailable. We’re waiting for a library update.",
-      "experimentalWarning": "Unofficial integration: AivoRelay connects directly to Microsoft Edge's online Read Aloud service through a native Rust client. It does not use an official public Microsoft API, and availability may change without notice. No Python, browser, helper, or API key is required."
+      "experimentalWarning": "Unofficial integration: AivoRelay connects directly to Microsoft Edge's online Read Aloud service through a native Rust client. It does not use an official public Microsoft API, and availability may change without notice. No Python, browser, helper, or API key is required.",
+      "unavailable": "Edge TTS is temporarily unavailable. We’re waiting for a library update."
     },
     "voice": {
       "title": "Voice",
@@ -1184,8 +1158,8 @@
       "deleteConfirmMessage": "Permanently delete the voice prompt preset “{{name}}”? This cannot be undone.",
       "aiDisclosure": "The selected voice is AI-generated.",
       "localUnsupported": "The official Qwen3-TTS 0.6B runtime does not apply free-form voice instructions. Saved prompt presets remain available for compatible providers and are not sent to this local model.",
-      "localKokoroUnsupported": "Kokoro 82M (Local) does not apply free-form voice instructions. Saved prompt presets remain available for compatible providers and are not sent to this local model.",
-      "unsupportedModel": "The selected OpenAI model does not support voice instructions. Saved prompts are preserved but will not be sent unless a gpt-4o-mini-tts model is selected."
+      "unsupportedModel": "The selected OpenAI model does not support voice instructions. Saved prompts are preserved but will not be sent unless a gpt-4o-mini-tts model is selected.",
+      "localKokoroUnsupported": "Kokoro 82M (Local) does not apply free-form voice instructions. Saved prompt presets remain available for compatible providers and are not sent to this local model."
     },
     "actions": {
       "title": "Global read actions and keys that summon them",
@@ -1833,6 +1807,51 @@
       "phoneticBoost": "Phonetic boost factor",
       "wordSimilarityThreshold": "Word match strictness"
     },
+    "card": {
+      "name": "Name",
+      "triggerPhrase": "Trigger Phrase",
+      "script": "Script/Command",
+      "matchThreshold": "Match Threshold",
+      "executionOptions": "Execution options"
+    },
+    "silentExecution": "Silent execution",
+    "skipProfile": "Skip profile loading",
+    "usePwsh": "Use PowerShell 7 (pwsh)",
+    "executionPolicy": "Execution Policy",
+    "inheritFromDefaults": "Inherit from defaults",
+    "workingDirectory": "Working Directory",
+    "workingDirectoryPlaceholder": "Optional, for this command",
+    "title": "Voice Command Center",
+    "description": "Define trigger phrases that execute scripts. If no match is found, an LLM can suggest a PowerShell command.",
+    "enabled": "Enable Voice Commands",
+    "pushToTalk": "Push To Talk",
+    "pushToTalkDesc": "When ON: hold key to record. When OFF: tap once to start, tap again to stop.",
+    "llmFallback": "LLM Fallback",
+    "llmFallbackDesc": "Use AI to generate commands when no predefined match is found",
+    "systemPrompt": "LLM System Prompt",
+    "systemPromptDesc": "Instructions for the AI when generating PowerShell commands",
+    "resetPrompt": "Reset to default",
+    "predefinedCommands": "Predefined Commands",
+    "addCommand": "Add Command",
+    "noCommands": "No commands defined yet. Add one to get started!",
+    "hint": "Example: \"lock computer\" → rundll32.exe user32.dll,LockWorkStation",
+    "executionDefaults": "Execution Defaults",
+    "executionDefaultsDesc": "Default options for new commands and LLM fallback. Commands are executed via PowerShell.",
+    "silentExecutionDesc": "Hidden window, non-interactive, output captured",
+    "skipProfileDesc": "Disable to get the same experience as in terminal",
+    "usePwshDesc": "Use modern PowerShell Core instead of Windows PowerShell 5.1",
+    "executionPolicyDesc": "Controls script execution permissions",
+    "defaultThreshold": "Default Match Threshold",
+    "executionLog": "Execution Log",
+    "copyLog": "Copy log to clipboard",
+    "copy": "Copy",
+    "clearLog": "Clear log",
+    "clear": "Clear",
+    "noLogEntries": "No commands executed yet. Run a command to see output here.",
+    "copyEntry": "Copy command",
+    "mockTesting": "Mock Testing",
+    "mockTestingDesc": "Test voice commands without speaking. Type text below and it will be processed as if spoken.",
+    "mockPlaceholder": "e.g., open notepad",
     "statusBanner": {
       "disabledTitle": "Voice Commands disabled",
       "disabledBody": "Voice Commands is turned off. Enable it below to run predefined scripts or AI-generated PowerShell commands by voice.",
@@ -1855,7 +1874,6 @@
   },
   "onboarding": {
     "macPermissions": {
-      "subtitle": "Allow microphone and Accessibility access for dictation.",
       "title": "Allow access for dictation",
       "description": "Microphone access records your voice. Accessibility access lets AivoRelay use shortcuts and insert text.",
       "microphone": "Microphone",
@@ -1864,7 +1882,8 @@
       "needed": "Not allowed",
       "request": "Request access",
       "openSettings": "Open settings",
-      "continueWithout": "Continue and set up access later"
+      "continueWithout": "Continue and set up access later",
+      "subtitle": "Allow microphone and Accessibility access for dictation."
     },
     "resumeLocal": "Choose a model to continue. An interrupted download can be resumed.",
     "skipWizard": "Skip wizard and open main menu",
@@ -1876,10 +1895,10 @@
         "description": "Runs on-device using downloaded models."
       },
       "remote": {
-        "astraRecommendation": "My top recommendation is Astra: in my experience, it picks up speech best and transcribes it most accurately. It is not the fastest and may cost more. When choosing a model, consider what matters most to you: accuracy, speed, or price.",
         "title": "Remote (Cloud STT)",
         "description": "Uses a remote API for transcription. Your provider may charge you for usage. You are responsible for key management and usage. Tip: set limits in the cloud.",
-        "windowsOnly": "Windows-only for now."
+        "windowsOnly": "Windows-only for now.",
+        "astraRecommendation": "My top recommendation is Astra: in my experience, it picks up speech best and transcribes it most accurately. It is not the fastest and may cost more. When choosing a model, consider what matters most to you: accuracy, speed, or price."
       },
       "changeProviderLater": "You can always change your transcription provider later in the Models section.",
       "back": "Back to Local / Remote choice"
@@ -1985,9 +2004,6 @@
       "skipWizard": "Could not skip the wizard. Please try again."
     },
     "remoteSttWizard": {
-      "baseUrlRequired": "Enter a server URL before finishing setup.",
-      "baseUrlInvalid": "Enter a valid server URL starting with https:// or http://.",
-      "baseUrlHttpsRequired": "Use HTTPS. For testing on a trusted local network, you can allow HTTP below.",
       "title": "Configure Remote STT",
       "subtitle": "Enter your API credentials to use cloud transcription",
       "apiKeyContextChanged": "The provider or server changed after the API key was entered, so the key was not saved. Enter the key for the server now selected.",
@@ -2071,7 +2087,10 @@
       "connectionFailed": "Connection failed: {{error}}",
       "apiConfigHeader": "API Configuration",
       "apiKeySaved": "API key saved.",
-      "savingApiKey": "Saving API key..."
+      "savingApiKey": "Saving API key...",
+      "baseUrlRequired": "Enter a server URL before finishing setup.",
+      "baseUrlInvalid": "Enter a valid server URL starting with https:// or http://.",
+      "baseUrlHttpsRequired": "Use HTTPS. For testing on a trusted local network, you can allow HTTP below."
     },
     "modelLanguages": {
       "title": "Languages to compare",
@@ -2092,7 +2111,6 @@
     "welcome": {
       "title": "You're all set!",
       "modelDownloading": "Downloading your model…",
-      "activationSkipped": "Download complete. Automatic switching was skipped. Dictation uses the current model.",
       "modelReady": "Your model is ready.",
       "providerReady": "Your provider is configured and ready to use.",
       "shortcutDescription": "Hold to record, release to transcribe. Text goes to your clipboard.",
@@ -2109,15 +2127,12 @@
       "silentMicrophone": "The microphone sent silence. Check its mute switch, selected device, and input channel.",
       "slowLocalModel": "This local model took a while to transcribe. After setup, consider a faster local model.",
       "settingsNote": "The app works out of the box. There are many settings to explore at your own pace — profiles, languages, shortcuts, and more.",
-      "getStarted": "Get Started"
+      "getStarted": "Get Started",
+      "activationSkipped": "Download complete. Automatic switching was skipped. Dictation uses the current model."
     }
   },
   "modelSelector": {
     "remainingTime": "~{{time}} left",
-    "moonshineCommunityLicense": {
-      "description": "Moonshine Community License: commercial use requires registration and is limited to users with up to US$1M annual revenue. Redistribution requires attribution and a license copy.",
-      "fullText": "Full license text"
-    },
     "remoteApiRows": {
       "groq": {
         "title": "Remote via Groq",
@@ -2317,7 +2332,22 @@
       "reset": "Reset",
       "noResults": "No models match the current filters",
       "activeIndicator": "Filter Enabled",
-      "scrollToFilter": "Filter is active — click to scroll to filter"
+      "scrollToFilter": "Filter is active — click to scroll to filter",
+      "releasedAfter": "Released after",
+      "activeSummaryOne": "1 filter active",
+      "activeSummary": "{{count}} filters active",
+      "modelsShown": "{{shown}} / {{total}} models shown"
+    },
+    "nativeStreamingTooltip": "Native streaming model. Enable Live Preview Window to use it.",
+    "nativeStreamingActiveTooltip": "Native streaming available. Live Preview Window is enabled.",
+    "moonshineStreamingPreviewOnlyTooltip": "Native streaming is available through Live Preview. Text is inserted after recording stops.",
+    "nativeStreamingLiveOutputActiveTooltip": "Native streaming active. Live final output is enabled.",
+    "nativeStreamingCurrentlyOff": "Streaming available · Currently off (either enable Live Preview or Live final output)",
+    "releaseDateTooltip": "Model release date",
+    "downloadedTooltip": "Downloaded",
+    "moonshineCommunityLicense": {
+      "description": "Moonshine Community License: commercial use requires registration and is limited to users with up to US$1M annual revenue. Redistribution requires attribution and a license copy.",
+      "fullText": "Full license text"
     },
     "remoteSetupNeeded": "Setup needed",
     "remoteSetupNeededCodex": "Codex CLI is not configured or signed in. Configure it in Models.",
@@ -2786,7 +2816,9 @@
             "title": "Decapitalize Indicator Color",
             "description": "Color of the indicator text or emoji."
           }
-        }
+        },
+        "collapse": "Collapse",
+        "expand": "Expand"
       }
     },
     "general": {
@@ -3159,8 +3191,12 @@
           "invalidPrompt": "Fix grammar and punctuation for the text.",
           "invalidWarning": "Without <code>${output}</code>, the LLM won't receive your transcript and cannot process it!",
           "tip": "Tip: Position <code>${output}</code> where you want your transcript to appear. You can add instructions before and/or after it."
-        }
-      }
+        },
+        "customPromptActive": "Custom prompt active"
+      },
+      "sonioxLanguageFallbackWarning": "This language is not supported by Soniox. Soniox requests will fallback to auto-detect.",
+      "reson8LanguageFallbackWarning": "This language is not supported by Reson8 Rumble-2. Reson8 requests will fallback to auto-detect.",
+      "localModelLanguageFallbackWarning": "This language is not supported by the selected local model. Requests will fallback to auto-detect."
     },
     "gemini": {
       "mode": {
@@ -3198,6 +3234,10 @@
         "title": "Gemini Live session completed",
         "complete": "The model's time limit was reached. Your transcript was finalized and saved. Start a new session to continue.",
         "partial": "The model's time limit was reached. A partial transcript was recovered and saved. Review the last words before continuing."
+      },
+      "dictationMode": {
+        "title": "Dictation transcription mode",
+        "description": "Used by ordinary Transcribe shortcuts. Transcribe File keeps its own mode."
       }
     },
     "liveSoundTranscription": {
@@ -3559,7 +3599,8 @@
             "title": "ONNX Acceleration",
             "description": "Hardware acceleration for ONNX models (Parakeet, Canary, Moonshine, etc.). DirectML on Windows is experimental. Models may fail to transcribe."
           },
-          "note": "If you are unsure, leave both settings on Auto. Changing acceleration unloads the current local model so the new backend is used the next time it loads."
+          "note": "If you are unsure, leave both settings on Auto. Changing acceleration unloads the current local model so the new backend is used the next time it loads.",
+          "title": "Tell me more: Acceleration"
         },
         "customWords": {
           "title": "Custom Words:",
@@ -3808,6 +3849,9 @@
           "title": "Quick Tap Threshold",
           "description": "Maximum duration to consider a tap as a 'Quick Tap'.",
           "suffix": "ms"
+        },
+        "tellMeMore": {
+          "title": "Tell me more: How to use AI Replace"
         }
       },
       "transcriptionProvider": {
@@ -3823,19 +3867,6 @@
         "windowsOnly": "Remote transcription is currently Windows-only."
       },
       "remoteStt": {
-        "sections": {
-          "keys": "API key management",
-          "process": "Codex process settings",
-          "connection": "Connection details",
-          "info": "How transcription works",
-          "advanced": "Advanced settings",
-          "keywords": "Keywords",
-          "prompt": "Edit prompt instructions",
-          "help": "Help and reset",
-          "debug": "Diagnostics and log",
-          "recording": "Diagnostics · logging enabled ({{mode}})",
-          "cli": "CLI path and version"
-        },
         "providerPreset": {
           "title": "Remote Provider Preset",
           "description": "Use locked HTTPS presets for Groq or OpenAI. Switch to Custom only when you need a self-hosted or non-standard endpoint.",
@@ -3950,14 +3981,20 @@
             "description": "Minutes without dictation before the Codex process stops (1–240)."
           },
           "codexApiFallback": {
+            "title": "Allow API fallback routes",
+            "description": "Allows API routes that you explicitly add to Fallback routing rules. Saved API keys are never used for fallback unless you add a route. A selected API route may process recordings while Codex is paused, which can incur API charges.",
             "selected": "Saved API key: {{provider}}",
             "missing": "No API key saved. Configured Codex fallback profiles can still be tried.",
             "failed": "Couldn’t check the saved API keys.",
             "add": "Add key",
             "shared": "This key is also used for direct speech-to-text requests to this provider.",
-            "readonly": "Manage keys in the Default profile.",
-            "title": "Allow API fallback routes",
-            "description": "Allows API routes that you explicitly add to Fallback routing rules. Saved API keys are never used for fallback unless you add a route. A selected API route may process recordings while Codex is paused, which can incur API charges."
+            "readonly": "Manage keys in the Default profile."
+          },
+          "prompt": {
+            "title": "Astra system prompt",
+            "description": "The instructions GPT-6.3 Astra receives with every recording. The selected prompt is used by the Codex sign-in, OpenAI, and OpenRouter routes. The built-in prompt can be edited but not deleted.",
+            "placeholder": "Write the instructions GPT-6.3 Astra should follow when transcribing audio.",
+            "tip": "Tip: The prompt replaces the default Astra instructions as written; the audio is sent separately. Keep the request to return only the transcript, or the model may add commentary to the text."
           },
           "fallbackRules": {
             "title": "Fallback routing rules",
@@ -4004,12 +4041,6 @@
               "notReadyUnavailableBefore": "Fallback is not ready — if primary Codex hits a limit or fails, there is no available backup route. Open",
               "notReadyUnavailableAfter": "to fix or replace unavailable routes."
             }
-          },
-          "prompt": {
-            "title": "Astra system prompt",
-            "description": "The instructions GPT-6.3 Astra receives with every recording. The selected prompt is used by the Codex sign-in, OpenAI, and OpenRouter routes. The built-in prompt can be edited but not deleted.",
-            "placeholder": "Write the instructions GPT-6.3 Astra should follow when transcribing audio.",
-            "tip": "Tip: The prompt replaces the default Astra instructions as written; the audio is sent separately. Keep the request to return only the transcript, or the model may add commentary to the text."
           }
         },
         "elevenlabs": {
@@ -4042,6 +4073,19 @@
             "title": "Don't let ElevenLabs keep data",
             "warning": "If this setting is on and your ElevenLabs plan doesn't support Zero Retention, ElevenLabs transcription will fail until you turn this setting off."
           }
+        },
+        "sections": {
+          "keys": "API key management",
+          "process": "Codex process settings",
+          "connection": "Connection details",
+          "info": "How transcription works",
+          "advanced": "Advanced settings",
+          "keywords": "Keywords",
+          "prompt": "Edit prompt instructions",
+          "help": "Help and reset",
+          "debug": "Diagnostics and log",
+          "recording": "Diagnostics · logging enabled ({{mode}})",
+          "cli": "CLI path and version"
         }
       },
       "soniox": {
@@ -4151,7 +4195,8 @@
             "realtime": "stt-rt-v6 - Real-time",
             "async": "stt-async-v6 - Async",
             "custom": "Custom"
-          }
+          },
+          "asyncModelTooLong": "Soniox async model ids must not exceed {{limit}} characters."
         },
         "timeout": {
           "title": "Soniox Timeout (seconds)",
@@ -4480,11 +4525,6 @@
         "path": "CLI executable",
         "auto": "Detect automatically",
         "browse": "Browse…",
-        "installation": "CLI installation",
-        "profile": "Profile folder",
-        "browseProfile": "Choose folder…",
-        "pending": "Save to check this selection.",
-        "profileUnavailable": "Profile folder unavailable. Choose an existing folder or check the CLI environment variable.",
         "resolvedPath": "Resolved path",
         "version": "Version",
         "recheck": "Recheck",
@@ -4494,8 +4534,8 @@
           "npm": "npm",
           "pnpm": "pnpm",
           "bun": "Bun",
-          "vs_code": "VS Code",
-          "vendor": "Default installation folder"
+          "vendor": "Default installation folder",
+          "vs_code": "VS Code"
         },
         "status": {
           "not_found": "CLI not found. Install it or use Browse to select the executable.",
@@ -4503,7 +4543,12 @@
           "found_not_signed_in": "Sign in to the CLI with a supported account, then select Recheck.",
           "version_too_old": "This CLI lacks required features. Update it and select Recheck.",
           "ready": "Ready"
-        }
+        },
+        "installation": "CLI installation",
+        "profile": "Profile folder",
+        "browseProfile": "Choose folder…",
+        "pending": "Save to check this selection.",
+        "profileUnavailable": "Profile folder unavailable. Choose an existing folder or check the CLI environment variable."
       },
       "title": "LLM Post Processing",
       "help": {
@@ -4902,8 +4947,6 @@
         "route": "Post-processing",
         "keyName": "API key",
         "fallback": "Fallback",
-        "attemptedRoutes": "Routes tried",
-        "codexProfileAttempt": "Codex profile {{id}}",
         "checkLimits": "Check limits",
         "unnamedKey": "Unnamed key",
         "tooltipTitle": "Post-processed with LLM",
@@ -4942,7 +4985,9 @@
           "xhigh": "Extra high",
           "max": "Max",
           "budget": "{{tokens}} tokens"
-        }
+        },
+        "attemptedRoutes": "Routes tried",
+        "codexProfileAttempt": "Codex profile {{id}}"
       },
       "openLlmBenchmark": "LLM Benchmark",
       "openLlmBenchmarkDescription": "Replace the benchmark input with this entry's original transcription and open the benchmark. Run processing manually there.",
@@ -5265,7 +5310,9 @@
         "appData": "App Data:",
         "models": "Models:",
         "settings": "Settings:"
-      }
+      },
+      "settingsDirectoryTitle": "Settings Directory",
+      "settingsDirectoryDescription": "Your settings are stored in this folder in the settings_store.json file. You can copy it to transfer your settings to a new computer."
     },
     "about": {
       "title": "About",
@@ -5802,12 +5849,9 @@
       "afterWork": "Stops automatically after current task finishes",
       "afterIdle": "Idle countdown starts after current task finishes",
       "stop": "Stop",
-      "stopCliTooltip": "Lets any current task finish, closes the {{name}} background process, and keeps your settings. The next dictation that needs it will start it again (the first start may take a moment).",
-      "stopMicTooltip": "Closes the background microphone stream now while keeping Always-On Microphone enabled in settings. Your next dictation will reopen the microphone.",
       "stopAllClis": "Stop all CLIs",
       "stopAllHint": "Only CLI processes will stop. Microphone and local models stay active.",
       "stopFailed": "Could not stop background activity",
-      "keepRunningLabel": "Keep running:",
       "openSettings": "Settings",
       "close": "Close",
       "capture": "Microphone stream is open in the background",
@@ -5820,6 +5864,20 @@
         "idle": "Idle",
         "stopping": "Stopping"
       },
+      "trigger": {
+        "app_start": "App startup",
+        "settings_change": "Settings changed",
+        "dictation": "Dictation",
+        "on_demand": "On demand"
+      },
+      "mode": {
+        "on_press": "starts only when needed, stops after use",
+        "idle_timeout": "stays ready for {{minutes}} min after use",
+        "always": "stays running until stopped"
+      },
+      "stopCliTooltip": "Lets any current task finish, closes the {{name}} background process, and keeps your settings. The next dictation that needs it will start it again (the first start may take a moment).",
+      "stopMicTooltip": "Closes the background microphone stream now while keeping Always-On Microphone enabled in settings. Your next dictation will reopen the microphone.",
+      "keepRunningLabel": "Keep running:",
       "started": {
         "app_start": "Started at app startup",
         "settings_change": "Started when settings changed",
@@ -5831,17 +5889,6 @@
         "settings_change": "Started by {{owner}} when settings changed",
         "dictation": "Started by {{owner}} during dictation",
         "on_demand": "Started by {{owner}} on demand"
-      },
-      "trigger": {
-        "app_start": "App startup",
-        "settings_change": "Settings changed",
-        "dictation": "Dictation",
-        "on_demand": "On demand"
-      },
-      "mode": {
-        "on_press": "starts only when needed, stops after use",
-        "idle_timeout": "stays ready for {{minutes}} min after use",
-        "always": "stays running until stopped"
       }
     },
     "downloadingModel": "Downloading {{model}}...",
@@ -5873,6 +5920,14 @@
     "vramTooltipSystemUsed": "System used: {{used}} GB (all processes on this GPU)",
     "vramTooltipSystemFree": "System free: {{free}} / {{total}} GB (total is physical VRAM)",
     "cpuWarning": {
+      "whisperBackend": "Whisper backend",
+      "onnxBackend": "ONNX backend",
+      "title": "Local CPU acceleration warning",
+      "singleBackend": "{{backend}} is set to CPU only. Local transcription may be slower until you switch acceleration in Advanced > Acceleration.",
+      "multipleBackends": "{{backends}} are set to CPU only. Local transcription may be slower until you switch acceleration in Advanced > Acceleration.",
+      "selectedModel": "Current local model uses: {{backend}}.",
+      "noModel": "No local model is currently selected.",
+      "label": "CPU",
       "whisperAutoFallback": "Whisper backend is running on CPU because GPU acceleration is unavailable on this device.",
       "clickToOpen": "Click to open Acceleration settings.",
       "ariaLabel": "CPU acceleration warning. Open Acceleration settings."
@@ -5924,7 +5979,12 @@
       "global": "Global",
       "on": "On",
       "off": "Off"
-    }
+    },
+    "tellMeMore": "Tell me more: How to use",
+    "dismiss": "Dismiss",
+    "clear": "Clear",
+    "collapse": "Collapse",
+    "expand": "Expand"
   },
   "accessibility": {
     "permissionsRequired": "Accessibility Permissions Required",
@@ -5957,7 +6017,6 @@
     "profileLanguageChangeFailed": "Could not change this profile’s language.",
     "loadDirectory": "Error loading directory: {{error}}",
     "modelLoadFailed": "Failed to load model: {{model}}",
-    "modelLoadFailedSettingsRestored": "Failed to load the model. Previous settings were restored.",
     "modelLoadFailedUnknown": "Unknown model",
     "settingsResetTitle": "Settings were reset",
     "settingsResetDescription": "The settings file was corrupted and could not be recovered. Default settings were restored and saved.",
@@ -5982,7 +6041,8 @@
     "microphoneStoppedTitle": "Microphone Stopped Sending Audio",
     "noInputDevice": "No audio input device was detected. Please connect a microphone or headset and try again.",
     "microphonePermissionDeniedTitle": "Microphone Access Blocked",
-    "microphonePermissionDenied": "Windows privacy settings do not allow AivoRelay to use the microphone. Allow microphone access for desktop apps and try again."
+    "microphonePermissionDenied": "Windows privacy settings do not allow AivoRelay to use the microphone. Allow microphone access for desktop apps and try again.",
+    "modelLoadFailedSettingsRestored": "Failed to load the model. Previous settings were restored."
   },
   "appLanguage": {
     "title": "Application Language",
@@ -5993,7 +6053,6 @@
     "sending": "Processing speech...",
     "thinking": "Thinking...",
     "transcribing": "Transcribing...",
-    "astraFallback": "Transcription is continuing through a backup route. If it takes too long, press Cancel.",
     "loadingModel": "Loading model...",
     "finalizing": "Finalizing...",
     "geminiLiveCompletion": {
@@ -6007,11 +6066,6 @@
     "retryShortcutTooltip": "Press {{shortcut}} to retry without moving focus.",
     "retryShortcutUnavailableTooltip": "Use the Repaste Last shortcut to retry without moving focus.",
     "errors": {
-      "openSettings": "Open settings",
-      "sendSelectedText": {
-        "title": "Send selected text failed",
-        "hint": "The full error is available from Copy and <openSettings>History</openSettings>."
-      },
       "auth": {
         "title": "Check API key",
         "hint": "Open <openSettings>Settings</openSettings> and verify the API key for this provider."
@@ -6093,8 +6147,15 @@
       "geminiEarlyNoText": {
         "title": "Gemini returned no text",
         "hint": "Gemini early finalization ended, but no transcription text was received."
-      }
-    }
+      },
+      "sendSelectedText": {
+        "title": "Send selected text failed",
+        "hint": "The full error is available from Copy and <openSettings>History</openSettings>."
+      },
+      "copyFullError": "Copy full error",
+      "openSettings": "Open settings"
+    },
+    "astraFallback": "Transcription is continuing through a backup route. If it takes too long, press Cancel."
   },
   "transcribeFile": {
     "history": {
@@ -6210,7 +6271,9 @@
         "vercelUnavailable": "Unavailable through Vercel because stable speaker identities are not exposed in its transcription response. Use Google Direct to enable it.",
         "requiresVerbatim": "Select Verbatim to enable speaker diarization.",
         "help": "Supports up to eight speakers. Attribution for three or more speakers is experimental."
-      }
+      },
+      "languageIndependent": "Saved independently for this file model.",
+      "vocabularyIndependent": "{{count}}/1000 terms · saved independently for this file model."
     },
     "outputFormat": {
       "label": "Output Format",
@@ -6313,7 +6376,14 @@
     "unsupportedFormat": "Unsupported format: .{{format}}. Supported: {{supported}}",
     "usePicker": "Drag & drop is not supported. Please click to select a file.",
     "recordingInProgress": "Recording in progress. Please wait for it to finish.",
-    "recordingLocalConflict": "A local recording is currently using the local model. File transcription is blocked only for overlapping local-local runs."
+    "recordingLocalConflict": "A local recording is currently using the local model. File transcription is blocked only for overlapping local-local runs.",
+    "localModelLabel": "Local model",
+    "cancelWait": {
+      "localModel": "{{model}} is finishing the current chunk before the backend can fully stop.",
+      "requested": "Cancellation requested.",
+      "elapsed": "Elapsed: {{seconds}}s"
+    },
+    "finalizingCancellation": "Finishing cancellation..."
   },
   "textReplacement": {
     "playgroundTitle": "Try your rules",
@@ -6719,5 +6789,563 @@
       "folderFailed": "Could not change the save folder: {{error}}",
       "sttNotReady": "Speech recognition is not ready: {{issue}}"
     }
+  },
+  "uiText": {
+    "Copy_af74f7c": "Copy",
+    "Copied_b7c3ca0": "Copied!",
+    "Copy_error_output_1640f55": "Copy error output",
+    "Run_b1b3926": "Run",
+    "Enter_0dd80b5": "Enter ↵",
+    "Running_126eda8": "Running...",
+    "Tip_Press_Enter_twice_quickly_3cf0237": "Tip: Press Enter twice quickly to run (or Ctrl+Enter)",
+    "Edit_5301648": "Edit",
+    "Cancel_77dfd21": "Cancel",
+    "Close_Esc_6ae84e4": "Close (Esc)",
+    "Matched_1bf3ec5": "Matched",
+    "AI_Generated_4fecdba": "AI Generated",
+    "Voice_Command_c9c0599": "Voice Command",
+    "Paused_c7dfb6f": "Paused",
+    "Drag_to_move_overlay_eedb3a3": "Drag to move overlay",
+    "Drag_to_move_window_92f1e8b": "Drag to move window",
+    "Deleted_text_f03b9d6": "Deleted text",
+    "Off_e3de5ab": "Off",
+    "On_e0049a6": "On",
+    "Drag_to_move_Doubleclick_to_9afbcc4": "Drag to move. Double-click to close.",
+    "Drag_to_move_Click_once_58bdf54": "Drag to move. Click once to close.",
+    "Dev_Mode_78cb84c": "Dev Mode",
+    "Double_click_to_exit_app_d4b77cc": "Double click to exit app",
+    "Unknown_bc7819b": "Unknown",
+    "Mic_Unavailable_aebf623": "Mic Unavailable",
+    "Extension_Offline_1fbddeb": "Extension Offline",
+    "Parse_Error_8ce875e": "Parse Error",
+    "Server_Error_076a9d1": "Server Error",
+    "Network_Error_da3f76c": "Network Error",
+    "Timeout_d4c45de": "Timeout",
+    "TLS_Handshake_2a0c59c": "TLS Handshake",
+    "TLS_Certificate_d1aec27": "TLS Certificate",
+    "Bad_Request_1058830": "Bad Request",
+    "Billing_abaec45": "Billing",
+    "Rate_Limited_0fb29eb": "Rate Limited",
+    "Auth_35d0f5f": "Auth",
+    "Preview_sound_theme_plays_start_6642412": "Preview sound theme (plays start then stop)",
+    "Custom_081ae3f": "Custom",
+    "No_model_8cae61b": "No model",
+    "MBs_44acadb": "MB/s",
+    "Play_5d12bd5": "Play",
+    "Pause_781961b": "Pause",
+    "Press_keys_80b97fb": "Press keys...",
+    "More_information_f925f9b": "More information",
+    "Copy_to_clipboard_d8f482e": "Copy to clipboard",
+    "Write_a_friendly_outofoffice_email_07dab66": "\"Write a friendly out-of-office email\"",
+    "select_any_text_you_can_fb3c7b4": "select any text, you can just ask the AI to write something from scratch (e.g.,",
+    "dont_b0d1d89": "don't",
+    "If_you_0ac5232": "If you",
+    "Pro_Tip_Generating_New_Text_291ad90": "💡 Pro Tip: Generating New Text",
+    "settings_4fd2f8c": "settings.",
+    "LLM_API_Relay_824d412": "LLM API Relay",
+    "Please_configure_an_API_Key_05831a8": "Please configure an API Key (OpenAI, Groq, Anthropic) in the",
+    "connection_to_process_instructions_Local_b7446fa": "connection to process instructions. Local speech models only handle speech-to-text conversion.",
+    "This_feature_requires_an_active_b7ff593": "This feature requires an active",
+    "Configuration_Required_7d2543b": "⚠️ Configuration Required",
+    "The_text_disappears_and_is_d468c31": "The text disappears and is re-typed with the improvements!",
+    "Watch_1e46998": "Watch:",
+    "Translate_to_French_dbfb7cb": "\"Translate to French\"",
+    "Make_this_sound_more_professional_61e9940": "\"Make this sound more professional\"",
+    "Fix_the_grammar_a8276fc": "\"Fix the grammar\"",
+    "Tell_the_AI_what_to_8cbc08c": "Tell the AI what to change.",
+    "Speak_e331420": "Speak:",
+    "Press_your_AI_Replace_shortcut_46f6fae": "Press your AI Replace shortcut (Default:",
+    "Trigger_0e84bec": "Trigger:",
+    "Highlight_any_text_in_any_f95ac95": "Highlight any text in any app (Word, Email, Browser).",
+    "Select_Text_26b6374": "Select Text:",
+    "Think_of_this_as_your_06654d1": "Think of this as your magic editing wand.",
+    "Copy_password_cda3aba": "Copy password",
+    "Show_password_044b852": "Show password",
+    "Hide_password_e40123b": "Hide password",
+    "Enter_connection_password_0ac1070": "Enter connection password...",
+    "USERPROFILEDocumentsShareXScreenshots_3bf437d": "%USERPROFILE%\\Documents\\ShareX\\Screenshots",
+    "CProgram_FilesShareXShareXexe_RectangleRegion_e4f21ea": "\"C:\\Program Files\\ShareX\\ShareX.exe\" -RectangleRegion",
+    "AivoRelay_Connector_6783a88": "AivoRelay Connector",
+    "Display_internal_file_paths_and_57421e3": "Display internal file paths and directories for debugging purposes",
+    "Debug_Paths_4c6021a": "Debug Paths",
+    "Warn_3009d55": "Warn",
+    "Error_7f2f6a1": "Error",
+    "Not_recommended_0f40fb2": "(Not recommended)",
+    "Choose_the_Groq_OpenAIcompatible_transcriptio_f0453fa": "Choose the Groq OpenAI-compatible transcription model.",
+    "Groq_Model_f656faa": "Groq Model",
+    "OpenAI_exposes_targetlanguage_configuration_h_66ae8a9": "OpenAI exposes target-language configuration here, not free-form prompt instructions, so profile/global STT prompts do not apply to this mode.",
+    "With_Translate_to_English_ON_64627c0": "With Translate to English ON, AivoRelay targets English instead.",
+    "With_Translate_to_English_OFF_c93639b": "With Translate to English OFF, AivoRelay sets the output target to the language you selected in the profile/global language setting. The incoming speech can still be multilingual; the selected language is the text/audio output target. If that language is Auto, AivoRelay resolves it from the current OS input language and reads transcript events.",
+    "AivoRelay_opens_the_Realtime_translation_25ff0a7": "AivoRelay opens the Realtime translation endpoint with",
+    "What_this_mode_actually_does_ee9d64c": "What this mode actually does",
+    "For_samelanguage_STT_set_Translate_f65c08e": "For same-language STT, set Translate to English OFF and choose the spoken language in the profile/global language setting. Auto follows the current OS input language for this model only.",
+    "This_mode_uses_the_active_b8c4e65": "This mode uses the active transcription profile's language as the output target and its Translate to English setting. If no profile is active, it uses the global language and global Translate to English toggle.",
+    "Change_this_in_the_active_a44863f": "Change this in the active transcription profile. If the Default profile is active, change the global language and Translate to English settings. This model card only selects the OpenAI gpt-realtime-translate interface and stores the OpenAI key.",
+    "Source_922acd2": "Source:",
+    "Output_target_58fd1e5": "Output target",
+    "How_to_configure_OpenAI_key_d4e1407": "How to configure: OpenAI key here, language in profiles.",
+    "If_you_leave_language_on_732b8ca": "If you leave language on Auto, AivoRelay does not use speech auto-detection to pick the output target. Auto follows the current OS keyboard/input language because OpenAI requires a target language for this endpoint.",
+    "This_model_can_listen_to_1470232": "This model can listen to multilingual speech, but the translation endpoint still needs an output language target. For same-language STT, that target must match what you are speaking.",
+    "Important_output_language_warning_42a2205": "Important output language warning",
+    "Base_URL_must_stay_as_cc6fb76": "Base URL must stay as OpenAI. Custom URLs still use the classic OpenAI-compatible path instead.",
+    "Translation_to_English_is_promptdriven_ab97c40": "Translation to English is prompt-driven through the same Realtime agent path.",
+    "sends_24_kHz_PCM_audio_2105cd4": ", sends 24 kHz PCM audio, asks for text-only output, and collects text deltas as the transcript.",
+    "AivoRelay_opens_a_Realtime_WebSocket_a7dd5b4": "AivoRelay opens a Realtime WebSocket for",
+    "This_is_not_the_normal_6769602": "This is not the normal OpenAI transcription endpoint. It is a voice-agent Realtime model used as STT.",
+    "Full_instruction_preview_d716807": "Full instruction preview",
+    "For_Follow_OS_Input_Language_f26659b": ". For Follow OS Input Language, AivoRelay resolves the real language when recording starts. The base instruction still forces transcript-only output.",
+    "and_cffa50a": "and",
+    "Variables_supported_here_731ebd6": "Variables supported here:",
+    "Empty_prompt_means_use_the_758bfe2": "Empty prompt means \"use the built-in default\". AivoRelay will still send the fixed transcript-only guardrails plus the default Realtime voice-agent STT prompt, profile/global language, and Translate to English settings.",
+    "Add_names_vocabulary_formatting_rules_8a881db": "Add names, vocabulary, formatting rules, or output-language instructions. Variables: ${language}, ${translate_to_english}.",
+    "Save_efc007a": "Save",
+    "Reset_44c57ab": "Reset",
+    "Starter_438226d": "Starter",
+    "Use_Profile_8d864a6": "Use Profile",
+    "Language_088283b": "| Language:",
+    "Realtime_voiceagent_STT_prompt_50b2587": "Realtime voice-agent STT prompt",
+    "The_prompt_is_meaningful_here_12d28b7": "The prompt is meaningful here: AivoRelay sends it as Realtime instructions, so use it for vocabulary, spelling, punctuation, and \"output transcript only\" behavior.",
+    "This_mode_uses_the_active_ce455d5": "This mode uses the active transcription profile's language, Translate to English setting, and STT prompt. If no profile is active, it uses the global language, global Translate to English toggle, and global/model STT prompt.",
+    "How_to_configure_OpenAI_key_00aff18": "How to configure: OpenAI key here, language/prompt in profiles.",
+    "OpenAI_file_transcription_guide_6137bb2": "OpenAI file transcription guide",
+    "AivoRelay_records_the_complete_utterance_9dc5916": "AivoRelay records the complete utterance before uploading it. The active global or profile STT prompt and language hint are sent as transcription context. For live partial text, select gpt-live-transcribe.",
+    "Uses_the_file_transcription_API_7047150": "Uses the file transcription API.",
+    "OpenAI_transcription_model_guide_9feb5c9": "OpenAI transcription model guide",
+    "This_legacy_model_receives_language_61edeb5": "This legacy model receives language and delay but does not receive the STT prompt.",
+    "The_active_global_or_profile_73790d4": "The active global or profile STT prompt is sent as transcription context.",
+    "Flatten_mode_keeps_the_same_688b3bc": "Flatten mode keeps the same model, but behaves like post-recording STT: record everything first, commit once, then wait for the final transcript.",
+    "Live_mode_sends_audio_continuously_3d49fc0": "Live mode sends audio continuously, then commits the buffer in small chunks so text can appear before recording stops. OpenAI accepts delay as named values, not exact seconds; the seconds shown above are AivoRelay's approximate chunk timing. Use higher delay if words are being split or corrected too aggressively.",
+    "Uses_OpenAI_Realtime_transcription_sessions_774e9c8": "Uses OpenAI Realtime transcription sessions.",
+    "Wait_for_the_complete_recording_83923c0": "Wait for the complete recording",
+    "Realtime_transcription_delay_4debd1f": "Realtime transcription delay",
+    "Invalid_lines_will_be_removed_ca44ca5": "⚠️ Invalid lines will be removed when you leave this field:",
+    "Optional_vocabulary_hints_for_gptlivetranscri_701f9b9": "Optional vocabulary hints for gpt-live-transcribe. Enter one product name, acronym, or literal term per line. Invalid lines are removed and reported when you leave the field.",
+    "Realtime_transcription_keywords_c6c44fa": "Realtime transcription keywords",
+    "OpenAI_migration_guide_5f614bf": "OpenAI migration guide",
+    "Kept_for_compatibility_only_For_e889c25": "Kept for compatibility only. For new live transcription setups, OpenAI recommends gpt-live-transcribe.",
+    "Legacy_model_gptrealtimewhisper_e55bac1": "⚠️ Legacy model: gpt-realtime-whisper",
+    "Optional_language_selection_sends_the_f00eaa0": ". Optional language selection sends the ISO language hint when configured; free-form STT prompts, translation, and SRT/VTT subtitle timestamps are not supported.",
+    "Uses_Reson8aposs_native_WebSocket_realtime_59fdb4c": "Uses Reson8's native WebSocket realtime and prerecorded HTTP endpoints with",
+    "Reson8_rumble2_9486e75": "Reson8 · rumble-2",
+    "Known_language_choices_use_Googles_7530b91": "Known language choices use Google's documented locale codes; unsupported or ambiguous choices fall back to automatic detection. The dedicated API does not accept AivoRelay's free-form STT prompt, so that prompt is not uploaded.",
+    "Text_output_supports_audio_up_7113ac0": "Text output supports audio up to 60 minutes; SRT/VTT timestamps support up to 30 minutes.",
+    "Google_Direct_requires_the_complete_409681d": "Google Direct requires the complete inline JSON request to remain under 20 MB. After WAV preparation and base64 encoding, the practical audio limit is about 7 minutes 47 seconds. AivoRelay checks the exact serialized request and does not send it when it is too large.",
+    "Gemini_35_Transcribe_processes_completed_a185470": "Gemini 3.5 Transcribe processes completed recordings and audio files; it is not live transcription.",
+    "After_you_stop_finalization_may_df71168": "After you stop, finalization may keep appending the last words in the background. You can start the next recording immediately; its recording overlay replaces Finalizing while the previous session finishes.",
+    "Gemini_35_Transcribe_Live_streams_0e93f54": "Gemini 3.5 Transcribe Live streams microphone audio and returns interim and final text with low latency. A session can run for up to 10 minutes. Known language choices use Google's documented locale codes; unsupported or ambiguous choices fall back to automatic detection. The model does not accept AivoRelay's free-form STT prompt, so that prompt is not uploaded.",
+    "Vercel_datatraining_defaults_6306318": "Vercel data-training defaults",
+    "Open_Vercel_AI_Gateway_bbeb2da": "Open Vercel AI Gateway",
+    "Privacy_Hobby_and_Trial_Pro_a757286": "Privacy: Hobby and Trial Pro teams are opted in to Vercel's optional AI model training program by default. Before sending speech, open Team Settings → Data Preferences and turn off “Improve models with my data” if you do not want your content used or shared for model improvement.",
+    "Create_a_dedicated_Vercel_AI_fe7756f": "Create a dedicated Vercel AI Gateway key, enable its Spend Quota, and use prepaid Gateway credits. The request that crosses a quota may still finish; later requests are rejected. Keep automatic top-ups and BYOK fallback off if you want the test bounded by that balance and quota.",
+    "Vercel_is_the_gateway_not_977afa7": "Vercel is the gateway, not the model provider. It forwards these requests and Gemini-specific options to Google's Gemini 3.5 Transcribe model.",
+    "Recommended_for_testing_60c0f34": "Recommended for testing",
+    "Google_Spend_Cap_setup_and_4d95ea7": "Google Spend Cap setup and limitations",
+    "Google_AI_Studio_API_keys_3e4cb43": "Google AI Studio API keys",
+    "You_must_configure_the_correct_e08fc6a": "You must configure the correct billing account, one Google Cloud project, and the Gemini API service outside AivoRelay. This requires admin-level access such as Billing Account Administrator, Project Owner, or Google's documented Costs Manager + Project Editor combination. Cloud Billing Spend Caps are still Preview, monthly only, and not instantaneous. Requests already in progress finish, and any overage caused by reporting delay is billed normally.",
+    "AivoRelay_has_not_yet_verified_5b278af": "AivoRelay has not yet verified this route against a paid Google account. Google now offers Spend Caps, but AivoRelay cannot create or enforce one for you.",
+    "Experimental_direct_Google_connection_use_a7219ba": "Experimental direct Google connection · use at your own risk",
+    "Google_Gemini_API_Experimental_direct_d51ed64": "Google Gemini API · Experimental direct route",
+    "Vercel_AI_Gateway_Recommended_072f5d4": "Vercel AI Gateway · Recommended",
+    "The_transcription_model_is_Googles_14851bf": "The transcription model is Google's Gemini on both routes. This setting only chooses whether AivoRelay connects directly to Google or sends the request through Vercel AI Gateway for transport, authentication, and billing.",
+    "Extra_high_slowest_afd670c": "Extra high (slowest)",
+    "High_slower_c0915a2": "High (slower)",
+    "Medium_d404968": "Medium",
+    "Low_default_fastest_f9ade9b": "Low (default, fastest)",
+    "How_long_GPT63_Astra_may_8da6c31": "How long GPT-6.3 Astra may think before it returns the transcript. Shared by the Codex sign-in, OpenAI, and OpenRouter Astra routes. Higher levels usually add latency to every recording and use more of your Codex usage allowance or API credit. Low is the default and the lowest-latency choice; raise it only if transcripts need more careful handling. Applies from the next transcription.",
+    "Astra_thinking_level_b8164fb": "Astra thinking level",
+    "Choose_the_exact_cloud_interface_c329723": "Choose the exact cloud interface AivoRelay should use for this remote provider.",
+    "Remote_STT_Interface_6a24b6a": "Remote STT Interface",
+    "Global_Realtime_2_STT_prompt_dd21cae": "Global Realtime 2 STT prompt reset to default.",
+    "Profile_Realtime_2_STT_prompt_f46479a": "Profile Realtime 2 STT prompt reset to default.",
+    "Active_profile_now_overrides_the_716f1c1": "Active profile now overrides the Realtime 2 STT prompt.",
+    "Realtime_2_STT_prompt_saved_ca25280": "Realtime 2 STT prompt saved.",
+    "xhigh_most_context_10s_chunks_2551d61": "xhigh - most context, ~10s chunks",
+    "high_more_context_7s_chunks_ff0f2f7": "high - more context, ~7s chunks",
+    "medium_balanced_5s_chunks_339fad7": "medium - balanced, ~5s chunks",
+    "low_quick_3s_chunks_844735d": "low - quick, ~3s chunks",
+    "minimal_fastest_15s_chunks_502e078": "minimal - fastest, ~1.5s chunks",
+    "OpenAI_gptrealtime21_STT_Hack_latest_745e86a": "OpenAI gpt-realtime-2.1 · STT Hack (latest)",
+    "OpenAI_gptrealtime2_Legacy_STT_Hack_3bf7105": "OpenAI gpt-realtime-2 · Legacy STT Hack",
+    "OpenAI_gptrealtimewhisper_Legacy_d387e48": "OpenAI gpt-realtime-whisper · Legacy",
+    "OpenAI_gptlivetranscribe_Live_8884ed2": "OpenAI gpt-live-transcribe · Live",
+    "OpenAI_gpttranscribe_File_postrecording_92d4f40": "OpenAI gpt-transcribe · File / post-recording",
+    "OpenRouter_GPT63_Astra_File_postrecording_c9bc3ea": "OpenRouter GPT-6.3 Astra · File / post-recording (prototype)",
+    "OpenAI_GPT63_Astra_File_postrecording_cc2af7b": "OpenAI GPT-6.3 Astra · File / post-recording (prototype)",
+    "Codex_signin_GPT63_Astra_File_3fc141c": "Codex sign-in GPT-6.3 Astra · File / post-recording (prototype)",
+    "Reson8_rumble2_Live_final_chunks_84b5546": "Reson8 rumble-2 · Live (final chunks) & file",
+    "Google_Gemini_35_Transcribe_Live_01d43a4": "Google Gemini 3.5 Transcribe Live · Live (Realtime)",
+    "Google_Gemini_35_Transcribe_File_76a4aad": "Google Gemini 3.5 Transcribe · File / post-recording",
+    "Markdown_23e67fc": "Markdown",
+    "Unrestricted_5c30ad5": "Unrestricted",
+    "RemoteSigned_8d54235": "RemoteSigned",
+    "Bypass_497852e": "Bypass",
+    "w_wh_wh_wh_why_d77d653": "\"w wh wh wh why\" → \"wh why\"",
+    "uh_um_uhm_umm_ah_e9cb256": "uh, um, uhm, umm, ah, eh, hmm, hm, mmm",
+    "85e237c12c027371202489a0ec509ded67b5e4b5_b400311": "85e237c12c027371202489a0ec509ded67b5e4b5",
+    "ttsmodelsa1e94694776049035c4f2c6529f003aaece9_e347dc0": "tts-models:a1e94694776049035c4f2c6529f003aaece993c76aae9a78995831c3c4dcafc6",
+    "QwenQwen3TTS12Hz06BCustomVoice_7015cca": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
+    "k2fsasherpaonnxttsmodelskokoroint8multilangv1_d5e2ddc": "k2-fsa/sherpa-onnx/tts-models/kokoro-int8-multi-lang-v1_1",
+    "Chinese_15dc188": "Chinese",
+    "English_649df08": "English",
+    "Check_your_provider_settings_and_2f6a1f9": "Check your provider settings and try again.",
+    "Transcription_failed_377e306": "Transcription failed",
+    "Transcribing_caa45a0": "Transcribing...",
+    "Starting_capture_30864b4": "Starting capture",
+    "Decapitalization_0a17aed": "Decapitalization",
+    "Import_overlay_style_code_97eb4df": "Import overlay style code",
+    "Current_overlay_style_code_d422139": "Current overlay style code",
+    "Preview_docks_in_the_empty_f96321f": "Preview docks in the empty left gutter when there is enough room. On narrower windows it collapses into a floating button that opens the preview above everything else.",
+    "Shows_a_sample_application_name_4e02d2a": "Shows a sample application name in this preview only.",
+    "Show_application_chip_in_preview_d753e20": "Show application chip in preview",
+    "Close_bbfa773": "Close",
+    "Show_preview_panel_949dbd3": "Show preview panel",
+    "Hide_preview_panel_c510887": "Hide preview panel",
+    "This_panel_stays_reachable_at_67b8ff5": "This panel stays reachable at every width. When there is enough room, it docks in the empty gutter; otherwise it collapses into a floating button.",
+    "Floating_side_preview_3e570c9": "Floating side preview",
+    "Live_Preview_a62da90": "Live Preview",
+    "Hidden_d4c2792": "Hidden",
+    "Custom_Text_Emoji_710f24d": "Custom Text / Emoji",
+    "Default_Text_9568807": "Default Text",
+    "Processing_e63451d": "Processing",
+    "Silence_0d18b46": "Silence",
+    "Recording_9b98e1a": "Recording",
+    "3D_Twisted_Ribbon_7076cd0": "3D Twisted Ribbon",
+    "3D_Carousel_7e6d60e": "3D Carousel",
+    "3D_Ridgeline_a3f27c8": "3D Ridgeline",
+    "3D_Spinning_Cubes_6a016fb": "3D Spinning Cubes",
+    "3D_Marbles_dd3fff5": "3D Marbles",
+    "3D_Pillars_39014c6": "3D Pillars",
+    "Liquid_4ad3e21": "Liquid",
+    "Spectrum_9620cf2": "Spectrum",
+    "Dot_Matrix_21c6500": "Dot Matrix",
+    "Mirror_74adc57": "Mirror",
+    "Wave_Line_4c1d2f7": "Wave Line",
+    "Vinyl_666bd59": "Vinyl",
+    "Tuner_2c67310": "Tuner",
+    "Prism_82a2ea9": "Prism",
+    "Glow_d5545de": "Glow",
+    "Capsule_c81cf89": "Capsule",
+    "Solid_d006358": "Solid",
+    "Skyline_cc53387": "Skyline",
+    "Shards_0e46cd1": "Shards",
+    "Equalizer_Retro_0e27de9": "Equalizer Retro",
+    "Pulse_Rings_a763471": "Pulse Rings",
+    "Radar_aad82db": "Radar",
+    "Petal_Rain_6a1cbc9": "Petal Rain",
+    "Petals_f715c8d": "Petals",
+    "Orbit_b6c22d0": "Orbit",
+    "Needles_d5d8a4a": "Needles",
+    "Morse_f5dd01d": "Morse",
+    "Matrix_Rain_60ab89b": "Matrix Rain",
+    "Lotus_bfc6ec1": "Lotus",
+    "Helix_096df70": "Helix",
+    "Hologram_09d463e": "Hologram",
+    "Garden_Sway_e81f86c": "Garden Sway",
+    "Fireflies_b6ab482": "Fireflies",
+    "Ember_20632bc": "Ember",
+    "Daisy_71695ec": "Daisy",
+    "Crown_410494f": "Crown",
+    "Constellation_785bdcc": "Constellation",
+    "Comet_524a6de": "Comet",
+    "Bloom_Bounce_2a64974": "Bloom Bounce",
+    "Aurora_eeee9b7": "Aurora",
+    "Spectrum_Edge_a0fb182": "Spectrum Edge",
+    "Breathing_Contour_79da446": "Breathing Contour",
+    "Traveling_Highlight_4da0144": "Traveling Highlight",
+    "Shimmer_Edge_2b077f9": "Shimmer Edge",
+    "None_6eef664": "None",
+    "Flipping_Coin_3D_3268727": "Flipping Coin (3D)",
+    "Glass_Orb_3D_bbebd38": "Glass Orb (3D)",
+    "Live_Dot_af07937": "Live Dot",
+    "Tile_2dd2c66": "Tile",
+    "Ring_96ddacc": "Ring",
+    "Clean_fa893d8": "Clean",
+    "Glass_Capsule_21a2614": "Glass Capsule",
+    "Auto_match_material_bc082c1": "Auto (match material)",
+    "Plasma_Orb_3D_fb7f678": "Plasma Orb (3D)",
+    "Ringed_Planet_3D_31aa3ce": "Ringed Planet (3D)",
+    "Holo_Globe_3D_54fa138": "Holo Globe (3D)",
+    "Gyroscope_3D_1b99cf5": "Gyroscope (3D)",
+    "Signal_Crown_ead0ace": "Signal Crown",
+    "Bloom_Heart_2059aab": "Bloom Heart",
+    "Orbital_Beads_7619beb": "Orbital Beads",
+    "Aurora_Ribbon_8477f55": "Aurora Ribbon",
+    "Halo_Core_a4fb4a8": "Halo Core",
+    "Keycap_3D_e959a0e": "Keycap (3D)",
+    "Clay_soft_3D_4eb387f": "Clay (soft 3D)",
+    "Porcelain_79e59b6": "Porcelain",
+    "Gradient_Mesh_a9f7f19": "Gradient Mesh",
+    "Obsidian_24c8698": "Obsidian",
+    "Graphite_220c98d": "Graphite",
+    "Candy_Chrome_cb30787": "Candy Chrome",
+    "Frost_6032a67": "Frost",
+    "Velvet_Neon_e94395b": "Velvet Neon",
+    "Pearl_7927d99": "Pearl",
+    "Liquid_Glass_ff85a1a": "Liquid Glass",
+    "Dot_Swell_3D_bd8fe7c": "Dot Swell (3D)",
+    "Spiral_Galaxy_3D_3b29f16": "Spiral Galaxy (3D)",
+    "Tunnel_3D_39ac649": "Tunnel (3D)",
+    "Warp_Stars_3D_b49fd3b": "Warp Stars (3D)",
+    "Horizon_Grid_3D_e024ddb": "Horizon Grid (3D)",
+    "Rose_Sparks_20d49f6": "Rose Sparks",
+    "Firefly_Veil_c929dc1": "Firefly Veil",
+    "Silk_Fog_2ea645e": "Silk Fog",
+    "Stardust_53cb1f4": "Stardust",
+    "Soft_Glow_Field_e5b9089": "Soft Glow Field",
+    "Petals_Haze_579c472": "Petals Haze",
+    "Mist_609d729": "Mist",
+    "Glass_745b5a4": "Glass",
+    "Minimal_a711cca": "Minimal",
+    "Classic_130cd7f": "Classic",
+    "When_enabled_one_click_on_b398e5e": "When enabled, one click on the x button closes the floating voice button window.",
+    "Pressing_x_once_not_twice_13bfe6a": "Pressing x once, not twice closes the window",
+    "Show_the_bottom_alwaysontop_control_23fafbe": "Show the bottom always-on-top control inside the floating voice button window.",
+    "Show_AOT_Toggle_in_Button_9e4e7ec": "Show AOT Toggle in Button Window",
+    "Example_if_you_speak_continuously_a22425e": "Example: if you speak continuously for a paragraph, a 3 s period may show text quickly but split clauses awkwardly. A 7 s period is slower but usually gives the model enough context for better commas and sentence endings. If repeated words appear, lower the overlap; if words disappear at boundaries, raise it.",
+    "Safer_long_dictation_1012_s_e6acc72": "Safer long dictation: 10-12 s period, 500-800 ms overlap. This gives the model more context and usually behaves closer to the older stop-to-finalize flow.",
+    "Faster_feedback_254_s_period_f6d0c29": "Faster feedback: 2.5-4 s period, 900-1200 ms overlap. Use this when latency matters more than perfect punctuation.",
+    "Balanced_68_s_period_7001000_9b19fbb": "Balanced: 6-8 s period, 700-1000 ms overlap. This usually keeps preview updates useful without cutting too much sentence context.",
+    "Recommended_starting_points_fcfd2c5": "Recommended starting points",
+    "This_is_a_slidingwindow_experiment_ed2d4e1": "This is a sliding-window experiment: each flush keeps a short audio overlap for the next chunk and then tries to merge repeated words. That helps avoid missing words at chunk boundaries, but short periods can make punctuation, capitalization, repeated fragments, or silence hallucinations more noticeable.",
+    "While_you_keep_recording_local_67e6b2d": "While you keep recording, local audio is periodically sent to the local model and appended to the preview window. You should see text arrive in small batches instead of waiting until recording stops.",
+    "What_to_expect_when_this_8517c2c": "What to expect when this is enabled",
+    "Reset_prompt_0a300af": "Reset prompt",
+    "Available_variables_stablecontext_editabletai_42f34db": "Available variables: ${stable_context}, ${editable_tail}, ${new_chunk}, ${current_preview}, ${deterministic_notes}, ${language}, ${profile_name}, ${current_app}.",
+    "Sliding_LM_Prompt_082f117": "Sliding LM Prompt",
+    "How_many_recent_words_the_6125733": "How many recent words the LLM may rewrite. Older text is sent only as stable context and is not replaced.",
+    "Sliding_LM_Editable_Tail_4f2b270": "Sliding LM Editable Tail",
+    "After_deterministic_autoflush_updates_the_afb23ed": "After deterministic auto-flush updates the preview, send the recent editable tail to the configured post-processing LLM provider for stitching, punctuation, and cleanup. Changed text is highlighted in green until the preview resets.",
+    "Sliding_LM_Window_43141c1": "Sliding LM Window",
+    "Audio_kept_as_context_across_ff28e24": "Audio kept as context across legacy local preview chunks. Higher overlap can reduce missed words at boundaries, but may increase repeated text.",
+    "Legacy_Chunk_Overlap_ff030e4": "Legacy Chunk Overlap",
+    "How_often_the_legacy_local_f1a266d": "How often the legacy local preview path tries to process a new audio chunk while recording. Shorter values update the preview sooner but may make chunk boundaries more visible.",
+    "Legacy_Update_Period_4786667": "Legacy Update Period",
+    "Use_the_old_local_autoflush_a5469e4": "Use the old local auto-flush path to process repeated audio chunks while recording continues. Prefer native streaming models/providers when possible.",
+    "Enable_Legacy_Local_Preview_Updates_2544dc5": "Enable Legacy Local Preview Updates",
+    "Old_chunkbased_local_preview_mode_5ad26de": "Old chunk-based local preview mode kept for compatibility. Not recommended when native streaming or provider live preview is available.",
+    "Legacy_Local_Streaming_Preview_2543255": "Legacy Local Streaming Preview",
+    "Legacy_Auto_Flush_settings_are_4547bcb": "Legacy Auto Flush settings are kept for non-streaming local models and will become available again when you select one.",
+    "Keep_the_models_tentative_prediction_0747ecb": "Keep the model's tentative prediction visible in Preview before it becomes confirmed.",
+    "Models_that_publish_final_chunks_f4b7860": "Models that publish final chunks only, such as Parakeet and Nemotron, are unaffected. Moonshine has its own token-agreement behavior.",
+    "This_affects_Preview_only_Gray_af2d9d6": "This affects Preview only. Gray text is never inserted into another app. If the prediction changes, only the gray tail updates; final text still appears immediately when recording stops.",
+    "Safety_db6e7e4": "Safety",
+    "Voxtral_keeps_its_tentative_tail_ef3829f": "Voxtral keeps its tentative tail for roughly one second instead of confirming it in about 60 ms. This makes the gray text visible and lets you see the model's live prediction.",
+    "When_enabled_7730751": "When enabled",
+    "Some_native_streaming_models_first_7689c7d": "Some native streaming models first publish a tentative prediction. The Preview window renders that draft in gray, then turns it white after the engine considers it stable.",
+    "What_this_changes_2f75c24": "What this changes",
+    "Show_interim_chunks_longer_gray_1d4e901": "Show interim chunks longer (gray text)",
+    "Handy_streaming_8805dc4": "Handy streaming",
+    "Handy_native_streaming_9d238f2": "Handy native streaming",
+    "Native_streaming_model_selected_70975e9": "Native streaming model selected",
+    "The_selected_local_model_uses_0aef04e": "The selected local model uses Handy's native streaming path instead of the legacy chunk-based auto-flush mode.",
+    "Handy_Native_Local_Streaming_acbb51c": "Handy Native Local Streaming",
+    "How_faded_the_Live_Draft_e1b0739": "How faded the Live Draft text appears before it becomes confirmed.",
+    "Live_Draft_Opacity_46890cb": "Live Draft Opacity",
+    "Header_and_accent_color_b0548e9": "Header and accent color.",
+    "Live_Preview_Accent_Color_9c8e71c": "Live Preview Accent Color",
+    "Color_of_text_that_is_b63cc86": "Color of text that is still being refined and may change.",
+    "Live_Draft_Color_e17352d": "Live Draft Color",
+    "Color_of_text_that_is_5b4f81a": "Color of text that is already confirmed and will not change.",
+    "Confirmed_Text_Color_05651a6": "Confirmed Text Color",
+    "Controls_panel_transparency_b2f44a7": "Controls panel transparency.",
+    "Live_Preview_Transparency_8e543ff": "Live Preview Transparency",
+    "Light_a36ef8a": "Light",
+    "Ocean_Glass_b4a470d": "Ocean Glass",
+    "Main_App_Dark_3bd6b5d": "Main App Dark",
+    "Use_the_appmatching_theme_by_04e3c00": "Use the app-matching theme by default, or switch to alternate palettes.",
+    "Live_Preview_Theme_74a0e69": "Live Preview Theme",
+    "controls_how_faded_the_draft_e272e6b": "controls how faded the draft text looks before it becomes confirmed.",
+    "changes_the_header_and_accent_a0f5d49": "changes the header and accent tone.",
+    "Accent_Color_2bef525": "Accent Color",
+    "affects_text_that_may_still_ef491ba": "affects text that may still change before confirmation.",
+    "affects_stable_text_that_will_f2ac5ec": "affects stable text that will not change.",
+    "controls_panel_background_opacity_e5f6e6d": "controls panel background opacity.",
+    "Transparency_7cb338a": "Transparency",
+    "selects_the_base_preview_palette_a3543ec": "selects the base preview palette.",
+    "Theme_a797e30": "Theme",
+    "Tell_me_more_Appearance_b288b1a": "Tell me more: Appearance",
+    "Appearance_41def7a": "Appearance",
+    "Manual_window_height_in_pixels_87153a4": "Manual window height in pixels.",
+    "Custom_Height_px_06cf969": "Custom Height (px)",
+    "Manual_window_width_in_pixels_ee27c05": "Manual window width in pixels.",
+    "Custom_Width_px_14e160c": "Custom Width (px)",
+    "Custom_px_6183fca": "Custom (px)",
+    "Large_738fd1d": "Large",
+    "Small_c74fd97": "Small",
+    "Set_the_size_of_the_222901f": "Set the size of the live preview window.",
+    "Live_Preview_Size_f4a1330": "Live Preview Size",
+    "Size_b715234": "Size",
+    "Absolute_Y_screen_coordinate_of_107e387": "Absolute Y screen coordinate of preview window.",
+    "Custom_Y_px_69f4cf8": "Custom Y (px)",
+    "Absolute_X_screen_coordinate_of_21f2071": "Absolute X screen coordinate of preview window.",
+    "Custom_X_px_68ecac9": "Custom X (px)",
+    "Vertical_distance_from_cursor_to_286097c": "Vertical distance from cursor to preview window when using Near Cursor position.",
+    "Cursor_Distance_Dynamic_Mode_3f78cd3": "Cursor Distance (Dynamic Mode)",
+    "Custom_XY_px_56a07a5": "Custom X/Y (px)",
+    "Near_Cursor_Dynamic_7820525": "Near Cursor (Dynamic)",
+    "Top_cae0435": "Top",
+    "Bottom_cce7f2f": "Bottom",
+    "Choose_where_to_place_the_856d4ca": "Choose where to place the live preview window.",
+    "Live_Preview_Position_228cc4b": "Live Preview Position",
+    "If_there_is_not_enough_7122c58": "If there is not enough space near screen edges, the app keeps the window inside the active monitor.",
+    "pins_the_preview_to_exact_554f43f": "pins the preview to exact screen coordinates instead of following the cursor.",
+    "controls_how_far_above_the_42dc7fb": "controls how far above the cursor the preview should appear in Near Cursor mode.",
+    "Cursor_Distance_49fdac2": "Cursor Distance",
+    "repositions_the_preview_when_a_5ed1850": "repositions the preview when a new live preview session starts. The window appears above your current cursor.",
+    "Tell_me_more_Positioning_e36fdbe": "Tell me more: Positioning",
+    "Show_a_dotted_grip_strip_6a19546": "Show a dotted grip strip at the top of the preview window so you can drag it. Dragging remembers the new window position.",
+    "Show_Drag_Grip_aef4bce": "Show Drag Grip",
+    "Window_Position_Behavior_e7e5180": "Window Position & Behavior",
+    "When_the_preview_window_is_b2e6554": "When the preview window is focused, plain Backspace removes the last character from the finalized preview text, without stopping the active recording.",
+    "Backspace_Deletes_Last_Character_2d94b58": "Backspace Deletes Last Character",
+    "When_the_preview_window_itself_fe3c99a": "When the preview window itself is focused, Ctrl+Backspace deletes the last word from preview text. This does not work from other windows.",
+    "Show_visual_button_471dd49": "Show visual button",
+    "Configure_hotkeys_and_button_visibility_178d1aa": "Configure hotkeys and button visibility for Preview actions. Hotkeys are empty by default. Delete last word also supports a separate focused-window-only Ctrl+Backspace toggle below.",
+    "Preview_Action_Buttons_4c00fc8": "Preview Action Buttons",
+    "Open_Preview_To_See_How_12e73c5": "Open Preview To See How it Looks",
+    "Close_Preview_ed326dd": "Close Preview",
+    "I_heard_you_like_previews_56820b2": "I heard you like previews? This application has a preview for the preview window, so you can open a resizable preview window that will help you adjust the looks.",
+    "Preview_of_the_Preview_Window_0158a8e": "Preview of the Preview Window",
+    "Preview_Controls_065fad5": "Preview Controls",
+    "Shows_the_preview_window_for_79331a5": "Shows the preview window for the active Output-to-Preview workflow. Text stays in the buffer until you insert it.",
+    "Live_Preview_Window_75858fe": "Live Preview Window",
+    "Workflow_d7a4841": "Workflow",
+    "This_is_the_old_chunkbased_ae87427": "This is the old chunk-based local preview path. It is kept for compatibility, but it is not recommended when native streaming support is available.",
+    "Legacy_local_streaming_preview_ff64a53": "Legacy local streaming preview:",
+    "When_you_switch_profiles_this_96dc24a": "When you switch profiles, this toggle updates to match the new profile's setting. Non-active profiles can have their own Output to Preview value that takes effect when activated.",
+    "toggle_Changing_either_one_updates_a991945": "toggle. Changing either one updates the other immediately.",
+    "Output_to_Preview_af9e38a": "Output to Preview",
+    "controls_the_active_profiles_preview_c48a5c2": "controls the active profile's preview window behavior. It is kept in sync with that profile's",
+    "Synchronized_with_active_profile_7195a1d": "Synchronized with active profile:",
+    "when_you_are_ready_to_bc534b2": "when you are ready to send text to the target app.",
+    "Insert_95802da": "Insert",
+    "Use_1d4d43c": "Use",
+    "Review_confirmed_and_draft_text_397fd15": "Review confirmed and draft text in the preview window.",
+    "Start_dictation_using_your_normal_a1288c3": "Start dictation using your normal transcription shortcut.",
+    "to_check_the_preview_window_0826a5c": "to check the preview window.",
+    "Open_Preview_588022e": "Open Preview",
+    "in_this_section_086fe97": "in this section.",
+    "Enable_20063ad": "Enable",
+    "Basic_workflow_7ebf41c": "Basic workflow:",
+    "The_preview_window_holds_that_4096d94": "The preview window holds that buffer so you can review it before sending it to the target app.",
+    "Output_to_Preview_is_the_7ff469d": "Output to Preview is the staging workflow for dictated text before insertion.",
+    "Tell_me_more_Live_Preview_d0ba230": "Tell me more: Live Preview",
+    "Overview_0efc2e6": "Overview",
+    "Delete_the_last_word_from_5dc1057": "Delete the last word from preview text. Its assigned hotkey works globally; Ctrl+Backspace is a separate preview-window-only option. If recording is active and no interim text is visible, the current live tail is dropped instead of being finalized first.",
+    "Delete_last_word_fe2e55b": "Delete last word",
+    "Finalize_current_preview_text_if_55c09f8": "Finalize current preview text if needed, delete the last sentence back to the previous sentence boundary, then continue recording.",
+    "Delete_to_d23d9e0": "Delete to .",
+    "Finalize_current_preview_text_if_f56e183": "Finalize current preview text if needed, delete the last clause back to the previous comma or sentence boundary, then continue recording.",
+    "Delete_to_1ab42d5": "Delete to . / ,",
+    "Insert_text_and_finish_the_6a75d95": "Insert text and finish the preview workflow.",
+    "Run_manual_LLM_processing_on_2845a43": "Run manual LLM processing on finalized preview text.",
+    "Processing_via_LLM_3911165": "Processing via LLM",
+    "Insert_current_preview_text_and_d9ade83": "Insert current preview text and keep the workflow running.",
+    "Flush_7c936d7": "Flush",
+    "Clears_preview_text_without_ending_5833430": "Clears preview text without ending the preview workflow.",
+    "Clear_all_c043160": "Clear all",
+    "Hotkey_for_the_X_button_a4c538f": "Hotkey for the X button. = Full cancel, discard all text, do not insert. This button is always visible.",
+    "Close_X_0fd9970": "Close (X)",
+    "Test_7c29dc3": "🧪 Test",
+    "Testing_15ccc83": "Testing...",
+    "You_are_a_Windows_command_5fbc427": "You are a Windows command generator...",
+    "Processing_272bc02": "Processing...",
+    "Please_enter_mock_text_5aabb3d": "Please enter mock text",
+    "lock_computer_389092e": "lock computer",
+    "Lock_Computer_8532b96": "Lock Computer",
+    "Bypass_recommended_0ed921b": "Bypass (recommended)",
+    "Default_system_policy_b5a17f0": "Default (system policy)"
+  },
+  "interfaceDefaults": {
+    "choose": "Select an option...",
+    "cancel": "Cancel",
+    "notSet": "Not set",
+    "unavailable": "Not available"
+  },
+  "overlayPresetDescriptions": {
+    "modern_graphite": "Matte graphite capsule with crisp mirrored bars. Quiet and neutral.",
+    "modern_obsidian_wave": "Pure black capsule with a smooth, layered voice wave.",
+    "modern_spectrum": "A slow spectrum edge turns around a black capsule, like a modern voice assistant.",
+    "modern_dot_matrix": "Monochrome dot-matrix meter on a matte graphite tile.",
+    "modern_signal_red": "Black dot-matrix meter with a single red signal color.",
+    "modern_mint_mesh": "Soft teal gradient mesh with mirrored bars fading into blue.",
+    "modern_sunset_mesh": "Warm gradient mesh with a peach-to-gold wave.",
+    "modern_ice_line": "Cool blue mirrored bars with one light tracing the edge.",
+    "modern_porcelain": "A light porcelain pill with crisp ink bars. Calm and bright.",
+    "modern_paper_wave": "Warm paper surface with a cobalt voice wave and a thin ring around the icon.",
+    "modern_e_ink": "Monochrome dot matrix printed on light paper.",
+    "modern_prism_voice": "Black capsule with glowing bars that fan out across the spectrum.",
+    "modern_daylight_prism": "Spectrum bars on a light porcelain pill.",
+    "modern_mercury": "Liquid chrome drops that swell and merge as you speak.",
+    "modern_lava_lamp": "Warm liquid drops in a glowing gradient mesh, with the icon on a soft tile.",
+    "modern_aqua_drop": "Cyan liquid on matte graphite, framed by a pulsing ring.",
+    "modern_acid_drop": "Acid-lime liquid on pure black with a softly breathing edge.",
+    "depth_synthwave": "Neon pillars on a sunset grid that runs straight at you.",
+    "depth_miami_drive": "A cyan wave racing over a chrome-sun horizon.",
+    "depth_hyperdrive": "Crystal cubes spinning while the stars streak past at warp speed.",
+    "depth_wormhole": "Glass marbles bouncing at the mouth of a tunnel of light.",
+    "depth_neon_tunnel": "Cubes turning inside a rushing tunnel, framed by a spectrum edge.",
+    "depth_isometric_city": "A tiny skyline of lit blocks that rises with every word.",
+    "depth_gyroscope": "Gimbal rings turning on three axes around a glowing core.",
+    "depth_holo_globe": "A wireframe planet turns under a scanning beam, a satellite in orbit.",
+    "depth_claymation": "Soft lavender clay with squishy marbles. Pleasantly tactile.",
+    "depth_bubblegum_blocks": "Pink clay with chunky 3D blocks, like a toy synthesizer.",
+    "depth_mechanical_key": "A raised keycap with amber backlight spilling out from under it.",
+    "depth_retro_keyboard": "A beige vintage keycap with orange blocks. Very 1984 office.",
+    "depth_marble_run": "Glossy marbles hopping across white porcelain.",
+    "depth_pulsar_ridge": "The last second of your voice as ridgelines fading into the dark.",
+    "depth_saturn": "A golden ringed planet behind a carousel of bars turning in orbit.",
+    "depth_plasma_core": "Colored light swirling inside a glass sphere, a thin wave across it.",
+    "depth_andromeda": "A twisting ribbon in front of a slowly turning spiral galaxy.",
+    "depth_ocean_swell": "Marbles riding a swell of glowing dots that rolls toward you.",
+    "depth_paper_ribbon": "A coral ribbon turning over and over on white porcelain.",
+    "broadcast_glow": "Clean, bright, confident. Looks premium immediately.",
+    "command_center": "Sharper, colder, more technical. Feels like expensive software.",
+    "neon_dna": "Organic and futuristic. Very strong identity on stream.",
+    "quiet_luxury": "Soft, restrained, expensive-looking, never noisy.",
+    "firefly_stage": "Lighter, playful, memorable. Great when you want a signature look.",
+    "petal_flux": "More artistic and unmistakable. Looks custom, not template-made.",
+    "sakura_bloom": "Soft pink petals with a dreamy blossom vibe.",
+    "rose_mist": "Rosy glow, lighter motion, very soft and elegant.",
+    "peony_pop": "Bigger pink floral energy with a stronger stage presence.",
+    "pink_camellia": "More polished and expensive, like floral luxury branding.",
+    "velvet_mist": "Soft haze, premium glow, and calmer motion for a luxe presence.",
+    "rose_nebula": "Dreamier, brighter, and more cinematic with bloom-heavy ambience.",
+    "moonlit_orchid": "Glossy orchid tones with a calmer, floating studio feel.",
+    "candy_halo": "Brighter and sweeter, with glossy motion and playful glow.",
+    "champagne_drift": "Soft gold glow with restrained motion and a polished finish.",
+    "starlight_taffy": "Glossy candy-pop energy with extra shine and airy motion.",
+    "liquid_crown": "Glass hero preset with a regal signal crown and premium edge shimmer.",
+    "pearl_bloom": "Soft pearl surface, floral core, and floating haze for luxury branding energy.",
+    "velvet_ribbon": "Dark couture neon with a rich aurora ribbon moving through the center.",
+    "frost_orbit": "Cold premium material with orbital beads and a restrained sci-fi calm.",
+    "candy_supernova": "Glossy chrome pop with firefly depth and a high-energy hero silhouette.",
+    "ember_fault": "A dramatic signal-forward preset that makes the eventual error state feel intentional too."
+  },
+  "shortcutActions": {
+    "clear": "Clear shortcut",
+    "reset": "Restore default shortcut ({{shortcut}})"
+  },
+  "shortcutHoldThreshold": {
+    "title": "Hold threshold (ms)",
+    "description": "How long a press must last to count as a hold in Auto mode or when two profiles share a shortcut. Range 50–1000 ms, default 300 ms."
+  },
+  "sharedShortcut": {
+    "showProfile": "Show the profile on the recording overlay",
+    "showProfileHelp": "Only for a shared shortcut. The profile name appears once AivoRelay recognizes a tap or hold.",
+    "sharingOff": "Enable shortcut sharing in Debug.",
+    "autoOn": "Turn off Auto for both profiles.",
+    "turnOff": "Turn off Push to Talk for the new profile to use it on tap.",
+    "turnOn": "Turn on Push to Talk for the new profile to use it on hold.",
+    "exclusive": "This action requires its own shortcut.",
+    "different": "Use the exact same key combination to share it.",
+    "multiple": "This shortcut overlaps multiple assignments. Choose another shortcut.",
+    "occupied": "This shortcut is already assigned to “{{owner}}”.",
+    "checking": "Checking shortcut…",
+    "title": "Allow different profiles for tap and hold",
+    "description": "Tap to toggle recording. Hold for {{holdMs}} ms to use Push-to-Talk. Audio is buffered locally from the press and kept only for a hold. A slow microphone startup can still cut off the first words. Turn Auto off for both profiles.",
+    "conflict": "This shortcut overlaps another assignment. Only two profiles can share the exact same shortcut with sharing enabled, Auto off and Push-to-Talk on for just one profile.",
+    "disable": "Change one profile’s shortcut before turning off sharing.",
+    "busy": "Stop recording before changing shared shortcuts."
   }
 }

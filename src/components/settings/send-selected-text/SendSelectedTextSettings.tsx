@@ -1,3 +1,4 @@
+import { t as uiText } from "i18next";
 import React, {
   useCallback,
   useEffect,
@@ -749,7 +750,7 @@ function PresetCard({
                   setFormat(event.target.value as OutputFormat)
                 }
               >
-                <option value="markdown">Markdown</option>
+                <option value="markdown">{uiText("uiText.Markdown_23e67fc")}</option>
                 <option value="json">JSON</option>
               </select>
             </label>
@@ -972,9 +973,9 @@ function PresetCard({
                       }
                     >
                       <option value="default">{t("sendSelectedText.command.systemDefault")}</option>
-                      <option value="bypass">Bypass</option>
-                      <option value="remote_signed">RemoteSigned</option>
-                      <option value="unrestricted">Unrestricted</option>
+                      <option value="bypass">{uiText("uiText.Bypass_497852e")}</option>
+                      <option value="remote_signed">{uiText("uiText.RemoteSigned_8d54235")}</option>
+                      <option value="unrestricted">{uiText("uiText.Unrestricted_5c30ad5")}</option>
                     </select>
                   </label>
                 </div>
@@ -1162,7 +1163,7 @@ function HistoryView({
                       {t(STATUS_LABEL_KEYS[entry.status])}
                     </span>
                     <span className="sst-history-format">
-                      {entry.output_format === "json" ? "JSON" : "Markdown"}
+                      {entry.output_format === "json" ? "JSON" : uiText("uiText.Markdown_23e67fc")}
                     </span>
                   </div>
                   <time>{formatDate(entry.timestamp_ms, i18n.resolvedLanguage ?? i18n.language)}</time>

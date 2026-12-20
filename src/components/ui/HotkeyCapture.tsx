@@ -1,3 +1,4 @@
+import { t as uiText } from "i18next";
 import React, { useEffect } from "react";
 import { formatKeyCombination, type OSType } from "@/lib/utils/keyboard";
 import { useKeyboardCapture } from "@/hooks/useKeyboardCapture";
@@ -27,7 +28,7 @@ export const HotkeyCapture: React.FC<HotkeyCaptureProps> = ({
   onClear,
   disabled = false,
   osType,
-  placeholder = "Not set",
+  placeholder = uiText("interfaceDefaults.notSet"),
 }) => {
   const { containerRef, displayKeys } = useKeyboardCapture({
     isCapturing,
@@ -51,7 +52,7 @@ export const HotkeyCapture: React.FC<HotkeyCaptureProps> = ({
           aria-live="polite"
           className="px-2 py-1 text-sm font-semibold border border-logo-primary bg-logo-primary/30 rounded min-w-[120px] text-center select-none"
         >
-          {displayKeys || "Press keys..."}
+          {displayKeys || uiText("uiText.Press_keys_80b97fb")}
         </div>
       ) : (
         <button

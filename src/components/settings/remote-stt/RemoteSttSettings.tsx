@@ -1,3 +1,4 @@
+import { t as uiText } from "i18next";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { SttDetails } from "./SttDetails";
 import { useTranslation } from "react-i18next";
@@ -1720,15 +1721,15 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
         },
         {
           value: "gemini_transcribe",
-          label: "Google Gemini 3.5 Transcribe · File / post-recording",
+          get label() { return uiText("uiText.Google_Gemini_35_Transcribe_File_76a4aad"); },
         },
         {
           value: "gemini_live",
-          label: "Google Gemini 3.5 Transcribe Live · Live (Realtime)",
+          get label() { return uiText("uiText.Google_Gemini_35_Transcribe_Live_01d43a4"); },
         },
         {
           value: "reson8",
-          label: "Reson8 rumble-2 · Live (final chunks) & file",
+          get label() { return uiText("uiText.Reson8_rumble2_Live_final_chunks_84b5546"); },
         },
         {
           value: "elevenlabs",
@@ -1739,35 +1740,35 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
         },
         {
           value: "astra_codex",
-          label: "Codex sign-in GPT-6.3 Astra · File / post-recording (prototype)",
+          get label() { return uiText("uiText.Codex_signin_GPT63_Astra_File_3fc141c"); },
         },
         {
           value: "astra_openai",
-          label: "OpenAI GPT-6.3 Astra · File / post-recording (prototype)",
+          get label() { return uiText("uiText.OpenAI_GPT63_Astra_File_postrecording_cc2af7b"); },
         },
         {
           value: "astra_openrouter",
-          label: "OpenRouter GPT-6.3 Astra · File / post-recording (prototype)",
+          get label() { return uiText("uiText.OpenRouter_GPT63_Astra_File_postrecording_c9bc3ea"); },
         },
         {
           value: "openai_transcribe",
-          label: "OpenAI gpt-transcribe · File / post-recording",
+          get label() { return uiText("uiText.OpenAI_gpttranscribe_File_postrecording_92d4f40"); },
         },
         {
           value: "openai_live_transcribe",
-          label: "OpenAI gpt-live-transcribe · Live",
+          get label() { return uiText("uiText.OpenAI_gptlivetranscribe_Live_8884ed2"); },
         },
         {
           value: "openai_realtime_whisper",
-          label: "OpenAI gpt-realtime-whisper · Legacy",
+          get label() { return uiText("uiText.OpenAI_gptrealtimewhisper_Legacy_d387e48"); },
         },
         {
           value: "openai_realtime_agent_legacy",
-          label: "OpenAI gpt-realtime-2 · Legacy STT Hack",
+          get label() { return uiText("uiText.OpenAI_gptrealtime2_Legacy_STT_Hack_3bf7105"); },
         },
         {
           value: "openai_realtime_agent",
-          label: "OpenAI gpt-realtime-2.1 · STT Hack (latest)",
+          get label() { return uiText("uiText.OpenAI_gptrealtime21_STT_Hack_latest_745e86a"); },
         },
         {
           value: "openai_realtime_translate",
@@ -1775,7 +1776,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
         },
         {
           value: "custom",
-          label: "Custom",
+          get label() { return uiText("uiText.Custom_081ae3f"); },
         },
       ],
     [currentRemoteInterface, effectiveRemoteModelId, t],
@@ -1826,11 +1827,11 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
 
   const openAiRealtimeWhisperDelayOptions = useMemo<SelectOption[]>(
     () => [
-      { value: "minimal", label: "minimal - fastest, ~1.5s chunks" },
-      { value: "low", label: "low - quick, ~3s chunks" },
-      { value: "medium", label: "medium - balanced, ~5s chunks" },
-      { value: "high", label: "high - more context, ~7s chunks" },
-      { value: "xhigh", label: "xhigh - most context, ~10s chunks" },
+      { value: "minimal", get label() { return uiText("uiText.minimal_fastest_15s_chunks_502e078"); } },
+      { value: "low", get label() { return uiText("uiText.low_quick_3s_chunks_844735d"); } },
+      { value: "medium", get label() { return uiText("uiText.medium_balanced_5s_chunks_339fad7"); } },
+      { value: "high", get label() { return uiText("uiText.high_more_context_7s_chunks_ff0f2f7"); } },
+      { value: "xhigh", get label() { return uiText("uiText.xhigh_most_context_10s_chunks_2551d61"); } },
     ],
     [],
   );
@@ -2176,7 +2177,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
         if (result.status === "error") throw new Error(result.error);
       }
       await refreshSettings();
-      toast.success("Realtime 2 STT prompt saved.");
+      toast.success(uiText("uiText.Realtime_2_STT_prompt_saved_ca25280"));
     } catch (error) {
       toast.error(String(error));
     } finally {
@@ -2196,7 +2197,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
       );
       if (result.status === "error") throw new Error(result.error);
       await refreshSettings();
-      toast.success("Active profile now overrides the Realtime 2 STT prompt.");
+      toast.success(uiText("uiText.Active_profile_now_overrides_the_716f1c1"));
     } catch (error) {
       toast.error(String(error));
     } finally {
@@ -2216,7 +2217,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
         );
         if (result.status === "error") throw new Error(result.error);
         setRealtimeAgentPromptDraft(REALTIME_AGENT_PROMPT_TEMPLATE);
-        toast.success("Profile Realtime 2 STT prompt reset to default.");
+        toast.success(uiText("uiText.Profile_Realtime_2_STT_prompt_f46479a"));
       } else {
         const result = await commands.changeTranscriptionPromptSetting(
           effectiveRealtimePromptModelId,
@@ -2224,7 +2225,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
         );
         if (result.status === "error") throw new Error(result.error);
         setRealtimeAgentPromptDraft(REALTIME_AGENT_PROMPT_TEMPLATE);
-        toast.success("Global Realtime 2 STT prompt reset to default.");
+        toast.success(uiText("uiText.Global_Realtime_2_STT_prompt_dd21cae"));
       }
       await refreshSettings();
     } catch (error) {
@@ -2842,8 +2843,8 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
             <>
               {!hideRemoteInterfaceSelector && (
                 <SettingContainer
-                  title="Remote STT Interface"
-                  description="Choose the exact cloud interface AivoRelay should use for this remote provider."
+                  title={uiText("uiText.Remote_STT_Interface_6a24b6a")}
+                  description={uiText("uiText.Choose_the_exact_cloud_interface_c329723")}
                   descriptionMode={descriptionMode}
                   grouped={grouped}
                   layout="stacked"
@@ -2909,8 +2910,8 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
 
               {currentRemoteInterface.startsWith("astra_") && (
                 <SettingContainer
-                  title="Astra thinking level"
-                  description="How long GPT-6.3 Astra may think before it returns the transcript. Shared by the Codex sign-in, OpenAI, and OpenRouter Astra routes. Higher levels usually add latency to every recording and use more of your Codex usage allowance or API credit. Low is the default and the lowest-latency choice; raise it only if transcripts need more careful handling. Applies from the next transcription."
+                  title={uiText("uiText.Astra_thinking_level_b8164fb")}
+                  description={uiText("uiText.How_long_GPT63_Astra_may_8da6c31")}
                   descriptionMode={descriptionMode}
                   grouped={grouped}
                   layout="stacked"
@@ -2920,10 +2921,10 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                       (settings as any)?.astra_reasoning_effort ?? "low",
                     )}
                     options={[
-                      { value: "low", label: "Low (default, fastest)" },
-                      { value: "medium", label: "Medium" },
-                      { value: "high", label: "High (slower)" },
-                      { value: "xhigh", label: "Extra high (slowest)" },
+                      { value: "low", get label() { return uiText("uiText.Low_default_fastest_f9ade9b"); } },
+                      { value: "medium", get label() { return uiText("uiText.Medium_d404968"); } },
+                      { value: "high", get label() { return uiText("uiText.High_slower_c0915a2"); } },
+                      { value: "xhigh", get label() { return uiText("uiText.Extra_high_slowest_afd670c"); } },
                     ]}
                     onChange={(value) =>
                       value &&
@@ -3117,7 +3118,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                 <>
                   <SettingContainer
                     title={`${geminiModelDisplayName} connection route`}
-                    description="The transcription model is Google's Gemini on both routes. This setting only chooses whether AivoRelay connects directly to Google or sends the request through Vercel AI Gateway for transport, authentication, and billing."
+                    description={uiText("uiText.The_transcription_model_is_Googles_14851bf")}
                     descriptionMode={descriptionMode}
                     grouped={grouped}
                     layout="stacked"
@@ -3127,11 +3128,11 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                       options={[
                         {
                           value: "vercel",
-                          label: "Vercel AI Gateway · Recommended",
+                          get label() { return uiText("uiText.Vercel_AI_Gateway_Recommended_072f5d4"); },
                         },
                         {
                           value: "google",
-                          label: "Google Gemini API · Experimental direct route",
+                          get label() { return uiText("uiText.Google_Gemini_API_Experimental_direct_d51ed64"); },
                         },
                       ]}
                       onChange={(value) => void handleGeminiRouteChange(value)}
@@ -3143,23 +3144,14 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                   {remotePreset === "google" ? (
                     <div className="mx-4 rounded-lg border border-red-500/45 bg-red-500/10 p-3 text-xs text-red-100">
                       <p className="font-semibold text-red-300">
-                        Experimental direct Google connection · use at your own risk
+                        {uiText("uiText.Experimental_direct_Google_connection_use_a7219ba")}
                       </p>
                       <SttDetails label={t("settings.advanced.remoteStt.sections.connection")}>
                       <p className="mt-1">
-                        AivoRelay has not yet verified this route against a paid
-                        Google account. Google now offers Spend Caps, but
-                        AivoRelay cannot create or enforce one for you.
+                        {uiText("uiText.AivoRelay_has_not_yet_verified_5b278af")}
                       </p>
                       <p className="mt-1">
-                        You must configure the correct billing account, one
-                        Google Cloud project, and the Gemini API service outside
-                        AivoRelay. This requires admin-level access such as Billing
-                        Account Administrator, Project Owner, or Google's
-                        documented Costs Manager + Project Editor combination.
-                        Cloud Billing Spend Caps are still Preview, monthly only,
-                        and not instantaneous. Requests already in progress finish,
-                        and any overage caused by reporting delay is billed normally.
+                        {uiText("uiText.You_must_configure_the_correct_e08fc6a")}
                       </p>
                       <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
                         <a
@@ -3168,7 +3160,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                           rel="noreferrer"
                           className="text-red-200 hover:underline"
                         >
-                          Google AI Studio API keys
+                          {uiText("uiText.Google_AI_Studio_API_keys_3e4cb43")}
                         </a>
                         <a
                           href="https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps"
@@ -3176,7 +3168,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                           rel="noreferrer"
                           className="text-red-200 hover:underline"
                         >
-                          Google Spend Cap setup and limitations
+                          {uiText("uiText.Google_Spend_Cap_setup_and_4d95ea7")}
                         </a>
                       </div>
                       </SttDetails>
@@ -3184,28 +3176,17 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                   ) : (
                     <div className="mx-4 rounded-lg border border-emerald-400/25 bg-emerald-400/5 p-3 text-xs text-text/80">
                       <p className="font-medium text-emerald-200">
-                        Recommended for testing
+                        {uiText("uiText.Recommended_for_testing_60c0f34")}
                       </p>
                       <p className="mt-2 text-amber-100">
-                        Privacy: Hobby and Trial Pro teams are opted in to
-                        Vercel's optional AI model training program by default.
-                        Before sending speech, open Team Settings → Data
-                        Preferences and turn off “Improve models with my data” if
-                        you do not want your content used or shared for model
-                        improvement.
+                        {uiText("uiText.Privacy_Hobby_and_Trial_Pro_a757286")}
                       </p>
                       <SttDetails label={t("settings.advanced.remoteStt.sections.connection")}>
                       <p className="mt-1">
-                        Vercel is the gateway, not the model provider. It forwards
-                        these requests and Gemini-specific options to Google's
-                        Gemini 3.5 Transcribe model.
+                        {uiText("uiText.Vercel_is_the_gateway_not_977afa7")}
                       </p>
                       <p className="mt-1">
-                        Create a dedicated Vercel AI Gateway key, enable its Spend
-                        Quota, and use prepaid Gateway credits. The request that
-                        crosses a quota may still finish; later requests are
-                        rejected. Keep automatic top-ups and BYOK fallback off if
-                        you want the test bounded by that balance and quota.
+                        {uiText("uiText.Create_a_dedicated_Vercel_AI_fe7756f")}
                       </p>
                       <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
                         <a
@@ -3214,7 +3195,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                           rel="noreferrer"
                           className="text-emerald-200 hover:underline"
                         >
-                          Open Vercel AI Gateway
+                          {uiText("uiText.Open_Vercel_AI_Gateway_bbeb2da")}
                         </a>
                         <a
                           href="https://vercel.com/changelog/updates-to-terms-of-service-march-2026"
@@ -3222,7 +3203,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                           rel="noreferrer"
                           className="text-amber-100 hover:underline"
                         >
-                          Vercel data-training defaults
+                          {uiText("uiText.Vercel_datatraining_defaults_6306318")}
                         </a>
                       </div>
                       </SttDetails>
@@ -3233,43 +3214,23 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                   <div className="mx-4 rounded-lg border border-amber-300/20 bg-amber-300/5 p-3 text-xs text-text/75">
                     {currentRemoteInterface === "gemini_live" ? (
                       <>
-                        Gemini 3.5 Transcribe Live streams microphone audio and
-                        returns interim and final text with low latency. A session
-                        can run for up to 10 minutes. Known language choices use
-                        Google's documented locale codes; unsupported or
-                        ambiguous choices fall back to automatic detection. The
-                        model does not accept AivoRelay's free-form STT prompt, so
-                        that prompt is not uploaded. {remotePreset === "vercel" && (
+                        {uiText("uiText.Gemini_35_Transcribe_Live_streams_0e93f54")} {remotePreset === "vercel" && (
                           <>
-                            After you stop, finalization may keep appending the
-                            last words in the background. You can start the next
-                            recording immediately; its recording overlay replaces
-                            Finalizing while the previous session finishes.
+                            {uiText("uiText.After_you_stop_finalization_may_df71168")}
                           </>
                         )}
                       </>
                     ) : (
                       <>
-                        Gemini 3.5 Transcribe processes completed recordings and
-                        audio files; it is not live transcription. {remotePreset === "google" ? (
+                        {uiText("uiText.Gemini_35_Transcribe_processes_completed_a185470")} {remotePreset === "google" ? (
                           <>
-                            Google Direct requires the complete inline JSON
-                            request to remain under 20 MB. After WAV preparation
-                            and base64 encoding, the practical audio limit is
-                            about 7 minutes 47 seconds. AivoRelay checks the exact
-                            serialized request and does not send it when it is too
-                            large.
+                            {uiText("uiText.Google_Direct_requires_the_complete_409681d")}
                           </>
                         ) : (
                           <>
-                            Text output supports audio up to 60 minutes; SRT/VTT
-                            timestamps support up to 30 minutes.
+                            {uiText("uiText.Text_output_supports_audio_up_7113ac0")}
                           </>
-                        )}{" "}Known language choices use
-                        Google's documented locale codes; unsupported or
-                        ambiguous choices fall back to automatic detection. The
-                        dedicated API does not accept AivoRelay's free-form STT
-                        prompt, so that prompt is not uploaded.
+                        )}{" "}{uiText("uiText.Known_language_choices_use_Googles_7530b91")}
                       </>
                     )}
                   </div>
@@ -3332,7 +3293,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
               {currentRemoteInterface === "reson8" && (
                 <div className="mx-4 rounded-lg border border-emerald-400/25 bg-emerald-400/5 p-3 text-xs text-text/80">
                   <p className="font-medium text-emerald-200">
-                    Reson8 · rumble-2
+                    {uiText("uiText.Reson8_rumble2_9486e75")}
                   </p>
                   <SttDetails label={t("settings.advanced.remoteStt.sections.info")}>
                   <p className="mt-1">
@@ -3342,11 +3303,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                     )}
                   </p>
                   <p className="mt-1 text-text/65">
-                    Uses Reson8&apos;s native WebSocket realtime and prerecorded
-                    HTTP endpoints with <code>Authorization: ApiKey</code>.
-                    Optional language selection sends the ISO language hint when
-                    configured; free-form STT prompts, translation, and SRT/VTT
-                    subtitle timestamps are not supported.
+                    {uiText("uiText.Uses_Reson8aposs_native_WebSocket_realtime_59fdb4c")} <code>Authorization: ApiKey</code>{uiText("uiText.Optional_language_selection_sends_the_f00eaa0")}
                   </p>
                   </SttDetails>
                 </div>
@@ -3503,11 +3460,10 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                   {currentRemoteInterface === "openai_realtime_whisper" && (
                     <div className="mx-4 rounded-lg border border-red-500/50 bg-red-500/10 p-3 text-xs text-red-100">
                       <p className="font-semibold text-red-300">
-                        ⚠️ Legacy model: gpt-realtime-whisper
+                        {uiText("uiText.Legacy_model_gptrealtimewhisper_e55bac1")}
                       </p>
                       <p className="mt-1">
-                        Kept for compatibility only. For new live transcription
-                        setups, OpenAI recommends gpt-live-transcribe.
+                        {uiText("uiText.Kept_for_compatibility_only_For_e889c25")}
                       </p>
                       <a
                         href="https://developers.openai.com/cookbook/examples/migrating_from_whisper_to_gpt_transcribe"
@@ -3515,15 +3471,15 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                         rel="noreferrer"
                         className="mt-2 inline-block text-red-300 hover:underline"
                       >
-                        OpenAI migration guide
+                        {uiText("uiText.OpenAI_migration_guide_5f614bf")}
                       </a>
                     </div>
                   )}
 
                   {currentRemoteInterface === "openai_live_transcribe" && (
                     <SettingContainer
-                      title="Realtime transcription keywords"
-                      description="Optional vocabulary hints for gpt-live-transcribe. Enter one product name, acronym, or literal term per line. Invalid lines are removed and reported when you leave the field."
+                      title={uiText("uiText.Realtime_transcription_keywords_c6c44fa")}
+                      description={uiText("uiText.Optional_vocabulary_hints_for_gptlivetranscri_701f9b9")}
                       descriptionMode={descriptionMode}
                       grouped={grouped}
                       layout="stacked"
@@ -3569,15 +3525,14 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                       </SttDetails>
                       {invalidOpenAiRealtimeKeywords.length > 0 && (
                         <p className="mt-2 text-xs text-red-300">
-                          ⚠️ Invalid lines will be removed when you leave this
-                          field: {invalidOpenAiRealtimeKeywords.join(", ")}
+                          {uiText("uiText.Invalid_lines_will_be_removed_ca44ca5")} {invalidOpenAiRealtimeKeywords.join(", ")}
                         </p>
                       )}
                     </SettingContainer>
                   )}
 
                   <SettingContainer
-                    title="Realtime transcription delay"
+                    title={uiText("uiText.Realtime_transcription_delay_4debd1f")}
                     description={`Controls how much audio context ${effectiveRemoteModelId} gets before AivoRelay asks for a transcript chunk. Faster settings show text sooner; slower settings provide more context.`}
                     descriptionMode={descriptionMode}
                     grouped={grouped}
@@ -3604,7 +3559,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                     isUpdating={isUpdating(
                       "openai_realtime_whisper_flatten_enabled" as any,
                     )}
-                    label="Wait for the complete recording"
+                    label={uiText("uiText.Wait_for_the_complete_recording_83923c0")}
                     description={`Record the whole utterance first, then send it to ${effectiveRemoteModelId} for a final transcript instead of showing live deltas.`}
                     descriptionMode={descriptionMode}
                     grouped={grouped}
@@ -3612,25 +3567,18 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
 
                   <div className="mx-4 rounded-lg border border-emerald-400/20 bg-emerald-400/5 p-3 text-xs text-text/80">
                     <p className="font-medium text-text">
-                      Uses OpenAI Realtime transcription sessions.
+                      {uiText("uiText.Uses_OpenAI_Realtime_transcription_sessions_774e9c8")}
                     </p>
                     <p className="mt-1">
-                      Live mode sends audio continuously, then commits the buffer
-                      in small chunks so text can appear before recording stops.
-                      OpenAI accepts delay as named values, not exact seconds; the
-                      seconds shown above are AivoRelay's approximate chunk timing.
-                      Use higher delay if words are being split or corrected too
-                      aggressively.
+                      {uiText("uiText.Live_mode_sends_audio_continuously_3d49fc0")}
                     </p>
                     <p className="mt-1">
-                      Flatten mode keeps the same model, but behaves like
-                      post-recording STT: record everything first, commit once,
-                      then wait for the final transcript.
+                      {uiText("uiText.Flatten_mode_keeps_the_same_688b3bc")}
                     </p>
                     <p className="mt-1">
                       {currentRemoteInterface === "openai_live_transcribe"
-                        ? "The active global or profile STT prompt is sent as transcription context."
-                        : "This legacy model receives language and delay but does not receive the STT prompt."}
+                        ? uiText("uiText.The_active_global_or_profile_73790d4")
+                        : uiText("uiText.This_legacy_model_receives_language_61edeb5")}
                     </p>
                     <p className="mt-2">
                       <a
@@ -3639,7 +3587,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                         rel="noreferrer"
                         className="text-accent hover:underline"
                       >
-                        OpenAI transcription model guide
+                        {uiText("uiText.OpenAI_transcription_model_guide_9feb5c9")}
                       </a>
                     </p>
                   </div>
@@ -3651,13 +3599,10 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                 <SttDetails label={t("settings.advanced.remoteStt.sections.info")}>
                 <div className="mx-4 rounded-lg border border-emerald-400/20 bg-emerald-400/5 p-3 text-xs text-text/80">
                   <p className="font-medium text-text">
-                    Uses the file transcription API.
+                    {uiText("uiText.Uses_the_file_transcription_API_7047150")}
                   </p>
                   <p className="mt-1">
-                    AivoRelay records the complete utterance before uploading it.
-                    The active global or profile STT prompt and language hint are
-                    sent as transcription context. For live partial text, select
-                    gpt-live-transcribe.
+                    {uiText("uiText.AivoRelay_records_the_complete_utterance_9dc5916")}
                   </p>
                   <p className="mt-2">
                     <a
@@ -3666,7 +3611,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                       rel="noreferrer"
                       className="text-accent hover:underline"
                     >
-                      OpenAI file transcription guide
+                      {uiText("uiText.OpenAI_file_transcription_guide_6137bb2")}
                     </a>
                   </p>
                 </div>
@@ -3681,30 +3626,22 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                   ) ? (
                     <>
                       <p className="font-medium text-text">
-                        How to configure: OpenAI key here, language/prompt in
-                        profiles.
+                        {uiText("uiText.How_to_configure_OpenAI_key_00aff18")}
                       </p>
                       <p className="mt-1">
-                        This mode uses the active transcription profile's
-                        language, Translate to English setting, and STT prompt.
-                        If no profile is active, it uses the global language,
-                        global Translate to English toggle, and global/model STT
-                        prompt.
+                        {uiText("uiText.This_mode_uses_the_active_ce455d5")}
                       </p>
                       <p className="mt-1">
-                        The prompt is meaningful here: AivoRelay sends it as
-                        Realtime instructions, so use it for vocabulary,
-                        spelling, punctuation, and "output transcript only"
-                        behavior.
+                        {uiText("uiText.The_prompt_is_meaningful_here_12d28b7")}
                       </p>
                       <div className="mt-3 rounded-lg border border-blue-400/20 bg-black/20 p-3">
                         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                           <div>
                             <p className="font-medium text-text">
-                              Realtime voice-agent STT prompt
+                              {uiText("uiText.Realtime_voiceagent_STT_prompt_50b2587")}
                             </p>
                             <p className="mt-0.5 text-[11px] text-text/60">
-                              Source: {realtimeAgentPromptSource} | Language:{" "}
+                              {uiText("uiText.Source_922acd2")} {realtimeAgentPromptSource} {uiText("uiText.Language_088283b")}{" "}
                               {getLanguageLabel(effectiveRealtimeAgentLanguage)}
                             </p>
                           </div>
@@ -3718,7 +3655,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                                   void handleUseProfileRealtimeAgentPrompt()
                                 }
                               >
-                                Use Profile
+                                {uiText("uiText.Use_Profile_8d864a6")}
                               </Button>
                             )}
                             <Button
@@ -3731,7 +3668,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                                 )
                               }
                             >
-                              Starter
+                              {uiText("uiText.Starter_438226d")}
                             </Button>
                             <Button
                               variant="ghost"
@@ -3739,7 +3676,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                               disabled={isSavingRealtimeAgentPrompt}
                               onClick={() => void handleResetRealtimeAgentPrompt()}
                             >
-                              Reset
+                              {uiText("uiText.Reset_44c57ab")}
                             </Button>
                             <Button
                               variant="secondary"
@@ -3750,7 +3687,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                               }
                               onClick={() => void handleSaveRealtimeAgentPrompt()}
                             >
-                              Save
+                              {uiText("uiText.Save_efc007a")}
                             </Button>
                           </div>
                         </div>
@@ -3760,7 +3697,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                           onChange={(event) =>
                             setRealtimeAgentPromptDraft(event.target.value)
                           }
-                          placeholder="Add names, vocabulary, formatting rules, or output-language instructions. Variables: ${language}, ${translate_to_english}."
+                          placeholder={uiText("uiText.Add_names_vocabulary_formatting_rules_8a881db")}
                           className="min-h-[120px] w-full resize-y border-blue-400/20 bg-[#151515] text-sm"
                         />
                         <TextFileActions
@@ -3773,27 +3710,21 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                         </SttDetails>
                         {!realtimeAgentPromptDraft.trim() && (
                           <div className="mt-2 rounded-md border border-amber-400/40 bg-amber-400/10 p-2 text-[11px] text-amber-100">
-                            Empty prompt means "use the built-in default".
-                            AivoRelay will still send the fixed transcript-only
-                            guardrails plus the default Realtime voice-agent STT prompt,
-                            profile/global language, and Translate to English
-                            settings.
+                            {uiText("uiText.Empty_prompt_means_use_the_758bfe2")}
                           </div>
                         )}
                         <p className="mt-2 text-[11px] text-text/60">
-                          Variables supported here:{" "}
+                          {uiText("uiText.Variables_supported_here_731ebd6")}{" "}
                           <span className="font-mono">${"{language}"}</span>{" "}
-                          and{" "}
+                          {uiText("uiText.and_cffa50a")}{" "}
                           <span className="font-mono">
                             ${"{translate_to_english}"}
                           </span>
-                          . For Follow OS Input Language, AivoRelay resolves the
-                          real language when recording starts. The base
-                          instruction still forces transcript-only output.
+                          {uiText("uiText.For_Follow_OS_Input_Language_f26659b")}
                         </p>
                         <details className="mt-3">
                           <summary className="cursor-pointer text-blue-300">
-                            Full instruction preview
+                            {uiText("uiText.Full_instruction_preview_d716807")}
                           </summary>
                           <Textarea
                             value={realtimeAgentInstructionPreview}
@@ -3804,30 +3735,24 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                       </div>
                       <details className="mt-2">
                         <summary className="cursor-pointer text-blue-300">
-                          What this mode actually does
+                          {uiText("uiText.What_this_mode_actually_does_ee9d64c")}
                         </summary>
                         <ul className="mt-2 list-disc space-y-1 pl-5">
                           <li>
-                            This is not the normal OpenAI transcription
-                            endpoint. It is a voice-agent Realtime model used as
-                            STT.
+                            {uiText("uiText.This_is_not_the_normal_6769602")}
                           </li>
                           <li>
-                            AivoRelay opens a Realtime WebSocket for
+                            {uiText("uiText.AivoRelay_opens_a_Realtime_WebSocket_a7dd5b4")}
                             <span className="font-mono">
                               {" "}
                               {effectiveRemoteModelId.trim() || "gpt-realtime-2.1"}
-                            </span>,
-                            sends 24 kHz PCM audio, asks for text-only output,
-                            and collects text deltas as the transcript.
+                            </span>{uiText("uiText.sends_24_kHz_PCM_audio_2105cd4")}
                           </li>
                           <li>
-                            Translation to English is prompt-driven through the
-                            same Realtime agent path.
+                            {uiText("uiText.Translation_to_English_is_promptdriven_ab97c40")}
                           </li>
                           <li>
-                            Base URL must stay as OpenAI. Custom URLs still use
-                            the classic OpenAI-compatible path instead.
+                            {uiText("uiText.Base_URL_must_stay_as_cc6fb76")}
                           </li>
                         </ul>
                       </details>
@@ -3836,34 +3761,26 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                     <>
                       <div className="mb-3 rounded-lg border border-red-500/50 bg-red-500/15 p-3 text-red-100">
                         <p className="font-semibold uppercase tracking-wide">
-                          Important output language warning
+                          {uiText("uiText.Important_output_language_warning_42a2205")}
                         </p>
                         <p className="mt-1">
-                          This model can listen to multilingual speech, but the
-                          translation endpoint still needs an output language
-                          target. For same-language STT, that target must match
-                          what you are speaking.
+                          {uiText("uiText.This_model_can_listen_to_1470232")}
                         </p>
                         <p className="mt-1">
-                          If you leave language on Auto, AivoRelay does not use
-                          speech auto-detection to pick the output target.
-                          Auto follows the current OS keyboard/input language
-                          because OpenAI requires a target language for this
-                          endpoint.
+                          {uiText("uiText.If_you_leave_language_on_732b8ca")}
                         </p>
                       </div>
                       <p className="font-medium text-text">
-                        How to configure: OpenAI key here, language in
-                        profiles.
+                        {uiText("uiText.How_to_configure_OpenAI_key_d4e1407")}
                       </p>
                       <div className="mt-3 rounded-lg border border-violet-300/25 bg-black/20 p-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
                             <p className="font-medium text-text">
-                              Output target
+                              {uiText("uiText.Output_target_58fd1e5")}
                             </p>
                             <p className="mt-0.5 text-[11px] text-text/60">
-                              Source: {realtimeLanguageSettingSource}
+                              {uiText("uiText.Source_922acd2")} {realtimeLanguageSettingSource}
                             </p>
                           </div>
                           <span className="rounded-md border border-violet-300/25 bg-violet-300/10 px-2 py-1 text-xs font-medium text-violet-100">
@@ -3871,57 +3788,37 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                           </span>
                         </div>
                         <p className="mt-2 text-[11px] text-text/65">
-                          Change this in the active transcription profile. If
-                          the Default profile is active, change the global
-                          language and Translate to English settings. This model
-                          card only selects the OpenAI gpt-realtime-translate
-                          interface and stores the OpenAI key.
+                          {uiText("uiText.Change_this_in_the_active_a44863f")}
                         </p>
                       </div>
                       <SttDetails label={t("settings.advanced.remoteStt.sections.info")}>
                       <p className="mt-1">
-                        This mode uses the active transcription profile's
-                        language as the output target and its Translate to
-                        English setting. If no profile is active, it uses the
-                        global language and global Translate to English toggle.
+                        {uiText("uiText.This_mode_uses_the_active_b8c4e65")}
                       </p>
                       <p className="mt-1">
-                        For same-language STT, set Translate to English OFF and
-                        choose the spoken language in the profile/global
-                        language setting. Auto follows the current OS input
-                        language for this model only.
+                        {uiText("uiText.For_samelanguage_STT_set_Translate_f65c08e")}
                       </p>
                       </SttDetails>
                       <details className="mt-2">
                         <summary className="cursor-pointer text-blue-300">
-                          What this mode actually does
+                          {uiText("uiText.What_this_mode_actually_does_ee9d64c")}
                         </summary>
                         <ul className="mt-2 list-disc space-y-1 pl-5">
                           <li>
-                            AivoRelay opens the Realtime translation endpoint
-                            with
+                            {uiText("uiText.AivoRelay_opens_the_Realtime_translation_25ff0a7")}
                             <span className="font-mono">
                               {" "}
                               gpt-realtime-translate
                             </span>.
                           </li>
                           <li>
-                            With Translate to English OFF, AivoRelay sets the
-                            output target to the language you selected in the
-                            profile/global language setting. The incoming speech
-                            can still be multilingual; the selected language is
-                            the text/audio output target. If that language is
-                            Auto, AivoRelay resolves it from the current OS
-                            input language and reads transcript events.
+                            {uiText("uiText.With_Translate_to_English_OFF_c93639b")}
                           </li>
                           <li>
-                            With Translate to English ON, AivoRelay targets
-                            English instead.
+                            {uiText("uiText.With_Translate_to_English_ON_64627c0")}
                           </li>
                           <li>
-                            OpenAI exposes target-language configuration here,
-                            not free-form prompt instructions, so profile/global
-                            STT prompts do not apply to this mode.
+                            {uiText("uiText.OpenAI_exposes_targetlanguage_configuration_h_66ae8a9")}
                           </li>
                         </ul>
                       </details>
@@ -3957,8 +3854,8 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
 
               {currentRemoteInterface === "groq" && (
                 <SettingContainer
-                  title="Groq Model"
-                  description="Choose the Groq OpenAI-compatible transcription model."
+                  title={uiText("uiText.Groq_Model_f656faa")}
+                  description={uiText("uiText.Choose_the_Groq_OpenAIcompatible_transcriptio_f0453fa")}
                   descriptionMode={descriptionMode}
                   grouped={grouped}
                   layout="stacked"

@@ -1,3 +1,4 @@
+import { t as uiText } from "i18next";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { RotateCcw, Trash2, TriangleAlert } from "lucide-react";
@@ -102,9 +103,9 @@ const THEME_OPTIONS: Array<{
   label: string;
   labelKey: string;
 }> = [
-  { value: "classic", label: "Classic", labelKey: "classic" },
-  { value: "minimal", label: "Minimal", labelKey: "minimal" },
-  { value: "glass", label: "Glass", labelKey: "glass" },
+  { value: "classic", get label() { return uiText("uiText.Classic_130cd7f"); }, labelKey: "classic" },
+  { value: "minimal", get label() { return uiText("uiText.Minimal_a711cca"); }, labelKey: "minimal" },
+  { value: "glass", get label() { return uiText("uiText.Glass_745b5a4"); }, labelKey: "glass" },
 ];
 
 const BACKGROUND_MODE_OPTIONS: Array<{
@@ -112,27 +113,27 @@ const BACKGROUND_MODE_OPTIONS: Array<{
   label: string;
   labelKey: string;
 }> = [
-  { value: "none", label: "None", labelKey: "none" },
-  { value: "mist", label: "Mist", labelKey: "mist" },
-  { value: "petals_haze", label: "Petals Haze", labelKey: "petalsHaze" },
+  { value: "none", get label() { return uiText("uiText.None_6eef664"); }, labelKey: "none" },
+  { value: "mist", get label() { return uiText("uiText.Mist_609d729"); }, labelKey: "mist" },
+  { value: "petals_haze", get label() { return uiText("uiText.Petals_Haze_579c472"); }, labelKey: "petalsHaze" },
   {
     value: "soft_glow_field",
-    label: "Soft Glow Field",
+    get label() { return uiText("uiText.Soft_Glow_Field_e5b9089"); },
     labelKey: "softGlowField",
   },
-  { value: "stardust", label: "Stardust", labelKey: "stardust" },
-  { value: "silk_fog", label: "Silk Fog", labelKey: "silkFog" },
+  { value: "stardust", get label() { return uiText("uiText.Stardust_53cb1f4"); }, labelKey: "stardust" },
+  { value: "silk_fog", get label() { return uiText("uiText.Silk_Fog_2ea645e"); }, labelKey: "silkFog" },
   {
     value: "firefly_veil",
-    label: "Firefly Veil",
+    get label() { return uiText("uiText.Firefly_Veil_c929dc1"); },
     labelKey: "fireflyVeil",
   },
-  { value: "rose_sparks", label: "Rose Sparks", labelKey: "roseSparks" },
-  { value: "horizon_grid", label: "Horizon Grid (3D)", labelKey: "horizonGrid" },
-  { value: "starfield_warp", label: "Warp Stars (3D)", labelKey: "starfieldWarp" },
-  { value: "tunnel_rings", label: "Tunnel (3D)", labelKey: "tunnelRings" },
-  { value: "galaxy_spiral", label: "Spiral Galaxy (3D)", labelKey: "galaxySpiral" },
-  { value: "dot_swell", label: "Dot Swell (3D)", labelKey: "dotSwell" },
+  { value: "rose_sparks", get label() { return uiText("uiText.Rose_Sparks_20d49f6"); }, labelKey: "roseSparks" },
+  { value: "horizon_grid", get label() { return uiText("uiText.Horizon_Grid_3D_e024ddb"); }, labelKey: "horizonGrid" },
+  { value: "starfield_warp", get label() { return uiText("uiText.Warp_Stars_3D_b49fd3b"); }, labelKey: "starfieldWarp" },
+  { value: "tunnel_rings", get label() { return uiText("uiText.Tunnel_3D_39ac649"); }, labelKey: "tunnelRings" },
+  { value: "galaxy_spiral", get label() { return uiText("uiText.Spiral_Galaxy_3D_3b29f16"); }, labelKey: "galaxySpiral" },
+  { value: "dot_swell", get label() { return uiText("uiText.Dot_Swell_3D_bd8fe7c"); }, labelKey: "dotSwell" },
 ];
 
 const MATERIAL_MODE_OPTIONS: Array<{
@@ -142,31 +143,31 @@ const MATERIAL_MODE_OPTIONS: Array<{
 }> = [
   {
     value: "liquid_glass",
-    label: "Liquid Glass",
+    get label() { return uiText("uiText.Liquid_Glass_ff85a1a"); },
     labelKey: "liquidGlass",
   },
-  { value: "pearl", label: "Pearl", labelKey: "pearl" },
+  { value: "pearl", get label() { return uiText("uiText.Pearl_7927d99"); }, labelKey: "pearl" },
   {
     value: "velvet_neon",
-    label: "Velvet Neon",
+    get label() { return uiText("uiText.Velvet_Neon_e94395b"); },
     labelKey: "velvetNeon",
   },
-  { value: "frost", label: "Frost", labelKey: "frost" },
+  { value: "frost", get label() { return uiText("uiText.Frost_6032a67"); }, labelKey: "frost" },
   {
     value: "candy_chrome",
-    label: "Candy Chrome",
+    get label() { return uiText("uiText.Candy_Chrome_cb30787"); },
     labelKey: "candyChrome",
   },
-  { value: "graphite", label: "Graphite", labelKey: "graphite" },
-  { value: "obsidian", label: "Obsidian", labelKey: "obsidian" },
+  { value: "graphite", get label() { return uiText("uiText.Graphite_220c98d"); }, labelKey: "graphite" },
+  { value: "obsidian", get label() { return uiText("uiText.Obsidian_24c8698"); }, labelKey: "obsidian" },
   {
     value: "gradient_mesh",
-    label: "Gradient Mesh",
+    get label() { return uiText("uiText.Gradient_Mesh_a9f7f19"); },
     labelKey: "gradientMesh",
   },
-  { value: "porcelain", label: "Porcelain", labelKey: "porcelain" },
-  { value: "clay", label: "Clay (soft 3D)", labelKey: "clay" },
-  { value: "keycap", label: "Keycap (3D)", labelKey: "keycap" },
+  { value: "porcelain", get label() { return uiText("uiText.Porcelain_79e59b6"); }, labelKey: "porcelain" },
+  { value: "clay", get label() { return uiText("uiText.Clay_soft_3D_4eb387f"); }, labelKey: "clay" },
+  { value: "keycap", get label() { return uiText("uiText.Keycap_3D_e959a0e"); }, labelKey: "keycap" },
 ];
 
 const CENTERPIECE_MODE_OPTIONS: Array<{
@@ -174,42 +175,42 @@ const CENTERPIECE_MODE_OPTIONS: Array<{
   label: string;
   labelKey: string;
 }> = [
-  { value: "none", label: "None", labelKey: "none" },
-  { value: "halo_core", label: "Halo Core", labelKey: "haloCore" },
+  { value: "none", get label() { return uiText("uiText.None_6eef664"); }, labelKey: "none" },
+  { value: "halo_core", get label() { return uiText("uiText.Halo_Core_a4fb4a8"); }, labelKey: "haloCore" },
   {
     value: "aurora_ribbon",
-    label: "Aurora Ribbon",
+    get label() { return uiText("uiText.Aurora_Ribbon_8477f55"); },
     labelKey: "auroraRibbon",
   },
   {
     value: "orbital_beads",
-    label: "Orbital Beads",
+    get label() { return uiText("uiText.Orbital_Beads_7619beb"); },
     labelKey: "orbitalBeads",
   },
-  { value: "bloom_heart", label: "Bloom Heart", labelKey: "bloomHeart" },
+  { value: "bloom_heart", get label() { return uiText("uiText.Bloom_Heart_2059aab"); }, labelKey: "bloomHeart" },
   {
     value: "signal_crown",
-    label: "Signal Crown",
+    get label() { return uiText("uiText.Signal_Crown_ead0ace"); },
     labelKey: "signalCrown",
   },
-  { value: "gyroscope", label: "Gyroscope (3D)", labelKey: "gyroscope" },
-  { value: "holo_globe", label: "Holo Globe (3D)", labelKey: "holoGlobe" },
-  { value: "ringed_planet", label: "Ringed Planet (3D)", labelKey: "ringedPlanet" },
-  { value: "plasma_orb", label: "Plasma Orb (3D)", labelKey: "plasmaOrb" },
+  { value: "gyroscope", get label() { return uiText("uiText.Gyroscope_3D_1b99cf5"); }, labelKey: "gyroscope" },
+  { value: "holo_globe", get label() { return uiText("uiText.Holo_Globe_3D_54fa138"); }, labelKey: "holoGlobe" },
+  { value: "ringed_planet", get label() { return uiText("uiText.Ringed_Planet_3D_31aa3ce"); }, labelKey: "ringedPlanet" },
+  { value: "plasma_orb", get label() { return uiText("uiText.Plasma_Orb_3D_fb7f678"); }, labelKey: "plasmaOrb" },
 ];
 
 const STATUS_ICON_STYLE_OPTIONS: Array<{
   value: RecordingOverlayStatusIconStyle;
   label: string;
 }> = [
-  { value: "auto", label: "Auto (match material)" },
-  { value: "capsule", label: "Glass Capsule" },
-  { value: "bare", label: "Clean" },
-  { value: "ring", label: "Ring" },
-  { value: "tile", label: "Tile" },
-  { value: "dot", label: "Live Dot" },
-  { value: "orb", label: "Glass Orb (3D)" },
-  { value: "coin", label: "Flipping Coin (3D)" },
+  { value: "auto", get label() { return uiText("uiText.Auto_match_material_bc082c1"); } },
+  { value: "capsule", get label() { return uiText("uiText.Glass_Capsule_21a2614"); } },
+  { value: "bare", get label() { return uiText("uiText.Clean_fa893d8"); } },
+  { value: "ring", get label() { return uiText("uiText.Ring_96ddacc"); } },
+  { value: "tile", get label() { return uiText("uiText.Tile_2dd2c66"); } },
+  { value: "dot", get label() { return uiText("uiText.Live_Dot_af07937"); } },
+  { value: "orb", get label() { return uiText("uiText.Glass_Orb_3D_bbebd38"); } },
+  { value: "coin", get label() { return uiText("uiText.Flipping_Coin_3D_3268727"); } },
 ];
 
 const ANIMATED_BORDER_MODE_OPTIONS: Array<{
@@ -217,25 +218,25 @@ const ANIMATED_BORDER_MODE_OPTIONS: Array<{
   label: string;
   labelKey: string;
 }> = [
-  { value: "none", label: "None", labelKey: "none" },
+  { value: "none", get label() { return uiText("uiText.None_6eef664"); }, labelKey: "none" },
   {
     value: "shimmer_edge",
-    label: "Shimmer Edge",
+    get label() { return uiText("uiText.Shimmer_Edge_2b077f9"); },
     labelKey: "shimmerEdge",
   },
   {
     value: "traveling_highlight",
-    label: "Traveling Highlight",
+    get label() { return uiText("uiText.Traveling_Highlight_4da0144"); },
     labelKey: "travelingHighlight",
   },
   {
     value: "breathing_contour",
-    label: "Breathing Contour",
+    get label() { return uiText("uiText.Breathing_Contour_79da446"); },
     labelKey: "breathingContour",
   },
   {
     value: "spectrum_edge",
-    label: "Spectrum Edge",
+    get label() { return uiText("uiText.Spectrum_Edge_a0fb182"); },
     labelKey: "spectrumEdge",
   },
 ];
@@ -245,70 +246,70 @@ const BAR_STYLE_OPTIONS: Array<{
   label: string;
   labelKey: string;
 }> = [
-  { value: "aurora", label: "Aurora", labelKey: "aurora" },
+  { value: "aurora", get label() { return uiText("uiText.Aurora_eeee9b7"); }, labelKey: "aurora" },
   {
     value: "bloom_bounce",
-    label: "Bloom Bounce",
+    get label() { return uiText("uiText.Bloom_Bounce_2a64974"); },
     labelKey: "bloomBounce",
   },
-  { value: "comet", label: "Comet", labelKey: "comet" },
+  { value: "comet", get label() { return uiText("uiText.Comet_524a6de"); }, labelKey: "comet" },
   {
     value: "constellation",
-    label: "Constellation",
+    get label() { return uiText("uiText.Constellation_785bdcc"); },
     labelKey: "constellation",
   },
-  { value: "crown", label: "Crown", labelKey: "crown" },
-  { value: "daisy", label: "Daisy", labelKey: "daisy" },
-  { value: "ember", label: "Ember", labelKey: "ember" },
-  { value: "fireflies", label: "Fireflies", labelKey: "fireflies" },
+  { value: "crown", get label() { return uiText("uiText.Crown_410494f"); }, labelKey: "crown" },
+  { value: "daisy", get label() { return uiText("uiText.Daisy_71695ec"); }, labelKey: "daisy" },
+  { value: "ember", get label() { return uiText("uiText.Ember_20632bc"); }, labelKey: "ember" },
+  { value: "fireflies", get label() { return uiText("uiText.Fireflies_b6ab482"); }, labelKey: "fireflies" },
   {
     value: "garden_sway",
-    label: "Garden Sway",
+    get label() { return uiText("uiText.Garden_Sway_e81f86c"); },
     labelKey: "gardenSway",
   },
-  { value: "hologram", label: "Hologram", labelKey: "hologram" },
-  { value: "helix", label: "Helix", labelKey: "helix" },
-  { value: "lotus", label: "Lotus", labelKey: "lotus" },
-  { value: "matrix", label: "Matrix Rain", labelKey: "matrix" },
-  { value: "morse", label: "Morse", labelKey: "morse" },
-  { value: "needles", label: "Needles", labelKey: "needles" },
-  { value: "orbit", label: "Orbit", labelKey: "orbit" },
-  { value: "petals", label: "Petals", labelKey: "petals" },
+  { value: "hologram", get label() { return uiText("uiText.Hologram_09d463e"); }, labelKey: "hologram" },
+  { value: "helix", get label() { return uiText("uiText.Helix_096df70"); }, labelKey: "helix" },
+  { value: "lotus", get label() { return uiText("uiText.Lotus_bfc6ec1"); }, labelKey: "lotus" },
+  { value: "matrix", get label() { return uiText("uiText.Matrix_Rain_60ab89b"); }, labelKey: "matrix" },
+  { value: "morse", get label() { return uiText("uiText.Morse_f5dd01d"); }, labelKey: "morse" },
+  { value: "needles", get label() { return uiText("uiText.Needles_d5d8a4a"); }, labelKey: "needles" },
+  { value: "orbit", get label() { return uiText("uiText.Orbit_b6c22d0"); }, labelKey: "orbit" },
+  { value: "petals", get label() { return uiText("uiText.Petals_f715c8d"); }, labelKey: "petals" },
   {
     value: "petal_rain",
-    label: "Petal Rain",
+    get label() { return uiText("uiText.Petal_Rain_6a1cbc9"); },
     labelKey: "petalRain",
   },
-  { value: "radar", label: "Radar", labelKey: "radar" },
+  { value: "radar", get label() { return uiText("uiText.Radar_aad82db"); }, labelKey: "radar" },
   {
     value: "pulse_rings",
-    label: "Pulse Rings",
+    get label() { return uiText("uiText.Pulse_Rings_a763471"); },
     labelKey: "pulseRings",
   },
   {
     value: "retro",
-    label: "Equalizer Retro",
+    get label() { return uiText("uiText.Equalizer_Retro_0e27de9"); },
     labelKey: "retro",
   },
-  { value: "shards", label: "Shards", labelKey: "shards" },
-  { value: "skyline", label: "Skyline", labelKey: "skyline" },
-  { value: "solid", label: "Solid", labelKey: "solid" },
-  { value: "capsule", label: "Capsule", labelKey: "capsule" },
-  { value: "glow", label: "Glow", labelKey: "glow" },
-  { value: "prism", label: "Prism", labelKey: "prism" },
-  { value: "tuner", label: "Tuner", labelKey: "tuner" },
-  { value: "vinyl", label: "Vinyl", labelKey: "vinyl" },
-  { value: "wave_line", label: "Wave Line", labelKey: "waveLine" },
-  { value: "mirror", label: "Mirror", labelKey: "mirror" },
-  { value: "dot_matrix", label: "Dot Matrix", labelKey: "dotMatrix" },
-  { value: "spectrum", label: "Spectrum", labelKey: "spectrum" },
-  { value: "liquid", label: "Liquid", labelKey: "liquid" },
-  { value: "pillars", label: "3D Pillars", labelKey: "pillars" },
-  { value: "orbs", label: "3D Marbles", labelKey: "orbs" },
-  { value: "cubes", label: "3D Spinning Cubes", labelKey: "cubes" },
-  { value: "ridgeline", label: "3D Ridgeline", labelKey: "ridgeline" },
-  { value: "carousel", label: "3D Carousel", labelKey: "carousel" },
-  { value: "twist_ribbon", label: "3D Twisted Ribbon", labelKey: "twistRibbon" },
+  { value: "shards", get label() { return uiText("uiText.Shards_0e46cd1"); }, labelKey: "shards" },
+  { value: "skyline", get label() { return uiText("uiText.Skyline_cc53387"); }, labelKey: "skyline" },
+  { value: "solid", get label() { return uiText("uiText.Solid_d006358"); }, labelKey: "solid" },
+  { value: "capsule", get label() { return uiText("uiText.Capsule_c81cf89"); }, labelKey: "capsule" },
+  { value: "glow", get label() { return uiText("uiText.Glow_d5545de"); }, labelKey: "glow" },
+  { value: "prism", get label() { return uiText("uiText.Prism_82a2ea9"); }, labelKey: "prism" },
+  { value: "tuner", get label() { return uiText("uiText.Tuner_2c67310"); }, labelKey: "tuner" },
+  { value: "vinyl", get label() { return uiText("uiText.Vinyl_666bd59"); }, labelKey: "vinyl" },
+  { value: "wave_line", get label() { return uiText("uiText.Wave_Line_4c1d2f7"); }, labelKey: "waveLine" },
+  { value: "mirror", get label() { return uiText("uiText.Mirror_74adc57"); }, labelKey: "mirror" },
+  { value: "dot_matrix", get label() { return uiText("uiText.Dot_Matrix_21c6500"); }, labelKey: "dotMatrix" },
+  { value: "spectrum", get label() { return uiText("uiText.Spectrum_9620cf2"); }, labelKey: "spectrum" },
+  { value: "liquid", get label() { return uiText("uiText.Liquid_4ad3e21"); }, labelKey: "liquid" },
+  { value: "pillars", get label() { return uiText("uiText.3D_Pillars_39014c6"); }, labelKey: "pillars" },
+  { value: "orbs", get label() { return uiText("uiText.3D_Marbles_dd3fff5"); }, labelKey: "orbs" },
+  { value: "cubes", get label() { return uiText("uiText.3D_Spinning_Cubes_6a016fb"); }, labelKey: "cubes" },
+  { value: "ridgeline", get label() { return uiText("uiText.3D_Ridgeline_a3f27c8"); }, labelKey: "ridgeline" },
+  { value: "carousel", get label() { return uiText("uiText.3D_Carousel_7e6d60e"); }, labelKey: "carousel" },
+  { value: "twist_ribbon", get label() { return uiText("uiText.3D_Twisted_Ribbon_7076cd0"); }, labelKey: "twistRibbon" },
 ];
 
 const PREVIEW_STATES: Array<{
@@ -316,21 +317,21 @@ const PREVIEW_STATES: Array<{
   label: string;
   labelKey: string;
 }> = [
-  { value: "recording", label: "Recording", labelKey: "recording" },
-  { value: "silence", label: "Silence", labelKey: "silence" },
-  { value: "arming", label: "Starting capture", labelKey: "arming" },
+  { value: "recording", get label() { return uiText("uiText.Recording_9b98e1a"); }, labelKey: "recording" },
+  { value: "silence", get label() { return uiText("uiText.Silence_0d18b46"); }, labelKey: "silence" },
+  { value: "arming", get label() { return uiText("uiText.Starting_capture_30864b4"); }, labelKey: "arming" },
   {
     value: "transcribing",
-    label: "Processing",
+    get label() { return uiText("uiText.Processing_e63451d"); },
     labelKey: "transcribing",
   },
-  { value: "error", label: "Error", labelKey: "error" },
+  { value: "error", get label() { return uiText("uiText.Error_7f2f6a1"); }, labelKey: "error" },
 ];
 
 const DECAPITALIZE_INDICATOR_MODE_OPTIONS = [
-  { value: "text", label: "Default Text" },
-  { value: "custom", label: "Custom Text / Emoji" },
-  { value: "hidden", label: "Hidden" },
+  { value: "text", get label() { return uiText("uiText.Default_Text_9568807"); } },
+  { value: "custom", get label() { return uiText("uiText.Custom_Text_Emoji_710f24d"); } },
+  { value: "hidden", get label() { return uiText("uiText.Hidden_d4c2792"); } },
 ] as const;
 
 const PRESETS_TOOLBAR_STICKY_TOP_PX = 12;
@@ -1277,7 +1278,7 @@ export const RecordingOverlaySettings: React.FC = () => {
               className={presetCardClassName(isApplied)}
               style={presetCardStyle(isApplied)}
             >
-              {renderPresetCardHeader(preset.name, preset.description, isApplied)}
+              {renderPresetCardHeader(preset.name, t("overlayPresetDescriptions." + preset.id, preset.description), isApplied)}
               <StylePresetPreview config={presetConfig} />
             </button>
           );
@@ -1364,15 +1365,13 @@ export const RecordingOverlaySettings: React.FC = () => {
     <div className="space-y-3">
       <div className="mb-3 space-y-1">
         <div className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#ff8ebb]">
-          Live Preview
+          {uiText("uiText.Live_Preview_a62da90")}
         </div>
         <div className="text-sm font-semibold text-[#f4f4f4]">
-          Floating side preview
+          {uiText("uiText.Floating_side_preview_3e570c9")}
         </div>
         <div className="text-xs leading-relaxed text-[#a8a8a8]">
-          This panel stays reachable at every width. When there is enough room,
-          it docks in the empty gutter; otherwise it collapses into a floating
-          button.
+          {uiText("uiText.This_panel_stays_reachable_at_67b8ff5")}
         </div>
       </div>
       <RecordingOverlayPreview
@@ -1461,8 +1460,8 @@ export const RecordingOverlaySettings: React.FC = () => {
               left: `${floatingPreviewLayout.buttonLeft}px`,
               top: `${floatingPreviewLayout.buttonTop}px`,
             }}
-            aria-label={isCollapsedPreviewOpen ? "Hide preview panel" : "Show preview panel"}
-            title={isCollapsedPreviewOpen ? "Hide preview panel" : "Show preview panel"}
+            aria-label={isCollapsedPreviewOpen ? uiText("uiText.Hide_preview_panel_c510887") : uiText("uiText.Show_preview_panel_949dbd3")}
+            title={isCollapsedPreviewOpen ? uiText("uiText.Hide_preview_panel_c510887") : uiText("uiText.Show_preview_panel_949dbd3")}
           >
             PV
           </button>
@@ -1483,7 +1482,7 @@ export const RecordingOverlaySettings: React.FC = () => {
                   onClick={() => setIsCollapsedPreviewOpen(false)}
                   className="absolute right-4 top-4 shrink-0 rounded-full border border-white/10 bg-white/5 px-2 py-1 text-xs font-semibold text-[#d7d7d7] transition-colors hover:bg-white/10 hover:text-white"
                 >
-                  Close
+                  {uiText("uiText.Close_bbfa773")}
                 </button>
                 {floatingPreviewCard}
               </div>
@@ -1559,15 +1558,13 @@ export const RecordingOverlaySettings: React.FC = () => {
           <ToggleSwitch
             checked={showAppInPreview}
             onChange={setShowAppInPreview}
-            label="Show application chip in preview"
-            description="Shows a sample application name in this preview only."
+            label={uiText("uiText.Show_application_chip_in_preview_d753e20")}
+            description={uiText("uiText.Shows_a_sample_application_name_4e02d2a")}
             descriptionMode="tooltip"
             grouped={true}
           />
           <div className="rounded-lg border border-dashed border-[#3a3a3a] bg-[#181818] px-3 py-2 text-xs leading-relaxed text-[#a8a8a8] xl:hidden">
-            Preview docks in the empty left gutter when there is enough room.
-            On narrower windows it collapses into a floating button that opens
-            the preview above everything else.
+            {uiText("uiText.Preview_docks_in_the_empty_f96321f")}
           </div>
         </div>
       </SettingContainer>
@@ -1875,7 +1872,7 @@ export const RecordingOverlaySettings: React.FC = () => {
             </div>
             <textarea
               readOnly
-              aria-label="Current overlay style code"
+              aria-label={uiText("uiText.Current_overlay_style_code_d422139")}
               value={currentStyleCode}
               className="min-h-[88px] w-full rounded-lg border border-[#353535] bg-[#141414] px-3 py-2 text-xs leading-relaxed text-[#d6d6d6] outline-none"
             />
@@ -1902,7 +1899,7 @@ export const RecordingOverlaySettings: React.FC = () => {
             </div>
             <textarea
               value={styleCodeDraft}
-              aria-label="Import overlay style code"
+              aria-label={uiText("uiText.Import_overlay_style_code_97eb4df")}
               onChange={(event) => setStyleCodeDraft(event.target.value)}
               placeholder={t(
                 "settings.userInterface.recordingOverlay.styleCode.importPlaceholder",
@@ -2958,7 +2955,7 @@ export const RecordingOverlaySettings: React.FC = () => {
                 fontWeight: 600,
               }}
             >
-              {decapIndicatorCustomText.trim() || "Decapitalization"}
+              {decapIndicatorCustomText.trim() || uiText("uiText.Decapitalization_0a17aed")}
             </div>
           </div>
         </SettingContainer>

@@ -1,3 +1,4 @@
+import { t as uiText } from "i18next";
 import React, { useState } from "react";
 import { SettingContainer } from "./SettingContainer";
 
@@ -19,7 +20,7 @@ export const TextDisplay: React.FC<TextDisplayProps> = ({
   value,
   descriptionMode = "inline",
   grouped = false,
-  placeholder = "Not available",
+  placeholder = uiText("interfaceDefaults.unavailable"),
   copyable = false,
   monospace = false,
   onCopy,
@@ -64,7 +65,7 @@ export const TextDisplay: React.FC<TextDisplayProps> = ({
           <button
             onClick={handleCopy}
             className="flex items-center justify-center px-2 py-1 w-12 min-h-8 text-xs font-semibold bg-mid-gray/10 hover:bg-logo-primary/10 border border-mid-gray/80 hover:border-logo-primary hover:text-logo-primary rounded transition-all duration-150 flex-shrink-0 cursor-pointer"
-            title="Copy to clipboard"
+            title={uiText("uiText.Copy_to_clipboard_d8f482e")}
           >
             {showCopied ? (
               <div className="flex items-center space-x-1">
@@ -83,7 +84,7 @@ export const TextDisplay: React.FC<TextDisplayProps> = ({
                 </svg>
               </div>
             ) : (
-              "Copy"
+              uiText("uiText.Copy_af74f7c")
             )}
           </button>
         )}

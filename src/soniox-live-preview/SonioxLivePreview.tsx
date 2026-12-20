@@ -1,3 +1,4 @@
+import { t as uiText } from "i18next";
 import { syncLanguageFromSettings } from "../i18n";
 import { useRecordingModelLoading } from "../hooks/useRecordingModelLoading";
 import { useTranslation } from "react-i18next";
@@ -339,10 +340,10 @@ function renderTextWithHighlights(
       }
       nodes.push(
         <span
-          aria-label="Deleted text"
+          aria-label={uiText("uiText.Deleted_text_f03b9d6")}
           className="soniox-live-preview-deletion"
           key={`delete-${key++}`}
-          title="Deleted text"
+          title={uiText("uiText.Deleted_text_f03b9d6")}
         >
           |
         </span>,
@@ -1336,8 +1337,8 @@ export default function SonioxLivePreview() {
           <button
             type="button"
             className="soniox-live-preview-grip"
-            aria-label="Drag to move window"
-            title="Drag to move window"
+            aria-label={uiText("uiText.Drag_to_move_window_92f1e8b")}
+            title={uiText("uiText.Drag_to_move_window_92f1e8b")}
             onPointerDown={handleDragGripPointerDown}
             onPointerUp={handleDragGripPointerEnd}
             onPointerCancel={handleDragGripPointerEnd}

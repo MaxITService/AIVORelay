@@ -1,3 +1,4 @@
+import { t as uiText } from "i18next";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation, Trans } from "react-i18next";
 import { Globe, Info, ExternalLink, Eye, EyeOff, Copy, AlertTriangle, Download, RefreshCw, ArrowRight, CheckCircle2 } from "lucide-react";
@@ -887,7 +888,7 @@ export const BrowserConnectorSettings: React.FC = () => {
                       rel="noopener noreferrer"
                       className="text-purple-400 hover:underline inline-flex items-center gap-1"
                     >
-                      AivoRelay Connector
+                      {uiText("uiText.AivoRelay_Connector_6783a88")}
                       <ExternalLink className="w-3 h-3" />
                     </a>
                   ),
@@ -1539,7 +1540,7 @@ export const BrowserConnectorSettings: React.FC = () => {
                   value={screenshotCommandInput}
                   onChange={(event) => setScreenshotCommandInput(event.target.value)}
                   onBlur={handleScreenshotCommandBlur}
-                  placeholder='"C:\Program Files\ShareX\ShareX.exe" -RectangleRegion'
+                  placeholder={uiText("uiText.CProgram_FilesShareXShareXexe_RectangleRegion_e4f21ea")}
                   className="w-full font-mono text-sm"
                 />
               </SettingContainer>
@@ -1555,7 +1556,7 @@ export const BrowserConnectorSettings: React.FC = () => {
                   value={screenshotFolderInput}
                   onChange={(event) => setScreenshotFolderInput(event.target.value)}
                   onBlur={handleScreenshotFolderBlur}
-                  placeholder="%USERPROFILE%\Documents\ShareX\Screenshots"
+                  placeholder={uiText("uiText.USERPROFILEDocumentsShareXScreenshots_3bf437d")}
                   className="w-full font-mono text-sm"
                 />
               </SettingContainer>
@@ -1803,14 +1804,14 @@ export const BrowserConnectorSettings: React.FC = () => {
                 setPasswordError(null);
               }}
               onBlur={handlePasswordBlur}
-              placeholder="Enter connection password..."
+              placeholder={uiText("uiText.Enter_connection_password_0ac1070")}
               className={`flex-1 font-mono ${passwordError ? "border-red-500" : ""}`}
             />
             <button
               type="button"
               onClick={() => setShowPassword(!showPassword)}
               className="p-2 rounded hover:bg-mid-gray/20 text-text/60 hover:text-text"
-              title={showPassword ? "Hide password" : "Show password"}
+              title={showPassword ? uiText("uiText.Hide_password_e40123b") : uiText("uiText.Show_password_044b852")}
             >
               {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
             </button>
@@ -1819,7 +1820,7 @@ export const BrowserConnectorSettings: React.FC = () => {
                 type="button"
                 onClick={handleCopyPassword}
                 className="p-2 rounded hover:bg-mid-gray/20 text-text/60 hover:text-text"
-                title="Copy password"
+                title={uiText("uiText.Copy_password_cda3aba")}
               >
                 <Copy className="w-4 h-4" />
               </button>

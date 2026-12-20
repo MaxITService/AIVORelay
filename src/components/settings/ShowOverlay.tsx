@@ -1,3 +1,4 @@
+import { t as uiText } from "i18next";
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
@@ -35,19 +36,19 @@ interface ShowOverlayProps {
 }
 
 const ERROR_OVERLAY_CATEGORIES = [
-  { value: "Auth", label: "Auth" },
-  { value: "RateLimited", label: "Rate Limited" },
-  { value: "Billing", label: "Billing" },
-  { value: "BadRequest", label: "Bad Request" },
-  { value: "TlsCertificate", label: "TLS Certificate" },
-  { value: "TlsHandshake", label: "TLS Handshake" },
-  { value: "Timeout", label: "Timeout" },
-  { value: "NetworkError", label: "Network Error" },
-  { value: "ServerError", label: "Server Error" },
-  { value: "ParseError", label: "Parse Error" },
-  { value: "ExtensionOffline", label: "Extension Offline" },
-  { value: "MicrophoneUnavailable", label: "Mic Unavailable" },
-  { value: "Unknown", label: "Unknown" },
+  { value: "Auth", get label() { return uiText("uiText.Auth_35d0f5f"); } },
+  { value: "RateLimited", get label() { return uiText("uiText.Rate_Limited_0fb29eb"); } },
+  { value: "Billing", get label() { return uiText("uiText.Billing_abaec45"); } },
+  { value: "BadRequest", get label() { return uiText("uiText.Bad_Request_1058830"); } },
+  { value: "TlsCertificate", get label() { return uiText("uiText.TLS_Certificate_d1aec27"); } },
+  { value: "TlsHandshake", get label() { return uiText("uiText.TLS_Handshake_2a0c59c"); } },
+  { value: "Timeout", get label() { return uiText("uiText.Timeout_d4c45de"); } },
+  { value: "NetworkError", get label() { return uiText("uiText.Network_Error_da3f76c"); } },
+  { value: "ServerError", get label() { return uiText("uiText.Server_Error_076a9d1"); } },
+  { value: "ParseError", get label() { return uiText("uiText.Parse_Error_8ce875e"); } },
+  { value: "ExtensionOffline", get label() { return uiText("uiText.Extension_Offline_1fbddeb"); } },
+  { value: "MicrophoneUnavailable", get label() { return uiText("uiText.Mic_Unavailable_aebf623"); } },
+  { value: "Unknown", get label() { return uiText("uiText.Unknown_bc7819b"); } },
 ] as const;
 
 export const ShowOverlay: React.FC<ShowOverlayProps> = React.memo(
