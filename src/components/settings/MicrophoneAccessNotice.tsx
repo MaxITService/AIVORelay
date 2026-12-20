@@ -8,9 +8,14 @@ import { useWindowsMicrophonePermission } from "@/hooks/useWindowsMicrophonePerm
  * Renders nothing while access is granted or still being checked.
  */
 export const MicrophoneAccessNotice: React.FC = () => {
+  const permission = useWindowsMicrophonePermission();
+  return <MicrophoneAccessNoticeView {...permission} />;
+};
+
+export const MicrophoneAccessNoticeView: React.FC<ReturnType<typeof useWindowsMicrophonePermission>> = ({
+  permissionState, openError, openSettings,
+}) => {
   const { t } = useTranslation();
-  const { permissionState, openError, openSettings } =
-    useWindowsMicrophonePermission();
 
   if (permissionState === "granted" || permissionState === "checking") {
     return null;
