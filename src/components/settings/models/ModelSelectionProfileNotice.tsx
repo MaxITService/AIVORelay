@@ -44,22 +44,22 @@ export const ModelSelectionProfileNotice: React.FC<ModelSelectionProfileNoticePr
         onClick={handleClick}
         title={`${label}. ${description}`}
         aria-label={`${label}. ${description}`}
-        className="group flex min-w-0 items-center gap-2.5 rounded-lg border border-[#ff4d8d]/25 bg-[#ff4d8d]/[0.07] px-2.5 py-2 transition-colors hover:border-[#ff4d8d]/50 hover:bg-[#ff4d8d]/[0.13] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff8ebb]"
+        className="group flex min-w-0 items-center gap-2.5 rounded-lg border border-accent/25 bg-accent/[0.07] px-2.5 py-2 transition-colors hover:border-accent/50 hover:bg-accent/[0.13] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-soft"
       >
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[#ff4d8d]/15 text-[#ff8ebb]">
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-accent/15 text-accent-soft">
           <svg className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth={1.75} viewBox="0 0 24 24" aria-hidden="true">
             <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.5 20.118a7.5 7.5 0 0115 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.5-1.632z" />
           </svg>
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block text-[10px] font-semibold uppercase leading-3 tracking-wider text-[#8a8a8a]">
+          <span className="block text-[11px] font-semibold leading-3 text-ink-4">
             {t("modelSelector.modelSelectionProfile.compactPrefix").replace(/\s*[:：]\s*$/, "")}
           </span>
-          <span className="mt-0.5 block truncate text-sm font-semibold leading-5 text-[#f0f0f0] group-hover:text-[#ffc2d8]">
+          <span className="mt-0.5 block truncate text-sm font-semibold leading-5 text-ink group-hover:text-accent-soft">
             {profileName}
           </span>
         </span>
-        <svg className="h-3.5 w-3.5 shrink-0 text-[#8a8a8a] transition-all group-hover:translate-x-0.5 group-hover:text-[#ff8ebb]" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" aria-hidden="true">
+        <svg className="h-3.5 w-3.5 shrink-0 text-ink-4 transition-all group-hover:translate-x-0.5 group-hover:text-accent-soft" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24" aria-hidden="true">
           <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
         </svg>
       </a>
@@ -72,19 +72,19 @@ export const ModelSelectionProfileNotice: React.FC<ModelSelectionProfileNoticePr
       onClick={handleClick}
       title={`${label}. ${description}`}
       aria-label={`${label}. ${description}`}
-      className="inline-block max-w-full min-w-0 truncate align-bottom font-semibold text-[#ff8ebb] underline decoration-[#ff4d8d]/60 underline-offset-2 hover:text-[#ffc2d8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#ff8ebb]"
+      className="inline-block max-w-full min-w-0 truncate align-bottom font-semibold text-accent-soft underline decoration-accent/60 underline-offset-2 hover:text-accent-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-soft"
     >
       {profileName}
     </a>
   );
 
   return (
-    <div className="rounded-xl border border-[#ff4d8d]/30 bg-[#ff4d8d]/[0.07] px-4 py-3 text-sm text-[#d8d8d8]">
+    <div className="rounded-xl border border-accent/30 bg-accent/[0.07] px-4 py-3 text-sm text-ink-2">
       <p className="flex flex-wrap items-baseline gap-x-1.5">
         <span>{t("modelSelector.modelSelectionProfile.prefix")}</span>
         {profileLink}
       </p>
-      <p className="mt-1 text-xs leading-relaxed text-[#a0a0a0]">{description}</p>
+      <p className="mt-1 text-xs leading-relaxed text-ink-3">{description}</p>
     </div>
   );
 };

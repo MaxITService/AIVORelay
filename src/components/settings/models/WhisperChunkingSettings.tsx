@@ -30,14 +30,14 @@ export const WhisperChunkingSettings: React.FC = () => {
     return (
       <div className="px-4 py-3 border-t border-white/[0.05]">
         <div className="flex items-center justify-between mb-1">
-          <label htmlFor={id} className="text-sm text-[#f5f5f5]">
+          <label htmlFor={id} className="text-sm text-ink">
             {label}
           </label>
-          <span className="text-sm text-[#9b5de5] font-mono">
+          <span className="text-sm text-accent font-mono">
             {t("audioProcessing.whisperChunkSeconds", { secs: value })}
           </span>
         </div>
-        <p className="text-xs text-[#808080] mb-2">
+        <p className="text-xs text-ink-4 mb-2">
           {t(
             kind === "min"
               ? "audioProcessing.whisperChunkMinDescription"
@@ -54,7 +54,7 @@ export const WhisperChunkingSettings: React.FC = () => {
           step={1}
           value={value}
           onChange={(e) => updateSetting(key, parseInt(e.target.value, 10))}
-          className="w-full h-2 bg-[#252525] rounded-lg appearance-none cursor-pointer accent-[#9b5de5]"
+          className="w-full h-2 bg-raised rounded-lg appearance-none cursor-pointer accent-accent"
         />
       </div>
     );
@@ -64,13 +64,13 @@ export const WhisperChunkingSettings: React.FC = () => {
     <details
       id={WHISPER_CHUNKING_ANCHOR_ID}
       tabIndex={-1}
-      className="group rounded-lg border border-[#3d3d3d] bg-[#141414] overflow-hidden outline-none"
+      className="group rounded-lg border border-line bg-well overflow-hidden outline-none"
     >
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-2.5 text-xs text-[#d6d6d6] hover:bg-white/5 [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-2.5 text-xs text-ink-2 hover:bg-white/5 [&::-webkit-details-marker]:hidden">
         <span>{t("audioProcessing.whisperChunkSectionTitle")}</span>
-        <ChevronDown className="h-4 w-4 text-[#8a8a8a] transition-transform group-open:rotate-180" />
+        <ChevronDown className="h-4 w-4 text-ink-4 transition-transform group-open:rotate-180" />
       </summary>
-      <div className="border-t border-[#3d3d3d]">
+      <div className="border-t border-line">
         <ToggleSwitch
           label={t("audioProcessing.whisperChunkingLabel")}
           description={t("audioProcessing.whisperChunkingDescription")}
@@ -81,7 +81,7 @@ export const WhisperChunkingSettings: React.FC = () => {
           isUpdating={isUpdating("dictation_whisper_chunking")}
           grouped
         />
-        <p className="px-4 pb-2 text-xs text-[#a0a0a0]">
+        <p className="px-4 pb-2 text-xs text-ink-3">
           {t("audioProcessing.whisperChunkFileNote")}
         </p>
         {renderChunkSlider(

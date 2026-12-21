@@ -100,12 +100,12 @@ const FilterChip: React.FC<{
       colorClasses = "border-red-400/50 bg-red-400/15 text-red-300";
     } else {
       colorClasses =
-        "border-[#3d3d3d] bg-[#1b1b1b] text-[#9a9a9a] hover:border-[#555] hover:text-[#cfcfcf]";
+        "border-line bg-panel text-ink-3 hover:border-line-strong hover:text-ink-2";
     }
   } else {
     colorClasses = active
-      ? "border-[#ff4d8d]/50 bg-[#ff4d8d]/15 text-[#ff8ebb]"
-      : "border-[#3d3d3d] bg-[#1b1b1b] text-[#9a9a9a] hover:border-[#555] hover:text-[#cfcfcf]";
+      ? "border-accent/50 bg-accent/15 text-accent-soft"
+      : "border-line bg-panel text-ink-3 hover:border-line-strong hover:text-ink-2";
   }
 
   return (
@@ -161,13 +161,13 @@ const LanguageDropdown: React.FC<{
         onClick={() => setOpen(!open)}
         className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-all duration-150 cursor-pointer select-none ${
           selected.size > 0
-            ? "border-[#ff4d8d]/50 bg-[#ff4d8d]/15 text-[#ff8ebb]"
-            : "border-[#3d3d3d] bg-[#1b1b1b] text-[#9a9a9a] hover:border-[#555] hover:text-[#cfcfcf]"
+            ? "border-accent/50 bg-accent/15 text-accent-soft"
+            : "border-line bg-panel text-ink-3 hover:border-line-strong hover:text-ink-2"
         }`}
       >
         {t("modelSelector.filter.languages", "Languages")}
         {selected.size > 0 && (
-          <span className="rounded-full bg-[#ff4d8d]/30 px-1.5 text-[10px]">
+          <span className="rounded-full bg-accent/30 px-1.5 text-[10px]">
             {selected.size}
           </span>
         )}
@@ -179,16 +179,16 @@ const LanguageDropdown: React.FC<{
       {menuPresence.isMounted && (
         <div
           data-state={menuPresence.state}
-          className="app-popover absolute left-0 top-full z-50 mt-1.5 w-64 rounded-lg border border-[#3d3d3d] bg-[#1a1a1a] shadow-xl shadow-black/50 overflow-hidden"
+          className="app-popover absolute left-0 top-full z-50 mt-1.5 w-64 rounded-lg border border-line bg-panel shadow-xl shadow-black/50 overflow-hidden"
         >
           {/* Search within languages */}
-          <div className="p-2 border-b border-[#2d2d2d]">
+          <div className="p-2 border-b border-line-faint">
             <input
               type="text"
               value={langSearch}
               onChange={(e) => setLangSearch(e.target.value)}
               placeholder={t("modelSelector.filter.searchLanguages", "Search languages...")}
-              className="w-full rounded-md border border-[#3c3c3c] bg-[#141414] px-2.5 py-1.5 text-xs text-[#e8e8e8] placeholder-[#6b6b6b] outline-none focus:border-[#ff4d8d]"
+              className="w-full rounded-md border border-line bg-well px-2.5 py-1.5 text-xs text-ink placeholder-ink-4 outline-none focus:border-accent"
               autoFocus
             />
           </div>
@@ -196,7 +196,7 @@ const LanguageDropdown: React.FC<{
           {/* Language list */}
           <div className="max-h-48 overflow-y-auto overscroll-contain">
             {filtered.length === 0 && (
-              <p className="px-3 py-2 text-xs text-[#6b6b6b]">
+              <p className="px-3 py-2 text-xs text-ink-4">
                 {t("modelSelector.filter.noLanguagesFound", "No languages found")}
               </p>
             )}
@@ -207,21 +207,21 @@ const LanguageDropdown: React.FC<{
                 onClick={() => onToggle(lang.code)}
                 className={`flex w-full items-center gap-2 px-3 py-1.5 text-xs transition-colors cursor-pointer ${
                   selected.has(lang.code)
-                    ? "bg-[#ff4d8d]/10 text-[#ff8ebb]"
-                    : "text-[#cfcfcf] hover:bg-white/5"
+                    ? "bg-accent/10 text-accent-soft"
+                    : "text-ink-2 hover:bg-white/5"
                 }`}
               >
                 <span
                   className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border text-[9px] ${
                     selected.has(lang.code)
-                      ? "border-[#ff4d8d] bg-[#ff4d8d]/20 text-[#ff4d8d]"
-                      : "border-[#4a4a4a] bg-transparent"
+                      ? "border-accent bg-accent/20 text-accent"
+                      : "border-line-strong bg-transparent"
                   }`}
                 >
                   {selected.has(lang.code) && "✓"}
                 </span>
                 <span className="truncate">{lang.label}</span>
-                <span className="ml-auto text-[10px] text-[#6b6b6b]">{lang.code}</span>
+                <span className="ml-auto text-[10px] text-ink-4">{lang.code}</span>
               </button>
             ))}
           </div>
@@ -332,12 +332,12 @@ export const ModelFilterBar: React.FC<ModelFilterBarProps> = ({
       className={`glass-panel-subtle border rounded-xl p-4 space-y-3 transition-all duration-500 ${
         isAnyFilterActive
           ? "model-filter-panel-active border-emerald-500/60"
-          : "border-[#3d3d3d]"
+          : "border-line"
       }`}
     >
       {/* Search */}
       <div className="relative">
-        <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6b6b6b] pointer-events-none" />
+        <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-4 pointer-events-none" />
         <Input
           variant="compact"
           value={localSearch}
@@ -353,7 +353,7 @@ export const ModelFilterBar: React.FC<ModelFilterBarProps> = ({
               setLocalSearch("");
               onSearch("");
             }}
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6b6b6b] hover:text-[#cfcfcf] transition-colors cursor-pointer"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-4 hover:text-ink-2 transition-colors cursor-pointer"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -378,7 +378,7 @@ export const ModelFilterBar: React.FC<ModelFilterBarProps> = ({
         })}
 
         {/* Separator */}
-        <span className="mx-0.5 h-4 w-px bg-[#3d3d3d]" />
+        <span className="mx-0.5 h-4 w-px bg-lifted" />
 
         {/* Size chips */}
         {SIZE_CHIPS.map((chip) => {
@@ -396,7 +396,7 @@ export const ModelFilterBar: React.FC<ModelFilterBarProps> = ({
         })}
 
         {/* Separator */}
-        <span className="mx-0.5 h-4 w-px bg-[#3d3d3d]" />
+        <span className="mx-0.5 h-4 w-px bg-lifted" />
 
         {/* Capability chips */}
         <FilterChip
@@ -418,7 +418,7 @@ export const ModelFilterBar: React.FC<ModelFilterBarProps> = ({
         />
 
         {/* Separator */}
-        <span className="mx-0.5 h-4 w-px bg-[#3d3d3d]" />
+        <span className="mx-0.5 h-4 w-px bg-lifted" />
 
         {/* Language dropdown */}
         <LanguageDropdown
@@ -428,14 +428,14 @@ export const ModelFilterBar: React.FC<ModelFilterBarProps> = ({
         />
 
         {/* Separator */}
-        <span className="mx-0.5 h-4 w-px bg-[#3d3d3d]" />
+        <span className="mx-0.5 h-4 w-px bg-lifted" />
 
         {/* Release date */}
         <div
           className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] transition-colors ${
             filters.releasedAfter
-              ? "border-[#ff4d8d]/50 bg-[#ff4d8d]/15 text-[#ff8ebb]"
-              : "border-[#3d3d3d] bg-[#1b1b1b] text-[#9a9a9a]"
+              ? "border-accent/50 bg-accent/15 text-accent-soft"
+              : "border-line bg-panel text-ink-3"
           }`}
         >
           <span>{t("modelSelector.filter.releasedAfter", "Released after")}</span>

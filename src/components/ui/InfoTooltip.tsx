@@ -118,7 +118,7 @@ export const InfoTooltip: React.FC<InfoTooltipProps> = ({
       >
         <div
           data-state={presence.state}
-          className={`aivo-tooltip relative px-4 py-2.5 bg-[#323232]/98 backdrop-blur-xl border border-[#4a4a4a] rounded-lg shadow-[0_8px_24px_rgba(0,0,0,0.5)] whitespace-normal ${
+          className={`aivo-tooltip relative px-4 py-2.5 bg-lifted border border-line-strong rounded-lg shadow-[0_8px_24px_rgba(0,0,0,0.5)] whitespace-normal ${
             wide ? "max-w-xl min-w-[320px]" : "max-w-xs min-w-[200px]"
           }`}
           style={{
@@ -128,15 +128,15 @@ export const InfoTooltip: React.FC<InfoTooltipProps> = ({
             ),
           }}
         >
-          <p className="text-sm text-[#e8e8e8] text-center leading-relaxed">
+          <p className="text-sm text-ink text-center leading-relaxed">
             {content}
           </p>
           {/* Arrow */}
           <div
             className={`absolute w-0 h-0 border-l-[6px] border-r-[6px] border-[6px] border-l-transparent border-r-transparent ${
               activePlacement === "top"
-                ? "top-full border-t-[#4a4a4a] border-b-transparent"
-                : "bottom-full border-b-[#4a4a4a] border-t-transparent"
+                ? "top-full border-t-line-strong border-b-transparent"
+                : "bottom-full border-b-line-strong border-t-transparent"
             }`}
             style={{
               left: tooltipLayout ? tooltipLayout.arrowLeft : "50%",
@@ -158,7 +158,7 @@ export const InfoTooltip: React.FC<InfoTooltipProps> = ({
       onClick={showNow}
     >
       <svg
-        className="w-4 h-4 text-[#707070] cursor-help hover:text-[#ff4d8d] transition-colors duration-200 select-none"
+        className="w-4 h-4 text-ink-4 cursor-help hover:text-accent transition-colors duration-200 select-none"
         fill="none"
         stroke="currentColor"
         viewBox="0 0 24 24"

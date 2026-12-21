@@ -361,11 +361,11 @@ const OverlaySettingsSection: React.FC<{
 }> = ({ title, description, note, children }) => (
   <section className="mx-3 my-4 rounded-xl border border-white/[0.07] bg-white/[0.02]">
     <div className="px-6 pt-4 pb-1">
-      <h3 className="text-xs font-bold uppercase tracking-widest text-[#ff8ebb]">
+      <h3 className="text-xs font-bold text-accent-soft">
         {title}
       </h3>
-      <p className="mt-1 text-xs leading-relaxed text-[#a0a0a0]">{description}</p>
-      {note && <p className="mt-1 text-xs leading-relaxed text-[#ffb6cf]">{note}</p>}
+      <p className="mt-1 text-xs leading-relaxed text-ink-3">{description}</p>
+      {note && <p className="mt-1 text-xs leading-relaxed text-accent-soft">{note}</p>}
     </div>
     <div className="divide-y divide-white/[0.05]">{children}</div>
   </section>
@@ -1209,18 +1209,18 @@ export const RecordingOverlaySettings: React.FC = () => {
   ) => (
     <div className="mb-3 flex items-start justify-between gap-3">
       <div className="min-w-0">
-        <div className="truncate text-sm font-semibold text-[#f2f2f2]">{name}</div>
+        <div className="truncate text-sm font-semibold text-ink">{name}</div>
         {description && (
-          <div className="mt-1 text-xs leading-relaxed text-[#9d9d9d]">
+          <div className="mt-1 text-xs leading-relaxed text-ink-3">
             {description}
           </div>
         )}
       </div>
       <span
-        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.16em] ${
+        className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
           isApplied
-            ? "border border-[#ff92c1]/60 bg-[#ff5fa4]/20 text-[#ffd6e8]"
-            : "border border-[#4a4a4a] bg-[#232323] text-[#ff8ebb]"
+            ? "border border-accent-soft/60 bg-accent/20 text-accent-soft"
+            : "border border-line-strong bg-raised text-accent-soft"
         }`}
       >
         {isApplied
@@ -1239,8 +1239,8 @@ export const RecordingOverlaySettings: React.FC = () => {
   const presetCardClassName = (isApplied: boolean) =>
     `w-full rounded-xl border p-3 text-left transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-45 ${
       isApplied
-        ? "border-[#ff78b4] bg-[#20161c]"
-        : "border-[#323232] bg-[#191919] hover:border-[#4a4a4a] hover:bg-[#202020]"
+        ? "border-accent-soft bg-accent-dim"
+        : "border-line bg-panel hover:border-line-strong hover:bg-raised"
     }`;
 
   const presetCardStyle = (isApplied: boolean): React.CSSProperties | undefined =>
@@ -1258,7 +1258,7 @@ export const RecordingOverlaySettings: React.FC = () => {
     presets: RecordingOverlayStylePreset[],
   ) => (
     <div className="space-y-2">
-      <div className="text-xs font-semibold uppercase tracking-[0.18em] text-[#ff8ebb]">
+      <div className="text-xs font-semibold text-accent-soft">
         {title}
       </div>
       <div className="grid gap-3 xl:grid-cols-2">
@@ -1364,13 +1364,13 @@ export const RecordingOverlaySettings: React.FC = () => {
   const floatingPreviewCard = (
     <div className="space-y-3">
       <div className="mb-3 space-y-1">
-        <div className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#ff8ebb]">
+        <div className="text-xs font-semibold text-accent-soft">
           {uiText("uiText.Live_Preview_a62da90")}
         </div>
-        <div className="text-sm font-semibold text-[#f4f4f4]">
+        <div className="text-sm font-semibold text-ink">
           {uiText("uiText.Floating_side_preview_3e570c9")}
         </div>
-        <div className="text-xs leading-relaxed text-[#a8a8a8]">
+        <div className="text-xs leading-relaxed text-ink-3">
           {uiText("uiText.This_panel_stays_reachable_at_67b8ff5")}
         </div>
       </div>
@@ -1442,7 +1442,7 @@ export const RecordingOverlaySettings: React.FC = () => {
         >
           <div
             ref={floatingPreviewPanelRef}
-            className="pointer-events-auto rounded-[22px] border border-[#2b2b2b] bg-[#131313]/95 p-4 shadow-[0_22px_44px_rgba(0,0,0,0.28)] backdrop-blur-sm"
+            className="pointer-events-auto rounded-[22px] border border-line-faint bg-well/95 p-4 shadow-[0_22px_44px_rgba(0,0,0,0.28)] backdrop-blur-sm"
           >
             {floatingPreviewCard}
           </div>
@@ -1455,7 +1455,7 @@ export const RecordingOverlaySettings: React.FC = () => {
             ref={floatingPreviewButtonRef}
             type="button"
             onClick={() => setIsCollapsedPreviewOpen((current) => !current)}
-            className="fixed z-30 flex h-12 w-12 items-center justify-center rounded-full border border-[#ff4d8d]/35 bg-[#161616]/95 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#ff9cbe] shadow-[0_16px_34px_rgba(0,0,0,0.36)] backdrop-blur-md transition-all duration-200 hover:scale-[1.03] hover:border-[#ff4d8d]/55 hover:text-[#ffd2e1]"
+            className="fixed z-30 flex h-12 w-12 items-center justify-center rounded-full border border-accent/35 bg-well/95 text-[10px] font-semibold uppercase tracking-[0.18em] text-accent-soft shadow-[0_16px_34px_rgba(0,0,0,0.36)] backdrop-blur-md transition-all duration-200 hover:scale-[1.03] hover:border-accent/55 hover:text-accent-soft"
             style={{
               left: `${floatingPreviewLayout.buttonLeft}px`,
               top: `${floatingPreviewLayout.buttonTop}px`,
@@ -1470,7 +1470,7 @@ export const RecordingOverlaySettings: React.FC = () => {
             <div className="fixed inset-0 z-40 pointer-events-none">
               <div
                 ref={floatingPreviewPanelRef}
-                className="pointer-events-auto absolute rounded-[22px] border border-[#2b2b2b] bg-[#131313]/98 p-4 pr-16 shadow-[0_26px_60px_rgba(0,0,0,0.4)] backdrop-blur-md"
+                className="pointer-events-auto absolute rounded-[22px] border border-line-faint bg-well/98 p-4 pr-16 shadow-[0_26px_60px_rgba(0,0,0,0.4)] backdrop-blur-md"
                 style={{
                   left: `${floatingPreviewLayout.overlayLeft}px`,
                   top: `${floatingPreviewLayout.overlayTop}px`,
@@ -1480,7 +1480,7 @@ export const RecordingOverlaySettings: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setIsCollapsedPreviewOpen(false)}
-                  className="absolute right-4 top-4 shrink-0 rounded-full border border-white/10 bg-white/5 px-2 py-1 text-xs font-semibold text-[#d7d7d7] transition-colors hover:bg-white/10 hover:text-white"
+                  className="absolute right-4 top-4 shrink-0 rounded-full border border-white/10 bg-white/5 px-2 py-1 text-xs font-semibold text-ink-2 transition-colors hover:bg-white/10 hover:text-white"
                 >
                   {uiText("uiText.Close_bbfa773")}
                 </button>
@@ -1514,7 +1514,7 @@ export const RecordingOverlaySettings: React.FC = () => {
       onCollapsedChange={updateRecordingOverlayCollapsed}
     >
       {styleToolsStatus && (
-        <div role="status" aria-live="polite" className="px-4 py-3 text-xs text-[#ffb6cf]">
+        <div role="status" aria-live="polite" className="px-4 py-3 text-xs text-accent-soft">
           {styleToolsStatus}
         </div>
       )}
@@ -1546,8 +1546,8 @@ export const RecordingOverlaySettings: React.FC = () => {
                   aria-pressed={selected}
                   className={`rounded-md border px-3 py-1.5 text-xs font-medium transition-colors ${
                     selected
-                      ? "border-[#ff4d8d] bg-[#ff4d8d]/15 text-[#ff8ebb]"
-                      : "border-[#3a3a3a] bg-[#1d1d1d] text-[#cfcfcf] hover:border-[#555555]"
+                      ? "border-accent bg-accent/15 text-accent-soft"
+                      : "border-line bg-panel text-ink-2 hover:border-line-strong"
                   }`}
                 >
                   {option.label}
@@ -1563,7 +1563,7 @@ export const RecordingOverlaySettings: React.FC = () => {
             descriptionMode="tooltip"
             grouped={true}
           />
-          <div className="rounded-lg border border-dashed border-[#3a3a3a] bg-[#181818] px-3 py-2 text-xs leading-relaxed text-[#a8a8a8] xl:hidden">
+          <div className="rounded-lg border border-dashed border-line bg-panel px-3 py-2 text-xs leading-relaxed text-ink-3 xl:hidden">
             {uiText("uiText.Preview_docks_in_the_empty_f96321f")}
           </div>
         </div>
@@ -1589,7 +1589,7 @@ export const RecordingOverlaySettings: React.FC = () => {
         descriptionMode="tooltip"
         grouped={true}
       />
-      <div className="px-4 pb-4 text-xs text-[#a8a8a8]">
+      <div className="px-4 pb-4 text-xs text-ink-3">
         {customOverlayEnabled
           ? t(
               "settings.userInterface.recordingOverlay.customOverlay.enabledHelp",
@@ -1636,11 +1636,11 @@ export const RecordingOverlaySettings: React.FC = () => {
             } ${
               isPresetsToolbarStuck
                 ? "pointer-events-none border-transparent bg-transparent"
-                : "border-[#2f2f2f] bg-[#171717]"
+                : "border-line-faint bg-panel"
             }`}
           >
             <div
-              className={`text-xs text-[#a7a7a7] ${
+              className={`text-xs text-ink-3 ${
                 isPresetsToolbarStuck ? "invisible" : ""
               }`}
             >
@@ -1656,8 +1656,8 @@ export const RecordingOverlaySettings: React.FC = () => {
               onClick={togglePresetsExpanded}
               className={
                 isPresetsToolbarStuck
-                  ? "pointer-events-auto ml-auto rounded-full border border-[#ff4d8d]/40 bg-[#161616]/95 px-3 py-1.5 text-xs font-medium text-[#ffd6e5] shadow-[0_12px_28px_rgba(0,0,0,0.42)] backdrop-blur-md transition-colors hover:border-[#ff4d8d]/60 hover:bg-[#202020]"
-                  : "ml-auto rounded-md border border-[#3f3f3f] bg-[#202020] px-3 py-1.5 text-xs font-medium text-[#ededed] transition-colors hover:bg-[#2b2b2b]"
+                  ? "pointer-events-auto ml-auto rounded-full border border-accent/40 bg-well/95 px-3 py-1.5 text-xs font-medium text-accent-soft shadow-[0_12px_28px_rgba(0,0,0,0.42)] backdrop-blur-md transition-colors hover:border-accent/60 hover:bg-raised"
+                  : "ml-auto rounded-md border border-line bg-raised px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-raised"
               }
             >
               {arePresetsExpanded
@@ -1671,10 +1671,10 @@ export const RecordingOverlaySettings: React.FC = () => {
                   )}
             </button>
           </div>
-          <div className="space-y-3 rounded-lg border border-[#2f2f2f] bg-[#151515] p-3">
+          <div className="space-y-3 rounded-lg border border-line-faint bg-well p-3">
             <div>
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <span className="text-xs font-semibold uppercase tracking-[0.18em] text-[#ff8ebb]">
+                <span className="text-xs font-semibold text-accent-soft">
                   {t(
                     "settings.userInterface.recordingOverlay.presets.user.title",
                     "My Presets",
@@ -1685,7 +1685,7 @@ export const RecordingOverlaySettings: React.FC = () => {
                   onChange={setUserPresetSortDirection}
                 />
               </div>
-              <div className="mt-1 text-xs leading-relaxed text-[#9d9d9d]">
+              <div className="mt-1 text-xs leading-relaxed text-ink-3">
                 {t(
                   "settings.userInterface.recordingOverlay.presets.user.description",
                   "Save the current look, including width, icon colors, and the decapitalize indicator, and bring it back in one click.",
@@ -1712,12 +1712,12 @@ export const RecordingOverlaySettings: React.FC = () => {
                   "settings.userInterface.recordingOverlay.presets.user.nameLabel",
                   "New preset name",
                 )}
-                className="min-w-0 flex-1 rounded-md border border-[#3c3c3c] bg-[#111111] px-3 py-2 text-sm text-[#f5f5f5] placeholder:text-[#777777] disabled:opacity-40"
+                className="min-w-0 flex-1 rounded-md border border-line bg-well px-3 py-2 text-sm text-ink placeholder:text-ink-4 disabled:opacity-40"
               />
               <button
                 type="submit"
                 disabled={!userPresetName.trim() || userPresetsBusy || appearanceBusy}
-                className="rounded-md border border-[#5a2c40] bg-[#ff4d8d]/15 px-3 py-2 text-xs font-medium text-[#ffd6e5] transition-colors hover:bg-[#ff4d8d]/22 disabled:cursor-not-allowed disabled:opacity-45"
+                className="rounded-md border border-accent-dim bg-accent/15 px-3 py-2 text-xs font-medium text-accent-soft transition-colors hover:bg-accent/22 disabled:cursor-not-allowed disabled:opacity-45"
               >
                 {matchingUserPreset
                   ? t(
@@ -1732,7 +1732,7 @@ export const RecordingOverlaySettings: React.FC = () => {
               </button>
             </form>
             {userPresets.length === 0 ? (
-              <div className="text-xs text-[#8a8a8a]">
+              <div className="text-xs text-ink-4">
                 {t(
                   "settings.userInterface.recordingOverlay.presets.user.empty",
                   "No saved presets yet.",
@@ -1766,7 +1766,7 @@ export const RecordingOverlaySettings: React.FC = () => {
                         "settings.userInterface.recordingOverlay.presets.user.delete",
                         "Delete preset",
                       )}
-                      className="absolute right-2 top-2 rounded-md p-1.5 text-[#9d9d9d] transition-colors hover:bg-white/10 hover:text-[#ffd6e5] disabled:cursor-not-allowed disabled:opacity-45"
+                      className="absolute right-2 top-2 rounded-md p-1.5 text-ink-3 transition-colors hover:bg-white/10 hover:text-accent-soft disabled:cursor-not-allowed disabled:opacity-45"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -1864,7 +1864,7 @@ export const RecordingOverlaySettings: React.FC = () => {
       >
         <div className="space-y-4">
           <div className="space-y-2">
-            <div className="text-xs font-semibold uppercase tracking-[0.16em] text-[#a0a0a0]">
+            <div className="text-xs font-semibold text-ink-3">
               {t(
                 "settings.userInterface.recordingOverlay.styleCode.current",
                 "Current Style Code",
@@ -1874,13 +1874,13 @@ export const RecordingOverlaySettings: React.FC = () => {
               readOnly
               aria-label={uiText("uiText.Current_overlay_style_code_d422139")}
               value={currentStyleCode}
-              className="min-h-[88px] w-full rounded-lg border border-[#353535] bg-[#141414] px-3 py-2 text-xs leading-relaxed text-[#d6d6d6] outline-none"
+              className="min-h-[88px] w-full rounded-lg border border-line bg-well px-3 py-2 text-xs leading-relaxed text-ink-2 outline-none"
             />
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => void handleCopyStyleCode()}
-                className="rounded-md border border-[#3c3c3c] bg-[#202020] px-3 py-2 text-xs font-medium text-[#e5e5e5] transition-colors hover:bg-[#2a2a2a]"
+                className="rounded-md border border-line bg-raised px-3 py-2 text-xs font-medium text-ink transition-colors hover:bg-raised"
               >
                 {t(
                   "settings.userInterface.recordingOverlay.styleCode.copy",
@@ -1891,7 +1891,7 @@ export const RecordingOverlaySettings: React.FC = () => {
           </div>
 
           <div className="space-y-2">
-            <div className="text-xs font-semibold uppercase tracking-[0.16em] text-[#a0a0a0]">
+            <div className="text-xs font-semibold text-ink-3">
               {t(
                 "settings.userInterface.recordingOverlay.styleCode.import",
                 "Import Style Code",
@@ -1905,13 +1905,13 @@ export const RecordingOverlaySettings: React.FC = () => {
                 "settings.userInterface.recordingOverlay.styleCode.importPlaceholder",
                 "Paste an Aivo overlay style code or JSON here.",
               )}
-              className="min-h-[96px] w-full rounded-lg border border-[#353535] bg-[#141414] px-3 py-2 text-xs leading-relaxed text-[#f0f0f0] outline-none transition-colors focus:border-[#ff4d8d]"
+              className="min-h-[96px] w-full rounded-lg border border-line bg-well px-3 py-2 text-xs leading-relaxed text-ink outline-none transition-colors focus:border-accent"
             />
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => void handlePasteStyleCode()}
-                className="rounded-md border border-[#3c3c3c] bg-[#202020] px-3 py-2 text-xs font-medium text-[#e5e5e5] transition-colors hover:bg-[#2a2a2a]"
+                className="rounded-md border border-line bg-raised px-3 py-2 text-xs font-medium text-ink transition-colors hover:bg-raised"
               >
                 {t(
                   "settings.userInterface.recordingOverlay.styleCode.loadClipboard",
@@ -1922,7 +1922,7 @@ export const RecordingOverlaySettings: React.FC = () => {
                 type="button"
                 onClick={() => void handleApplyStyleCode()}
                 disabled={!customOverlayEnabled || appearanceBusy || !styleCodeDraft.trim()}
-                className="rounded-md border border-[#5a2c40] bg-[#ff4d8d]/15 px-3 py-2 text-xs font-medium text-[#ffd6e5] transition-colors hover:bg-[#ff4d8d]/22 disabled:cursor-not-allowed disabled:opacity-45"
+                className="rounded-md border border-accent-dim bg-accent/15 px-3 py-2 text-xs font-medium text-accent-soft transition-colors hover:bg-accent/22 disabled:cursor-not-allowed disabled:opacity-45"
               >
                 {t(
                   "settings.userInterface.recordingOverlay.styleCode.apply",
@@ -1959,7 +1959,7 @@ export const RecordingOverlaySettings: React.FC = () => {
               "settings.userInterface.recordingOverlay.reset.appearanceTooltip",
               "This resets the current overlay look. For the most default/basic variant, turn off Custom Overlay.",
             )}
-            className="inline-flex items-center gap-2 rounded-md border border-[#3c3c3c] bg-[#202020] px-3 py-2 text-xs font-medium text-[#e5e5e5] transition-colors hover:bg-[#2a2a2a] disabled:cursor-not-allowed disabled:opacity-45"
+            className="inline-flex items-center gap-2 rounded-md border border-line bg-raised px-3 py-2 text-xs font-medium text-ink transition-colors hover:bg-raised disabled:cursor-not-allowed disabled:opacity-45"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span>
@@ -1973,7 +1973,7 @@ export const RecordingOverlaySettings: React.FC = () => {
             type="button"
             onClick={() => void handleResetPosition()}
             disabled={appearanceBusy || !hasManualPosition}
-            className="inline-flex items-center gap-2 rounded-md border border-[#3c3c3c] bg-[#202020] px-3 py-2 text-xs font-medium text-[#e5e5e5] transition-colors hover:bg-[#2a2a2a] disabled:cursor-not-allowed disabled:opacity-45"
+            className="inline-flex items-center gap-2 rounded-md border border-line bg-raised px-3 py-2 text-xs font-medium text-ink transition-colors hover:bg-raised disabled:cursor-not-allowed disabled:opacity-45"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span>
@@ -2102,9 +2102,9 @@ export const RecordingOverlaySettings: React.FC = () => {
                 event.target.value as any,
               )
             }
-            className="h-8 w-12 rounded border border-[#3c3c3c] bg-transparent disabled:opacity-40"
+            className="h-8 w-12 rounded border border-line bg-transparent disabled:opacity-40"
           />
-          <span className="text-xs font-mono text-[#a0a0a0]">
+          <span className="text-xs font-mono text-ink-3">
             {statusIconColor}
           </span>
         </div>
@@ -2194,9 +2194,9 @@ export const RecordingOverlaySettings: React.FC = () => {
                 event.target.value as any,
               )
             }
-            className="h-8 w-12 rounded border border-[#3c3c3c] bg-transparent disabled:opacity-40"
+            className="h-8 w-12 rounded border border-line bg-transparent disabled:opacity-40"
           />
-          <span className="text-xs font-mono text-[#a0a0a0]">
+          <span className="text-xs font-mono text-ink-3">
             {cancelIconColor}
           </span>
         </div>
@@ -2315,9 +2315,9 @@ export const RecordingOverlaySettings: React.FC = () => {
                 event.target.value as any,
               )
             }
-            className="h-8 w-12 rounded border border-[#3c3c3c] bg-transparent disabled:opacity-40"
+            className="h-8 w-12 rounded border border-line bg-transparent disabled:opacity-40"
           />
-          <span className="text-xs font-mono text-[#a0a0a0]">
+          <span className="text-xs font-mono text-ink-3">
             {bodyBackgroundColor}
           </span>
         </div>
@@ -2346,9 +2346,9 @@ export const RecordingOverlaySettings: React.FC = () => {
                 event.target.value as any,
               )
             }
-            className="h-8 w-12 rounded border border-[#3c3c3c] bg-transparent disabled:opacity-40"
+            className="h-8 w-12 rounded border border-line bg-transparent disabled:opacity-40"
           />
-          <span className="text-xs font-mono text-[#a0a0a0]">
+          <span className="text-xs font-mono text-ink-3">
             {surfaceBaseColor}
           </span>
         </div>
@@ -2377,9 +2377,9 @@ export const RecordingOverlaySettings: React.FC = () => {
                 event.target.value as any,
               )
             }
-            className="h-8 w-12 rounded border border-[#3c3c3c] bg-transparent disabled:opacity-40"
+            className="h-8 w-12 rounded border border-line bg-transparent disabled:opacity-40"
           />
-          <span className="text-xs font-mono text-[#a0a0a0]">{accentColor}</span>
+          <span className="text-xs font-mono text-ink-3">{accentColor}</span>
         </div>
       </SettingContainer>
       </OverlaySettingsSection>
@@ -2788,16 +2788,16 @@ export const RecordingOverlaySettings: React.FC = () => {
       <section
         id="recording-overlay-decapitalize-indicator"
         tabIndex={-1}
-        className="mx-3 my-4 rounded-xl border border-[#ff4d8d]/20 bg-[#ff4d8d]/[0.04] outline-none focus-visible:ring-2 focus-visible:ring-[#ff4d8d]/35"
+        className="mx-3 my-4 rounded-xl border border-accent/20 bg-accent/[0.04] outline-none focus-visible:ring-2 focus-visible:ring-accent/35"
       >
         <div className="px-6 pt-4 pb-1">
-          <h3 className="text-xs font-bold uppercase tracking-widest text-[#ff8ebb]">
+          <h3 className="text-xs font-bold text-accent-soft">
             {t(
               "settings.userInterface.recordingOverlay.decapIndicator.title",
               "Decapitalize Indicator",
             )}
           </h3>
-          <p className="mt-1 text-xs leading-relaxed text-[#a0a0a0]">
+          <p className="mt-1 text-xs leading-relaxed text-ink-3">
             {t(
               "settings.userInterface.recordingOverlay.decapIndicator.descriptionBeforeLink",
               "The chip shown on the recording overlay while decapitalization is armed. The feature itself is set up in",
@@ -2805,7 +2805,7 @@ export const RecordingOverlaySettings: React.FC = () => {
             <button
               type="button"
               onClick={openDecapitalizeFeatureSettings}
-              className="font-medium text-primary underline underline-offset-2 transition-colors hover:text-primary/80"
+              className="font-medium text-accent underline underline-offset-2 transition-colors hover:text-accent/80"
             >
               {t(
                 "settings.userInterface.recordingOverlay.decapIndicator.featureLink",
@@ -2944,7 +2944,7 @@ export const RecordingOverlaySettings: React.FC = () => {
                 "settings.userInterface.recordingOverlay.decapIndicator.customText.placeholder",
                 "eg. a, Aa, ✍️, lower",
               )}
-              className="w-full rounded-md border border-[#3c3c3c] bg-[#111111] px-3 py-2 text-sm text-[#f5f5f5] placeholder:text-[#777777] disabled:opacity-40"
+              className="w-full rounded-md border border-line bg-well px-3 py-2 text-sm text-ink placeholder:text-ink-4 disabled:opacity-40"
             />
             <div
               className="rounded-md border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-center"
@@ -2984,9 +2984,9 @@ export const RecordingOverlaySettings: React.FC = () => {
               )
             }
             disabled={decapIndicatorMode === "hidden"}
-            className="h-8 w-12 rounded border border-[#3c3c3c] bg-transparent disabled:opacity-40"
+            className="h-8 w-12 rounded border border-line bg-transparent disabled:opacity-40"
           />
-          <span className="text-xs font-mono text-[#a0a0a0]">
+          <span className="text-xs font-mono text-ink-3">
             {decapIndicatorColor}
           </span>
         </div>

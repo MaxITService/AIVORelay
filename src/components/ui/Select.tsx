@@ -43,15 +43,14 @@ type NonCreatableProps = {
 
 export type SelectProps = BaseProps & (CreatableProps | NonCreatableProps);
 
-// Adobe-style dark theme colors
-const darkBg = "rgba(30, 30, 30, 0.9)";
-const darkBgHover = "rgba(37, 37, 37, 0.95)";
-const darkBgFocus = "rgba(43, 43, 43, 0.98)";
-const borderColor = "#3c3c3c";
-const borderHover = "#4a4a4a";
-const accentPrimary = "#ff4d8d";
-const textPrimary = "#e8e8e8";
-const textMuted = "#6b6b6b";
+const darkBg = "var(--color-well)";
+const darkBgHover = "var(--color-well)";
+const darkBgFocus = "var(--color-well)";
+const borderColor = "var(--color-line)";
+const borderHover = "var(--color-line-strong)";
+const accentPrimary = "var(--color-accent)";
+const textPrimary = "var(--color-ink)";
+const textMuted = "var(--color-ink-4)";
 
 const selectStyles: StylesConfig<
   SelectOption,
@@ -61,11 +60,11 @@ const selectStyles: StylesConfig<
   control: (base, state) => ({
     ...base,
     minHeight: 40,
-    borderRadius: 6,
+    borderRadius: 8,
     borderColor: state.isFocused ? accentPrimary : borderColor,
     boxShadow: state.isFocused
-      ? `0 0 0 2px rgba(255, 77, 141, 0.2)`
-      : "0 2px 8px rgba(0, 0, 0, 0.2)",
+      ? "0 0 0 2px color-mix(in srgb, var(--color-accent) 25%, transparent)"
+      : "none",
     backgroundColor: state.isFocused ? darkBgFocus : darkBg,
     fontSize: "0.875rem",
     color: textPrimary,
@@ -101,7 +100,7 @@ const selectStyles: StylesConfig<
     ...base,
     color: textMuted,
     ":hover": {
-      color: "#ff6b9d",
+      color: accentPrimary,
     },
   }),
   // Enter animation only: react-select unmounts the menu immediately on close.
@@ -112,8 +111,7 @@ const selectStyles: StylesConfig<
     animation:
       "app-popover-in var(--motion-popover-enter-duration) var(--motion-ease-out)",
     zIndex: 9999,
-    backgroundColor: "rgba(37, 37, 37, 0.98)",
-    backdropFilter: "blur(12px) saturate(150%)",
+    backgroundColor: "var(--color-raised)",
     color: textPrimary,
     border: `1px solid ${borderColor}`,
     borderRadius: 8,
@@ -129,7 +127,7 @@ const selectStyles: StylesConfig<
     ...base,
     borderRadius: 4,
     backgroundColor: state.isSelected
-      ? "rgba(255, 77, 141, 0.2)"
+      ? "color-mix(in srgb, var(--color-accent) 20%, transparent)"
       : state.isFocused
         ? "rgba(255, 255, 255, 0.05)"
         : "transparent",
@@ -140,7 +138,7 @@ const selectStyles: StylesConfig<
   }),
   groupHeading: (base) => ({
     ...base,
-    color: "#a7a7a7",
+    color: "var(--color-ink-3)",
     fontSize: "0.7rem",
     letterSpacing: "0.06em",
     marginBlock: 4,

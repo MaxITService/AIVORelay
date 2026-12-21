@@ -415,7 +415,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       }
       indicatorTopRef.current = top;
 
-      // Liquid stretch of the accent bar, proportional to travel distance
+      // Liquid stretch of the slab, proportional to travel distance
       const distance = prevTop === null ? 0 : Math.abs(top - prevTop);
       const bar = indicatorBarRef.current;
       const reduceMotion = window.matchMedia(
@@ -428,13 +428,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
         typeof bar.animate === "function" &&
         !reduceMotion
       ) {
-        const stretch = Math.min(1 + distance / 100, 2.6);
+        const stretch = Math.min(1 + distance / 500, 1.6);
         barAnimationRef.current?.cancel();
         barAnimationRef.current = bar.animate(
           [
             { transform: "scale(1, 1)" },
-            { transform: `scale(0.7, ${stretch})`, offset: 0.3 },
-            { transform: "scale(1.15, 0.85)", offset: 0.72 },
+            { transform: `scale(0.94, ${stretch})`, offset: 0.3 },
+            { transform: "scale(1.01, 0.94)", offset: 0.72 },
             { transform: "scale(1, 1)" },
           ],
           { duration: 520, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
@@ -482,14 +482,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
   }, [drag]);
 
   return (
-    <div className="adobe-sidebar flex flex-col w-56 h-full items-center px-3 py-4">
+    <div className="adobe-sidebar flex flex-col w-58 shrink-0 h-full items-center ps-3 pe-2 pt-4 pb-3">
       {/* Logo — fixed at top */}
-      <div className="w-full p-3 mb-2 shrink-0">
-        <HandyTextLogo className="w-full h-auto drop-shadow-[0_0_8px_rgba(255,107,157,0.3)]" />
+      <div className="mb-4 w-full shrink-0 px-2">
+        <HandyTextLogo />
       </div>
-
-      {/* Gradient Divider */}
-      <div className="section-divider w-full mb-4 shrink-0" />
 
       <SettingsSearch
         entries={searchEntries}
@@ -506,11 +503,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <div
         ref={scrollRef}
         onScroll={hideSectionTooltip}
-        className="flex-1 w-full min-h-0 overflow-y-auto"
+        className="sidebar-nav-scroll flex-1 w-full min-h-0 overflow-y-auto"
       >
         <div
           ref={navListRef}
-          className="sidebar-nav-list has-sliding-indicator relative flex flex-col w-full gap-1"
+          className="sidebar-nav-list has-sliding-indicator relative flex flex-col w-full gap-0.5"
         >
           {/* Shared active indicator; clipped layer prevents scroll overflow */}
           <div className="sidebar-indicator-layer" aria-hidden="true">
@@ -573,29 +570,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     onSectionChange(sectionId);
                   }
                 }}
-                className={`adobe-sidebar-item flex gap-3 items-center w-full select-none hover:cursor-grab focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#ff4d8d]/70 ${
+                className={`adobe-sidebar-item flex gap-2.5 items-center w-full select-none hover:cursor-grab focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent/70 ${
                   isActive ? "active" : ""
                 }`}
               >
                 {/* Icon */}
                 <div
-                  className={`sidebar-item-icon sidebar-icon-motion shrink-0 transition-all duration-200 ${
-                    isActive
-                      ? "text-[#ff4d8d] drop-shadow-[0_0_6px_rgba(255,77,141,0.5)]"
-                      : "text-[#b8b8b8]"
-                  }`}
+                  className="sidebar-item-icon sidebar-icon-motion shrink-0"
                 >
-                  <Icon width={20} height={20} aria-hidden="true">
+                  <Icon width={18} height={18} aria-hidden="true">
                     {ICON_MOTION_EXTRAS[sectionId]}
                   </Icon>
                 </div>
 
                 {/* Label */}
-                <p
-                  className={`text-sm font-medium truncate transition-colors duration-200 ${
-                    isActive ? "text-[#f5f5f5]" : "text-[#b8b8b8]"
-                  }`}
-                >
+                <p className="truncate text-[13px] font-medium">
                   {t(section.labelKey)}
                 </p>
               </div>
@@ -614,11 +603,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
         />
       )}
 
-      {/* Footer — fixed at bottom */}
-      <div className="section-divider w-full mt-4 shrink-0" />
-      <div className="w-full py-3 px-2 text-center shrink-0">
-        <span className="text-xs text-[#707070]">AivoRelay</span>
-      </div>
     </div>
   );
 };

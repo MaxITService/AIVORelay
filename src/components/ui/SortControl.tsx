@@ -50,7 +50,7 @@ export const SortControl: React.FC<SortControlProps> = ({
         {variant !== "subtle" && (
           <ArrowUpDown
             className={`pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 ${
-              direction === "off" ? "text-[#606060]" : "text-[#c69cff]"
+              direction === "off" ? "text-ink-4" : "text-accent-soft"
             }`}
             aria-hidden="true"
           />
@@ -65,11 +65,11 @@ export const SortControl: React.FC<SortControlProps> = ({
           aria-label={ariaLabel}
           className={`min-h-7 w-full appearance-none rounded-md border py-1 text-xs outline-none transition-colors [color-scheme:dark] ${
             variant === "subtle"
-              ? "cursor-pointer border-transparent bg-transparent pl-2 pr-6 font-normal text-[#999999] hover:border-[#3c3c3c] hover:bg-[#282828] hover:text-[#c0c0c0] focus-visible:border-[#606060] focus-visible:bg-[#282828]"
-              : `bg-[#181818] pl-7 pr-7 focus:border-[#9b5de5] ${
+              ? "cursor-pointer border-transparent bg-transparent pl-2 pr-6 font-normal text-ink-3 hover:border-line hover:bg-raised hover:text-ink-2 focus-visible:border-line-strong focus-visible:bg-raised"
+              : `bg-panel pl-7 pr-7 focus:border-accent ${
                   direction === "off"
-                    ? "border-[#3c3c3c] text-[#8a8a8a] hover:border-[#505050]"
-                    : "border-[#9b5de5] text-[#c69cff]"
+                    ? "border-line text-ink-4 hover:border-line-strong"
+                    : "border-accent text-accent-soft"
                 }`
           }`}
         >
@@ -84,7 +84,7 @@ export const SortControl: React.FC<SortControlProps> = ({
           </option>
         </select>
         <ChevronDown
-          className={`pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[#707070] ${
+          className={`pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-ink-4 ${
             variant === "subtle" ? "h-3 w-3" : "h-3.5 w-3.5"
           }`}
           aria-hidden="true"

@@ -195,34 +195,34 @@ const PostProcessingBenchmarkComponent: React.FC = () => {
   };
 
   const renderLogDetails = (item: LlmPostProcessBenchmarkResult) => (
-    <div className="space-y-3 border-t border-white/[0.05] px-4 py-3 text-xs text-[#d8d8d8]">
+    <div className="space-y-3 border-t border-white/[0.05] px-4 py-3 text-xs text-ink-2">
       <div className="grid gap-2 sm:grid-cols-2">
         <div>
-          <span className="text-[#a0a0a0]">
+          <span className="text-ink-3">
             {t("settings.postProcessing.benchmark.result.provider", "Provider:")}
           </span>{" "}
           {item.provider_label || item.provider_id || t("settings.postProcessing.benchmark.result.unknownProvider", "Unknown")}
         </div>
         <div>
-          <span className="text-[#a0a0a0]">
+          <span className="text-ink-3">
             {t("settings.postProcessing.benchmark.result.model", "Model:")}
           </span>{" "}
           {item.model || t("settings.postProcessing.benchmark.result.notConfigured", "Not configured")}
         </div>
         <div>
-          <span className="text-[#a0a0a0]">
+          <span className="text-ink-3">
             {t("settings.postProcessing.benchmark.result.duration", "Duration:")}
           </span>{" "}
           {formatBenchmarkDuration(item.duration_ms)}
         </div>
         <div>
-          <span className="text-[#a0a0a0]">
+          <span className="text-ink-3">
             {t("settings.postProcessing.benchmark.firstToken", "First token:")}
           </span>{" "}
           {formatBenchmarkFirstToken(t, item)}
         </div>
         <div>
-          <span className="text-[#a0a0a0]">
+          <span className="text-ink-3">
             {t("settings.postProcessing.benchmark.result.inputOutput", "Input / output:")}
           </span>{" "}
           {t("settings.postProcessing.benchmark.result.inputOutputValue", "{{input}} / {{output}} chars", {
@@ -233,29 +233,29 @@ const PostProcessingBenchmarkComponent: React.FC = () => {
       </div>
 
       <div className="space-y-1.5">
-        <div className="font-semibold text-[#f5f5f5]">
+        <div className="font-semibold text-ink">
           {t("settings.postProcessing.benchmark.result.systemPrompt", "System Prompt")}
         </div>
-        <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-md border border-white/[0.06] bg-[#101010]/80 p-3 text-[#d8d8d8]">
+        <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-md border border-white/[0.06] bg-well/80 p-3 text-ink-2">
           {item.system_prompt || t("settings.postProcessing.benchmark.result.empty", "(empty)")}
         </pre>
       </div>
 
       <div className="space-y-1.5">
-        <div className="font-semibold text-[#f5f5f5]">
+        <div className="font-semibold text-ink">
           {t("settings.postProcessing.benchmark.result.userMessage", "User Message")}
         </div>
-        <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-md border border-white/[0.06] bg-[#101010]/80 p-3 text-[#d8d8d8]">
+        <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-md border border-white/[0.06] bg-well/80 p-3 text-ink-2">
           {item.user_message || t("settings.postProcessing.benchmark.result.empty", "(empty)")}
         </pre>
       </div>
 
       {item.response_text && (
         <div className="space-y-1.5">
-          <div className="font-semibold text-[#f5f5f5]">
+          <div className="font-semibold text-ink">
             {t("settings.postProcessing.benchmark.result.response", "Response")}
           </div>
-          <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-md border border-white/[0.06] bg-[#101010]/80 p-3 text-[#d8d8d8]">
+          <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-md border border-white/[0.06] bg-well/80 p-3 text-ink-2">
             {item.response_text}
           </pre>
         </div>
@@ -306,14 +306,14 @@ const PostProcessingBenchmarkComponent: React.FC = () => {
           <div className="space-y-2">
             {activePrompt ? (
               <>
-                <p className="text-sm text-[#a0a0a0]">
+                <p className="text-sm text-ink-3">
                   {t(
                     "settings.postProcessing.benchmark.systemPrompt.usingActive",
                     "Using your currently selected post-processing prompt:",
                   )}
                 </p>
                 <div className="flex items-center gap-2">
-                  <span className="text-sm text-[#a0a0a0]">
+                  <span className="text-sm text-ink-3">
                     {t(
                       "settings.postProcessing.benchmark.systemPrompt.promptName",
                       "Prompt name:",
@@ -323,8 +323,8 @@ const PostProcessingBenchmarkComponent: React.FC = () => {
                     {activePromptName}
                   </span>
                 </div>
-                <div className="mt-1 rounded-md border border-white/[0.07] bg-[#101010]/60 px-4 py-3">
-                  <pre className="max-h-24 overflow-auto whitespace-pre-wrap text-sm text-[#d8d8d8] leading-relaxed">
+                <div className="mt-1 rounded-md border border-white/[0.07] bg-well/60 px-4 py-3">
+                  <pre className="max-h-24 overflow-auto whitespace-pre-wrap text-sm text-ink-2 leading-relaxed">
                     {activePromptText}
                   </pre>
                 </div>
@@ -473,7 +473,7 @@ const PostProcessingBenchmarkComponent: React.FC = () => {
         grouped={true}
       >
         {log.length === 0 ? (
-          <div className="rounded-md border border-white/[0.06] bg-[#101010]/50 p-3 text-sm text-mid-gray">
+          <div className="rounded-md border border-white/[0.06] bg-well/50 p-3 text-sm text-mid-gray">
             {t(
               "settings.postProcessing.benchmark.log.empty",
               "No benchmark runs yet.",
@@ -481,14 +481,14 @@ const PostProcessingBenchmarkComponent: React.FC = () => {
           </div>
         ) : (
           <div className="space-y-2">
-            <div className="hidden sm:flex items-center justify-between gap-3 px-4 pb-1 text-xs font-medium text-[#a0a0a0]">
+            <div className="hidden sm:flex items-center justify-between gap-3 px-4 pb-1 text-xs font-medium text-ink-3">
               <div className="grid min-w-0 flex-1 gap-1 sm:grid-cols-[1.2fr_1fr_0.8fr_1.1fr_0.8fr_0.7fr] sm:items-center">
                 <Tooltip
                   content={t(
                     "settings.postProcessing.benchmark.columns.model.tooltip",
                     "The LLM model tested in this benchmark run.",
                   )}
-                  className="w-fit border-b border-dotted border-white/25 transition-colors hover:text-[#e8e8e8]"
+                  className="w-fit border-b border-dotted border-white/25 transition-colors hover:text-ink"
                 >
                   {t("settings.postProcessing.benchmark.columns.model.title", "Model")}
                 </Tooltip>
@@ -497,7 +497,7 @@ const PostProcessingBenchmarkComponent: React.FC = () => {
                     "settings.postProcessing.benchmark.columns.provider.tooltip",
                     "The API service that processed the request.",
                   )}
-                  className="w-fit border-b border-dotted border-white/25 transition-colors hover:text-[#e8e8e8]"
+                  className="w-fit border-b border-dotted border-white/25 transition-colors hover:text-ink"
                 >
                   {t("settings.postProcessing.benchmark.columns.provider.title", "Provider")}
                 </Tooltip>
@@ -506,7 +506,7 @@ const PostProcessingBenchmarkComponent: React.FC = () => {
                     "settings.postProcessing.benchmark.columns.totalTime.tooltip",
                     "Total time in milliseconds from sending the request until the complete answer arrived.",
                   )}
-                  className="w-fit border-b border-dotted border-white/25 transition-colors hover:text-[#e8e8e8]"
+                  className="w-fit border-b border-dotted border-white/25 transition-colors hover:text-ink"
                 >
                   {t("settings.postProcessing.benchmark.columns.totalTime.title", "Total time")}
                 </Tooltip>
@@ -515,7 +515,7 @@ const PostProcessingBenchmarkComponent: React.FC = () => {
                     "settings.postProcessing.benchmark.columns.firstToken.tooltip",
                     "Time in milliseconds until the first piece of the streamed answer arrived. Shows why it was not measured when streaming was off or unsupported.",
                   )}
-                  className="w-fit border-b border-dotted border-white/25 transition-colors hover:text-[#e8e8e8]"
+                  className="w-fit border-b border-dotted border-white/25 transition-colors hover:text-ink"
                 >
                   {t("settings.postProcessing.benchmark.columns.firstToken.title", "First token")}
                 </Tooltip>
@@ -524,7 +524,7 @@ const PostProcessingBenchmarkComponent: React.FC = () => {
                     "settings.postProcessing.benchmark.columns.speed.tooltip",
                     "Average output speed in characters per second over the full duration of the request.",
                   )}
-                  className="w-fit border-b border-dotted border-white/25 transition-colors hover:text-[#e8e8e8]"
+                  className="w-fit border-b border-dotted border-white/25 transition-colors hover:text-ink"
                 >
                   {t("settings.postProcessing.benchmark.columns.speed.title", "Speed")}
                 </Tooltip>
@@ -533,7 +533,7 @@ const PostProcessingBenchmarkComponent: React.FC = () => {
                     "settings.postProcessing.benchmark.columns.status.tooltip",
                     "Whether the request succeeded or returned an error. Click a row to inspect the prompt, response, or error.",
                   )}
-                  className="w-fit border-b border-dotted border-white/25 transition-colors hover:text-[#e8e8e8]"
+                  className="w-fit border-b border-dotted border-white/25 transition-colors hover:text-ink"
                 >
                   {t("settings.postProcessing.benchmark.columns.status.title", "Status")}
                 </Tooltip>
@@ -547,29 +547,29 @@ const PostProcessingBenchmarkComponent: React.FC = () => {
               return (
                 <div
                   key={itemKey}
-                  className="overflow-hidden rounded-md border border-white/[0.06] bg-[#101010]/50"
+                  className="overflow-hidden rounded-md border border-white/[0.06] bg-well/50"
                 >
                   <div className="flex w-full items-center gap-1 pr-4 transition-colors hover:bg-white/[0.03]">
                     <button
                       type="button"
                       onClick={() => toggleItem(itemKey)}
-                      className="flex min-w-0 flex-1 items-center justify-between gap-3 py-3 pl-4 text-left focus:outline-none focus:ring-2 focus:ring-[#ff4d8d]/35"
+                      className="flex min-w-0 flex-1 items-center justify-between gap-3 py-3 pl-4 text-left focus:outline-none focus:ring-2 focus:ring-accent/35"
                       aria-expanded={expanded}
                     >
                       <span className="grid min-w-0 flex-1 gap-1 text-xs sm:grid-cols-[1.2fr_1fr_0.8fr_1.1fr_0.8fr_0.7fr] sm:items-center">
-                        <span className="truncate font-semibold text-[#f5f5f5]">
+                        <span className="truncate font-semibold text-ink">
                           {item.model || t("settings.postProcessing.benchmark.result.noModel", "No model")}
                         </span>
-                        <span className="truncate text-[#d8d8d8]">
+                        <span className="truncate text-ink-2">
                           {item.provider_label || item.provider_id || t("settings.postProcessing.benchmark.result.unknownProvider", "Unknown")}
                         </span>
-                        <span className="text-[#d8d8d8]">
+                        <span className="text-ink-2">
                           {formatBenchmarkDuration(item.duration_ms)}
                         </span>
-                        <span className="text-[#d8d8d8]">
+                        <span className="text-ink-2">
                           {formatBenchmarkFirstToken(t, item)}
                         </span>
-                        <span className="text-[#d8d8d8]">
+                        <span className="text-ink-2">
                           {formatBenchmarkRate(t, item.chars_per_second)}
                         </span>
                         <span className={statusClass}>
@@ -577,12 +577,12 @@ const PostProcessingBenchmarkComponent: React.FC = () => {
                             ? t("settings.postProcessing.benchmark.result.success", "Success")
                             : t("settings.postProcessing.benchmark.result.error", "Error")}
                         </span>
-                        <span className="text-[#a0a0a0] sm:col-span-6">
+                        <span className="text-ink-3 sm:col-span-6">
                           {formatBenchmarkTimestamp(item.timestamp_ms)}
                         </span>
                       </span>
                       <ChevronDown
-                        className={`h-4 w-4 shrink-0 text-[#a0a0a0] transition-transform ${
+                        className={`h-4 w-4 shrink-0 text-ink-3 transition-transform ${
                           expanded ? "rotate-180" : "rotate-0"
                         }`}
                         aria-hidden="true"
@@ -591,7 +591,7 @@ const PostProcessingBenchmarkComponent: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => void removeLogItem(index)}
-                      className="shrink-0 rounded p-1 text-[#a0a0a0] transition-colors hover:text-red-400 focus:outline-none focus:ring-2 focus:ring-[#ff4d8d]/35"
+                      className="shrink-0 rounded p-1 text-ink-3 transition-colors hover:text-red-400 focus:outline-none focus:ring-2 focus:ring-accent/35"
                       title={t("settings.postProcessing.benchmark.result.deleteEntry", "Delete entry")}
                       aria-label={t("settings.postProcessing.benchmark.result.deleteEntry", "Delete entry")}
                     >

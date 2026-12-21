@@ -10,6 +10,7 @@ import {
 } from "../../lib/utils/keyboard";
 import { useSettings } from "../../hooks/useSettings";
 import { ShortcutActions } from "../ui/ShortcutActions";
+import { Keycaps } from "../ui/Keycaps";
 import { SettingContainer } from "../ui/SettingContainer";
 import { sessionToast as toast } from "@/lib/sessionToast";
 import { showShortcutSetErrorToast } from "../../lib/utils/shortcutEngineErrorToast";
@@ -281,20 +282,24 @@ export const HandyKeysShortcutInput: React.FC<HandyKeysShortcutInputProps> = ({
             ref={shortcutRef}
             role="status"
             aria-live="polite"
-            className="px-2 py-1 text-sm font-semibold border border-logo-primary bg-logo-primary/30 rounded min-w-[120px] text-center"
+            className="shortcut-field shortcut-field--recording"
           >
             {formatCurrentKeys()}
           </div>
         ) : (
           <button
             type="button"
-            className="px-2 py-1 text-sm font-semibold bg-mid-gray/10 border border-mid-gray/80 hover:bg-logo-primary/10 rounded cursor-pointer hover:border-logo-primary min-w-[120px] text-center"
+            className="shortcut-field"
             onClick={startRecording}
             disabled={disabled}
           >
-            {binding.current_binding
-              ? formatKeyCombination(binding.current_binding, osType)
-              : t("settings.general.shortcut.notSet")}
+            {binding.current_binding ? (
+              <Keycaps
+                combination={formatKeyCombination(binding.current_binding, osType)}
+              />
+            ) : (
+              t("settings.general.shortcut.notSet")
+            )}
           </button>
         )}
         <ShortcutActions

@@ -243,15 +243,15 @@ export const AboutSettings: React.FC = () => {
             className="group cursor-pointer text-left w-full"
           >
             <div className="flex items-center gap-2 mb-2">
-              <span className="text-sm font-semibold text-text group-hover:text-[#ff4d8d] transition-colors">
+              <span className="text-sm font-semibold text-text group-hover:text-accent transition-colors">
                 {t("settings.about.moreProjects.oneClickPrompts.title")}
               </span>
-              <ExternalLink className="w-3.5 h-3.5 text-mid-gray group-hover:text-[#ff4d8d] transition-colors" />
+              <ExternalLink className="w-3.5 h-3.5 text-mid-gray group-hover:text-accent transition-colors" />
             </div>
             <p className="text-xs text-mid-gray mb-3">
               {t("settings.about.moreProjects.oneClickPrompts.description")}
             </p>
-            <div className="inline-block rounded-lg border border-[#3c3c3c] overflow-hidden shadow-lg">
+            <div className="inline-block rounded-lg border border-line overflow-hidden shadow-lg">
               <img
                 src={oneClickPromptsScreenshot}
                 alt="OneClickPrompts"
@@ -270,14 +270,14 @@ export const AboutSettings: React.FC = () => {
             className="group w-full flex items-center justify-between px-4 py-3 cursor-pointer hover:bg-white/[0.02] transition-colors"
           >
             <div className="text-left">
-              <span className="text-sm font-medium text-text group-hover:text-[#ff4d8d] transition-colors">
+              <span className="text-sm font-medium text-text group-hover:text-accent transition-colors">
                 {t("settings.about.moreProjects.console2Ai.title")}
               </span>
               <p className="text-xs text-mid-gray">
                 {t("settings.about.moreProjects.console2Ai.description")}
               </p>
             </div>
-            <ExternalLink className="w-4 h-4 text-mid-gray group-hover:text-[#ff4d8d] transition-colors flex-shrink-0" />
+            <ExternalLink className="w-4 h-4 text-mid-gray group-hover:text-accent transition-colors flex-shrink-0" />
           </button>
 
           <button
@@ -287,14 +287,14 @@ export const AboutSettings: React.FC = () => {
             className="group w-full flex items-center justify-between px-4 py-3 cursor-pointer hover:bg-white/[0.02] transition-colors"
           >
             <div className="text-left">
-              <span className="text-sm font-medium text-text group-hover:text-[#ff4d8d] transition-colors">
+              <span className="text-sm font-medium text-text group-hover:text-accent transition-colors">
                 {t("settings.about.moreProjects.pingPlotter.title")}
               </span>
               <p className="text-xs text-mid-gray">
                 {t("settings.about.moreProjects.pingPlotter.description")}
               </p>
             </div>
-            <ExternalLink className="w-4 h-4 text-mid-gray group-hover:text-[#ff4d8d] transition-colors flex-shrink-0" />
+            <ExternalLink className="w-4 h-4 text-mid-gray group-hover:text-accent transition-colors flex-shrink-0" />
           </button>
 
           <button
@@ -306,14 +306,14 @@ export const AboutSettings: React.FC = () => {
             className="group w-full flex items-center justify-between px-4 py-3 cursor-pointer hover:bg-white/[0.02] transition-colors"
           >
             <div className="text-left">
-              <span className="text-sm font-medium text-text group-hover:text-[#ff4d8d] transition-colors">
+              <span className="text-sm font-medium text-text group-hover:text-accent transition-colors">
                 {t("settings.about.moreProjects.aiForBeginners.title")}
               </span>
               <p className="text-xs text-mid-gray">
                 {t("settings.about.moreProjects.aiForBeginners.description")}
               </p>
             </div>
-            <ExternalLink className="w-4 h-4 text-mid-gray group-hover:text-[#ff4d8d] transition-colors flex-shrink-0" />
+            <ExternalLink className="w-4 h-4 text-mid-gray group-hover:text-accent transition-colors flex-shrink-0" />
           </button>
         </div>
       </SettingsGroup>

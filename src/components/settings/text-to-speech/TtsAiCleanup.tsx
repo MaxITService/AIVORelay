@@ -640,7 +640,7 @@ export const TtsAiCleanup: React.FC<TtsAiCleanupProps> = ({
             <button
               type="button"
               onClick={openPostProcessingApiSettings}
-              className="rounded text-left text-[#d7b9ff] underline decoration-[#d7b9ff]/60 underline-offset-2 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff4d8d]/60"
+              className="rounded text-left text-accent-soft underline decoration-accent-soft/60 underline-offset-2 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
             >
               {t("textToSpeech.aiCleanup.sharedKeyStatusDescription", {
                 defaultValue:
@@ -1115,7 +1115,7 @@ export const TtsAiCleanup: React.FC<TtsAiCleanupProps> = ({
           )}
         >
           {benchmarkLog.length === 0 ? (
-            <p className="text-sm text-[#808080]">
+            <p className="text-sm text-ink-4">
               {t("textToSpeech.aiCleanup.noResults", "No test runs yet.")}
             </p>
           ) : (
@@ -1123,9 +1123,9 @@ export const TtsAiCleanup: React.FC<TtsAiCleanupProps> = ({
               {benchmarkLog.map((result, index) => (
                 <details
                   key={`${result.timestamp_ms}-${index}`}
-                  className="rounded-md border border-white/[0.06] bg-[#101010]/60 px-3 py-2"
+                  className="rounded-md border border-white/[0.06] bg-well/60 px-3 py-2"
                 >
-                  <summary className="cursor-pointer text-sm text-[#d8d8d8]">
+                  <summary className="cursor-pointer text-sm text-ink-2">
                     <span
                       className={
                         result.success ? "text-emerald-300" : "text-red-300"
@@ -1144,7 +1144,7 @@ export const TtsAiCleanup: React.FC<TtsAiCleanupProps> = ({
                   </summary>
                   <div className="mt-3 space-y-2 text-xs">
                     {result.response_text && (
-                      <pre className="max-h-56 overflow-auto whitespace-pre-wrap rounded bg-black/25 p-3 text-[#d8d8d8]">
+                      <pre className="max-h-56 overflow-auto whitespace-pre-wrap rounded bg-black/25 p-3 text-ink-2">
                         {result.response_text}
                       </pre>
                     )}
@@ -1190,7 +1190,7 @@ export const TtsAiCleanup: React.FC<TtsAiCleanupProps> = ({
               aria-hidden="true"
             />
             <div className="min-w-0 flex-1">
-              <span className="mr-2 inline-flex items-center rounded border border-amber-300/40 bg-amber-300/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-200">
+              <span className="mr-2 inline-flex items-center rounded border border-amber-300/40 bg-amber-300/15 px-1.5 py-0.5 text-[11px] font-semibold text-amber-200">
                 {t("textToSpeech.aiCleanup.collapsedWarningBadge", {
                   defaultValue: "Setup incomplete",
                 })}

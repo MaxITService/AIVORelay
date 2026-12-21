@@ -9,6 +9,7 @@ import {
 } from "../../lib/utils/keyboard";
 import { useKeyboardCapture } from "@/hooks/useKeyboardCapture";
 import { ShortcutActions } from "../ui/ShortcutActions";
+import { Keycaps } from "../ui/Keycaps";
 import { SettingContainer } from "../ui/SettingContainer";
 import { useSettings } from "../../hooks/useSettings";
 import { sessionToast as toast } from "@/lib/sessionToast";
@@ -276,20 +277,24 @@ export const GlobalShortcutInput: React.FC<GlobalShortcutInputProps> = ({
             ref={containerRef}
             role="status"
             aria-live="polite"
-            className="px-2 py-1 text-sm font-semibold border border-logo-primary bg-logo-primary/30 rounded min-w-[120px] text-center"
+            className="shortcut-field shortcut-field--recording"
           >
             {displayKeys || t("settings.general.shortcut.pressKeys")}
           </div>
         ) : (
           <button
             type="button"
-            className="px-2 py-1 text-sm font-semibold bg-mid-gray/10 border border-mid-gray/80 hover:bg-logo-primary/10 rounded cursor-pointer hover:border-logo-primary min-w-[120px] text-center"
+            className="shortcut-field"
             onClick={() => startRecording(shortcutId)}
             disabled={disabled}
           >
-            {binding.current_binding
-              ? formatKeyCombination(binding.current_binding, osType)
-              : t("settings.general.shortcut.notSet")}
+            {binding.current_binding ? (
+              <Keycaps
+                combination={formatKeyCombination(binding.current_binding, osType)}
+              />
+            ) : (
+              t("settings.general.shortcut.notSet")
+            )}
           </button>
         )}
         <ShortcutActions

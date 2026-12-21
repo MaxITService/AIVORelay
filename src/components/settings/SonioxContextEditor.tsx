@@ -392,7 +392,7 @@ export const SonioxContextEditor: React.FC<SonioxContextEditorProps> = ({
               rows={6}
               disabled={disabled}
               placeholder={`[\n  { "key": "domain", "value": "Healthcare" },\n  { "key": "topic", "value": "Diabetes consultation" }\n]`}
-              className="mt-2 w-full px-3 py-2 text-sm bg-[#1e1e1e]/80 border border-[#3c3c3c] rounded-md resize-y text-[#e8e8e8] placeholder-[#6b6b6b]"
+              className="mt-2 w-full px-3 py-2 text-sm bg-panel/80 border border-line rounded-md resize-y text-ink placeholder-ink-4"
             />
             <TextFileActions
               value={generalDraft}
@@ -506,7 +506,7 @@ export const SonioxContextEditor: React.FC<SonioxContextEditorProps> = ({
                 "settings.transcriptionProfiles.sonioxContext.textPlaceholder",
                 "Background notes, names, prior context, product details, etc.",
               )}
-              className="mt-2 w-full px-3 py-2 text-sm bg-[#1e1e1e]/80 border border-[#3c3c3c] rounded-md resize-y text-[#e8e8e8] placeholder-[#6b6b6b]"
+              className="mt-2 w-full px-3 py-2 text-sm bg-panel/80 border border-line rounded-md resize-y text-ink placeholder-ink-4"
             />
             <TextFileActions
               value={textDraft}
@@ -592,7 +592,7 @@ export const SonioxContextEditor: React.FC<SonioxContextEditorProps> = ({
               rows={5}
               disabled={disabled}
               placeholder={`Celebrex\nPrilosec\nAcme Cloud Pro`}
-              className="mt-2 w-full px-3 py-2 text-sm bg-[#1e1e1e]/80 border border-[#3c3c3c] rounded-md resize-y text-[#e8e8e8] placeholder-[#6b6b6b]"
+              className="mt-2 w-full px-3 py-2 text-sm bg-panel/80 border border-line rounded-md resize-y text-ink placeholder-ink-4"
             />
             <div className="flex items-start justify-between gap-3">
               <p className="text-xs text-mid-gray">

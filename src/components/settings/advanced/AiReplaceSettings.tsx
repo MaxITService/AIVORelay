@@ -120,7 +120,7 @@ export const AiReplaceSettings: React.FC<AiReplaceSettingsProps> = ({
               <div className="text-sm font-medium text-text">
                 {t("settings.advanced.aiReplace.quickTapThreshold.title")}
               </div>
-              <div className="text-xs text-text-muted">
+              <div className="text-xs text-ink-4">
                 {t("settings.advanced.aiReplace.quickTapThreshold.description")}
               </div>
             </div>

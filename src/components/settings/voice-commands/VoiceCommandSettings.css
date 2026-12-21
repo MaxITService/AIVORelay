@@ -5,12 +5,12 @@
   margin-bottom: 20px;
 }
 .setting-section-header h3 {
-  color: #f5f5f5;
+  color: var(--color-ink);
   font-size: 16px;
   margin-bottom: 6px;
 }
 .setting-description {
-  color: #888;
+  color: var(--color-ink-4);
   font-size: 13px;
   line-height: 1.4;
 }
@@ -37,11 +37,11 @@
   gap: 4px;
 }
 .setting-label > span:first-child {
-  color: #e0e0e0;
+  color: var(--color-ink);
   font-size: 14px;
 }
 .setting-sublabel {
-  color: #666;
+  color: var(--color-ink-4);
   font-size: 12px;
 }
 .threshold-slider {
@@ -79,18 +79,18 @@
   gap: 4px;
 }
 .llm-api-title {
-  color: #e0e0e0;
+  color: var(--color-ink);
   font-size: 13px;
   font-weight: 600;
 }
 .llm-api-sublabel {
-  color: #666;
+  color: var(--color-ink-4);
   font-size: 12px;
 }
 .llm-api-toggle-icon {
   width: 22px;
   text-align: center;
-  color: #888;
+  color: var(--color-ink-4);
   font-size: 16px;
 }
 .llm-api-content {
@@ -143,7 +143,7 @@
 .llm-api-apple-note {
   background: rgba(255,255,255,0.04);
   border: 1px solid rgba(255,255,255,0.12);
-  color: #bbb;
+  color: var(--color-ink-3);
   font-size: 12px;
   padding: 10px 12px;
   border-radius: 8px;
@@ -151,11 +151,11 @@
 .llm-api-apple-title {
   font-weight: 600;
   margin-bottom: 6px;
-  color: #ddd;
+  color: var(--color-ink-2);
 }
 .llm-api-apple-requirements {
   margin-top: 6px;
-  color: #888;
+  color: var(--color-ink-4);
 }
 .llm-api-model-row {
   display: flex;
@@ -179,19 +179,19 @@
   padding-top: 8px;
 }
 .section-divider {
-  border-bottom: 1px solid rgba(138, 43, 226, 0.3);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-accent) 30%, transparent);
   margin-bottom: 8px;
   padding-bottom: 8px;
 }
 .section-divider span {
-  color: #8a2be2;
+  color: var(--color-accent);
   font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
 .execution-defaults-description {
-  color: #888;
+  color: var(--color-ink-4);
   font-size: 12px;
   margin-bottom: 12px;
   line-height: 1.4;
@@ -201,14 +201,14 @@
   border: 1px solid rgba(255,255,255,0.1);
   border-radius: 8px;
   padding: 8px 12px;
-  color: #e0e0e0;
+  color: var(--color-ink);
   font-size: 13px;
   min-width: 200px;
   cursor: pointer;
 }
 .execution-policy-select:focus {
   outline: none;
-  border-color: rgba(138, 43, 226, 0.5);
+  border-color: color-mix(in srgb, var(--color-accent) 50%, transparent);
 }
 .timeout-input-container {
   display: flex;
@@ -221,16 +221,16 @@
   border: 1px solid rgba(255,255,255,0.1);
   border-radius: 8px;
   padding: 8px 12px;
-  color: #e0e0e0;
+  color: var(--color-ink);
   font-size: 13px;
   text-align: center;
 }
 .timeout-input:focus {
   outline: none;
-  border-color: rgba(138, 43, 226, 0.5);
+  border-color: color-mix(in srgb, var(--color-accent) 50%, transparent);
 }
 .timeout-label {
-  color: #888;
+  color: var(--color-ink-4);
   font-size: 13px;
 }
 
@@ -263,18 +263,18 @@
   gap: 4px;
 }
 .fuzzy-matching-title {
-  color: #e0e0e0;
+  color: var(--color-ink);
   font-size: 13px;
   font-weight: 600;
 }
 .fuzzy-matching-sublabel {
-  color: #666;
+  color: var(--color-ink-4);
   font-size: 12px;
 }
 .fuzzy-matching-toggle-icon {
   width: 22px;
   text-align: center;
-  color: #888;
+  color: var(--color-ink-4);
   font-size: 16px;
 }
 .fuzzy-matching-content {
@@ -285,7 +285,7 @@
 }
 .sub-setting {
   padding-left: 20px;
-  border-left: 2px solid rgba(138, 43, 226, 0.3);
+  border-left: 2px solid color-mix(in srgb, var(--color-accent) 30%, transparent);
   margin-left: 10px;
 }
 
@@ -298,7 +298,7 @@
 .execution-toggle {
   background: transparent;
   border: none;
-  color: #888;
+  color: var(--color-ink-4);
   font-size: 13px;
   cursor: pointer;
   padding: 4px 0;
@@ -307,12 +307,12 @@
   gap: 6px;
 }
 .execution-toggle:hover {
-  color: #aaa;
+  color: var(--color-ink-3);
 }
 .execution-options-content {
   margin-top: 12px;
   padding-left: 16px;
-  border-left: 2px solid rgba(138, 43, 226, 0.3);
+  border-left: 2px solid color-mix(in srgb, var(--color-accent) 30%, transparent);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -322,7 +322,7 @@
   justify-content: space-between;
   align-items: center;
   font-size: 12px;
-  color: #aaa;
+  color: var(--color-ink-3);
 }
 .execution-option-row.column {
   flex-direction: column;
@@ -334,14 +334,14 @@
   border: 1px solid rgba(255,255,255,0.1);
   border-radius: 6px;
   padding: 5px 8px;
-  color: #e0e0e0;
+  color: var(--color-ink);
   font-size: 11px;
   min-width: 160px;
   cursor: pointer;
 }
 .execution-policy-select-small:focus {
   outline: none;
-  border-color: rgba(138, 43, 226, 0.5);
+  border-color: color-mix(in srgb, var(--color-accent) 50%, transparent);
 }
 .working-directory-input {
   width: 100%;
@@ -349,15 +349,15 @@
   border: 1px solid rgba(255,255,255,0.1);
   border-radius: 6px;
   padding: 6px 8px;
-  color: #e0e0e0;
+  color: var(--color-ink);
   font-size: 12px;
 }
 .working-directory-input:focus {
   outline: none;
-  border-color: rgba(138, 43, 226, 0.5);
+  border-color: color-mix(in srgb, var(--color-accent) 50%, transparent);
 }
 .working-directory-input::placeholder {
-  color: #666;
+  color: var(--color-ink-4);
   font-style: italic;
 }
 
@@ -374,7 +374,7 @@
   margin-bottom: 12px;
 }
 .log-header h4 {
-  color: #ccc;
+  color: var(--color-ink-2);
   font-size: 14px;
   font-weight: 500;
 }
@@ -387,7 +387,7 @@
   border: 1px solid rgba(255,255,255,0.1);
   border-radius: 6px;
   padding: 6px 12px;
-  color: #999;
+  color: var(--color-ink-3);
   font-size: 12px;
   cursor: pointer;
   transition: all 0.2s;
@@ -409,7 +409,7 @@
   padding: 8px;
 }
 .log-empty {
-  color: #666;
+  color: var(--color-ink-4);
   font-size: 13px;
   text-align: center;
   padding: 24px;
@@ -432,7 +432,7 @@
   margin-bottom: 6px;
 }
 .log-time {
-  color: #888;
+  color: var(--color-ink-4);
   font-size: 11px;
   font-family: monospace;
 }
@@ -481,7 +481,7 @@
   word-break: break-all;
 }
 .log-spoken {
-  color: #888;
+  color: var(--color-ink-4);
   font-size: 11px;
   font-style: italic;
   margin-top: 4px;
@@ -491,7 +491,7 @@
   padding: 8px;
   background: rgba(0,0,0,0.3);
   border-radius: 4px;
-  color: #ccc;
+  color: var(--color-ink-2);
   font-family: 'Consolas', monospace;
   font-size: 11px;
   white-space: pre-wrap;
@@ -510,13 +510,13 @@
   margin-bottom: 16px;
 }
 .list-header h4 {
-  color: #ccc;
+  color: var(--color-ink-2);
   font-size: 14px;
   font-weight: 500;
 }
 .btn-add {
-  background: #9b5de5;
-  color: white;
+  background: var(--color-accent-fill);
+  color: var(--color-on-fill);
   border: none;
   padding: 8px 16px;
   border-radius: 8px;
@@ -535,11 +535,11 @@
   text-align: center;
 }
 .empty-state p {
-  color: #888;
+  color: var(--color-ink-4);
   font-size: 14px;
 }
 .empty-state .hint {
-  color: #666;
+  color: var(--color-ink-4);
   font-size: 12px;
   margin-top: 8px;
 }
@@ -554,8 +554,8 @@
   opacity: 0.5;
 }
 .voice-command-card.editing {
-  background: rgba(138, 43, 226, 0.08);
-  border-color: rgba(138, 43, 226, 0.3);
+  background: color-mix(in srgb, var(--color-accent) 8%, transparent);
+  border-color: color-mix(in srgb, var(--color-accent) 30%, transparent);
 }
 .voice-command-header {
   display: flex;
@@ -564,7 +564,7 @@
   margin-bottom: 8px;
 }
 .voice-command-name {
-  color: #f5f5f5;
+  color: var(--color-ink);
   font-weight: 600;
   font-size: 14px;
 }
@@ -574,7 +574,7 @@
   gap: 8px;
 }
 .voice-command-phrase {
-  color: #888;
+  color: var(--color-ink-4);
   font-size: 13px;
   font-style: italic;
   margin-bottom: 6px;
@@ -593,7 +593,7 @@
 }
 .voice-command-field label {
   display: block;
-  color: #aaa;
+  color: var(--color-ink-3);
   font-size: 12px;
   margin-bottom: 6px;
 }
@@ -603,7 +603,7 @@
   border: 1px solid rgba(255,255,255,0.1);
   border-radius: 8px;
   padding: 10px 12px;
-  color: #f5f5f5;
+  color: var(--color-ink);
   font-size: 13px;
 }
 .voice-command-field input.mono {
@@ -628,7 +628,7 @@
 }
 .btn-cancel {
   background: rgba(255,255,255,0.08);
-  color: #999;
+  color: var(--color-ink-3);
 }
 .btn-save {
   background: #4caf50;
@@ -678,7 +678,7 @@
   width: 14px;
 }
 .toggle-switch input:checked + .slider {
-  background: #8a2be2;
+  background: var(--color-accent-fill);
 }
 .toggle-switch input:checked + .slider:before {
   transform: translateX(20px);
@@ -703,7 +703,7 @@
   border-radius: 8px;
   padding: 12px;
   padding-right: 40px;
-  color: #e0e0e0;
+  color: var(--color-ink);
   font-size: 12px;
   font-family: 'Consolas', 'Monaco', monospace;
   line-height: 1.5;
@@ -711,7 +711,7 @@
 }
 .system-prompt-textarea:focus {
   outline: none;
-  border-color: rgba(138, 43, 226, 0.5);
+  border-color: color-mix(in srgb, var(--color-accent) 50%, transparent);
 }
 .btn-reset-prompt {
   position: absolute;
@@ -721,13 +721,13 @@
   border: none;
   border-radius: 6px;
   padding: 6px 10px;
-  color: #888;
+  color: var(--color-ink-4);
   font-size: 16px;
   cursor: pointer;
   transition: all 0.2s;
 }
 .btn-reset-prompt:hover {
-  background: rgba(138, 43, 226, 0.3);
+  background: color-mix(in srgb, var(--color-accent) 30%, transparent);
   color: #fff;
 }
 
@@ -738,7 +738,7 @@
   padding-top: 24px;
 }
 .mock-description {
-  color: #888;
+  color: var(--color-ink-4);
   font-size: 13px;
   margin-bottom: 16px;
   line-height: 1.4;
@@ -753,20 +753,20 @@
   border: 1px solid rgba(255,255,255,0.1);
   border-radius: 8px;
   padding: 10px 14px;
-  color: #f5f5f5;
+  color: var(--color-ink);
   font-size: 14px;
 }
 .mock-input:focus {
   outline: none;
-  border-color: rgba(138, 43, 226, 0.5);
+  border-color: color-mix(in srgb, var(--color-accent) 50%, transparent);
 }
 .mock-input::placeholder {
-  color: #666;
+  color: var(--color-ink-4);
   font-style: italic;
 }
 .btn-mock-test {
-  background: #9b5de5;
-  color: white;
+  background: var(--color-accent-fill);
+  color: var(--color-on-fill);
   border: none;
   padding: 10px 20px;
   border-radius: 8px;
@@ -778,7 +778,7 @@
 }
 .btn-mock-test:hover:not(:disabled) {
   transform: scale(1.02);
-  box-shadow: 0 4px 12px rgba(155, 93, 229, 0.3);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--color-accent) 30%, transparent);
 }
 .btn-mock-test:disabled {
   opacity: 0.6;

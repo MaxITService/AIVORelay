@@ -65,12 +65,12 @@ export const GeneralSettings: React.FC = () => {
         </SettingsGroup>
       </div>
 
-      <div className="flex flex-col gap-3 rounded-lg border border-[#ff4d8d]/25 bg-[#1a1a1a] p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-lg border border-accent/25 bg-panel p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-[#f5f5f5]">
+          <p className="text-sm font-semibold text-ink">
             {t("settings.generalHelp.title")}
           </p>
-          <p className="mt-1 text-xs leading-relaxed text-[#b8b8b8]">
+          <p className="mt-1 text-xs leading-relaxed text-ink-3">
             {t("settings.generalHelp.description")}
           </p>
         </div>

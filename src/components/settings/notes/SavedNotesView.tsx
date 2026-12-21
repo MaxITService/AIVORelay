@@ -173,10 +173,10 @@ export const SavedNotesView: React.FC<SavedNotesViewProps> = ({
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold text-[#f5f5f5]">
+          <h2 className="text-lg font-semibold text-ink">
             {t("notes.library.title")}
           </h2>
-          <p className="text-xs text-[#a0a0a0] mt-1">
+          <p className="text-xs text-ink-3 mt-1">
             {t("notes.library.subtitle")}
           </p>
         </div>
@@ -220,7 +220,7 @@ export const SavedNotesView: React.FC<SavedNotesViewProps> = ({
 
       {groups.length === 0 ? (
         <SettingsGroup>
-          <div className="p-6 text-center text-sm text-[#a0a0a0]">
+          <div className="p-6 text-center text-sm text-ink-3">
             {t("notes.library.empty")}
           </div>
         </SettingsGroup>
@@ -230,10 +230,10 @@ export const SavedNotesView: React.FC<SavedNotesViewProps> = ({
             <SettingsGroup key={group.noteId}>
               <div className="p-4 space-y-3">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-[#f5f5f5] break-words">
+                  <h3 className="text-sm font-semibold text-ink break-words">
                     {group.title}
                   </h3>
-                  <span className="text-xs text-[#888888] shrink-0">
+                  <span className="text-xs text-ink-4 shrink-0">
                     {formatDateTime(
                       String(Math.floor(group.createdAtMs / 1000)),
                       i18n.language,
@@ -250,7 +250,7 @@ export const SavedNotesView: React.FC<SavedNotesViewProps> = ({
                         className="py-3 first:pt-1 last:pb-0 space-y-2"
                       >
                         <div className="flex flex-wrap items-center gap-2 text-xs">
-                          <span className="inline-flex items-center gap-1.5 font-semibold text-[#ff6ea3]">
+                          <span className="inline-flex items-center gap-1.5 font-semibold text-accent-soft">
                             {copy.is_internal ? (
                               storageEncrypted ? (
                                 <Lock className="w-3.5 h-3.5" />
@@ -265,14 +265,14 @@ export const SavedNotesView: React.FC<SavedNotesViewProps> = ({
                               : t("notes.library.locationOnDisk")}
                           </span>
                           {!copy.is_internal && (
-                            <span className="px-1.5 py-0.5 rounded bg-white/[0.06] text-[11px] uppercase text-[#c4c4c4]">
+                            <span className="px-1.5 py-0.5 rounded bg-white/[0.06] text-[11px] uppercase text-ink-2">
                               .{copy.format}
                             </span>
                           )}
                         </div>
 
                         {!copy.is_internal && copy.file_path && (
-                          <p className="text-xs text-[#b8b8b8] break-all font-mono">
+                          <p className="text-xs text-ink-3 break-all font-mono">
                             {copy.file_path}
                           </p>
                         )}
@@ -369,24 +369,24 @@ export const SavedNotesView: React.FC<SavedNotesViewProps> = ({
           <div
             role="dialog"
             aria-modal="true"
-            className="relative z-10 w-full max-w-2xl max-h-[80vh] flex flex-col rounded-xl border border-white/15 bg-[#18181b] shadow-2xl"
+            className="relative z-10 w-full max-w-2xl max-h-[80vh] flex flex-col rounded-xl border border-white/15 bg-panel shadow-2xl"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-white/10">
-              <h3 className="text-base font-semibold text-[#f5f5f5] truncate">
+              <h3 className="text-base font-semibold text-ink truncate">
                 {previewState.title || t("notes.library.previewTitle")}
               </h3>
               <button
                 type="button"
                 onClick={() => setPreviewState(null)}
                 aria-label={t("notes.actions.close")}
-                className="p-1 rounded-md text-[#a0a0a0] hover:text-white hover:bg-white/10"
+                className="p-1 rounded-md text-ink-3 hover:text-white hover:bg-white/10"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <div className="p-5 overflow-y-auto flex-1">
-              <pre className="whitespace-pre-wrap break-words font-sans text-sm leading-relaxed text-[#e5e5e5] select-text">
+              <pre className="whitespace-pre-wrap break-words font-sans text-sm leading-relaxed text-ink select-text">
                 {previewState.text}
               </pre>
             </div>
@@ -423,13 +423,13 @@ export const SavedNotesView: React.FC<SavedNotesViewProps> = ({
           <div
             role="dialog"
             aria-modal="true"
-            className="relative z-10 w-full max-w-md rounded-xl border border-white/15 bg-[#18181b] p-6 shadow-2xl space-y-4"
+            className="relative z-10 w-full max-w-md rounded-xl border border-white/15 bg-panel p-6 shadow-2xl space-y-4"
             onClick={(event) => event.stopPropagation()}
           >
-            <h3 className="text-base font-semibold text-[#f5f5f5]">
+            <h3 className="text-base font-semibold text-ink">
               {t("notes.library.exportModal.title")}
             </h3>
-            <p className="text-xs leading-relaxed text-[#b8b8b8]">
+            <p className="text-xs leading-relaxed text-ink-3">
               {t("notes.library.exportModal.description")}
             </p>
             <div className="space-y-2">
@@ -438,8 +438,8 @@ export const SavedNotesView: React.FC<SavedNotesViewProps> = ({
                   key={fmt}
                   className={`flex items-center gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${
                     exportFormat === fmt
-                      ? "border-[#ff4d8d]/70 bg-[#ff4d8d]/10 text-[#f5f5f5]"
-                      : "border-white/10 bg-white/[0.02] text-[#c4c4c4] hover:border-white/20"
+                      ? "border-accent/70 bg-accent/10 text-ink"
+                      : "border-white/10 bg-white/[0.02] text-ink-2 hover:border-white/20"
                   }`}
                 >
                   <input
@@ -447,7 +447,7 @@ export const SavedNotesView: React.FC<SavedNotesViewProps> = ({
                     name="note-export-format"
                     checked={exportFormat === fmt}
                     onChange={() => setExportFormat(fmt)}
-                    className="accent-[#ff4d8d]"
+                    className="accent-accent"
                   />
                   <span className="text-sm font-medium">
                     {fmt === "md"
@@ -494,7 +494,7 @@ export const SavedNotesView: React.FC<SavedNotesViewProps> = ({
         message={
           deleteMeta ? (
             <span className="space-y-2 block">
-              <span className="block font-mono text-xs text-[#f5f5f5] break-all">
+              <span className="block font-mono text-xs text-ink break-all">
                 {deleteMeta.targetLabel}
               </span>
               <span className="block">

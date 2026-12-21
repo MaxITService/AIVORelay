@@ -48,11 +48,11 @@ const ModelCard: React.FC<ModelCardProps> = ({
   const grades = modelLanguageGrades(model, modelLanguages);
 
   const baseButtonClasses =
-    "flex justify-between items-center rounded-xl p-4 px-5 text-start transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-[#ff4d8d]/30 active:scale-[0.98] cursor-pointer group";
+    "flex justify-between items-center rounded-xl p-4 px-5 text-start transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-accent/30 active:scale-[0.98] cursor-pointer group";
 
   const variantClasses = isFeatured
-    ? "glass-panel border border-[#ff4d8d]/30 hover:border-[#ff4d8d]/50 hover:shadow-[0_8px_32px_rgba(255,77,141,0.2)] hover:-translate-y-0.5 disabled:hover:border-[#ff4d8d]/30 disabled:hover:shadow-none disabled:hover:translate-y-0"
-    : "glass-panel-subtle hover:border-[#3d3d3d] hover:shadow-[0_8px_24px_rgba(0,0,0,0.5)] hover:-translate-y-0.5 disabled:hover:border-[#282828] disabled:hover:shadow-none disabled:hover:translate-y-0";
+    ? "glass-panel border border-accent/30 hover:border-accent/50 hover:shadow-[0_8px_32px_color-mix(in_srgb,var(--color-accent)_20%,transparent)] hover:-translate-y-0.5 disabled:hover:border-accent/30 disabled:hover:shadow-none disabled:hover:translate-y-0"
+    : "glass-panel-subtle hover:border-line hover:shadow-[0_8px_24px_rgba(0,0,0,0.5)] hover:-translate-y-0.5 disabled:hover:border-line-faint disabled:hover:shadow-none disabled:hover:translate-y-0";
 
   return (
   <>
@@ -68,12 +68,12 @@ const ModelCard: React.FC<ModelCardProps> = ({
         <div className="flex items-center gap-3">
           <ModelReleaseDate
             modelId={model.id}
-            className="text-[10px] text-[#6b6b6b]"
+            className="text-[10px] text-ink-4"
           />
-          <h3 className="text-lg font-semibold text-[#f5f5f5] group-hover:text-[#ff4d8d] transition-colors">
+          <h3 className="text-lg font-semibold text-ink group-hover:text-accent transition-colors">
             {displayName}
             {quantLabel && (
-              <span className="ms-1.5 text-[10px] font-normal text-[#6b6b6b]">
+              <span className="ms-1.5 text-[10px] font-normal text-ink-4">
                 ({quantLabel})
               </span>
             )}
@@ -94,18 +94,18 @@ const ModelCard: React.FC<ModelCardProps> = ({
             <Badge variant="secondary">{t("modelSelector.custom")}</Badge>
           )}
         </div>
-        <p className="text-[#a0a0a0] text-sm leading-relaxed mt-1">
+        <p className="text-ink-3 text-sm leading-relaxed mt-1">
           {displayDescription}
         </p>
         {modelLanguages.length > 0 && model.supported_languages.length > 0 && (
-          <p className="text-xs text-[#a0a0a0] mt-1">
+          <p className="text-xs text-ink-3 mt-1">
             {missingLanguages.length
               ? t("onboarding.modelLanguages.missing", { defaultValue: "Not listed for: {{languages}}", languages: missingLanguages.join(", ") })
               : t("onboarding.modelLanguages.covered", "Lists all chosen languages")}
           </p>
         )}
         {grades.length > 0 && (
-          <div className="mt-2 text-xs text-[#a0a0a0]">
+          <div className="mt-2 text-xs text-ink-3">
             <span>{t("onboarding.modelLanguages.benchmarks", "Language benchmark grades")}: </span>
             {grades.map((grade, index) => (
               <span key={grade.language} className="inline-block me-2">
@@ -121,23 +121,23 @@ const ModelCard: React.FC<ModelCardProps> = ({
       {(model.accuracy_score > 0 || model.speed_score > 0) && (
         <div className="space-y-2">
           <div className="flex items-center gap-2">
-            <p className="text-xs text-[#6b6b6b] w-24 text-end">
+            <p className="text-xs text-ink-4 w-24 text-end">
               {t("onboarding.modelCard.accuracy")}
             </p>
-            <div className="w-20 h-1.5 bg-[#2b2b2b] rounded-full overflow-hidden">
+            <div className="w-20 h-1.5 bg-raised rounded-full overflow-hidden">
               <div
-                className="h-full bg-gradient-to-r from-[#ff4d8d] to-[#9b5de5] rounded-full transition-all duration-300"
+                className="h-full bg-accent rounded-full transition-all duration-300"
                 style={{ width: `${model.accuracy_score * 100}%` }}
               />
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <p className="text-xs text-[#6b6b6b] w-24 text-end">
+            <p className="text-xs text-ink-4 w-24 text-end">
               {t("onboarding.modelCard.speed")}
             </p>
-            <div className="w-20 h-1.5 bg-[#2b2b2b] rounded-full overflow-hidden">
+            <div className="w-20 h-1.5 bg-raised rounded-full overflow-hidden">
               <div
-                className="h-full bg-gradient-to-r from-[#ff4d8d] to-[#9b5de5] rounded-full transition-all duration-300"
+                className="h-full bg-accent rounded-full transition-all duration-300"
                 style={{ width: `${model.speed_score * 100}%` }}
               />
             </div>
@@ -154,14 +154,14 @@ const DownloadSize = ({ sizeMb }: { sizeMb: number }) => {
   const { t } = useTranslation();
 
   return (
-    <div className="flex items-center gap-1.5 text-xs text-[#6b6b6b] tabular-nums">
+    <div className="flex items-center gap-1.5 text-xs text-ink-4 tabular-nums">
       <Download
         aria-hidden="true"
-        className="h-3.5 w-3.5 text-[#4a4a4a]"
+        className="h-3.5 w-3.5 text-ink-5"
         strokeWidth={1.75}
       />
       <span className="sr-only">{t("modelSelector.downloadSize")}</span>
-      <span className="font-medium text-[#a0a0a0]">
+      <span className="font-medium text-ink-3">
         {formatModelSize(sizeMb)}
       </span>
     </div>

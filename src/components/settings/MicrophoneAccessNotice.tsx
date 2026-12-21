@@ -28,10 +28,10 @@ export const MicrophoneAccessNoticeView: React.FC<ReturnType<typeof useWindowsMi
           <MicOff className="h-4 w-4 text-amber-200" aria-hidden="true" />
         </div>
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-[#f5f5f5]">
+          <p className="text-sm font-semibold text-ink">
             {t("settings.microphoneAccess.title")}
           </p>
-          <p className="mt-1 text-xs leading-relaxed text-[#b8b8b8]">
+          <p className="mt-1 text-xs leading-relaxed text-ink-3">
             {t("settings.microphoneAccess.description")}
           </p>
           {openError && (
@@ -43,13 +43,13 @@ export const MicrophoneAccessNoticeView: React.FC<ReturnType<typeof useWindowsMi
       </div>
       <div className="flex flex-col items-center gap-2">
         {permissionState === "waiting" && (
-          <div className="flex items-center gap-2 text-xs text-[#a0a0a0]">
+          <div className="flex items-center gap-2 text-xs text-ink-3">
             <Loader2 className="h-4 w-4 shrink-0 animate-spin text-amber-200" />
             {t("onboarding.permissions.waiting")}
           </div>
         )}
         <button
-          className="shrink-0 rounded-lg bg-[#ff4d8d] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#ff3377]"
+          className="shrink-0 rounded-lg bg-accent-fill px-4 py-2 text-sm font-semibold text-on-fill transition-colors hover:bg-accent-fill-hover"
           onClick={() => void openSettings()}
           type="button"
         >

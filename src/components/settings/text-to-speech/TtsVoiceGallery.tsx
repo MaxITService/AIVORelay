@@ -161,10 +161,10 @@ export const TtsVoiceGallery: React.FC<TtsVoiceGalleryProps> = ({
           {providerGroups.map((group) => (
             <section key={group.provider} aria-label={group.provider}>
               <div className="mb-3 flex items-center gap-3">
-                <h3 className="text-xs font-bold uppercase tracking-[0.14em] text-[#d7b9ff]">
+                <h3 className="text-xs font-bold text-accent-soft">
                   {group.provider}
                 </h3>
-                <span className="text-[11px] text-[#777]">
+                <span className="text-[11px] text-ink-4">
                   {t("textToSpeech.voiceGallery.voiceCount", {
                     count: group.entries.length,
                   })}
@@ -219,14 +219,14 @@ export const TtsVoiceGallery: React.FC<TtsVoiceGalleryProps> = ({
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <h4 className="truncate text-base font-semibold text-[#f5f5f5]">
+                          <h4 className="truncate text-base font-semibold text-ink">
                             {entry.voiceName}
                           </h4>
-                          <p className="mt-0.5 text-xs text-[#b99bdc]">
+                          <p className="mt-0.5 text-xs text-accent-soft">
                             {entry.modelFamily} · {entry.providerLabel}
                           </p>
                         </div>
-                        <span className="shrink-0 rounded-full border border-violet-300/20 bg-violet-300/10 px-2 py-1 text-[10px] font-medium uppercase tracking-wider text-violet-100">
+                        <span className="shrink-0 rounded-full border border-violet-300/20 bg-violet-300/10 px-2 py-1 text-[11px] font-medium text-violet-100">
                           {entry.language || "EN"}
                         </span>
                       </div>
@@ -238,15 +238,15 @@ export const TtsVoiceGallery: React.FC<TtsVoiceGalleryProps> = ({
                         />
                       </div>
 
-                      <p className="mt-2.5 text-xs italic leading-relaxed text-[#999]">
+                      <p className="mt-2.5 text-xs italic leading-relaxed text-ink-3">
                         “{entry.transcript}”
                       </p>
 
                       <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[11px] leading-relaxed">
                         {settings.map(([label, value]) => (
                           <React.Fragment key={`${label}-${value}`}>
-                            <dt className="text-[#747474]">{label}</dt>
-                            <dd className="break-all text-right font-mono text-[#bdbdbd]">
+                            <dt className="text-ink-4">{label}</dt>
+                            <dd className="break-all text-right font-mono text-ink-3">
                               {value}
                             </dd>
                           </React.Fragment>

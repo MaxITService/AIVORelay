@@ -187,7 +187,7 @@ export const PortableStorageSettings: React.FC = () => {
             )}
             {status.active_mode === "portable" && <PlaintextKeyStorageSettings />}
             <details className="group rounded-lg border border-mid-gray/20 bg-mid-gray/5 overflow-hidden">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-xs font-medium text-[#d7b9ff] outline-none transition-colors hover:bg-mid-gray/10 hover:text-[#eadcff] focus-visible:ring-2 focus-visible:ring-[#ff4d8d]/40 [&::-webkit-details-marker]:hidden">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-xs font-medium text-accent-soft outline-none transition-colors hover:bg-mid-gray/10 hover:text-accent-soft focus-visible:ring-2 focus-visible:ring-accent/40 [&::-webkit-details-marker]:hidden">
                 <span className="flex min-w-0 items-center gap-2">
                   <BookOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>{t("settings.advanced.portableStorage.help.summary")}</span>

@@ -32,7 +32,7 @@ export function BenchmarkClipReferenceEditor({
 
   if (draft === null) {
     return (
-      <div className="space-y-2 rounded-lg border border-[#9b5de5]/40 bg-[#9b5de5]/10 p-3">
+      <div className="space-y-2 rounded-lg border border-accent/40 bg-accent/10 p-3">
         <Button
           type="button"
           variant={clip.referenceText ? "secondary" : "primary"}
@@ -44,7 +44,7 @@ export function BenchmarkClipReferenceEditor({
           <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
           {t(clip.referenceText ? "benchmark.reference.edit" : "benchmark.reference.add")}
         </Button>
-        <p id={`${inputId}-overview`} className="text-sm text-[#ded7e7]">
+        <p id={`${inputId}-overview`} className="text-sm text-ink">
           {t("benchmark.reference.overview")}
         </p>
       </div>
@@ -77,7 +77,7 @@ export function BenchmarkClipReferenceEditor({
         onChange={(e) => onDraftChange(e.target.value)}
         aria-describedby={`${inputId}-hint`}
       />
-      <p id={`${inputId}-hint`} className="text-xs text-[#9a9a9a]">
+      <p id={`${inputId}-hint`} className="text-xs text-ink-3">
         {t("benchmark.reference.hint")}
       </p>
       <div className="flex gap-2">
@@ -108,7 +108,7 @@ const edits = ["substitutions", "omissions", "additions"] as const;
 function ComparisonText({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="space-y-1 min-w-0">
-      <h4 className="text-xs font-medium text-[#b8b8b8]">{label}</h4>
+      <h4 className="text-xs font-medium text-ink-3">{label}</h4>
       <p
         dir="auto"
         className="max-h-60 overflow-auto rounded-lg bg-black/25 p-2.5 text-sm whitespace-pre-wrap wrap-anywhere select-text"
@@ -184,7 +184,7 @@ export function BenchmarkTranscriptComparison({
               ))}
             </div>
           ) : (
-            <p className="text-xs text-[#b8b8b8]">{t("benchmark.reference.tooLong")}</p>
+            <p className="text-xs text-ink-3">{t("benchmark.reference.tooLong")}</p>
           )}
           <div className="grid gap-2 sm:grid-cols-2">
             <ComparisonText label={t("benchmark.reference.title")}>

@@ -3698,7 +3698,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                             setRealtimeAgentPromptDraft(event.target.value)
                           }
                           placeholder={uiText("uiText.Add_names_vocabulary_formatting_rules_8a881db")}
-                          className="min-h-[120px] w-full resize-y border-blue-400/20 bg-[#151515] text-sm"
+                          className="min-h-[120px] w-full resize-y border-blue-400/20 bg-well text-sm"
                         />
                         <TextFileActions
                           className="mt-2"
@@ -3729,7 +3729,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                           <Textarea
                             value={realtimeAgentInstructionPreview}
                             readOnly
-                            className="mt-2 min-h-[150px] w-full resize-y border-blue-400/20 bg-[#101010] text-xs font-mono text-text/80"
+                            className="mt-2 min-h-[150px] w-full resize-y border-blue-400/20 bg-well text-xs font-mono text-text/80"
                           />
                         </details>
                       </div>
@@ -3760,7 +3760,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                   ) : (
                     <>
                       <div className="mb-3 rounded-lg border border-red-500/50 bg-red-500/15 p-3 text-red-100">
-                        <p className="font-semibold uppercase tracking-wide">
+                        <p className="font-semibold">
                           {uiText("uiText.Important_output_language_warning_42a2205")}
                         </p>
                         <p className="mt-1">

@@ -1,0 +1,117 @@
+.keycaps {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+/* Kept for screen readers and copied text; the caps already read as a chord. */
+.keycaps__plus {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.keycap {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 9px 2px;
+  border-radius: 6px;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--color-ink);
+  background: var(--color-lifted);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.1),
+    inset 0 -3px 0 rgb(0 0 0 / 0.32);
+}
+
+/* The field that shows a shortcut and starts recording a new one. */
+.shortcut-field {
+  min-width: 120px;
+  min-height: 38px;
+  padding: 4px 6px;
+  border: 1px solid var(--color-line);
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: center;
+  color: var(--color-ink-3);
+  background: var(--color-well);
+  cursor: pointer;
+  transition: border-color 160ms ease;
+}
+
+.shortcut-field:hover:not(:disabled) {
+  border-color: var(--color-accent);
+}
+
+.shortcut-field:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.shortcut-field:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.shortcut-field--recording {
+  display: grid;
+  place-items: center;
+  color: var(--color-ink);
+  border-color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 22%, var(--color-well));
+  cursor: default;
+}
+
+/* A shortcut row inside a card that already has its own padding. */
+.flush-shortcut .shortcut-settings-anchor > div {
+  padding: 0;
+}
+
+/* The one shortcut that matters most, on the Speech page. */
+.main-shortcut {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 10px 16px;
+}
+
+/* The card already names it. */
+.main-shortcut .shortcut-settings-anchor > div > :first-child {
+  display: none;
+}
+
+.main-shortcut .shortcut-field {
+  min-height: 60px;
+  padding: 6px 10px;
+  border-radius: 14px;
+  font-size: 15px;
+}
+
+.main-shortcut .keycap {
+  min-width: 46px;
+  height: 46px;
+  padding: 0 14px 4px;
+  border-radius: 9px;
+  font-size: 19px;
+  color: var(--color-slab-ink);
+  background: var(--color-slab);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.28),
+    inset 0 -4px 0 rgb(0 0 0 / 0.28);
+}
+
+@media (min-width: 768px) {
+  .main-shortcut {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}

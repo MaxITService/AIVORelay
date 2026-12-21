@@ -64,8 +64,8 @@ const statusAppearance: Record<
   BatchFileStatus,
   { icon: React.ComponentType<{ className?: string }>; className: string }
 > = {
-  queued: { icon: CircleDashed, className: "text-[#b6b6b6]" },
-  processing: { icon: Loader2, className: "text-[#d7b9ff]" },
+  queued: { icon: CircleDashed, className: "text-ink-3" },
+  processing: { icon: Loader2, className: "text-accent-soft" },
   completed: { icon: CheckCircle2, className: "text-green-300" },
   skipped: { icon: SkipForward, className: "text-amber-300" },
   failed: { icon: XCircle, className: "text-red-300" },
@@ -577,7 +577,7 @@ export const TtsBatchConversion: React.FC<TtsBatchConversionProps> = ({
           </Button>
         </ActionTooltip>
         {scanResult && !addMode && (
-          <span className="text-xs text-[#a0a0a0]">
+          <span className="text-xs text-ink-3">
             {t("textToSpeech.batch.scanCount", {
               eligible: scanResult.eligibleCount,
               total: scanResult.files.length,
@@ -589,10 +589,10 @@ export const TtsBatchConversion: React.FC<TtsBatchConversionProps> = ({
       {activeScan && (
         <div className="space-y-3 border-t border-white/[0.05] px-6 py-4">
           <div className="flex items-center justify-between gap-3">
-            <h4 className="text-sm font-medium text-[#e8e8e8]">
+            <h4 className="text-sm font-medium text-ink">
               {t("textToSpeech.batch.previewTitle")}
             </h4>
-            <span className="rounded-full bg-white/[0.06] px-2.5 py-1 text-[11px] text-[#b8b8b8]">
+            <span className="rounded-full bg-white/[0.06] px-2.5 py-1 text-[11px] text-ink-3">
               {shownFormat.toUpperCase()}
               {shownFormat === "mp3"
                 ? ` · ${shownMp3Bitrate} kb/s`
@@ -602,7 +602,7 @@ export const TtsBatchConversion: React.FC<TtsBatchConversionProps> = ({
             </span>
           </div>
           {rows.length === 0 ? (
-            <p className="text-sm text-[#8f8f8f]">
+            <p className="text-sm text-ink-4">
               {t("textToSpeech.batch.noFiles")}
             </p>
           ) : (
@@ -616,14 +616,14 @@ export const TtsBatchConversion: React.FC<TtsBatchConversionProps> = ({
                     className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 border-b border-white/[0.05] px-3 py-2.5 last:border-b-0"
                   >
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2 text-xs text-[#e2e2e2]">
-                        <FileText className="h-3.5 w-3.5 shrink-0 text-[#9b5de5]" />
+                      <div className="flex items-center gap-2 text-xs text-ink">
+                        <FileText className="h-3.5 w-3.5 shrink-0 text-accent" />
                         <span className="truncate" title={row.inputPath}>
                           {row.relativePath}
                         </span>
                       </div>
                       <div
-                        className="mt-1 truncate pl-5 text-[11px] text-[#727272]"
+                        className="mt-1 truncate pl-5 text-[11px] text-ink-4"
                         title={row.outputPath}
                       >
                         → {row.outputPath}
@@ -666,13 +666,13 @@ export const TtsBatchConversion: React.FC<TtsBatchConversionProps> = ({
       {waitingFiles.length > 0 && (
         <div className="space-y-3 border-t border-white/[0.05] px-6 py-4">
           <div className="flex items-center justify-between gap-3">
-            <h4 className="text-sm font-medium text-[#e8e8e8]">
+            <h4 className="text-sm font-medium text-ink">
               {t("textToSpeech.batch.queueTitle", {
                 count: waitingFiles.length,
               })}
             </h4>
           </div>
-          <p className="text-xs text-[#8f8f8f]">
+          <p className="text-xs text-ink-4">
             {batchBusy
               ? t("textToSpeech.batch.queueRunningHint")
               : t("textToSpeech.batch.queueIdleHint")}
@@ -684,20 +684,20 @@ export const TtsBatchConversion: React.FC<TtsBatchConversionProps> = ({
                 className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 border-b border-white/[0.05] px-3 py-2.5 last:border-b-0"
               >
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2 text-xs text-[#e2e2e2]">
-                    <FileText className="h-3.5 w-3.5 shrink-0 text-[#9b5de5]" />
+                  <div className="flex items-center gap-2 text-xs text-ink">
+                    <FileText className="h-3.5 w-3.5 shrink-0 text-accent" />
                     <span className="truncate" title={file.inputPath}>
                       {file.relativePath}
                     </span>
                   </div>
                   <div
-                    className="mt-1 truncate pl-5 text-[11px] text-[#727272]"
+                    className="mt-1 truncate pl-5 text-[11px] text-ink-4"
                     title={file.outputPath}
                   >
                     → {file.outputPath}
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5 self-start text-[11px] text-[#b6b6b6]">
+                <div className="flex items-center gap-1.5 self-start text-[11px] text-ink-3">
                   <CircleDashed className="h-3.5 w-3.5" />
                   {t("textToSpeech.batch.status.queued")}
                 </div>
@@ -724,7 +724,7 @@ export const TtsBatchConversion: React.FC<TtsBatchConversionProps> = ({
       {queueNotice && (
         <p
           role="status"
-          className="border-t border-white/[0.05] px-6 py-3 text-xs text-[#b8b8b8]"
+          className="border-t border-white/[0.05] px-6 py-3 text-xs text-ink-3"
         >
           {queueNotice}
         </p>
@@ -732,7 +732,7 @@ export const TtsBatchConversion: React.FC<TtsBatchConversionProps> = ({
 
       {(batchBusy || progress) && total > 0 && (
         <div className="space-y-2 border-t border-white/[0.05] px-6 py-4">
-          <div className="flex items-center justify-between text-xs text-[#b8b8b8]">
+          <div className="flex items-center justify-between text-xs text-ink-3">
             <span>
               {normalProgressMessage ?? t("textToSpeech.batch.ready")} ·{" "}
               {finished} / {total}
@@ -740,7 +740,7 @@ export const TtsBatchConversion: React.FC<TtsBatchConversionProps> = ({
             <span>{progressPercent}%</span>
           </div>
           {batchBusy && (
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#8f8f8f]">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-4">
               <span className="min-w-0 truncate" title={currentFile?.inputPath}>
                 {currentFile
                   ? t("textToSpeech.batch.currentFile", {
@@ -760,9 +760,9 @@ export const TtsBatchConversion: React.FC<TtsBatchConversionProps> = ({
               </span>
             </div>
           )}
-          <div className="h-2 overflow-hidden rounded-full bg-[#252525]">
+          <div className="h-2 overflow-hidden rounded-full bg-raised">
             <div
-              className="h-full rounded-full bg-[#9b5de5] transition-[width]"
+              className="h-full rounded-full bg-accent-fill transition-[width]"
               style={{ width: `${progressPercent}%` }}
             />
           </div>
@@ -850,7 +850,7 @@ export const TtsBatchConversion: React.FC<TtsBatchConversionProps> = ({
           aria-live="polite"
           className="border-t border-white/[0.05] px-6 py-4"
         >
-          <div className="flex items-center gap-2 text-sm font-medium text-[#e8e8e8]">
+          <div className="flex items-center gap-2 text-sm font-medium text-ink">
             {summary.cancelled ? (
               <AlertCircle className="h-4 w-4 text-amber-300" />
             ) : (
@@ -881,7 +881,7 @@ export const TtsBatchConversion: React.FC<TtsBatchConversionProps> = ({
                 <div className={`text-lg font-semibold ${className}`}>
                   {value}
                 </div>
-                <div className="mt-1 text-[11px] text-[#8f8f8f]">{label}</div>
+                <div className="mt-1 text-[11px] text-ink-4">{label}</div>
               </div>
             ))}
           </div>

@@ -16,15 +16,15 @@ const RenderCrashFallback: React.FC<{ section?: string; error: unknown }> = ({
   const card = (
     <div
       role="alert"
-      className="w-full max-w-xl rounded-lg border border-[#ff4757]/40 bg-[#1a1a1a] p-5 space-y-3 text-[#f5f5f5]"
+      className="w-full max-w-xl rounded-lg border border-[#ff4757]/40 bg-panel p-5 space-y-3 text-ink"
     >
       <h2 className="text-base font-semibold">
         {t(section ? "errors.renderCrash.sectionTitle" : "errors.renderCrash.appTitle")}
       </h2>
-      <p className="text-sm text-[#b8b8b8]">
+      <p className="text-sm text-ink-3">
         {t(section ? "errors.renderCrash.sectionDescription" : "errors.renderCrash.appDescription")}
       </p>
-      <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded bg-[#121212] p-3 text-xs text-[#ff6b7a]">
+      <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded bg-well p-3 text-xs text-[#ff6b7a]">
         {describeError(error)}
       </pre>
       <div className="flex flex-wrap gap-2">
@@ -48,7 +48,7 @@ const RenderCrashFallback: React.FC<{ section?: string; error: unknown }> = ({
   );
   if (section) return card;
   return (
-    <div className="h-screen flex items-center justify-center bg-[#121212] p-6">
+    <div className="h-screen flex items-center justify-center bg-well p-6">
       {card}
     </div>
   );

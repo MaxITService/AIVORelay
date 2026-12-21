@@ -566,7 +566,7 @@ function PresetCard({
             ) : (
               <FileText size={17} className="shrink-0 text-[#84b8ff]" />
             )}
-            <h3 className="truncate text-sm font-semibold text-[#f2f2f2]">
+            <h3 className="truncate text-sm font-semibold text-ink">
               {draft.name.trim() || preset.name}
             </h3>
             {!draft.enabled ? (
@@ -622,7 +622,7 @@ function PresetCard({
               </span>
             )}
           </div>
-          <p className="mt-1 truncate text-xs text-[#969696]">
+          <p className="mt-1 truncate text-xs text-ink-3">
             {t(WRITE_MODE_LABEL_KEYS[draft.write_mode])}
           </p>
         </div>
@@ -1756,13 +1756,7 @@ export default function SendSelectedTextSettings() {
     <main className="sst-page">
       <header className="sst-page-header">
         <div className="sst-page-title">
-          <Send size={22} />
-          <div className="min-w-0">
-            <h1 id="settings-selected-text-presets" tabIndex={-1}>{t("sendSelectedText.title")}</h1>
-            <p>
-              {t("sendSelectedText.description")}
-            </p>
-          </div>
+          <h2 id="settings-selected-text-presets" tabIndex={-1}>{t("sendSelectedText.title")}</h2>
         </div>
         <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
           {tab === "presets" && (

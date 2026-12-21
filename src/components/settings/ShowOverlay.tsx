@@ -356,11 +356,11 @@ export const ShowOverlay: React.FC<ShowOverlayProps> = React.memo(
             {hasSavedCustomPosition && selectedPosition === "custom" && (
               <fieldset
                 disabled={!recordingOverlayEnabled}
-                className={`rounded-md border border-[#343434] bg-[#181818]/70 p-3 ${
+                className={`rounded-md border border-line bg-panel/70 p-3 ${
                   recordingOverlayEnabled ? "" : "opacity-40"
                 }`}
               >
-                <div className="mb-2 text-xs font-medium text-[#e5e5e5]">
+                <div className="mb-2 text-xs font-medium text-ink">
                   {t(
                     "settings.advanced.overlay.customPosition.title",
                     "Custom Position",
@@ -427,7 +427,7 @@ export const ShowOverlay: React.FC<ShowOverlayProps> = React.memo(
                     <button
                       type="button"
                       onClick={() => setIsEditingCustomPosition(true)}
-                      className="rounded-md border border-[#3c3c3c] bg-[#202020] px-3 py-1.5 text-xs font-medium text-[#e5e5e5] transition-colors hover:bg-[#2a2a2a]"
+                      className="rounded-md border border-line bg-raised px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-raised"
                     >
                       {t(
                         "settings.advanced.overlay.customPosition.edit",
@@ -440,7 +440,7 @@ export const ShowOverlay: React.FC<ShowOverlayProps> = React.memo(
                         type="button"
                         onClick={() => void applyCustomPosition()}
                         disabled={isApplyingCustomPosition}
-                        className="rounded-md border border-[#8040b8] bg-[#63308e] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#7439a6] disabled:cursor-not-allowed disabled:opacity-50"
+                        className="rounded-md border border-accent-dim bg-accent-dim px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-accent-dim disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {t(
                           "settings.advanced.overlay.customPosition.apply",
@@ -451,7 +451,7 @@ export const ShowOverlay: React.FC<ShowOverlayProps> = React.memo(
                         type="button"
                         onClick={cancelCustomPositionEdit}
                         disabled={isApplyingCustomPosition}
-                        className="rounded-md border border-[#3c3c3c] bg-[#202020] px-3 py-1.5 text-xs font-medium text-[#e5e5e5] transition-colors hover:bg-[#2a2a2a] disabled:cursor-not-allowed disabled:opacity-50"
+                        className="rounded-md border border-line bg-raised px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-raised disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {t(
                           "settings.advanced.overlay.customPosition.cancel",
@@ -647,7 +647,7 @@ export const ShowOverlay: React.FC<ShowOverlayProps> = React.memo(
                 !hasValidInput ||
                 !hasPendingErrorOverlayAutoHideChange
               }
-              className="px-3 py-1.5 bg-[#2b2b2b] hover:bg-[#3c3c3c] border border-[#3c3c3c] rounded-lg text-xs text-gray-200 font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              className="px-3 py-1.5 bg-raised hover:bg-lifted border border-line rounded-lg text-xs text-gray-200 font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {t("settings.advanced.overlay.errorDuration.apply", "Apply")}
             </button>
@@ -671,7 +671,7 @@ export const ShowOverlay: React.FC<ShowOverlayProps> = React.memo(
             <select
               value={selectedErrorCategory}
               onChange={(event) => setSelectedErrorCategory(event.target.value)}
-              className="px-2 py-1.5 bg-[#2b2b2b] border border-[#3c3c3c] rounded-lg text-xs text-gray-200 font-medium transition-colors appearance-none cursor-pointer"
+              className="px-2 py-1.5 bg-raised border border-line rounded-lg text-xs text-gray-200 font-medium transition-colors appearance-none cursor-pointer"
             >
               {ERROR_OVERLAY_CATEGORIES.map((category) => (
                 <option key={category.value} value={category.value}>
@@ -686,7 +686,7 @@ export const ShowOverlay: React.FC<ShowOverlayProps> = React.memo(
                   category: selectedErrorCategory,
                 });
               }}
-              className="px-3 py-1.5 bg-[#2b2b2b] hover:bg-[#3c3c3c] border border-[#3c3c3c] rounded-lg text-xs text-gray-200 font-medium transition-colors"
+              className="px-3 py-1.5 bg-raised hover:bg-lifted border border-line rounded-lg text-xs text-gray-200 font-medium transition-colors"
             >
               {t(
                 "settings.userInterface.recordingOverlay.errorPreview.button",
