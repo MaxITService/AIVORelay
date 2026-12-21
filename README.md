@@ -4,7 +4,7 @@
 ![large_logo](Promo/large_logo.jpg)
 AI Voice Relay
 
-![AivoRelay Main Window](Promo/Main_window.png)
+![AivoRelay in dark mode showing the active transcription profile, keyboard shortcuts and overlay controls](Promo/Main_window.png)
 
 > 🎙️ AI-powered voice-to-text with smart integrations for Windows  
 > A fork of [cjpais/Handy](https://github.com/cjpais/Handy) with additional features
@@ -45,9 +45,9 @@ Profiles let you create different transcription configurations and switch betwee
 
 #### Profile Settings
 
-![Profile Settings](Promo/profiles.png)
+![Transcription Profiles in light mode showing shortcut, language and translation settings](Promo/profiles.png)
 
-Enable **Different applications to use different profiles** under your profiles list
+Expand **I want to have a different profile for different applications** below the profile list
 to attach automatic application rules (such as `code.exe`, `title:Microsoft Teams`,
 or `path:*\Microsoft Office\*`) to each custom profile. When disabled, this feature
 runs with zero background overhead (lazy loading). When enabled, you can also display
