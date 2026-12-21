@@ -6057,11 +6057,28 @@
   },
   "interfaceTheme": {
     "title": "Interface Theme",
-    "description": "Choose how the AivoRelay window looks. Multicolor gives each group of sections its own color.",
+    "description": "Choose how the AivoRelay window looks. Multicolor gives each group of sections its own color. Workspace adds a page header, zoom, and light and dark modes.",
     "options": {
       "classic": "Classic",
-      "multicolor": "Multicolor"
+      "multicolor": "Multicolor",
+      "workspace": "Workspace"
     }
+  },
+  "appearance": {
+    "title": "Appearance",
+    "description": "System follows the light or dark mode of your operating system.",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System"
+  },
+  "workspace": {
+    "cycle": "Cycle profiles",
+    "back": "Back",
+    "forward": "Forward",
+    "out": "Zoom out (Ctrl −)",
+    "in": "Zoom in (Ctrl +)",
+    "reset": "Reset zoom (Ctrl 0)",
+    "active": "Active profile"
   },
   "appLanguage": {
     "title": "Application Language",

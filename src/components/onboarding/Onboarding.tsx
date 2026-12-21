@@ -15,6 +15,8 @@ import {
 } from "@/lib/modelDownloadActivation";
 import ModelCard from "./ModelCard";
 import HandyTextLogo from "../icons/HandyTextLogo";
+import { useIsWorkspace } from "@/lib/uiTheme";
+import { WorkspaceBar } from "../workspace/WorkspaceBar";
 import { RemoteSttWizard } from "./RemoteSttWizard";
 import AccessibilityOnboarding from "./AccessibilityOnboarding";
 import MacPermissionsOnboarding from "./MacPermissionsOnboarding";
@@ -105,6 +107,7 @@ const Onboarding: React.FC<OnboardingProps> = ({
   const shortcutMode = getShortcutGuideMode(settings);
   const isWindows = type() === "windows";
   const isMacOS = type() === "macos";
+  const isWorkspace = useIsWorkspace();
   const [savedProgress] = useState(() => showFullCatalog ? null : readOnboardingProgress());
   const needsPermissions = (startWithPermissionStep && isWindows) || isMacOS;
   const initialProgress = resolveOnboardingProgress(savedProgress, needsPermissions);
@@ -439,14 +442,14 @@ const Onboarding: React.FC<OnboardingProps> = ({
   };
 
   return (
-    <div className="h-screen w-full flex flex-col inset-0 bg-gradient-to-br multi:bg-(--ground) from-[#121212] via-[#161616] to-[#0f0f0f] multi:bg-none">
+    <div className="relay-setup h-screen w-full flex flex-col inset-0 bg-gradient-to-br multi:bg-(--ground) from-[#121212] via-[#161616] to-[#0f0f0f] multi:bg-none">
       {/* Kept outside the scrolling area so the exit stays reachable on every step */}
-      <div className="flex w-full shrink-0 justify-center px-8 pt-8">
+      <div className={`flex w-full shrink-0 px-8 pt-8 ${isWorkspace ? "setup-bar flex-wrap items-center justify-between gap-3" : "justify-center"}`}>
         <button
           type="button"
           onClick={() => void handleSkipWizard()}
           disabled={isSkipping || selectingLocal || showRemoteWizard}
-          className="group relative inline-flex items-center gap-2 overflow-hidden rounded-full multi:rounded-lg border border-fuchsia-300/40 multi:border-(--line) bg-gradient-to-r multi:bg-(--raised) from-[#ff4d8d] via-[#b14cff] to-[#6d5dfc] px-6 multi:px-5 py-3 multi:py-2.5 text-sm font-semibold multi:font-medium text-white multi:text-(--ink) shadow-[0_0_30px_rgba(177,76,255,0.35)] transition-all multi:transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 hover:-translate-y-0.5 hover:shadow-[0_0_38px_rgba(255,77,141,0.5)] focus-visible:ring-[#ff8fba] disabled:cursor-wait disabled:opacity-60 multi:focus-visible:ring-(--accent)/60 focus-visible:ring-offset-2 focus-visible:ring-offset-[#121212] multi:hover:border-(--line-strong) multi:hover:bg-(--lifted) multi:bg-none multi:shadow-none multi:hover:translate-y-0 multi:hover:shadow-none"
+          className="setup-skip group relative inline-flex items-center gap-2 overflow-hidden rounded-full multi:rounded-lg border border-fuchsia-300/40 multi:border-(--line) bg-gradient-to-r multi:bg-(--raised) from-[#ff4d8d] via-[#b14cff] to-[#6d5dfc] px-6 multi:px-5 py-3 multi:py-2.5 text-sm font-semibold multi:font-medium text-white multi:text-(--ink) shadow-[0_0_30px_rgba(177,76,255,0.35)] transition-all multi:transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 hover:-translate-y-0.5 hover:shadow-[0_0_38px_rgba(255,77,141,0.5)] focus-visible:ring-[#ff8fba] disabled:cursor-wait disabled:opacity-60 multi:focus-visible:ring-(--accent)/60 focus-visible:ring-offset-2 focus-visible:ring-offset-[#121212] multi:hover:border-(--line-strong) multi:hover:bg-(--lifted) multi:bg-none multi:shadow-none multi:hover:translate-y-0 multi:hover:shadow-none"
         >
           <span className="absolute inset-0 translate-x-[-120%] bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-700 group-hover:translate-x-[120%] multi:hidden" />
           <Sparkles className="relative h-4 w-4 multi:text-(--accent)" aria-hidden="true" />
@@ -461,6 +464,7 @@ const Onboarding: React.FC<OnboardingProps> = ({
             aria-hidden="true"
           />
         </button>
+        {isWorkspace && <WorkspaceBar />}
       </div>
 
       <div className="flex-1 min-h-0 flex flex-col gap-6 overflow-y-auto p-8 pt-6">

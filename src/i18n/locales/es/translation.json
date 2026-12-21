@@ -712,11 +712,28 @@
   },
   "interfaceTheme": {
     "title": "Tema de la interfaz",
-    "description": "Elige el aspecto de la ventana de AivoRelay. Multicolor da a cada grupo de secciones su propio color.",
+    "description": "Elige el aspecto de la ventana de AivoRelay. Multicolor da a cada grupo de secciones su propio color. Espacio de trabajo añade una cabecera de página, zoom y modos claro y oscuro.",
     "options": {
       "classic": "Clásico",
-      "multicolor": "Multicolor"
+      "multicolor": "Multicolor",
+      "workspace": "Espacio de trabajo"
     }
+  },
+  "appearance": {
+    "title": "Apariencia",
+    "description": "Sistema sigue el modo claro u oscuro de tu sistema operativo.",
+    "light": "Claro",
+    "dark": "Oscuro",
+    "system": "Sistema"
+  },
+  "workspace": {
+    "cycle": "Cambiar de perfil",
+    "back": "Atrás",
+    "forward": "Adelante",
+    "out": "Alejar (Ctrl −)",
+    "in": "Acercar (Ctrl +)",
+    "reset": "Restablecer zoom (Ctrl 0)",
+    "active": "Perfil activo"
   },
   "appLanguage": {
     "title": "Idioma de la aplicación",

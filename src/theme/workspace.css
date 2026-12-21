@@ -1,0 +1,1122 @@
+/* ============================================
+   Workspace theme
+
+   Active only under <html data-theme="workspace"> (src/lib/uiTheme.ts), with
+   <html data-appearance="light|dark">. Based on the settings workspace by
+   code-by-fh (pull request 26).
+
+   It fills in the same short tokens as multicolor.css, so components need no
+   rules of their own. The `relay-*` classes and src/components/workspace/ hold
+   the layout that only this theme has.
+   ============================================ */
+
+:root[data-theme="workspace"] {
+  color-scheme: dark;
+
+  --accent: #ffab58;
+  --accent-soft: #ffbd7d;
+  --accent-fill: #c4520d;
+  --accent-fill-hover: #d45f17;
+  --accent-dim: #50351f;
+  --on-fill: #ffffff;
+  --button-fill: linear-gradient(#ffad52, #ff8426);
+  --button-ink: #211307;
+
+  --well: #101011;
+  --ground: #0b0b0c;
+  --panel: #171718;
+  --raised: #202022;
+  --lifted: #29292b;
+
+  --line-faint: #ffffff21;
+  --line: #363638;
+  --line-strong: #ffffff44;
+
+  --ink: #faf9f7;
+  --ink-2: #dddcda;
+  --ink-3: #c6c5c3;
+  --ink-4: #a9a9ae;
+  --ink-5: #6d6d72;
+
+  --range-fill: var(--accent);
+  --range-track: var(--lifted);
+  --drop-line: var(--line-strong);
+  --drop-hover: color-mix(in srgb, var(--accent) 6%, transparent);
+  --hover-tint: #50351f91;
+  --hover-line: #ffab58;
+  --card: linear-gradient(135deg, #ffffff08, transparent 48%), var(--panel);
+  --card-shadow: inset 0 1px #ffffff09, 0 12px 30px #00000024;
+  --selection: linear-gradient(110deg, #ff902333, #ffffff0e 84%);
+
+  /* Named colours of the default theme (@theme in App.css) */
+  --color-text: var(--ink);
+  --color-text-secondary: var(--ink-3);
+  --color-text-muted: var(--ink-4);
+  --color-mid-gray: var(--ink-4);
+  --color-background: var(--ground);
+  --color-background-secondary: var(--panel);
+  --color-background-tertiary: var(--raised);
+  --color-background-elevated: var(--lifted);
+  --color-background-ui: var(--accent-fill);
+  --color-border: var(--line);
+  --color-border-subtle: var(--line-faint);
+  --color-border-accent: var(--line-strong);
+  --color-accent-primary: var(--accent);
+  --color-accent-secondary: var(--accent);
+  --color-logo-primary: var(--accent);
+  --color-logo-stroke: var(--accent-soft);
+
+  /* The purple and pink utilities always meant "accent" here */
+  --color-purple-100: var(--accent-soft);
+  --color-purple-200: var(--accent-soft);
+  --color-purple-300: var(--accent-soft);
+  --color-purple-400: var(--accent);
+  --color-purple-500: var(--accent);
+  --color-purple-600: var(--accent-fill);
+  --color-purple-700: var(--accent-fill);
+  --color-violet-100: var(--accent-soft);
+  --color-violet-200: var(--accent-soft);
+  --color-violet-300: var(--accent-soft);
+  --color-violet-400: var(--accent);
+  --color-violet-500: var(--accent);
+  --color-pink-300: var(--accent-soft);
+  --color-pink-400: var(--accent);
+  --color-pink-500: var(--accent);
+  --color-fuchsia-300: var(--accent-soft);
+
+  accent-color: var(--accent);
+}
+
+:root[data-theme="workspace"][data-appearance="light"] {
+  color-scheme: light;
+
+  --accent: #b33142;
+  --accent-soft: #993046;
+  --accent-fill: #b33142;
+  --accent-fill-hover: #993046;
+  --accent-dim: #ffe1dc;
+  --button-fill: #141623;
+  --button-ink: #ffffff;
+
+  --well: #f5f3f1;
+  --ground: #efedea;
+  --panel: #ffffff;
+  --raised: #f5f3f1;
+  --lifted: #e4e0dc;
+
+  --line-faint: #d1cdca8c;
+  --line: #d1cdca;
+  --line-strong: #b9b3af;
+
+  --ink: #141623;
+  --ink-2: #2d2d38;
+  --ink-3: #45434c;
+  --ink-4: #5b5862;
+  --ink-5: #8c898b;
+
+  --hover-tint: #ffffff;
+  --hover-line: #ec877b;
+  --card: linear-gradient(125deg, #ffffffed, #fffafade);
+  --card-shadow: inset 0 1px #ffffff, 0 8px 26px #30212b10, 0 2px 6px #30212b0a;
+  --control-shadow: 0 1px 2px #30212b14;
+
+  --color-success: #087355;
+  --color-warning: #894c0d;
+  --color-error: #ac2547;
+  --scrollbar-thumb: #8c898b80;
+  --scrollbar-thumb-hover: #8c898bc0;
+
+  /* Translucent white lifted a surface and black sank it. On a light ground
+     both have to darken, or borders, dividers and fields disappear. */
+  --color-white: var(--ink);
+  --color-black: #8c898b;
+  --tint-rgb: 20, 22, 35;
+  --shade-rgb: 140, 137, 139;
+  --tone-success: #00573e;
+  --tone-warning: #733900;
+  --tone-danger: #ac2547;
+  --tone-info: #165786;
+
+  /* Pale status shades were picked for text on black. */
+  --color-red-100: var(--tone-danger);
+  --color-red-200: var(--tone-danger);
+  --color-red-300: var(--tone-danger);
+  --color-red-400: var(--tone-danger);
+  --color-red-500: var(--tone-danger);
+  --color-rose-100: var(--tone-danger);
+  --color-rose-200: var(--tone-danger);
+  --color-rose-300: var(--tone-danger);
+  --color-rose-400: var(--tone-danger);
+  --color-rose-500: var(--tone-danger);
+  --color-amber-50: var(--tone-warning);
+  --color-amber-100: var(--tone-warning);
+  --color-amber-200: var(--tone-warning);
+  --color-amber-300: var(--tone-warning);
+  --color-amber-400: var(--tone-warning);
+  --color-amber-500: #894c0d;
+  --color-yellow-100: var(--tone-warning);
+  --color-yellow-200: var(--tone-warning);
+  --color-yellow-300: var(--tone-warning);
+  --color-yellow-400: var(--tone-warning);
+  --color-yellow-500: #894c0d;
+  --color-orange-100: var(--tone-warning);
+  --color-orange-200: var(--tone-warning);
+  --color-orange-300: var(--tone-warning);
+  --color-orange-400: var(--tone-warning);
+  --color-orange-500: #894c0d;
+  --color-green-100: var(--tone-success);
+  --color-green-200: var(--tone-success);
+  --color-green-300: var(--tone-success);
+  --color-green-400: var(--tone-success);
+  --color-green-500: #087355;
+  --color-emerald-50: var(--tone-success);
+  --color-emerald-100: var(--tone-success);
+  --color-emerald-200: var(--tone-success);
+  --color-emerald-300: var(--tone-success);
+  --color-emerald-400: var(--tone-success);
+  --color-emerald-500: #087355;
+  --color-teal-200: var(--tone-success);
+  --color-teal-300: var(--tone-success);
+  --color-teal-400: var(--tone-success);
+  --color-sky-100: var(--tone-info);
+  --color-sky-200: var(--tone-info);
+  --color-sky-300: var(--tone-info);
+  --color-sky-400: var(--tone-info);
+  --color-sky-500: var(--tone-info);
+  --color-blue-100: var(--tone-info);
+  --color-blue-200: var(--tone-info);
+  --color-blue-300: var(--tone-info);
+  --color-blue-400: var(--tone-info);
+  --color-blue-500: var(--tone-info);
+  --color-cyan-200: var(--tone-info);
+  --color-cyan-300: var(--tone-info);
+  --color-cyan-400: var(--tone-info);
+  --color-gray-200: var(--ink-2);
+  --color-gray-300: var(--ink-3);
+  --color-gray-400: var(--ink-4);
+}
+
+/* --------------------------------------------
+   Shared surfaces and controls. Imported before the default rules in App.css,
+   so the root selector is what makes these win.
+   -------------------------------------------- */
+:root[data-theme="workspace"] {
+  .glass-panel,
+  .glass-panel-subtle,
+  .glass-panel-interactive {
+    background: var(--card);
+    border: 1px solid var(--line-faint);
+    border-radius: 1.28rem;
+    backdrop-filter: revert-layer;
+    -webkit-backdrop-filter: revert-layer;
+    box-shadow: var(--card-shadow);
+  }
+
+  .glass-panel-interactive:hover {
+    background: var(--hover-tint);
+    border-color: var(--hover-line);
+    box-shadow: var(--card-shadow);
+    transform: revert-layer;
+  }
+
+  .settings-card__spotlight {
+    background: radial-gradient(
+      300px circle at var(--card-spotlight-x, 50%) var(--card-spotlight-y, 50%),
+      color-mix(in srgb, var(--accent) 44%, transparent),
+      transparent
+    );
+  }
+
+  .model-filter-panel-active {
+    background: linear-gradient(180deg, rgba(16, 185, 129, 0.12), var(--panel));
+    border-color: rgba(52, 211, 153, 0.65);
+  }
+
+  .settings-card h3 {
+    font-size: 1rem;
+    font-weight: 560;
+  }
+
+  .auto-run-seconds-input {
+    background: var(--well);
+  }
+
+  .aivo-toggle {
+    --aivo-toggle-accent: #ff882b;
+    --aivo-toggle-off: #48484b;
+  }
+
+  .aivo-btn {
+    border-radius: 0.72rem;
+  }
+
+  .aivo-btn[data-variant="primary"] {
+    color: var(--button-ink);
+    background: var(--button-fill);
+    box-shadow: inset 0 1px #ffffff45, 0 4px 12px #00000029;
+  }
+
+  .aivo-btn[data-variant="primary"]:hover:enabled {
+    filter: brightness(1.13);
+  }
+
+  .aivo-btn[data-variant="secondary"] {
+    background: var(--raised);
+    box-shadow: none;
+  }
+
+  .aivo-btn[data-variant="secondary"]:hover:enabled {
+    background: var(--lifted);
+  }
+
+  .shortcut-field {
+    padding: 0.48rem 0.9rem;
+    color: var(--ink);
+    background: linear-gradient(#ffffff24, #ff9e4319), var(--lifted);
+    border-color: var(--line-strong);
+    border-radius: 0.65rem;
+    box-shadow: inset 0 1px #ffffff22, 0 2px 0 #00000077;
+    overflow-wrap: anywhere;
+  }
+
+  button.shortcut-field:hover:enabled {
+    background: var(--accent-dim);
+    border-color: var(--hover-line);
+  }
+
+  .shortcut-field--recording {
+    background: color-mix(in srgb, var(--accent) 24%, var(--panel));
+    border-color: var(--accent);
+  }
+
+  .theme-picker {
+    display: inline-flex;
+    flex-wrap: wrap;
+    max-width: 100%;
+    gap: 3px;
+    padding: 4px;
+    background: var(--well);
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+  }
+
+  .theme-picker button {
+    display: inline-flex;
+    flex: 1;
+    justify-content: center;
+    align-items: center;
+    gap: 0.52rem;
+    padding: 0.5rem 0.95rem;
+    border-radius: 0.75rem;
+    cursor: pointer;
+    font-weight: 550;
+    color: var(--ink-3);
+  }
+
+  .theme-picker button:hover {
+    color: var(--ink);
+  }
+
+  .theme-picker button[aria-pressed="true"] {
+    color: var(--ink);
+    background: var(--lifted);
+    box-shadow: inset 0 1px #ffffff42, 0 3px 8px #00000033;
+  }
+
+  :is(.relay-shell, .relay-setup) :is(button, summary, a):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  /* The sidebar scrolls under a slim bar, so section names keep their width. */
+  .sidebar-nav-scroll::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .sidebar-nav-scroll::-webkit-scrollbar-thumb {
+    border-width: 0 0 0 2px;
+  }
+}
+
+/* --------------------------------------------
+   Page
+   -------------------------------------------- */
+:root[data-theme="workspace"] {
+  .relay-main {
+    background: var(--ground);
+  }
+
+  .relay-content,
+  .workspace-bar {
+    width: min(100%, 71rem);
+    margin-inline: auto;
+    padding-inline: clamp(14px, 3vw, 44px);
+  }
+
+  .relay-content {
+    max-width: none;
+    padding-block: 0.6rem 3rem;
+  }
+
+  .relay-content > [id^="settings-section-"] > .max-w-3xl {
+    max-width: none;
+  }
+
+  .workspace-bar,
+  .workspace-bar > div,
+  .workspace-bar button {
+    display: flex;
+    align-items: center;
+  }
+
+  .workspace-bar {
+    flex: none;
+    gap: 1.1rem;
+    padding-block: 1.2rem 0.9rem;
+    color: var(--ink);
+  }
+
+  .workspace-bar h1 {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 1.68rem;
+    line-height: 1.25;
+    font-weight: 650;
+    letter-spacing: -0.04em;
+  }
+
+  .workspace-history,
+  .workspace-zoom {
+    flex: none;
+    border: 1px solid var(--line-faint);
+    border-radius: 999px;
+    background: var(--panel);
+  }
+
+  .workspace-zoom {
+    margin-inline-start: auto;
+    padding: 3px;
+  }
+
+  .workspace-bar button {
+    justify-content: center;
+    min-width: 2rem;
+    height: 2rem;
+    border-radius: 999px;
+    font-size: 0.87rem;
+    font-variant-numeric: tabular-nums;
+    font-weight: 550;
+    cursor: pointer;
+  }
+
+  .workspace-zoom .workspace-zoom__value {
+    min-width: 3.45rem;
+  }
+
+  .workspace-zoom svg {
+    width: 15px;
+  }
+
+  .workspace-history svg {
+    width: 19px;
+  }
+
+  .workspace-bar button:hover:enabled {
+    background: color-mix(in srgb, var(--ink) 13%, transparent);
+  }
+
+  .workspace-bar button:disabled {
+    opacity: 0.36;
+    cursor: default;
+  }
+
+  .relay-help {
+    margin-top: 0;
+    padding: 0;
+    background: none;
+    border: none;
+    box-shadow: none;
+  }
+
+  .relay-section-title {
+    color: var(--ink);
+    font-size: 1.25rem;
+    font-weight: 620;
+    line-height: 1.35;
+    text-transform: none;
+    letter-spacing: -0.025em;
+  }
+
+  .relay-footer {
+    background: var(--ground);
+    border-color: var(--line-faint);
+  }
+
+  .relay-footer > div,
+  .relay-footer > div > div {
+    flex-wrap: wrap;
+    row-gap: 0.35rem;
+  }
+}
+
+/* --------------------------------------------
+   Sidebar. Dark in both appearances, so it carries its own text colours.
+   -------------------------------------------- */
+:root[data-theme="workspace"] {
+  .relay-sidebar {
+    flex: none;
+    width: 16rem;
+    padding: 0 0.85rem 0.7rem;
+    color: #fafafa;
+    background: #101011;
+    border-right: 0;
+    border-inline-end: 1px solid #ffffff21;
+    box-shadow: none;
+    z-index: 3;
+  }
+
+  .relay-brand {
+    flex: none;
+    width: 100%;
+    padding: 0.9rem 0.25rem;
+    user-select: none;
+    --color-orange-400: #ffab58;
+    --color-orange-300: #ffbd7d;
+  }
+
+  .relay-brand img {
+    border-radius: 0.85rem;
+    filter: none;
+  }
+
+  .relay-brand__mark {
+    display: none;
+    width: 2.85rem;
+    height: auto;
+    margin-inline: auto;
+  }
+
+  .relay-search {
+    flex: none;
+    width: 100%;
+    margin-bottom: 1rem;
+  }
+
+  .relay-search > div {
+    margin-bottom: 0;
+  }
+
+  .relay-search div:has(> #global-settings-search) {
+    min-height: 2.55rem;
+    border-radius: 999px;
+    background: var(--raised);
+    border: 1px solid var(--line);
+  }
+
+  .relay-search div:has(> #global-settings-search):focus-within {
+    border-color: #ff9c36;
+    box-shadow: 0 0 0 3px #ff9c3638;
+  }
+
+  .relay-search #global-settings-search {
+    color: var(--ink);
+    outline: none;
+  }
+
+  .relay-search #global-settings-search-results {
+    max-height: min(27rem, 55vh);
+    background: var(--panel);
+    color: var(--ink);
+    border-color: var(--line-strong);
+    border-radius: 1rem;
+  }
+
+  .relay-sidebar .adobe-sidebar-item {
+    min-height: 2.6rem;
+    padding: 0.5rem 0.8rem;
+    border-radius: 0.85rem;
+    transition:
+      background-color 140ms,
+      color 140ms;
+  }
+
+  .relay-sidebar .adobe-sidebar-item::before {
+    content: none;
+  }
+
+  .relay-sidebar .adobe-sidebar-item:not(.active, [data-drag-state]):hover {
+    background: #ffffff0d;
+  }
+
+  .relay-sidebar .adobe-sidebar-item p {
+    color: #cdccca;
+    font-size: 0.94rem;
+    letter-spacing: -0.015em;
+  }
+
+  .relay-sidebar .sidebar-item-icon {
+    color: #aaa9ad;
+    filter: none;
+  }
+
+  .relay-sidebar .adobe-sidebar-item:is(.active, :hover, :focus-visible) :is(p, .sidebar-item-icon) {
+    color: #ffac54;
+  }
+
+  .relay-sidebar .adobe-sidebar-item:focus-visible {
+    outline: 2px solid #ff9c36;
+    outline-offset: -2px;
+  }
+
+  .relay-sidebar .sidebar-indicator,
+  .relay-sidebar [data-reorder-drag] .adobe-sidebar-item.active:not([data-drag-state="lifted"]) {
+    border-radius: 0.85rem;
+    background: var(--selection);
+    box-shadow: inset 0 0 0 1px #ffffff28;
+  }
+
+  .relay-sidebar .sidebar-indicator__bar {
+    left: 2px;
+    width: 2px;
+    background: #ff9c36;
+    border-radius: 4px;
+    box-shadow: 0 0 9px #ff9c36;
+  }
+
+  .relay-sidebar [data-reorder-drag] .adobe-sidebar-item[data-drag-state="lifted"] {
+    background: #25252a;
+    box-shadow: 0 8px 18px #00000080, inset 0 0 0 1px #ff9c368f;
+  }
+}
+
+/* --------------------------------------------
+   Transcription profile dashboard
+   -------------------------------------------- */
+:root[data-theme="workspace"] {
+  .profile-dashboard,
+  .profile-controls {
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .voice-hero {
+    isolation: isolate;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+    padding: 1.6rem;
+    border-radius: 1.65rem;
+    background:
+      radial-gradient(ellipse at 86% 60%, #ff8a1824, transparent 48%),
+      linear-gradient(125deg, #232324, #131314 65%);
+    border: 1px solid #ffffff20;
+    box-shadow: inset 0 1px 1px #ffffff22, 0 12px 34px #00000040;
+  }
+
+  .spectrum {
+    pointer-events: none;
+    position: absolute;
+    z-index: -1;
+    inset-block: 0;
+    inset-inline-end: 0;
+    width: 40%;
+    height: 100%;
+    color: #ff922b;
+  }
+
+  .voice-caption {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    max-width: 65%;
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: var(--accent-soft);
+  }
+
+  .voice-hero h2 {
+    max-width: 65%;
+    margin-block: 0.35rem 1rem;
+    font-size: clamp(1.85rem, 3.4vw, 2.65rem);
+    line-height: 1.15;
+    letter-spacing: -0.045em;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+  }
+
+  .voice-hero .shortcut-settings-anchor {
+    width: fit-content;
+    max-width: 64%;
+  }
+
+  :is(.voice-hero, .profile-line) .shortcut-settings-anchor > div {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0;
+  }
+
+  :is(.voice-hero, .profile-line) .shortcut-settings-anchor > div > * {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .voice-hero .shortcut-settings-anchor > div > :first-child {
+    flex: auto;
+  }
+
+  .profile-line {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    min-width: 0;
+    padding: 1.1rem;
+    overflow-wrap: anywhere;
+  }
+
+  .profile-line > svg {
+    flex: none;
+    width: 2.45rem;
+    height: 2.45rem;
+    padding: 0.54rem;
+    border-radius: 50%;
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 16%, transparent);
+  }
+
+  .profile-line > .profile-line__text,
+  .profile-line .shortcut-settings-anchor {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .profile-line .shortcut-settings-anchor > div > :first-child {
+    flex: 1 1 10rem;
+  }
+
+  .profile-line h3 {
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  .profile-line p {
+    margin-top: 0.18rem;
+    color: var(--ink-4);
+    font-size: 0.82rem;
+  }
+
+  .profile-guide {
+    padding: 0.8rem 1.5rem;
+    font-size: 0.9rem;
+  }
+
+  .profile-guide summary {
+    display: flex;
+    gap: 0.6rem;
+    align-items: center;
+    color: var(--accent);
+    cursor: pointer;
+  }
+
+  .profile-guide summary:hover {
+    text-decoration: underline;
+  }
+
+  .profile-guide p {
+    padding-top: 0.5rem;
+    color: var(--ink-3);
+    white-space: pre-line;
+  }
+}
+
+/* --------------------------------------------
+   First-start wizard
+   -------------------------------------------- */
+:root[data-theme="workspace"] {
+  .relay-setup {
+    background: var(--ground);
+  }
+
+  .setup-bar .workspace-bar {
+    width: auto;
+    margin: 0;
+    padding: 0;
+  }
+
+  .setup-skip {
+    color: var(--button-ink);
+    background: var(--button-fill);
+    border-color: transparent;
+  }
+
+  .setup-skip:hover:enabled {
+    color: var(--button-ink);
+    filter: brightness(1.13);
+  }
+}
+
+/* --------------------------------------------
+   Light appearance: what the tokens cannot reach
+   -------------------------------------------- */
+:root[data-theme="workspace"][data-appearance="light"] {
+  .aivo-toggle {
+    --aivo-toggle-accent: #d53757;
+    --aivo-toggle-off: #8c898b;
+  }
+
+  .aivo-btn[data-variant="primary"] {
+    box-shadow: none;
+  }
+
+  .shortcut-field {
+    background: linear-gradient(#ffffff, #efedea);
+    border-color: var(--line);
+    box-shadow: 0 2px var(--line);
+  }
+
+  button.shortcut-field:hover:enabled {
+    background: var(--accent-dim);
+  }
+
+  .shortcut-field--recording {
+    background: var(--accent-dim);
+  }
+
+  .theme-picker button[aria-pressed="true"] {
+    color: #ffffff;
+    background: #141623;
+  }
+
+  .relay-sidebar {
+    --selection: linear-gradient(110deg, #bd4032, #b52760);
+    background: #101320;
+  }
+
+  .relay-sidebar .sidebar-indicator__bar {
+    background: #ffffff;
+    box-shadow: none;
+  }
+
+  .relay-sidebar .adobe-sidebar-item:is(.active, :hover, :focus-visible) :is(p, .sidebar-item-icon) {
+    color: #ffffff;
+  }
+
+  .relay-sidebar [data-reorder-drag] .adobe-sidebar-item[data-drag-state="lifted"] {
+    background: #25283a;
+  }
+
+  /* The branded surface keeps white text and dark shortcut keys. */
+  .voice-hero {
+    --ink: #ffffff;
+    --ink-2: #ffffff;
+    --ink-3: #fffafa;
+    --ink-4: #fffafa;
+    --accent: #ffffff;
+    --accent-soft: #ffffff;
+    --color-text: #ffffff;
+    --color-mid-gray: #fffafa;
+    --color-white: #ffffff;
+    color: #ffffff;
+    background: linear-gradient(115deg, #bd4032, #c12865);
+    border-color: transparent;
+    box-shadow: inset 0 1px #ffffff33, 0 10px 24px #30212b2e;
+  }
+
+  .voice-hero .spectrum {
+    color: #ffffff;
+  }
+
+  .voice-hero .shortcut-field,
+  .voice-hero button.shortcut-field:hover:enabled {
+    color: #ffffff;
+    background: #141623;
+    border-color: #ffffff44;
+    box-shadow: none;
+  }
+
+  .voice-hero .shortcut-field--recording {
+    background: #33374f;
+    border-color: #ffffff;
+  }
+
+  .toggle-switch input:not(:checked) + .slider {
+    background: #8c898b;
+  }
+
+  /* White here means "text on a coloured fill"... */
+  .text-white {
+    color: #ffffff;
+  }
+
+  .bg-white {
+    background-color: #ffffff;
+  }
+
+  /* ...except in headings and on neutral or pale fills. */
+  :is(h2, h3, p).text-white,
+  .text-white:is([class*="bg-(--lifted"], [class*="bg-(--accent-dim"]) {
+    color: var(--ink);
+  }
+
+  /* Dialog backdrops still have to darken the page. */
+  .inset-0[class*="bg-black/"] {
+    --color-black: #000000;
+  }
+
+  .inset-0[class*="bg-black/"] > * {
+    --color-black: #8c898b;
+  }
+
+  .app-select__option--is-focused:not(.app-select__option--is-selected) {
+    background-color: rgba(20, 22, 35, 0.06);
+  }
+
+  /* Fixed dark fills of the default theme. Most go through a token already. */
+  :is(
+      [class^="bg-[#1"],
+      [class*=" bg-[#1"],
+      [class^="bg-[#2"],
+      [class*=" bg-[#2"],
+      [class*=" bg-[#323232]"],
+      [class*="from-[#1"],
+      [class*="from-[#2"]
+    ) {
+    background: var(--raised);
+  }
+
+  [class*=" bg-[#323232]"],
+  [class*=" bg-[#252525]/98"] {
+    background: var(--panel);
+  }
+
+  [class*="bg-[#351616]"] {
+    background: #ffe1dc;
+  }
+
+  [class*="bg-[#4a3a1c]"] {
+    background: #fbecd0;
+  }
+
+  :is([class*="hover:bg-[#1"], [class*="hover:bg-[#2"], [class*="hover:bg-[#3"], [class*="hover:from-[#3"]):not(
+      :disabled
+    ):hover {
+    background: var(--lifted);
+  }
+
+  :is([class*=" border-[#3"], [class*=" border-[#28"]) {
+    border-color: var(--line);
+  }
+
+  :is([class*="hover:border-[#3"]):hover {
+    border-color: var(--line-strong);
+  }
+
+  :is(.text-\[\#f5f5f5\], .text-\[\#e7ffef\], .text-\[\#c8c0aa\]):not(.adobe-sidebar *) {
+    color: var(--ink);
+  }
+
+  :is(.text-\[\#b8b8b8\], .text-\[\#a0a0a0\], .text-\[\#707070\]):not(.adobe-sidebar *) {
+    color: var(--ink-3);
+  }
+
+  :is(.text-\[\#4ade80\], .text-\[\#65d6a6\], .text-\[\#22c55e\]) {
+    color: var(--tone-success);
+  }
+
+  :is(
+      .text-\[\#e6b86b\],
+      .text-\[\#d8a36f\],
+      .text-\[\#f59e0b\],
+      .text-\[\#f97316\],
+      .text-\[\#f2c97b\],
+      .text-\[\#f2d8a6\]
+    ) {
+    color: var(--tone-warning);
+  }
+
+  :is(.text-\[\#84b8ff\], .text-\[\#9ad1ff\]) {
+    color: var(--tone-info);
+  }
+
+  :is(
+      .text-\[\#ff4d8d\],
+      .text-\[\#ff8ebb\],
+      .text-\[\#ff6b9d\],
+      .text-\[\#ff7b73\],
+      .text-\[\#ff6b7a\],
+      .text-\[\#ff453a\],
+      .text-\[\#ff8f8f\],
+      .text-\[\#ff8080\],
+      .text-\[\#ffc7ca\],
+      .text-\[\#ffd4d4\],
+      .text-\[\#ef4444\]
+    ):not(.adobe-sidebar *) {
+    color: var(--tone-danger);
+  }
+}
+
+/* The page itself, over the gradient of the default theme */
+:root[data-theme="workspace"][data-appearance] {
+  .relay-main > .scroll-fade,
+  .relay-setup.relay-setup {
+    background: var(--ground);
+  }
+
+  .relay-help.relay-help {
+    background: none;
+  }
+}
+
+/* The default pink as a literal, in either appearance */
+:root[data-theme="workspace"][data-appearance="dark"] {
+  :is(.text-\[\#ff4d8d\], .text-\[\#ff8ebb\], .text-\[\#ff6b9d\]):not(.adobe-sidebar *) {
+    color: var(--accent);
+  }
+
+  .text-\[\#707070\] {
+    color: var(--ink-4);
+  }
+}
+
+:root[data-theme="workspace"] {
+  .bg-\[\#ff4d8d\]\/10 {
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+
+  .bg-\[\#9b5de5\]\/50 {
+    background: var(--accent-fill);
+  }
+
+  .border-\[\#ff4d8d\]\/30 {
+    border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+}
+
+/* --------------------------------------------
+   Window sizes. Zoom changes the layout width as well, so these also keep the
+   page usable at a high zoom level.
+   -------------------------------------------- */
+@media (min-width: 1075px) {
+  :root[data-theme="workspace"] .profile-dashboard {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 785px) and (max-width: 1074px) {
+  :root[data-theme="workspace"] .profile-controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 839px) {
+  :root[data-theme="workspace"] .relay-sidebar {
+    width: 12.5rem;
+    padding-inline: 0.6rem;
+  }
+}
+
+@media (max-width: 725px) {
+  :root[data-theme="workspace"] {
+    .workspace-bar {
+      gap: 0.6rem;
+      padding-block: 0.9rem 0.7rem;
+    }
+
+    .workspace-bar h1 {
+      font-size: 1.3rem;
+    }
+
+    .workspace-bar button {
+      min-width: 1.75rem;
+    }
+
+    .voice-hero {
+      padding: 1.1rem;
+    }
+
+    .voice-hero .shortcut-settings-anchor {
+      max-width: 100%;
+    }
+
+    .profile-line {
+      gap: 0.65rem;
+      padding: 1rem;
+    }
+
+    .relay-content .settings-card .px-6 {
+      padding-inline: 1rem;
+    }
+  }
+}
+
+/* Icons only. The names stay in the page for screen readers. */
+@media (max-width: 619px) {
+  :root[data-theme="workspace"] {
+    .relay-sidebar {
+      width: 4.85rem;
+    }
+
+    .relay-brand > :not(.relay-brand__mark) {
+      display: none;
+    }
+
+    .relay-brand__mark {
+      display: block;
+    }
+
+    .relay-sidebar .adobe-sidebar-item {
+      justify-content: center;
+      padding-inline: 0;
+    }
+
+    .relay-sidebar .adobe-sidebar-item p {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    .relay-search:focus-within {
+      position: relative;
+      z-index: 5;
+      width: min(24rem, 90vw);
+      align-self: flex-start;
+    }
+
+    .relay-search:not(:focus-within) :is(kbd, button) {
+      display: none;
+    }
+
+    .relay-search:not(:focus-within) div:has(> #global-settings-search) {
+      position: relative;
+      justify-content: center;
+    }
+
+    .relay-search:not(:focus-within) #global-settings-search {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      opacity: 0;
+      cursor: pointer;
+    }
+  }
+}
+
+@media (max-width: 430px) {
+  :root[data-theme="workspace"] :is(.workspace-history, .profile-line > svg) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="workspace"] :is(.aivo-btn, .glass-panel-interactive, .adobe-sidebar-item) {
+    transition: none;
+  }
+}

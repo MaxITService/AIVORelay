@@ -5764,11 +5764,28 @@
   },
   "interfaceTheme": {
     "title": "界面主题",
-    "description": "选择 AivoRelay 窗口的外观。“多彩”主题会为每组页面使用不同的颜色。",
+    "description": "选择 AivoRelay 窗口的外观。“多彩”主题会为每组页面使用不同的颜色。“工作区”主题提供页面标题栏、缩放以及浅色和深色模式。",
     "options": {
       "classic": "经典",
-      "multicolor": "多彩"
+      "multicolor": "多彩",
+      "workspace": "工作区"
     }
+  },
+  "appearance": {
+    "title": "外观",
+    "description": "“系统”会跟随操作系统的浅色或深色模式。",
+    "light": "浅色",
+    "dark": "深色",
+    "system": "系统"
+  },
+  "workspace": {
+    "cycle": "切换配置",
+    "back": "后退",
+    "forward": "前进",
+    "out": "缩小 (Ctrl −)",
+    "in": "放大 (Ctrl +)",
+    "reset": "重置缩放 (Ctrl 0)",
+    "active": "当前配置"
   },
   "appLanguage": {
     "title": "应用语言",

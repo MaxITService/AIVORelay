@@ -200,9 +200,9 @@ export const MicrophoneInputBoost: React.FC<MicrophoneInputBoostProps> =
               }}
               className="w-full h-2 rounded-full appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-(--accent,#9b5de5)/40 disabled:opacity-40 disabled:cursor-not-allowed"
               style={{
-                background: `linear-gradient(to right, #9b5de5 ${
+                background: `linear-gradient(to right, var(--range-fill, #9b5de5) ${
                   (displayValue / MAX_MICROPHONE_INPUT_BOOST_DB) * 100
-                }%, #252525 ${
+                }%, var(--range-track, #252525) ${
                   (displayValue / MAX_MICROPHONE_INPUT_BOOST_DB) * 100
                 }%)`,
               }}

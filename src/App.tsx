@@ -25,7 +25,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { type } from "@tauri-apps/plugin-os";
 import { useNavigationStore } from "./stores/navigationStore";
-import { useIsMulticolor } from "./lib/uiTheme";
+import { useIsMulticolor, useIsWorkspace } from "./lib/uiTheme";
+import { useWorkspaceZoom } from "./lib/workspaceZoom";
+import { WorkspaceBar } from "./components/workspace/WorkspaceBar";
 import { OPEN_FIRST_START_WIZARD_EVENT } from "./constants/appEvents";
 import type { ModelStateEvent } from "./lib/types/events";
 import type { WindowsMicrophonePermissionStatus } from "./lib/types/windowsPermissions";
@@ -92,6 +94,8 @@ const renderSettingsContent = (section: SidebarSection) => {
 
 function App() {
   const isMulticolor = useIsMulticolor();
+  const isWorkspace = useIsWorkspace();
+  useWorkspaceZoom(isWorkspace);
   useEffect(() => {
     const unlisten = listenForVoiceCommandResults();
     return () => { void unlisten.then((stop) => stop()).catch(console.error); };
@@ -856,7 +860,7 @@ function App() {
   }
 
   return (
-    <div className="h-screen flex flex-col overflow-hidden bg-(--well,#121212)">
+    <div className={`h-screen flex flex-col overflow-hidden bg-(--well,#121212) ${isWorkspace ? "relay-shell" : ""}`}>
       {/* Main content area that takes remaining space */}
       <div className="min-h-0 flex-1 flex overflow-hidden">
         <Sidebar
@@ -864,6 +868,10 @@ function App() {
           onSectionChange={setCurrentSection}
           onSearchHelp={openHelpSearch}
         />
+        <div className={isWorkspace ? "relay-main min-w-0 min-h-0 flex-1 flex flex-col" : "contents"}>
+        {isWorkspace && (
+          <WorkspaceBar title={t(SECTIONS_CONFIG[currentSection].labelKey)} />
+        )}
         {/* Scrollable content area */}
         <div className="scroll-fade min-h-0 flex-1 flex flex-col overflow-hidden bg-gradient-to-br from-[#121212] via-[#161616] to-[#0f0f0f] multi:bg-(--ground) multi:bg-none">
           <div
@@ -879,7 +887,7 @@ function App() {
             onKeyDown={cancelPendingScrollRestore}
           >
             {isMulticolor && <SectionStage section={currentSection} />}
-            <div className="flex flex-col items-center p-6 gap-5 max-w-3xl mx-auto min-h-full">
+            <div className={`flex flex-col items-center p-6 gap-5 max-w-3xl mx-auto min-h-full ${isWorkspace ? "relay-content" : ""}`}>
               <AccessibilityPermissions />
               {!isMulticolor && <QuickHelp activeSection={currentSection} />}
               <StageTitleContext.Provider
@@ -893,6 +901,7 @@ function App() {
               </StageTitleContext.Provider>
             </div>
           </div>
+        </div>
         </div>
       </div>
       {missingModelDialog && (

@@ -707,11 +707,28 @@
   },
   "interfaceTheme": {
     "title": "Motyw interfejsu",
-    "description": "Wybierz wygląd okna AivoRelay. Motyw wielokolorowy nadaje każdej grupie sekcji własny kolor.",
+    "description": "Wybierz wygląd okna AivoRelay. Motyw wielokolorowy nadaje każdej grupie sekcji własny kolor. Obszar roboczy dodaje nagłówek strony, powiększenie oraz tryb jasny i ciemny.",
     "options": {
       "classic": "Klasyczny",
-      "multicolor": "Wielokolorowy"
+      "multicolor": "Wielokolorowy",
+      "workspace": "Obszar roboczy"
     }
+  },
+  "appearance": {
+    "title": "Wygląd",
+    "description": "Opcja System dopasowuje się do jasnego lub ciemnego trybu systemu operacyjnego.",
+    "light": "Jasny",
+    "dark": "Ciemny",
+    "system": "System"
+  },
+  "workspace": {
+    "cycle": "Przełączanie profili",
+    "back": "Wstecz",
+    "forward": "Dalej",
+    "out": "Pomniejsz (Ctrl −)",
+    "in": "Powiększ (Ctrl +)",
+    "reset": "Resetuj powiększenie (Ctrl 0)",
+    "active": "Aktywny profil"
   },
   "appLanguage": {
     "title": "Język aplikacji",

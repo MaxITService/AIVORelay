@@ -707,11 +707,28 @@
   },
   "interfaceTheme": {
     "title": "インターフェーステーマ",
-    "description": "AivoRelay ウィンドウの外観を選択します。「マルチカラー」ではセクションのグループごとに色が変わります。",
+    "description": "AivoRelay ウィンドウの外観を選択します。「マルチカラー」ではセクションのグループごとに色が変わります。「ワークスペース」ではページ見出し、ズーム、ライト/ダークモードが追加されます。",
     "options": {
       "classic": "クラシック",
-      "multicolor": "マルチカラー"
+      "multicolor": "マルチカラー",
+      "workspace": "ワークスペース"
     }
+  },
+  "appearance": {
+    "title": "外観",
+    "description": "「システム」は OS のライト/ダークモードに従います。",
+    "light": "ライト",
+    "dark": "ダーク",
+    "system": "システム"
+  },
+  "workspace": {
+    "cycle": "プロファイルの切り替え",
+    "back": "戻る",
+    "forward": "進む",
+    "out": "縮小 (Ctrl −)",
+    "in": "拡大 (Ctrl +)",
+    "reset": "ズームをリセット (Ctrl 0)",
+    "active": "アクティブなプロファイル"
   },
   "appLanguage": {
     "title": "アプリケーション言語",

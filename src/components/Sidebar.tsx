@@ -13,7 +13,8 @@ import { type } from "@tauri-apps/plugin-os";
 import HandyTextLogo from "./icons/HandyTextLogo";
 import SpeechProcessingIcon from "./icons/SpeechProcessingIcon";
 import { useSettings } from "../hooks/useSettings";
-import { useIsMulticolor } from "../lib/uiTheme";
+import { useIsMulticolor, useIsWorkspace } from "../lib/uiTheme";
+import { RelayBrand } from "./workspace/RelayBrand";
 import { useDragReorder } from "../hooks/useDragReorder";
 import { useTooltipOpen } from "../hooks/useTooltipOpen";
 import { SidebarItemTooltip } from "./SidebarItemTooltip";
@@ -271,6 +272,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSearchHelp,
 }) => {
   const isMulticolor = useIsMulticolor();
+  const isWorkspace = useIsWorkspace();
   const iconSize = isMulticolor ? 18 : 20;
   const { t } = useTranslation();
   const { settings } = useSettings();
@@ -450,6 +452,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
     [activeSection, isMulticolor],
   );
 
+  // Search, back/forward and links can open a section that is scrolled away
+  useEffect(() => {
+    if (!isWorkspace) return;
+    itemRefs.current.get(activeSection)?.scrollIntoView?.({ block: "nearest" });
+  }, [activeSection, isWorkspace]);
+
   // Re-measure on section change and on any order change (drag preview, commit)
   useLayoutEffect(() => {
     updateIndicator(true);
@@ -488,15 +496,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
   }, [drag]);
 
   return (
-    <div className="adobe-sidebar flex flex-col w-56 h-full items-center px-3 py-4 multi:w-58 multi:shrink-0 multi:pe-2 multi:pb-3">
+    <div className={`adobe-sidebar flex flex-col w-56 h-full items-center px-3 py-4 multi:w-58 multi:shrink-0 multi:pe-2 multi:pb-3 ${isWorkspace ? "relay-sidebar" : ""}`}>
       {/* Logo — fixed at top */}
-      <div className="w-full p-3 mb-2 shrink-0 multi:mb-4 multi:px-2 multi:py-0">
-        <HandyTextLogo />
-      </div>
+      {isWorkspace ? (
+        <RelayBrand />
+      ) : (
+        <div className="w-full p-3 mb-2 shrink-0 multi:mb-4 multi:px-2 multi:py-0">
+          <HandyTextLogo />
+        </div>
+      )}
 
       {/* Gradient Divider */}
-      {!isMulticolor && <div className="section-divider w-full mb-4 shrink-0" />}
+      {!isMulticolor && !isWorkspace && <div className="section-divider w-full mb-4 shrink-0" />}
 
+      <div className={isWorkspace ? "relay-search" : "contents"}>
       <SettingsSearch
         entries={searchEntries}
         settings={settings}
@@ -507,6 +520,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         onNavigate={navigateFromSearch}
         onSearchHelp={onSearchHelp}
       />
+      </div>
 
       {/* Navigation Items — scrollable */}
       <div
@@ -620,7 +634,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         />
       )}
       {/* Footer — fixed at bottom */}
-      {!isMulticolor && (
+      {!isMulticolor && !isWorkspace && (
         <>
           <div className="section-divider w-full mt-4 shrink-0" />
           <div className="w-full py-3 px-2 text-center shrink-0">

@@ -1,0 +1,6 @@
+{
+  "identifier": "main-zoom",
+  "description": "Allow the settings window to scale its own webview.",
+  "windows": ["main"],
+  "permissions": ["core:webview:allow-set-webview-zoom"]
+}

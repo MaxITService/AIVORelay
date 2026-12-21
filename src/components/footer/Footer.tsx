@@ -85,7 +85,7 @@ const Footer: React.FC = () => {
   };
 
   return (
-    <div className="w-full shrink-0 bg-(--well,#0f0f0f) border-t border-[#282828] pt-3 multi:border-t-0 multi:pt-0">
+    <div className="relay-footer w-full shrink-0 bg-(--well,#0f0f0f) border-t border-[#282828] pt-3 multi:border-t-0 multi:pt-0">
       <div className="flex justify-between items-center gap-4 text-xs px-4 pb-3 text-(--ink-3,#b8b8b8) multi:py-2.5">
         <div className="flex min-w-0 flex-1 items-center gap-4">
           <ModelSelector

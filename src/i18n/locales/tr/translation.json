@@ -727,11 +727,28 @@
   },
   "interfaceTheme": {
     "title": "Arayüz Teması",
-    "description": "AivoRelay penceresinin görünümünü seçin. Çok Renkli tema her bölüm grubuna kendi rengini verir.",
+    "description": "AivoRelay penceresinin görünümünü seçin. Çok Renkli tema her bölüm grubuna kendi rengini verir. Çalışma Alanı sayfa başlığı, yakınlaştırma ile açık ve koyu modlar ekler.",
     "options": {
       "classic": "Klasik",
-      "multicolor": "Çok Renkli"
+      "multicolor": "Çok Renkli",
+      "workspace": "Çalışma Alanı"
     }
+  },
+  "appearance": {
+    "title": "Görünüm",
+    "description": "Sistem, işletim sisteminizin açık veya koyu modunu izler.",
+    "light": "Açık",
+    "dark": "Koyu",
+    "system": "Sistem"
+  },
+  "workspace": {
+    "cycle": "Profiller arasında geçiş",
+    "back": "Geri",
+    "forward": "İleri",
+    "out": "Uzaklaştır (Ctrl −)",
+    "in": "Yakınlaştır (Ctrl +)",
+    "reset": "Yakınlaştırmayı sıfırla (Ctrl 0)",
+    "active": "Etkin profil"
   },
   "appLanguage": {
     "title": "Uygulama Dili",
