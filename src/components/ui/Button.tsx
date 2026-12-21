@@ -35,6 +35,7 @@ export const Button: React.FC<ButtonProps> = ({
 
   return (
     <button
+      data-variant={variant}
       className={`${baseClasses} ${variantClasses[variant]} ${sizeClasses[size]} ${className}`}
       {...props}
     >

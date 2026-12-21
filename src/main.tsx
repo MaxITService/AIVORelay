@@ -1,10 +1,10 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { Toaster } from "sonner";
 import { platform } from "@tauri-apps/plugin-os";
 import App from "./App";
 import { ActiveNoticeConnection } from "./components/footer/SessionNoticeChip";
 import { RenderCrashBoundary } from "./components/RenderCrashBoundary";
+import { ThemedToaster } from "./components/ThemedToaster";
 import { installFrontendErrorLogging } from "./lib/frontendErrorLog";
 import { initUiTheme } from "./lib/uiTheme";
 
@@ -19,17 +19,7 @@ installFrontendErrorLogging();
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
-    <Toaster
-      theme="dark"
-      toastOptions={{
-        style: {
-          background: "var(--raised, rgba(26, 26, 26, 0.98))",
-          border: "1px solid var(--line-strong, #333333)",
-          color: "var(--ink, #f5f5f5)",
-          backdropFilter: "blur(12px)",
-        },
-      }}
-    />
+    <ThemedToaster />
     <ActiveNoticeConnection />
     <RenderCrashBoundary>
       <App />

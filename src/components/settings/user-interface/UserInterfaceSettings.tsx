@@ -1,5 +1,7 @@
 import { AppLanguageSelector } from "../AppLanguageSelector";
 import { InterfaceThemeSelector } from "../InterfaceThemeSelector";
+import { AppearancePicker } from "@/components/workspace/AppearancePicker";
+import { useIsWorkspace } from "@/lib/uiTheme";
 import { t as uiText } from "i18next";
 import React from "react";
 import { type } from "@tauri-apps/plugin-os";
@@ -177,6 +179,7 @@ export const UserInterfaceSettings: React.FC = () => {
   const { t } = useTranslation();
   const { settings, updateSetting, isUpdating, getSetting, refreshSettings } = useSettings();
   const { models, currentModel } = useModels();
+  const isWorkspace = useIsWorkspace();
   const osKind = type();
   const isWindows = osKind === "windows";
   const hotkeyOsType: OSType =
@@ -373,6 +376,7 @@ export const UserInterfaceSettings: React.FC = () => {
       <SettingsGroup>
         <AppLanguageSelector descriptionMode="tooltip" grouped />
         <InterfaceThemeSelector descriptionMode="tooltip" grouped />
+        {isWorkspace && <AppearancePicker />}
       </SettingsGroup>
 
       {/* Sidebar Customization Banner */}

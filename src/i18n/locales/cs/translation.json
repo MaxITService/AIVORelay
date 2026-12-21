@@ -707,11 +707,28 @@
   },
   "interfaceTheme": {
     "title": "Motiv rozhraní",
-    "description": "Vyberte vzhled okna AivoRelay. Vícebarevný motiv dává každé skupině sekcí vlastní barvu.",
+    "description": "Vyberte vzhled okna AivoRelay. Vícebarevný motiv dává každé skupině sekcí vlastní barvu. Pracovní plocha přidává záhlaví stránky, přiblížení a světlý i tmavý režim.",
     "options": {
       "classic": "Klasický",
-      "multicolor": "Vícebarevný"
+      "multicolor": "Vícebarevný",
+      "workspace": "Pracovní plocha"
     }
+  },
+  "appearance": {
+    "title": "Vzhled",
+    "description": "Volba Systém se řídí světlým nebo tmavým režimem operačního systému.",
+    "light": "Světlý",
+    "dark": "Tmavý",
+    "system": "Systém"
+  },
+  "workspace": {
+    "cycle": "Přepínání profilů",
+    "back": "Zpět",
+    "forward": "Vpřed",
+    "out": "Oddálit (Ctrl −)",
+    "in": "Přiblížit (Ctrl +)",
+    "reset": "Obnovit přiblížení (Ctrl 0)",
+    "active": "Aktivní profil"
   },
   "appLanguage": {
     "title": "Jazyk aplikace",

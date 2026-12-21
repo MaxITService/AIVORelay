@@ -16,7 +16,7 @@
 }
 .shortcut-row {
   padding: 14px 0;
-  border-bottom: 1px solid rgba(255,255,255,0.06);
+  border-bottom: 1px solid rgba(var(--tint-rgb, 255, 255, 255), 0.06);
 }
 .shortcut-row > div {
   flex-direction: row !important;
@@ -29,7 +29,7 @@
   justify-content: space-between;
   align-items: center;
   padding: 14px 0;
-  border-bottom: 1px solid rgba(255,255,255,0.06);
+  border-bottom: 1px solid rgba(var(--tint-rgb, 255, 255, 255), 0.06);
 }
 .setting-label {
   display: flex;
@@ -51,9 +51,9 @@
 /* LLM API Settings */
 .llm-api-section {
   margin-top: 12px;
-  border: 1px solid rgba(255,255,255,0.08);
+  border: 1px solid rgba(var(--tint-rgb, 255, 255, 255), 0.08);
   border-radius: 10px;
-  background: rgba(255,255,255,0.02);
+  background: rgba(var(--tint-rgb, 255, 255, 255), 0.02);
   overflow: visible;
   position: relative;
   z-index: 5;
@@ -65,13 +65,13 @@
   justify-content: space-between;
   gap: 12px;
   padding: 12px 14px;
-  background: rgba(255,255,255,0.04);
+  background: rgba(var(--tint-rgb, 255, 255, 255), 0.04);
   border: none;
   cursor: pointer;
   text-align: left;
 }
 .llm-api-toggle:hover {
-  background: rgba(255,255,255,0.06);
+  background: rgba(var(--tint-rgb, 255, 255, 255), 0.06);
 }
 .llm-api-toggle-text {
   display: flex;
@@ -133,16 +133,16 @@
 .llm-api-note-ready {
   background: rgba(16, 185, 129, 0.1);
   border: 1px solid rgba(16, 185, 129, 0.3);
-  color: #6ee7b7;
+  color: var(--tone-success, #6ee7b7);
 }
 .llm-api-note-not-set {
   background: rgba(245, 158, 11, 0.1);
   border: 1px solid rgba(245, 158, 11, 0.3);
-  color: #fcd34d;
+  color: var(--tone-warning, #fcd34d);
 }
 .llm-api-apple-note {
-  background: rgba(255,255,255,0.04);
-  border: 1px solid rgba(255,255,255,0.12);
+  background: rgba(var(--tint-rgb, 255, 255, 255), 0.04);
+  border: 1px solid rgba(var(--tint-rgb, 255, 255, 255), 0.12);
   color: var(--ink-3, #bbb);
   font-size: 12px;
   padding: 10px 12px;
@@ -197,8 +197,8 @@
   line-height: 1.4;
 }
 .execution-policy-select {
-  background: rgba(0,0,0,0.3);
-  border: 1px solid rgba(255,255,255,0.1);
+  background: rgba(var(--shade-rgb, 0, 0, 0), 0.3);
+  border: 1px solid rgba(var(--tint-rgb, 255, 255, 255), 0.1);
   border-radius: 8px;
   padding: 8px 12px;
   color: var(--ink, #e0e0e0);
@@ -217,8 +217,8 @@
 }
 .timeout-input {
   width: 80px;
-  background: rgba(0,0,0,0.3);
-  border: 1px solid rgba(255,255,255,0.1);
+  background: rgba(var(--shade-rgb, 0, 0, 0), 0.3);
+  border: 1px solid rgba(var(--tint-rgb, 255, 255, 255), 0.1);
   border-radius: 8px;
   padding: 8px 12px;
   color: var(--ink, #e0e0e0);
@@ -237,9 +237,9 @@
 /* Fuzzy Matching Settings */
 .fuzzy-matching-section {
   margin-top: 12px;
-  border: 1px solid rgba(255,255,255,0.08);
+  border: 1px solid rgba(var(--tint-rgb, 255, 255, 255), 0.08);
   border-radius: 10px;
-  background: rgba(255,255,255,0.02);
+  background: rgba(var(--tint-rgb, 255, 255, 255), 0.02);
   overflow: hidden;
 }
 .fuzzy-matching-toggle {
@@ -249,13 +249,13 @@
   justify-content: space-between;
   gap: 12px;
   padding: 12px 14px;
-  background: rgba(255,255,255,0.04);
+  background: rgba(var(--tint-rgb, 255, 255, 255), 0.04);
   border: none;
   cursor: pointer;
   text-align: left;
 }
 .fuzzy-matching-toggle:hover {
-  background: rgba(255,255,255,0.06);
+  background: rgba(var(--tint-rgb, 255, 255, 255), 0.06);
 }
 .fuzzy-matching-toggle-text {
   display: flex;
@@ -292,7 +292,7 @@
 /* Voice Command Card Execution Options */
 .voice-command-execution-section {
   margin-top: 12px;
-  border-top: 1px solid rgba(255,255,255,0.08);
+  border-top: 1px solid rgba(var(--tint-rgb, 255, 255, 255), 0.08);
   padding-top: 12px;
 }
 .execution-toggle {
@@ -330,8 +330,8 @@
   gap: 6px;
 }
 .execution-policy-select-small {
-  background: rgba(0,0,0,0.3);
-  border: 1px solid rgba(255,255,255,0.1);
+  background: rgba(var(--shade-rgb, 0, 0, 0), 0.3);
+  border: 1px solid rgba(var(--tint-rgb, 255, 255, 255), 0.1);
   border-radius: 6px;
   padding: 5px 8px;
   color: var(--ink, #e0e0e0);
@@ -345,8 +345,8 @@
 }
 .working-directory-input {
   width: 100%;
-  background: rgba(0,0,0,0.3);
-  border: 1px solid rgba(255,255,255,0.1);
+  background: rgba(var(--shade-rgb, 0, 0, 0), 0.3);
+  border: 1px solid rgba(var(--tint-rgb, 255, 255, 255), 0.1);
   border-radius: 6px;
   padding: 6px 8px;
   color: var(--ink, #e0e0e0);
@@ -364,7 +364,7 @@
 /* Execution Log */
 .execution-log-section {
   margin-top: 32px;
-  border-top: 1px solid rgba(255,255,255,0.1);
+  border-top: 1px solid rgba(var(--tint-rgb, 255, 255, 255), 0.1);
   padding-top: 24px;
 }
 .log-header {
@@ -383,8 +383,8 @@
   gap: 8px;
 }
 .btn-log-action {
-  background: rgba(255,255,255,0.06);
-  border: 1px solid rgba(255,255,255,0.1);
+  background: rgba(var(--tint-rgb, 255, 255, 255), 0.06);
+  border: 1px solid rgba(var(--tint-rgb, 255, 255, 255), 0.1);
   border-radius: 6px;
   padding: 6px 12px;
   color: var(--ink-3, #999);
@@ -393,8 +393,8 @@
   transition: all 0.2s;
 }
 .btn-log-action:hover:not(:disabled) {
-  background: rgba(255,255,255,0.1);
-  color: #fff;
+  background: rgba(var(--tint-rgb, 255, 255, 255), 0.1);
+  color: rgb(var(--tint-rgb, 255, 255, 255));
 }
 .btn-log-action:disabled {
   opacity: 0.4;
@@ -403,8 +403,8 @@
 .execution-log-container {
   max-height: 300px;
   overflow-y: auto;
-  background: rgba(0,0,0,0.2);
-  border: 1px solid rgba(255,255,255,0.08);
+  background: rgba(var(--shade-rgb, 0, 0, 0), 0.2);
+  border: 1px solid rgba(var(--tint-rgb, 255, 255, 255), 0.08);
   border-radius: 8px;
   padding: 8px;
 }
@@ -416,7 +416,7 @@
   font-style: italic;
 }
 .log-entry {
-  background: rgba(255,255,255,0.03);
+  background: rgba(var(--tint-rgb, 255, 255, 255), 0.03);
   border-radius: 6px;
   padding: 10px 12px;
   margin-bottom: 8px;
@@ -444,15 +444,15 @@
 }
 .log-status.success {
   background: rgba(76, 175, 80, 0.2);
-  color: #4caf50;
+  color: var(--tone-success, #4caf50);
 }
 .log-status.error {
   background: rgba(244, 67, 54, 0.2);
-  color: #f44336;
+  color: var(--tone-danger, #f44336);
 }
 .log-status.opened {
   background: rgba(33, 150, 243, 0.2);
-  color: #2196f3;
+  color: var(--tone-info, #2196f3);
 }
 .log-entry-actions {
   display: flex;
@@ -475,7 +475,7 @@
   opacity: 0.7;
 }
 .log-command {
-  color: #4fc3f7;
+  color: var(--tone-info, #4fc3f7);
   font-family: 'Consolas', monospace;
   font-size: 12px;
   word-break: break-all;
@@ -489,7 +489,7 @@
 .log-output {
   margin-top: 6px;
   padding: 8px;
-  background: rgba(0,0,0,0.3);
+  background: rgba(var(--shade-rgb, 0, 0, 0), 0.3);
   border-radius: 4px;
   color: var(--ink-2, #ccc);
   font-family: 'Consolas', monospace;
@@ -528,8 +528,8 @@
   transform: scale(1.02);
 }
 .empty-state {
-  background: rgba(255,255,255,0.03);
-  border: 1px dashed rgba(255,255,255,0.1);
+  background: rgba(var(--tint-rgb, 255, 255, 255), 0.03);
+  border: 1px dashed rgba(var(--tint-rgb, 255, 255, 255), 0.1);
   border-radius: 12px;
   padding: 24px;
   text-align: center;
@@ -544,8 +544,8 @@
   margin-top: 8px;
 }
 .voice-command-card {
-  background: rgba(255,255,255,0.04);
-  border: 1px solid rgba(255,255,255,0.08);
+  background: rgba(var(--tint-rgb, 255, 255, 255), 0.04);
+  border: 1px solid rgba(var(--tint-rgb, 255, 255, 255), 0.08);
   border-radius: 12px;
   padding: 16px;
   margin-bottom: 12px;
@@ -580,10 +580,10 @@
   margin-bottom: 6px;
 }
 .voice-command-script {
-  color: #4fc3f7;
+  color: var(--tone-info, #4fc3f7);
   font-family: 'Consolas', monospace;
   font-size: 12px;
-  background: rgba(0,0,0,0.2);
+  background: rgba(var(--shade-rgb, 0, 0, 0), 0.2);
   padding: 6px 10px;
   border-radius: 6px;
   overflow-x: auto;
@@ -599,8 +599,8 @@
 }
 .voice-command-field input[type="text"] {
   width: 100%;
-  background: rgba(0,0,0,0.3);
-  border: 1px solid rgba(255,255,255,0.1);
+  background: rgba(var(--shade-rgb, 0, 0, 0), 0.3);
+  border: 1px solid rgba(var(--tint-rgb, 255, 255, 255), 0.1);
   border-radius: 8px;
   padding: 10px 12px;
   color: var(--ink, #f5f5f5);
@@ -608,7 +608,7 @@
 }
 .voice-command-field input.mono {
   font-family: 'Consolas', monospace;
-  color: #4fc3f7;
+  color: var(--tone-info, #4fc3f7);
 }
 .voice-command-field input[type="range"] {
   width: 100%;
@@ -627,7 +627,7 @@
   border: none;
 }
 .btn-cancel {
-  background: rgba(255,255,255,0.08);
+  background: rgba(var(--tint-rgb, 255, 255, 255), 0.08);
   color: var(--ink-3, #999);
 }
 .btn-save {
@@ -658,7 +658,7 @@
   position: absolute;
   cursor: pointer;
   inset: 0;
-  background: rgba(255,255,255,0.1);
+  background: rgba(var(--tint-rgb, 255, 255, 255), 0.1);
   border-radius: 24px;
   transition: 0.2s;
 }
@@ -698,8 +698,8 @@
 .system-prompt-textarea {
   width: 100%;
   min-height: 160px;
-  background: rgba(0,0,0,0.3);
-  border: 1px solid rgba(255,255,255,0.1);
+  background: rgba(var(--shade-rgb, 0, 0, 0), 0.3);
+  border: 1px solid rgba(var(--tint-rgb, 255, 255, 255), 0.1);
   border-radius: 8px;
   padding: 12px;
   padding-right: 40px;
@@ -717,7 +717,7 @@
   position: absolute;
   top: 8px;
   right: 8px;
-  background: rgba(255,255,255,0.08);
+  background: rgba(var(--tint-rgb, 255, 255, 255), 0.08);
   border: none;
   border-radius: 6px;
   padding: 6px 10px;
@@ -728,13 +728,13 @@
 }
 .btn-reset-prompt:hover {
   background: color-mix(in srgb, var(--accent, #8a2be2) 30%, transparent);
-  color: #fff;
+  color: rgb(var(--tint-rgb, 255, 255, 255));
 }
 
 /* Mock Testing */
 .mock-testing-section {
   margin-top: 32px;
-  border-top: 1px solid rgba(255,255,255,0.1);
+  border-top: 1px solid rgba(var(--tint-rgb, 255, 255, 255), 0.1);
   padding-top: 24px;
 }
 .mock-description {
@@ -749,8 +749,8 @@
 }
 .mock-input {
   flex: 1;
-  background: rgba(0,0,0,0.3);
-  border: 1px solid rgba(255,255,255,0.1);
+  background: rgba(var(--shade-rgb, 0, 0, 0), 0.3);
+  border: 1px solid rgba(var(--tint-rgb, 255, 255, 255), 0.1);
   border-radius: 8px;
   padding: 10px 14px;
   color: var(--ink, #f5f5f5);
@@ -793,16 +793,16 @@
 .mock-status.success {
   background: rgba(76, 175, 80, 0.15);
   border: 1px solid rgba(76, 175, 80, 0.3);
-  color: #4caf50;
+  color: var(--tone-success, #4caf50);
 }
 .mock-status.error {
   background: rgba(244, 67, 54, 0.15);
   border: 1px solid rgba(244, 67, 54, 0.3);
-  color: #f44336;
+  color: var(--tone-danger, #f44336);
 }
 .mock-status.loading {
   background: rgba(33, 150, 243, 0.15);
   border: 1px solid rgba(33, 150, 243, 0.3);
-  color: #2196f3;
+  color: var(--tone-info, #2196f3);
 }
       

@@ -2,6 +2,7 @@
 
 @import "tailwindcss";
 @import "./theme/multicolor.css";
+@import "./theme/workspace.css";
 
 /* `multi:` applies a utility only in the Multicolor theme. */
 @custom-variant multi (&:where([data-theme="multicolor"], [data-theme="multicolor"] *));

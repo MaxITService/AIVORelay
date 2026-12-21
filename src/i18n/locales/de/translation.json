@@ -6057,11 +6057,28 @@
   },
   "interfaceTheme": {
     "title": "Design der Oberfläche",
-    "description": "Wähle, wie das AivoRelay-Fenster aussieht. Mit „Mehrfarbig“ hat jede Gruppe von Bereichen ihre eigene Farbe.",
+    "description": "Wähle, wie das AivoRelay-Fenster aussieht. Mit „Mehrfarbig“ hat jede Gruppe von Bereichen ihre eigene Farbe. „Arbeitsbereich“ ergänzt eine Kopfzeile, Zoom sowie einen hellen und dunklen Modus.",
     "options": {
       "classic": "Klassisch",
-      "multicolor": "Mehrfarbig"
+      "multicolor": "Mehrfarbig",
+      "workspace": "Arbeitsbereich"
     }
+  },
+  "appearance": {
+    "title": "Erscheinungsbild",
+    "description": "„System“ folgt dem hellen oder dunklen Modus deines Betriebssystems.",
+    "light": "Hell",
+    "dark": "Dunkel",
+    "system": "System"
+  },
+  "workspace": {
+    "cycle": "Profil wechseln",
+    "back": "Zurück",
+    "forward": "Vorwärts",
+    "out": "Verkleinern (Strg −)",
+    "in": "Vergrößern (Strg +)",
+    "reset": "Zoom zurücksetzen (Strg 0)",
+    "active": "Aktives Profil"
   },
   "appLanguage": {
     "title": "Sprache der App",

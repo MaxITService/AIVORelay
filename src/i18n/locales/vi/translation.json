@@ -708,11 +708,28 @@
   },
   "interfaceTheme": {
     "title": "Giao diện màu",
-    "description": "Chọn giao diện cho cửa sổ AivoRelay. Chủ đề Nhiều màu dùng một màu riêng cho mỗi nhóm mục.",
+    "description": "Chọn giao diện cho cửa sổ AivoRelay. Chủ đề Nhiều màu dùng một màu riêng cho mỗi nhóm mục. Không gian làm việc thêm thanh tiêu đề trang, thu phóng và chế độ sáng, tối.",
     "options": {
       "classic": "Cổ điển",
-      "multicolor": "Nhiều màu"
+      "multicolor": "Nhiều màu",
+      "workspace": "Không gian làm việc"
     }
+  },
+  "appearance": {
+    "title": "Chế độ hiển thị",
+    "description": "Hệ thống theo chế độ sáng hoặc tối của hệ điều hành.",
+    "light": "Sáng",
+    "dark": "Tối",
+    "system": "Hệ thống"
+  },
+  "workspace": {
+    "cycle": "Chuyển hồ sơ",
+    "back": "Quay lại",
+    "forward": "Tiến",
+    "out": "Thu nhỏ (Ctrl −)",
+    "in": "Phóng to (Ctrl +)",
+    "reset": "Đặt lại thu phóng (Ctrl 0)",
+    "active": "Hồ sơ đang dùng"
   },
   "appLanguage": {
     "title": "Ngôn ngữ ứng dụng",

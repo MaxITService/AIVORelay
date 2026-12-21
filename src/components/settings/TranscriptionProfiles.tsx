@@ -3,7 +3,7 @@ import { shortcutMessage } from "@/lib/utils/shortcutEngineErrorToast";
 import { useProviderModels } from "@/lib/subscriptionCli";
 import React, { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Plus, Trash2, ChevronDown, ChevronUp, Globe, Check, RefreshCw, Pencil } from "lucide-react";
+import { Plus, Trash2, ChevronDown, ChevronUp, CircleHelp, Globe, Check, RefreshCw, Pencil } from "lucide-react";
 import { commands, type TranscriptionProfile } from "@/bindings";
 import { sessionToast as toast } from "@/lib/sessionToast";
 import { invoke } from "@tauri-apps/api/core";
@@ -29,7 +29,8 @@ import { LANGUAGES } from "../../lib/constants/languages";
 import { ELEVENLABS_ADDITIONAL_LANGUAGE_OPTIONS } from "../../lib/constants/elevenlabsLanguages";
 import { RESON8_ADDITIONAL_LANGUAGE_OPTIONS } from "../../lib/constants/reson8Languages";
 import { useNavigationStore } from "../../stores/navigationStore";
-import { useIsMulticolor } from "@/lib/uiTheme";
+import { useIsMulticolor, useIsWorkspace } from "@/lib/uiTheme";
+import { ProfileDashboard } from "../workspace/ProfileDashboard";
 import { GEMINI_LOCALES } from "../../lib/gemini/geminiConfig";
 import ProfileSettingsForm, { resolveEffectiveProfileSttSelection, useProfileSttCapabilities, type ProfileSettingsFormProps, type ProfileValidationReason, type ExtendedTranscriptionProfile, type LlmPromptSourceOption, strictModeToApi, DEFAULT_CLEAN_PROMPT } from "./ProfileSettingsForm";
 import { copyDefaultProfileOutput, getGlobalProfileOutputDefaults } from "./ProfileOutputSettings";
@@ -454,6 +455,7 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
 
 export const TranscriptionProfiles: React.FC = () => {
   const isMulticolor = useIsMulticolor();
+  const isWorkspace = useIsWorkspace();
   const { t } = useTranslation();
   const {
     settings,
@@ -1056,7 +1058,29 @@ export const TranscriptionProfiles: React.FC = () => {
 
   return (
     <div className="space-y-4">
+      {isWorkspace && (
+        <ProfileDashboard
+          activeProfileName={
+            activeProfileId === "default"
+              ? t("settings.transcriptionProfiles.defaultProfile")
+              : profiles.find((p) => p.id === activeProfileId)?.name ||
+                activeProfileId
+          }
+          overlayEnabled={overlayEnabled}
+          onOverlayChange={handleOverlayChange}
+        />
+      )}
       <SettingsGroup title={t("settings.transcriptionProfiles.title")}>
+      {isWorkspace ? (
+        <details className="profile-guide">
+          <summary>
+            <CircleHelp size={15} aria-hidden="true" />
+            {t("quickHelp.learnMore")}
+          </summary>
+          <p>{t("settings.transcriptionProfiles.help")}</p>
+        </details>
+      ) : (
+      <>
       {/* Help text */}
       <SettingContainer
         title=""
@@ -1194,6 +1218,8 @@ export const TranscriptionProfiles: React.FC = () => {
           </div>
         </div>
       </SettingContainer>
+      </>
+      )}
 
       <SettingContainer
         id="settings-manage-profiles"

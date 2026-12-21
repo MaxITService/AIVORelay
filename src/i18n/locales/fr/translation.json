@@ -714,11 +714,28 @@
   },
   "interfaceTheme": {
     "title": "Thème de l'interface",
-    "description": "Choisissez l'apparence de la fenêtre AivoRelay. Le thème Multicolore donne à chaque groupe de sections sa propre couleur.",
+    "description": "Choisissez l'apparence de la fenêtre AivoRelay. Le thème Multicolore donne à chaque groupe de sections sa propre couleur. Espace de travail ajoute un en-tête de page, un zoom et des modes clair et sombre.",
     "options": {
       "classic": "Classique",
-      "multicolor": "Multicolore"
+      "multicolor": "Multicolore",
+      "workspace": "Espace de travail"
     }
+  },
+  "appearance": {
+    "title": "Apparence",
+    "description": "Système suit le mode clair ou sombre de votre système d'exploitation.",
+    "light": "Clair",
+    "dark": "Sombre",
+    "system": "Système"
+  },
+  "workspace": {
+    "cycle": "Changer de profil",
+    "back": "Retour",
+    "forward": "Suivant",
+    "out": "Zoom arrière (Ctrl −)",
+    "in": "Zoom avant (Ctrl +)",
+    "reset": "Réinitialiser le zoom (Ctrl 0)",
+    "active": "Profil actif"
   },
   "appLanguage": {
     "title": "Langue de l'application",
