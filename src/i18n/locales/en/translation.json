@@ -779,15 +779,13 @@
       }
     },
     "whatsNew": {
-      "since": "Since version 1.0.63",
+      "since": "Since version 1.0.64",
       "title": "What's New",
       "description": "Highlights added since the previous release:",
       "items": {
-        "sharedProfileShortcuts": "Tap to start or stop one profile. Hold the same key to dictate with another. Turn on sharing in Debug and choose whether to show the profile name while recording.",
-        "cancelShortcut": "Clear a shortcut without restoring its default. New profiles flag conflicts before you save. Find Cancel above Sound in Profiles.",
-        "astraRoutes": "Choose which Codex profile Astra tries next, set a time limit and see which routes were used. API backups are optional and may cost extra.",
-        "billingErrors": "When you reach a usage limit, the recording overlay now links to the relevant settings.",
-        "german": "Switch to German in About. The interface updates immediately."
+        "interfaceThemes": "Choose how the app window looks. Multicolor gives each group of sections its own color, Workspace has light and dark modes, and Classic stays the default.",
+        "workspaceZoom": "In the Workspace theme, make everything larger or smaller with Ctrl and + or −. Transcription Profiles also shows your active profile and its shortcuts at the top.",
+        "cinematicOverlays": "Ten new recording overlay styles, from Northern Lights to Neon Rain. Find them under Cinematic in Preset Packs."
       }
     },
     "aboutLinkPrefix": "Version, updates, licenses, and project information:"

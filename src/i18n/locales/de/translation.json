@@ -779,15 +779,13 @@
       }
     },
     "whatsNew": {
-      "since": "Seit Version 1.0.63",
+      "since": "Seit Version 1.0.64",
       "title": "Was ist neu?",
       "description": "Highlights seit der vorherigen Veröffentlichung hinzugefügt:",
       "items": {
-        "sharedProfileShortcuts": "Kurz drücken startet oder stoppt ein Profil, Gedrückthalten nutzt ein anderes. Aktiviere unter Debug das gemeinsame Kürzel und optional die Profilanzeige während der Aufnahme.",
-        "cancelShortcut": "Entferne ein Kürzel, ohne den Standard wiederherzustellen. Neue Profile zeigen Konflikte vor dem Speichern an. Das Kürzel zum Abbrechen findest du in den Profilen über „Ton“.",
-        "astraRoutes": "Lege die Reihenfolge der Codex-Ersatzprofile und das Zeitlimit für Astra fest. Der Verlauf zeigt die versuchten Routen. Optionale Ausweich-APIs können Kosten verursachen.",
-        "billingErrors": "Bei einem Nutzungslimit führt das Aufnahmefenster direkt zu den passenden Einstellungen.",
-        "german": "Unter „Über“ kannst du die Oberfläche ohne Neustart auf Deutsch umstellen."
+        "interfaceThemes": "Wähle, wie das App-Fenster aussieht. „Mehrfarbig“ gibt jeder Gruppe von Bereichen eine eigene Farbe, „Arbeitsbereich“ bietet einen hellen und dunklen Modus. „Klassisch“ bleibt der Standard.",
+        "workspaceZoom": "Im Design „Arbeitsbereich“ vergrößerst oder verkleinerst du alles mit Strg und + oder −. Bei den Transkriptionsprofilen siehst du oben das aktive Profil und seine Kürzel.",
+        "cinematicOverlays": "Zehn neue Stile für das Aufnahmefenster, vom Nordlicht bis zum Neonregen. Du findest sie in den Voreinstellungspaketen unter „Kino“."
       }
     },
     "aboutLinkPrefix": "Version, Updates, Lizenzen und Projektinformationen:"
