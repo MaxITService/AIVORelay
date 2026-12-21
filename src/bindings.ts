@@ -6281,14 +6281,14 @@ export type RecordingOverlayAppearanceSettings = { recording_overlay_theme: Reco
  * Keeps the cancel button clickable but draws nothing in its place.
  */
 recording_overlay_cancel_button_invisible?: boolean; recording_overlay_bar_count: number; recording_overlay_bar_width_px: number; recording_overlay_bar_style: RecordingOverlayBarStyle; recording_overlay_accent_color: string; recording_overlay_show_drag_grip: boolean; recording_overlay_audio_reactive_scale: boolean; recording_overlay_audio_reactive_scale_max_percent: number; recording_overlay_voice_sensitivity_percent: number; recording_overlay_animation_softness_percent: number; recording_overlay_depth_parallax_percent: number; recording_overlay_opacity_percent: number; recording_overlay_silence_fade: boolean; recording_overlay_silence_opacity_percent: number }
-export type RecordingOverlayBackgroundMode = "none" | "mist" | "petals_haze" | "soft_glow_field" | "stardust" | "silk_fog" | "firefly_veil" | "rose_sparks" | "horizon_grid" | "starfield_warp" | "tunnel_rings" | "galaxy_spiral" | "dot_swell"
-export type RecordingOverlayBarStyle = "solid" | "capsule" | "glow" | "prism" | "radar" | "shards" | "retro" | "needles" | "orbit" | "aurora" | "bloom_bounce" | "pulse_rings" | "fireflies" | "helix" | "constellation" | "petals" | "petal_rain" | "daisy" | "lotus" | "garden_sway" | "matrix" | "skyline" | "comet" | "tuner" | "ember" | "hologram" | "vinyl" | "morse" | "crown" | "wave_line" | "mirror" | "dot_matrix" | "spectrum" | "liquid" | "pillars" | "orbs" | "cubes" | "ridgeline" | "carousel" | "twist_ribbon"
-export type RecordingOverlayCenterpieceMode = "none" | "halo_core" | "aurora_ribbon" | "orbital_beads" | "bloom_heart" | "signal_crown" | "gyroscope" | "holo_globe" | "ringed_planet" | "plasma_orb"
+export type RecordingOverlayBackgroundMode = "none" | "mist" | "petals_haze" | "soft_glow_field" | "stardust" | "silk_fog" | "firefly_veil" | "rose_sparks" | "horizon_grid" | "starfield_warp" | "tunnel_rings" | "galaxy_spiral" | "dot_swell" | "aurora_curtain" | "neon_rain" | "kintsugi"
+export type RecordingOverlayBarStyle = "solid" | "capsule" | "glow" | "prism" | "radar" | "shards" | "retro" | "needles" | "orbit" | "aurora" | "bloom_bounce" | "pulse_rings" | "fireflies" | "helix" | "constellation" | "petals" | "petal_rain" | "daisy" | "lotus" | "garden_sway" | "matrix" | "skyline" | "comet" | "tuner" | "ember" | "hologram" | "vinyl" | "morse" | "crown" | "wave_line" | "mirror" | "dot_matrix" | "spectrum" | "liquid" | "pillars" | "orbs" | "cubes" | "ridgeline" | "carousel" | "twist_ribbon" | "lightning" | "neon_tube" | "ink_brush" | "flame" | "vu_meter"
+export type RecordingOverlayCenterpieceMode = "none" | "halo_core" | "aurora_ribbon" | "orbital_beads" | "bloom_heart" | "signal_crown" | "gyroscope" | "holo_globe" | "ringed_planet" | "plasma_orb" | "black_hole" | "jellyfish"
 export type RecordingOverlayCustomPositionPayload = { x_px: number; y_px: number }
 export type RecordingOverlayDecapitalizeIndicatorMode = "text" | "custom" | "hidden"
 export type RecordingOverlayEntranceAnimation = "none" | "spring" | "blur" | "rise" | "island" | "jelly" | "portal"
 export type RecordingOverlayExitAnimation = "none" | "shrink" | "blur" | "island" | "drop" | "portal"
-export type RecordingOverlayMaterialMode = "liquid_glass" | "pearl" | "velvet_neon" | "frost" | "candy_chrome" | "graphite" | "obsidian" | "gradient_mesh" | "porcelain" | "clay" | "keycap"
+export type RecordingOverlayMaterialMode = "liquid_glass" | "pearl" | "velvet_neon" | "frost" | "candy_chrome" | "graphite" | "obsidian" | "gradient_mesh" | "porcelain" | "clay" | "keycap" | "holo_foil"
 /**
  * How the status icon is framed. `Auto` picks a frame that suits the material.
  */
