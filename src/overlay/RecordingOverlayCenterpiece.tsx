@@ -7,6 +7,7 @@ import {
   shiftRecordingOverlayHue,
   type RecordingOverlayCenterpieceMode,
 } from "./recordingOverlayAppearance";
+import { BlackHole, Jellyfish } from "./RecordingOverlayCinematicLayers";
 import "./RecordingOverlayDepthLayers.css";
 
 interface RecordingOverlayCenterpieceProps {
@@ -285,12 +286,26 @@ export const RecordingOverlayCenterpiece: React.FC<
     );
   }
 
+  if (normalizedMode === "jellyfish") {
+    return (
+      <div aria-hidden="true" style={shellStyle}>
+        <Jellyfish
+          accent={accent}
+          energy={energy}
+          transitionMs={transitionMs}
+          driftX={driftX}
+          driftY={driftY}
+        />
+      </div>
+    );
+  }
 
   if (
     normalizedMode === "gyroscope" ||
     normalizedMode === "holo_globe" ||
     normalizedMode === "ringed_planet" ||
-    normalizedMode === "plasma_orb"
+    normalizedMode === "plasma_orb" ||
+    normalizedMode === "black_hole"
   ) {
     const coreStyle = {
       "--rod-core-light": mixRecordingOverlayHexColors(accent, "#ffffff", 0.55),
@@ -303,6 +318,19 @@ export const RecordingOverlayCenterpiece: React.FC<
       transform: `translate(calc(-50% + ${driftX}px), calc(-50% + ${driftY}px)) scale(${0.9 + energy * 0.2})`,
       transition: `transform ${transitionMs}ms cubic-bezier(0.22, 1, 0.36, 1)`,
     };
+
+    if (normalizedMode === "black_hole") {
+      return (
+        <div aria-hidden="true" style={shellStyle}>
+          <BlackHole
+            accent={accent}
+            energy={energy}
+            transitionMs={transitionMs}
+            placement={placement}
+          />
+        </div>
+      );
+    }
 
     if (normalizedMode === "gyroscope") {
       return (

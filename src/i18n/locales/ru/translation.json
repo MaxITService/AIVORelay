@@ -2817,6 +2817,7 @@
           "memoryHint": "Сворачивайте наборы пресетов, чтобы выгружать карточки предпросмотра и экономить память.",
           "collapse": "Свернуть пресеты",
           "expand": "Развернуть пресеты",
+          "cinematicTitle": "Кинематографичные",
           "modernTitle": "Современные",
           "depthTitle": "3D-объём",
           "originalTitle": "Исходные наборы",
@@ -2898,7 +2899,8 @@
             "gradientMesh": "Градиентная сетка",
             "porcelain": "Фарфор (светлый)",
             "clay": "Пластилин (мягкий 3D)",
-            "keycap": "Клавиша (3D)"
+            "keycap": "Клавиша (3D)",
+            "holoFoil": "Голографическая фольга"
           }
         },
         "backgroundMode": {
@@ -2917,7 +2919,10 @@
             "starfieldWarp": "Варп-звёзды (3D)",
             "tunnelRings": "Туннель (3D)",
             "galaxySpiral": "Спиральная галактика (3D)",
-            "dotSwell": "Точечная зыбь (3D)"
+            "dotSwell": "Точечная зыбь (3D)",
+            "auroraCurtain": "Северное сияние",
+            "neonRain": "Неоновый дождь",
+            "kintsugi": "Кинцуги"
           }
         },
         "centerpieceMode": {
@@ -2933,7 +2938,9 @@
             "gyroscope": "Гироскоп (3D)",
             "holoGlobe": "Голо-глобус (3D)",
             "ringedPlanet": "Планета с кольцом (3D)",
-            "plasmaOrb": "Плазменная сфера (3D)"
+            "plasmaOrb": "Плазменная сфера (3D)",
+            "blackHole": "Чёрная дыра (3D)",
+            "jellyfish": "Медузы"
           }
         },
         "animatedBorderMode": {
@@ -3008,7 +3015,12 @@
             "cubes": "3D-кубы (вращаются)",
             "ridgeline": "3D-хребты (история голоса)",
             "carousel": "3D-карусель",
-            "twistRibbon": "3D-лента со скруткой"
+            "twistRibbon": "3D-лента со скруткой",
+            "lightning": "Молния",
+            "neonTube": "Неоновая трубка",
+            "inkBrush": "Кисть и тушь",
+            "flame": "Пламя",
+            "vuMeter": "Стрелочный индикатор"
           }
         },
         "barCount": {

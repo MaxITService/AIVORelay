@@ -864,6 +864,9 @@ fn recording_overlay_background_mode_key(mode: RecordingOverlayBackgroundMode) -
         RecordingOverlayBackgroundMode::TunnelRings => "tunnel_rings",
         RecordingOverlayBackgroundMode::GalaxySpiral => "galaxy_spiral",
         RecordingOverlayBackgroundMode::DotSwell => "dot_swell",
+        RecordingOverlayBackgroundMode::AuroraCurtain => "aurora_curtain",
+        RecordingOverlayBackgroundMode::NeonRain => "neon_rain",
+        RecordingOverlayBackgroundMode::Kintsugi => "kintsugi",
         RecordingOverlayBackgroundMode::None => "none",
     }
 }
@@ -881,6 +884,7 @@ fn recording_overlay_material_mode_key(mode: RecordingOverlayMaterialMode) -> &'
         RecordingOverlayMaterialMode::Porcelain => "porcelain",
         RecordingOverlayMaterialMode::Clay => "clay",
         RecordingOverlayMaterialMode::Keycap => "keycap",
+        RecordingOverlayMaterialMode::HoloFoil => "holo_foil",
     }
 }
 
@@ -895,6 +899,8 @@ fn recording_overlay_centerpiece_mode_key(mode: RecordingOverlayCenterpieceMode)
         RecordingOverlayCenterpieceMode::HoloGlobe => "holo_globe",
         RecordingOverlayCenterpieceMode::RingedPlanet => "ringed_planet",
         RecordingOverlayCenterpieceMode::PlasmaOrb => "plasma_orb",
+        RecordingOverlayCenterpieceMode::BlackHole => "black_hole",
+        RecordingOverlayCenterpieceMode::Jellyfish => "jellyfish",
         RecordingOverlayCenterpieceMode::None => "none",
     }
 }
@@ -997,6 +1003,11 @@ fn recording_overlay_bar_style_key(style: RecordingOverlayBarStyle) -> &'static 
         RecordingOverlayBarStyle::Ridgeline => "ridgeline",
         RecordingOverlayBarStyle::Carousel => "carousel",
         RecordingOverlayBarStyle::TwistRibbon => "twist_ribbon",
+        RecordingOverlayBarStyle::Lightning => "lightning",
+        RecordingOverlayBarStyle::NeonTube => "neon_tube",
+        RecordingOverlayBarStyle::InkBrush => "ink_brush",
+        RecordingOverlayBarStyle::Flame => "flame",
+        RecordingOverlayBarStyle::VuMeter => "vu_meter",
     }
 }
 
@@ -1797,7 +1808,10 @@ fn recording_overlay_window_padding(
         | RecordingOverlayBarStyle::Comet
         | RecordingOverlayBarStyle::Ember
         | RecordingOverlayBarStyle::WaveLine
-        | RecordingOverlayBarStyle::Spectrum => 6.0,
+        | RecordingOverlayBarStyle::Spectrum
+        | RecordingOverlayBarStyle::Lightning
+        | RecordingOverlayBarStyle::NeonTube
+        | RecordingOverlayBarStyle::Flame => 6.0,
         RecordingOverlayBarStyle::BloomBounce
         | RecordingOverlayBarStyle::Daisy
         | RecordingOverlayBarStyle::Lotus
@@ -1820,7 +1834,9 @@ fn recording_overlay_window_padding(
         | RecordingOverlayCenterpieceMode::Gyroscope
         | RecordingOverlayCenterpieceMode::HoloGlobe
         | RecordingOverlayCenterpieceMode::RingedPlanet
-        | RecordingOverlayCenterpieceMode::PlasmaOrb => 6.0,
+        | RecordingOverlayCenterpieceMode::PlasmaOrb
+        | RecordingOverlayCenterpieceMode::BlackHole
+        | RecordingOverlayCenterpieceMode::Jellyfish => 6.0,
         RecordingOverlayCenterpieceMode::None => 0.0,
     };
 
@@ -1844,7 +1860,10 @@ fn recording_overlay_window_padding(
         | RecordingOverlayBackgroundMode::StarfieldWarp
         | RecordingOverlayBackgroundMode::TunnelRings
         | RecordingOverlayBackgroundMode::GalaxySpiral
-        | RecordingOverlayBackgroundMode::DotSwell => 4.0,
+        | RecordingOverlayBackgroundMode::DotSwell
+        | RecordingOverlayBackgroundMode::AuroraCurtain
+        | RecordingOverlayBackgroundMode::NeonRain
+        | RecordingOverlayBackgroundMode::Kintsugi => 4.0,
         RecordingOverlayBackgroundMode::None => 0.0,
     };
 
@@ -1856,7 +1875,8 @@ fn recording_overlay_window_padding(
         | RecordingOverlayMaterialMode::Graphite
         | RecordingOverlayMaterialMode::Obsidian
         | RecordingOverlayMaterialMode::GradientMesh
-        | RecordingOverlayMaterialMode::Porcelain => 5.0,
+        | RecordingOverlayMaterialMode::Porcelain
+        | RecordingOverlayMaterialMode::HoloFoil => 5.0,
         RecordingOverlayMaterialMode::LiquidGlass
         | RecordingOverlayMaterialMode::Pearl
         | RecordingOverlayMaterialMode::Frost => 3.0,

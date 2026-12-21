@@ -7,6 +7,7 @@ import {
   shiftRecordingOverlayHue,
   type RecordingOverlayBackgroundMode,
 } from "./recordingOverlayAppearance";
+import { AuroraCurtain, Kintsugi, NeonRain } from "./RecordingOverlayCinematicLayers";
 import "./RecordingOverlayDepthLayers.css";
 
 interface RecordingOverlayBackgroundProps {
@@ -654,6 +655,16 @@ export const RecordingOverlayBackground: React.FC<
             );
           })}
         </div>
+      )}
+
+      {normalizedMode === "aurora_curtain" && (
+        <AuroraCurtain accent={accent} energy={energy} transitionMs={transitionMs} />
+      )}
+      {normalizedMode === "neon_rain" && (
+        <NeonRain accent={accent} energy={energy} transitionMs={transitionMs} />
+      )}
+      {normalizedMode === "kintsugi" && (
+        <Kintsugi accent={accent} energy={energy} transitionMs={transitionMs} />
       )}
     </div>
   );
