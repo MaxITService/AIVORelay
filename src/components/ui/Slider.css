@@ -2,7 +2,7 @@
    glowing fill while dragging, and a value label that pops on discrete steps. */
 
 .aivo-slider {
-  --aivo-slider-accent: #ff4d8d;
+  --aivo-slider-accent: var(--color-accent);
   --aivo-slider-thumb: 16px;
   --aivo-slider-spring: cubic-bezier(0.34, 1.7, 0.64, 1);
 }
@@ -18,7 +18,7 @@
   border: 2px solid #ffffff;
   box-shadow:
     0 1px 3px rgba(0, 0, 0, 0.5),
-    0 0 0 0 rgba(255, 77, 141, 0);
+    0 0 0 0 color-mix(in srgb, var(--color-accent) 0%, transparent);
   transform: scale(1);
   transition:
     transform 320ms var(--aivo-slider-spring),
@@ -36,7 +36,7 @@
   border: 2px solid #ffffff;
   box-shadow:
     0 1px 3px rgba(0, 0, 0, 0.5),
-    0 0 0 0 rgba(255, 77, 141, 0);
+    0 0 0 0 color-mix(in srgb, var(--color-accent) 0%, transparent);
   transform: scale(1);
   transition:
     transform 320ms var(--aivo-slider-spring),
@@ -49,14 +49,14 @@
   transform: scale(1.2);
   box-shadow:
     0 2px 6px rgba(0, 0, 0, 0.5),
-    0 0 0 6px rgba(255, 77, 141, 0.18);
+    0 0 0 6px color-mix(in srgb, var(--color-accent) 18%, transparent);
 }
 
 .aivo-slider__input:not(:disabled):hover::-moz-range-thumb {
   transform: scale(1.2);
   box-shadow:
     0 2px 6px rgba(0, 0, 0, 0.5),
-    0 0 0 6px rgba(255, 77, 141, 0.18);
+    0 0 0 6px color-mix(in srgb, var(--color-accent) 18%, transparent);
 }
 
 /* Grabbed: fast squash (wider than tall) with a stronger halo */
@@ -64,7 +64,7 @@
   transform: scale(1.32, 1.08);
   box-shadow:
     0 2px 8px rgba(0, 0, 0, 0.55),
-    0 0 0 8px rgba(255, 77, 141, 0.24);
+    0 0 0 8px color-mix(in srgb, var(--color-accent) 24%, transparent);
   transition:
     transform 90ms ease-out,
     box-shadow 120ms ease-out;
@@ -75,7 +75,7 @@
   transform: scale(1.32, 1.08);
   box-shadow:
     0 2px 8px rgba(0, 0, 0, 0.55),
-    0 0 0 8px rgba(255, 77, 141, 0.24);
+    0 0 0 8px color-mix(in srgb, var(--color-accent) 24%, transparent);
   transition:
     transform 90ms ease-out,
     box-shadow 120ms ease-out;
@@ -99,7 +99,7 @@
   translate: 0 -50%;
   border-radius: 9999px;
   pointer-events: none;
-  box-shadow: 0 0 12px 1px rgba(255, 77, 141, 0.55);
+  box-shadow: 0 0 12px 1px color-mix(in srgb, var(--color-accent) 55%, transparent);
   opacity: 0;
   transition: opacity 260ms ease;
 }
@@ -121,7 +121,7 @@
 
 .aivo-slider[data-active="true"] .aivo-slider__value {
   scale: 1.12;
-  text-shadow: 0 0 8px rgba(255, 77, 141, 0.45);
+  text-shadow: 0 0 8px color-mix(in srgb, var(--color-accent) 45%, transparent);
   transition:
     scale 120ms ease-out,
     text-shadow 120ms ease-out;

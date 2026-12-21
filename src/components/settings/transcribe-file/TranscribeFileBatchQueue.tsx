@@ -79,13 +79,13 @@ export const TranscribeFileBatchQueue: React.FC<TranscribeFileBatchQueueProps> =
       description={t("transcribeFile.batch.description")}
     >
       <div className="space-y-3 px-4 py-4">
-        <p className="text-xs text-[#a0a0a0]">
+        <p className="text-xs text-ink-3">
           {t("transcribeFile.batch.savedToDocuments")}
         </p>
-        <p className="text-xs text-[#a0a0a0]">
+        <p className="text-xs text-ink-3">
           {t("transcribeFile.batch.restartHint")}
         </p>
-        <label className="flex items-center gap-2 text-xs text-[#b8b8b8]">
+        <label className="flex items-center gap-2 text-xs text-ink-3">
           <input type="checkbox" checked={saveCompletedToHistory} disabled={running} onChange={(event) => setSaveCompletedToHistory(event.target.checked)} />
           {t("transcribeFile.history.batchOption", "Also save completed files to History for this run")}
         </label>
@@ -139,7 +139,7 @@ export const TranscribeFileBatchQueue: React.FC<TranscribeFileBatchQueueProps> =
             {t("transcribeFile.batch.clearFinished")}
           </Button>
         </div>
-        <p role="status" className="text-xs text-[#b8b8b8]">
+        <p role="status" className="text-xs text-ink-3">
           {t("transcribeFile.batch.queueCount", { count: waiting })}
           {running && (
             <span>
@@ -156,7 +156,7 @@ export const TranscribeFileBatchQueue: React.FC<TranscribeFileBatchQueueProps> =
           )}
         </p>
         {notice && (
-          <p role="status" className="text-xs text-[#b8b8b8]">{notice}</p>
+          <p role="status" className="text-xs text-ink-3">{notice}</p>
         )}
         {(dialogError || error) && (
           <p role="alert" className="break-words text-sm text-red-300">
@@ -170,9 +170,9 @@ export const TranscribeFileBatchQueue: React.FC<TranscribeFileBatchQueueProps> =
                 key={item.id}
                 className="flex items-start gap-3 border-b border-white/[0.05] px-3 py-2.5 last:border-b-0"
               >
-                <FileAudio className="mt-0.5 h-4 w-4 shrink-0 text-[#9b5de5]" />
+                <FileAudio className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-xs text-[#e2e2e2]" title={item.path}>
+                  <p className="truncate text-xs text-ink" title={item.path}>
                     {item.name}
                   </p>
                   {item.savedFilePath && (
@@ -190,7 +190,7 @@ export const TranscribeFileBatchQueue: React.FC<TranscribeFileBatchQueueProps> =
                   {item.savedToHistory && <p className="mt-1 text-[11px] text-green-300">{t("transcribeFile.history.batchSaved", "Saved to History")}</p>}
                   {item.historyError && <p role="alert" className="mt-1 break-words text-[11px] text-red-300">{t("transcribeFile.history.batchFailed", "Transcript saved, but History copy failed")}: {item.historyError}</p>}
                 </div>
-                <span className={`flex items-center gap-1 text-[11px] ${item.status === "failed" ? "text-red-300" : item.status === "completed" ? "text-green-300" : "text-[#b8b8b8]"}`}>
+                <span className={`flex items-center gap-1 text-[11px] ${item.status === "failed" ? "text-red-300" : item.status === "completed" ? "text-green-300" : "text-ink-3"}`}>
                   {item.status === "processing" && (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   )}

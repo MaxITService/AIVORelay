@@ -1,5 +1,5 @@
 .model-refresh-needs-fetch {
-  color: #b78bea;
+  color: var(--color-accent-soft);
   animation: model-refresh-breathe 2.4s ease-in-out infinite;
 }
 

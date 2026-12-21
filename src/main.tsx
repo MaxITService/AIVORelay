@@ -21,10 +21,9 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
       theme="dark"
       toastOptions={{
         style: {
-          background: "rgba(26, 26, 26, 0.98)",
-          border: "1px solid #333333",
-          color: "#f5f5f5",
-          backdropFilter: "blur(12px)",
+          background: "var(--color-raised)",
+          border: "1px solid var(--color-line-strong)",
+          color: "var(--color-ink)",
         },
       }}
     />

@@ -125,10 +125,10 @@ const WorkflowStageHeader: React.FC<WorkflowStageHeaderProps> = ({
     tabIndex={id ? -1 : undefined}
     className="flex items-center gap-3 border-t border-white/[0.05] px-4 py-3 first:border-t-0 outline-none"
   >
-    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#9b5de5]/20 text-xs font-semibold text-[#d7b9ff]">
+    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-accent/20 text-xs font-semibold text-accent-soft">
       {step}
     </span>
-    <h3 className="text-sm font-semibold text-[#f5f5f5]">{title}</h3>
+    <h3 className="text-sm font-semibold text-ink">{title}</h3>
   </div>
 );
 
@@ -1498,7 +1498,7 @@ export const TranscribeFileSettings: React.FC = () => {
   };
 
   const transcriptionActionBar = selectedFile ? (
-    <div className="sticky top-3 z-40 mx-3 rounded-xl border border-[#9b5de5]/35 bg-[#111111]/95 px-4 py-3 shadow-[0_12px_32px_rgba(0,0,0,0.45)] backdrop-blur-md">
+    <div className="sticky top-3 z-40 mx-3 rounded-xl border border-accent/35 bg-well/95 px-4 py-3 shadow-[0_12px_32px_rgba(0,0,0,0.45)] backdrop-blur-md">
       <div className="flex flex-wrap gap-3">
         <Button
           variant="primary"
@@ -1589,14 +1589,14 @@ export const TranscribeFileSettings: React.FC = () => {
         description={t("transcribeFile.description")}
       >
         <details className="group border-b border-white/[0.05] px-4 py-3">
-          <summary className="cursor-pointer select-none text-sm font-medium text-[#d7b9ff]">
+          <summary className="cursor-pointer select-none text-sm font-medium text-accent-soft">
             {t("transcribeFile.cliHelp.title")}
           </summary>
-          <div className="mt-3 space-y-2 text-xs leading-relaxed text-[#a0a0a0]">
+          <div className="mt-3 space-y-2 text-xs leading-relaxed text-ink-3">
             <p>
               {t("transcribeFile.cliHelp.settingsSource")}
             </p>
-            <code className="block overflow-x-auto rounded-lg bg-black/30 p-3 text-[#e8e8e8]">
+            <code className="block overflow-x-auto rounded-lg bg-black/30 p-3 text-ink">
               AivoRelay.exe --convert-file .\meeting.mp3 --output .\meeting.md
             </code>
             <p>
@@ -1625,16 +1625,16 @@ export const TranscribeFileSettings: React.FC = () => {
             {selectedFile && (
               <>
               {/* File Info Card */}
-              <div className="flex items-center gap-3 p-3 bg-[#1a1a1a] rounded-lg border border-[#333333]">
-                <div className="p-2 bg-[#9b5de5]/20 rounded-lg">
-                  <FileAudio className="w-5 h-5 text-[#9b5de5]" />
+              <div className="flex items-center gap-3 p-3 bg-panel rounded-lg border border-line">
+                <div className="p-2 bg-accent/20 rounded-lg">
+                  <FileAudio className="w-5 h-5 text-accent" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-[#f5f5f5] truncate">
+                  <p className="text-sm font-medium text-ink truncate">
                     {selectedFile.name}
                   </p>
                   {selectedFile.size > 0 && (
-                    <p className="text-xs text-[#808080]">
+                    <p className="text-xs text-ink-4">
                       {formatFileSize(selectedFile.size)}
                       {selectedFileDurationSeconds != null
                         ? ` • ${formatAudioDurationClock(selectedFileDurationSeconds)}`
@@ -1699,9 +1699,9 @@ export const TranscribeFileSettings: React.FC = () => {
                   value="textarea"
                   checked={outputMode === "textarea"}
                   onChange={() => setOutputMode("textarea")}
-                  className="accent-[#9b5de5]"
+                  className="accent-accent"
                 />
-                <span className="text-sm text-[#f5f5f5]">
+                <span className="text-sm text-ink">
                   {t("transcribeFile.outputMode.textarea")}
                 </span>
               </label>
@@ -1712,16 +1712,16 @@ export const TranscribeFileSettings: React.FC = () => {
                   value="file"
                   checked={outputMode === "file"}
                   onChange={() => setOutputMode("file")}
-                  className="accent-[#9b5de5]"
+                  className="accent-accent"
                 />
-                <span className="text-sm text-[#f5f5f5]">
+                <span className="text-sm text-ink">
                   {t("transcribeFile.outputMode.file")}
                 </span>
               </label>
             </div>
             {/* Output Format Selection */}
             <div className="flex items-center gap-3 mt-3">
-              <span id="settings-file-output-format" tabIndex={-1} className="text-sm text-[#808080]">
+              <span id="settings-file-output-format" tabIndex={-1} className="text-sm text-ink-4">
                 {t("transcribeFile.outputFormat.label")}
               </span>
               <div className="flex gap-2">
@@ -1748,10 +1748,10 @@ export const TranscribeFileSettings: React.FC = () => {
                       }
                       className={`px-3 py-1 text-xs font-medium rounded transition-all ${
                         unsupportedForReson8
-                          ? "bg-[#141414] text-[#555555] border border-[#262626] cursor-not-allowed"
+                          ? "bg-well text-ink-4 border border-line-faint cursor-not-allowed"
                           : outputFormat === fmt
-                            ? "bg-[#9b5de5] text-white"
-                            : "bg-[#1a1a1a] text-[#b8b8b8] hover:bg-[#222222] border border-[#333333]"
+                            ? "bg-accent-fill text-on-fill"
+                            : "bg-panel text-ink-3 hover:bg-raised border border-line"
                       }`}
                     >
                       {fmt.toUpperCase()}
@@ -1765,7 +1765,7 @@ export const TranscribeFileSettings: React.FC = () => {
                 {reson8SubtitleUnsupportedError}
               </p>
             )}
-            <p className="mt-2 text-xs text-[#606060]">
+            <p className="mt-2 text-xs text-ink-4">
               {showLocalChunkingOptions
                 ? t(
                     "transcribeFile.outputFormat.localHint",
@@ -1812,7 +1812,7 @@ export const TranscribeFileSettings: React.FC = () => {
             {isGeminiFile && (
               <div className="mt-4 space-y-3 rounded-lg border border-purple-500/25 bg-purple-500/5 p-3">
                 <div>
-                  <p className="text-sm font-medium text-[#f5f5f5]">
+                  <p className="text-sm font-medium text-ink">
                     {t("transcribeFile.gemini.mode.title", "Gemini file transcription mode")}
                   </p>
                   <div className="mt-2 flex gap-2">
@@ -1824,8 +1824,8 @@ export const TranscribeFileSettings: React.FC = () => {
                         disabled={mode === "smart" && geminiFileDiarization}
                         className={`rounded px-3 py-1.5 text-xs font-medium ${
                           geminiFileMode === mode
-                            ? "bg-purple-500 text-white"
-                            : "border border-[#3c3c3c] bg-[#1a1a1a] text-[#b8b8b8]"
+                            ? "bg-accent-fill text-on-fill"
+                            : "border border-line bg-panel text-ink-3"
                         } disabled:cursor-not-allowed disabled:opacity-40`}
                       >
                         {mode === "smart"
@@ -1834,14 +1834,14 @@ export const TranscribeFileSettings: React.FC = () => {
                       </button>
                     ))}
                   </div>
-                  <p className="mt-2 text-xs text-[#808080]">
+                  <p className="mt-2 text-xs text-ink-4">
                     {geminiFileMode === "smart"
                       ? t("transcribeFile.gemini.mode.smartHelp", "Smart removes fillers and disfluencies and applies readable formatting. It cannot be combined with timestamps or diarization.")
                       : t("transcribeFile.gemini.mode.verbatimHelp", "Verbatim preserves fillers, repetitions, and false starts. It is required for timestamps and speaker diarization.")}
                   </p>
                 </div>
                 <div className="space-y-2">
-                  <p className="text-sm font-medium text-[#f5f5f5]">
+                  <p className="text-sm font-medium text-ink">
                     {t("settings.gemini.language.title", "Gemini language")}
                   </p>
                   <NameSortedDropdown
@@ -1873,7 +1873,7 @@ export const TranscribeFileSettings: React.FC = () => {
                       value && void changeFileGeminiLanguage(value)
                     }
                   />
-                  <p className="text-xs text-[#808080]">
+                  <p className="text-xs text-ink-4">
                     {t(
                       "transcribeFile.gemini.languageIndependent",
                       "Saved independently for this file model.",
@@ -1881,7 +1881,7 @@ export const TranscribeFileSettings: React.FC = () => {
                   </p>
                 </div>
                 <div className="space-y-2">
-                  <p className="text-sm font-medium text-[#f5f5f5]">
+                  <p className="text-sm font-medium text-ink">
                     {t(
                       "settings.gemini.vocabulary.title",
                       "Gemini Custom Vocabulary",
@@ -1896,7 +1896,7 @@ export const TranscribeFileSettings: React.FC = () => {
                       void persistFileGeminiVocabulary(geminiVocabularyDraft)
                     }
                     rows={5}
-                    className="w-full rounded border border-[#333333] bg-[#101010] px-3 py-2 text-sm text-[#f5f5f5] focus:border-purple-500 focus:outline-none"
+                    className="w-full rounded border border-line bg-well px-3 py-2 text-sm text-ink focus:border-purple-500 focus:outline-none"
                     placeholder={"Gemini\nKubernetes\nBigQuery"}
                   />
                   <div className="flex items-start justify-between gap-3">
@@ -1904,7 +1904,7 @@ export const TranscribeFileSettings: React.FC = () => {
                       className={`text-xs ${
                         parsedGeminiVocabulary.errors.length > 0
                           ? "text-red-400"
-                          : "text-[#808080]"
+                          : "text-ink-4"
                       }`}
                     >
                       {parsedGeminiVocabulary.errors[0]?.message ??
@@ -1942,13 +1942,13 @@ export const TranscribeFileSettings: React.FC = () => {
                     disabled={
                       !geminiFileDiarization && geminiFileMode !== "verbatim"
                     }
-                    className="mt-0.5 accent-[#9b5de5]"
+                    className="mt-0.5 accent-accent"
                   />
                   <span>
-                    <span className="block text-sm text-[#f5f5f5]">
+                    <span className="block text-sm text-ink">
                       {t("transcribeFile.gemini.diarization.title", "Speaker diarization")}
                     </span>
-                    <span className="block text-xs text-[#808080]">
+                    <span className="block text-xs text-ink-4">
                       {geminiFileMode !== "verbatim"
                           ? t("transcribeFile.gemini.diarization.requiresVerbatim", "Select Verbatim to enable speaker diarization.")
                           : t("transcribeFile.gemini.diarization.help", "Supports up to eight speakers. Attribution for three or more speakers is experimental.")}
@@ -1963,7 +1963,7 @@ export const TranscribeFileSettings: React.FC = () => {
                 )}
                 {isGoogleDirectGeminiFile ? (
                   <div className="space-y-1">
-                    <p className="text-xs text-[#808080]">
+                    <p className="text-xs text-ink-4">
                       {t(
                         "transcribeFile.gemini.googleInlineLimit",
                         "Google Direct limits the complete inline JSON request to under {{limitSize}} MB. After WAV preparation and base64 encoding, the practical audio limit is about {{duration}} regardless of the original compressed file size.",
@@ -1982,7 +1982,7 @@ export const TranscribeFileSettings: React.FC = () => {
                         className={`text-xs ${
                           selectedFileExceedsGoogleInlineLimit
                             ? "text-red-400"
-                            : "text-[#b8b8b8]"
+                            : "text-ink-3"
                         }`}
                       >
                         {t(
@@ -2001,7 +2001,7 @@ export const TranscribeFileSettings: React.FC = () => {
                     )}
                   </div>
                 ) : (
-                  <p className="text-xs text-[#808080]">
+                  <p className="text-xs text-ink-4">
                     {t("transcribeFile.gemini.durationLimit", "Current Gemini file limit: {{minutes}} minutes{{reason}}.", {
                       minutes: geminiDurationLimitSeconds / 60,
                       reason: geminiNeedsWordTimestamps || geminiFileDiarization
@@ -2023,8 +2023,8 @@ export const TranscribeFileSettings: React.FC = () => {
             {showSonioxFileOptions &&
               sonioxModel.trim() !== "stt-async-v6" &&
               !infoMessage && (
-                <div className="mt-3 rounded-lg border border-[#9b5de5]/40 bg-[#9b5de5]/10 p-3">
-                  <p className="text-xs text-[#d7b9ff]">
+                <div className="mt-3 rounded-lg border border-accent/40 bg-accent/10 p-3">
+                  <p className="text-xs text-accent-soft">
                     {t("transcribeFile.soniox.autoSwitchNotice", {
                       targetModel: "stt-async-v6",
                       selectedModel:
@@ -2060,9 +2060,9 @@ export const TranscribeFileSettings: React.FC = () => {
                     onChange={(e) =>
                       setCustomWordsEnabledOverride(e.target.checked)
                     }
-                    className="accent-[#9b5de5] w-4 h-4 rounded border-[#333333] bg-[#1a1a1a]"
+                    className="accent-accent w-4 h-4 rounded border-line bg-panel"
                   />
-                  <span className="text-sm text-[#f5f5f5]">
+                  <span className="text-sm text-ink">
                     {t("transcribeFile.customWords.label", "Apply Custom Words")}
                   </span>
                 </label>
@@ -2074,7 +2074,7 @@ export const TranscribeFileSettings: React.FC = () => {
                 />
               </div>
               <div className="space-y-1 pl-6">
-                <p className="text-xs text-[#606060]">
+                <p className="text-xs text-ink-4">
                   {t(
                     "transcribeFile.customWords.hint",
                     "Applies your Custom Words list to this file transcription only.",
@@ -2084,7 +2084,7 @@ export const TranscribeFileSettings: React.FC = () => {
                   <button
                     type="button"
                     onClick={openCustomWordsSettings}
-                    className="text-xs text-[#ff4d8d] underline underline-offset-2 hover:opacity-75 transition-opacity"
+                    className="text-xs text-accent underline underline-offset-2 hover:opacity-75 transition-opacity"
                   >
                     {t(
                       "transcribeFile.customWords.openSettings",
@@ -2096,20 +2096,20 @@ export const TranscribeFileSettings: React.FC = () => {
             </div>
 
             {showLocalChunkingOptions && (
-              <div className="mt-4 space-y-3 rounded-lg border border-[#333333] bg-[#151515] p-3">
+              <div className="mt-4 space-y-3 rounded-lg border border-line bg-well p-3">
                 <div className="space-y-1">
-                  <p className="text-sm text-[#f5f5f5]">
+                  <p className="text-sm text-ink">
                     {t("transcribeFile.chunking.title")}
                   </p>
-                  <p className="text-xs text-[#808080]">
+                  <p className="text-xs text-ink-4">
                     {t("transcribeFile.chunking.hint")}
                   </p>
-                  <p className="text-xs text-[#606060]">
+                  <p className="text-xs text-ink-4">
                     {t("transcribeFile.chunking.providerHint")}
                   </p>
                 </div>
                 <div className="space-y-2">
-                  <label className="text-xs text-[#808080]">
+                  <label className="text-xs text-ink-4">
                     {t("transcribeFile.chunking.modeLabel")}
                   </label>
                   <div className="flex flex-wrap gap-2">
@@ -2119,8 +2119,8 @@ export const TranscribeFileSettings: React.FC = () => {
                         onClick={() => void updateFileChunkingMode(mode)}
                         className={`px-3 py-1 text-xs font-medium rounded transition-all ${
                           fileChunkingMode === mode
-                            ? "bg-[#9b5de5] text-white"
-                            : "bg-[#1a1a1a] text-[#b8b8b8] hover:bg-[#222222] border border-[#333333]"
+                            ? "bg-accent-fill text-on-fill"
+                            : "bg-panel text-ink-3 hover:bg-raised border border-line"
                         }`}
                       >
                         {t(`transcribeFile.chunking.mode.${mode}`)}
@@ -2130,7 +2130,7 @@ export const TranscribeFileSettings: React.FC = () => {
                 </div>
                 {fileChunkingMode !== "off" && (
                   <div className="space-y-2">
-                    <label className="text-xs text-[#808080]">
+                    <label className="text-xs text-ink-4">
                       {t("transcribeFile.chunking.maxMinutesLabel")}
                     </label>
                     <input
@@ -2145,9 +2145,9 @@ export const TranscribeFileSettings: React.FC = () => {
                           void updateFileChunkingMaxMinutes(nextValue);
                         }
                       }}
-                      className="w-full rounded border border-[#333333] bg-[#0f0f0f] px-3 py-2 text-sm text-[#f5f5f5] focus:border-[#9b5de5] focus:outline-none"
+                      className="w-full rounded border border-line bg-well px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
                     />
-                    <p className="text-xs text-[#606060]">
+                    <p className="text-xs text-ink-4">
                       {t("transcribeFile.chunking.maxMinutesHint")}
                     </p>
                   </div>
@@ -2156,11 +2156,11 @@ export const TranscribeFileSettings: React.FC = () => {
             )}
 
             {showSonioxFileOptions && (
-              <div className="mt-4 space-y-3 rounded-lg border border-[#333333] bg-[#151515] p-3">
-                <p className="text-sm text-[#f5f5f5]">
+              <div className="mt-4 space-y-3 rounded-lg border border-line bg-well p-3">
+                <p className="text-sm text-ink">
                   {t("transcribeFile.soniox.title")}
                 </p>
-                <p className="text-xs text-[#808080]">
+                <p className="text-xs text-ink-4">
                   {t("transcribeFile.soniox.usesGlobalDefaults")}
                 </p>
                 <Alert variant="warning" contained>
@@ -2179,7 +2179,7 @@ export const TranscribeFileSettings: React.FC = () => {
                     : ""}
                 </Alert>
                 <div className="space-y-2">
-                  <label className="flex justify-between text-xs text-[#808080]">
+                  <label className="flex justify-between text-xs text-ink-4">
                     {t("transcribeFile.soniox.languageHintsLabel")}
                     <span
                       className={
@@ -2197,7 +2197,7 @@ export const TranscribeFileSettings: React.FC = () => {
                       setSonioxLanguageHintsInput(event.target.value)
                     }
                     onBlur={() => void persistFileSonioxLanguageHints()}
-                    className="w-full rounded border border-[#333333] bg-[#0f0f0f] px-3 py-2 text-sm text-[#f5f5f5] focus:border-[#9b5de5] focus:outline-none"
+                    className="w-full rounded border border-line bg-well px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
                     placeholder={t(
                       "transcribeFile.soniox.languageHintsPlaceholder",
                     )}
@@ -2215,9 +2215,9 @@ export const TranscribeFileSettings: React.FC = () => {
                     onChange={(e) =>
                       void changeFileSonioxDiarization(e.target.checked)
                     }
-                    className="accent-[#9b5de5] w-4 h-4 rounded border-[#333333] bg-[#1a1a1a]"
+                    className="accent-accent w-4 h-4 rounded border-line bg-panel"
                   />
-                  <span className="text-sm text-[#f5f5f5]">
+                  <span className="text-sm text-ink">
                     {t("transcribeFile.soniox.speakerDiarizationLabel")}
                   </span>
                 </label>
@@ -2230,9 +2230,9 @@ export const TranscribeFileSettings: React.FC = () => {
                         e.target.checked,
                       )
                     }
-                    className="accent-[#9b5de5] w-4 h-4 rounded border-[#333333] bg-[#1a1a1a]"
+                    className="accent-accent w-4 h-4 rounded border-line bg-panel"
                   />
-                  <span className="text-sm text-[#f5f5f5]">
+                  <span className="text-sm text-ink">
                     {t("transcribeFile.soniox.languageIdentificationLabel")}
                   </span>
                 </label>
@@ -2240,14 +2240,14 @@ export const TranscribeFileSettings: React.FC = () => {
             )}
 
             {showDeepgramFileOptions && (
-              <div className="mt-4 space-y-3 rounded-lg border border-[#333333] bg-[#151515] p-3">
-                <p className="text-sm text-[#f5f5f5]">
+              <div className="mt-4 space-y-3 rounded-lg border border-line bg-well p-3">
+                <p className="text-sm text-ink">
                   {t("transcribeFile.deepgram.title")}
                 </p>
-                <p className="text-xs text-[#808080]">
+                <p className="text-xs text-ink-4">
                   {t("transcribeFile.deepgram.usesGlobalDefaults")}
                 </p>
-                <p className="text-xs text-[#606060]">
+                <p className="text-xs text-ink-4">
                   {t("transcribeFile.deepgram.modeHint")}
                 </p>
                 <Alert variant="warning" contained>
@@ -2276,9 +2276,9 @@ export const TranscribeFileSettings: React.FC = () => {
                     onChange={(e) =>
                       void changeFileDeepgramDiarization(e.target.checked)
                     }
-                    className="accent-[#9b5de5] w-4 h-4 rounded border-[#333333] bg-[#1a1a1a]"
+                    className="accent-accent w-4 h-4 rounded border-line bg-panel"
                   />
-                  <span className="text-sm text-[#f5f5f5]">
+                  <span className="text-sm text-ink">
                     {t("transcribeFile.deepgram.speakerDiarizationLabel")}
                   </span>
                 </label>
@@ -2289,9 +2289,9 @@ export const TranscribeFileSettings: React.FC = () => {
                     onChange={(e) =>
                       void changeFileDeepgramMultichannel(e.target.checked)
                     }
-                    className="accent-[#9b5de5] w-4 h-4 rounded border-[#333333] bg-[#1a1a1a]"
+                    className="accent-accent w-4 h-4 rounded border-line bg-panel"
                   />
-                  <span className="text-sm text-[#f5f5f5]">
+                  <span className="text-sm text-ink">
                     {t("transcribeFile.deepgram.multichannelLabel")}
                   </span>
                 </label>
@@ -2307,7 +2307,7 @@ export const TranscribeFileSettings: React.FC = () => {
 
         {!transcriptionResult && !error && (
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-4">
-            <p className="text-sm text-[#707070]">
+            <p className="text-sm text-ink-4">
               {t(
                 selectedFile
                   ? "transcribeFile.stages.resultReady"
@@ -2357,21 +2357,21 @@ export const TranscribeFileSettings: React.FC = () => {
           <div className="px-4 pb-4">
             <div className="space-y-2">
               {speakerCards.length > 0 && (
-                <div className="mb-3 rounded-lg border border-[#333333] bg-[#151515] p-3">
+                <div className="mb-3 rounded-lg border border-line bg-well p-3">
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                      <p className="text-sm font-medium text-[#f5f5f5]">
+                      <p className="text-sm font-medium text-ink">
                         {t(
                           "transcribeFile.speakerNames.title",
                           "Speaker Names",
                         )}
                         {speakerProviderLabel ? (
-                          <span className="ml-2 text-xs font-normal text-[#808080]">
+                          <span className="ml-2 text-xs font-normal text-ink-4">
                             {speakerProviderLabel}
                           </span>
                         ) : null}
                       </p>
-                      <p className="text-xs text-[#808080]">
+                      <p className="text-xs text-ink-4">
                         {t(
                           "transcribeFile.speakerNames.hint",
                           "Re-apply rebuilds the transcript from the temporary diarization session instead of editing the visible text.",
@@ -2399,19 +2399,19 @@ export const TranscribeFileSettings: React.FC = () => {
                       )}
                     </Button>
                   </div>
-                  <div className="mt-3 rounded-lg border border-[#333333] bg-[#101010] p-3">
+                  <div className="mt-3 rounded-lg border border-line bg-well p-3">
                     <div className="space-y-3">
                       <div>
-                        <p className="text-xs uppercase tracking-wide text-[#808080]">
+                        <p className="text-xs text-ink-4">
                           {t("transcribeFile.speakerNames.profilesTitle")}
                         </p>
-                        <p className="mt-1 text-xs text-[#606060]">
+                        <p className="mt-1 text-xs text-ink-4">
                           {t("transcribeFile.speakerNames.profilesHint")}
                         </p>
                       </div>
                       <div className="grid gap-3 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
                         <div className="space-y-2">
-                          <label className="text-xs text-[#808080]">
+                          <label className="text-xs text-ink-4">
                             {t("transcribeFile.speakerNames.savedProfiles")}
                           </label>
                           <NameSortedDropdown
@@ -2430,7 +2430,7 @@ export const TranscribeFileSettings: React.FC = () => {
                           />
                         </div>
                         <div className="space-y-2">
-                          <label className="text-xs text-[#808080]">
+                          <label className="text-xs text-ink-4">
                             {t("transcribeFile.speakerNames.profileNameLabel")}
                           </label>
                           <input
@@ -2439,7 +2439,7 @@ export const TranscribeFileSettings: React.FC = () => {
                             onChange={(event) =>
                               setSpeakerNameProfileDraftName(event.target.value)
                             }
-                            className="w-full rounded border border-[#333333] bg-[#0f0f0f] px-3 py-2 text-sm text-[#f5f5f5] focus:border-[#9b5de5] focus:outline-none"
+                            className="w-full rounded border border-line bg-well px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
                             placeholder={t(
                               "transcribeFile.speakerNames.profileNamePlaceholder",
                             )}
@@ -2499,9 +2499,9 @@ export const TranscribeFileSettings: React.FC = () => {
                     {speakerCards.map((card) => (
                       <div
                         key={card.speakerId}
-                        className="rounded-lg border border-[#333333] bg-[#101010] p-3"
+                        className="rounded-lg border border-line bg-well p-3"
                       >
-                        <p className="text-xs uppercase tracking-wide text-[#808080]">
+                        <p className="text-xs text-ink-4">
                           {t("transcribeFile.speakerNames.cardLabel", {
                             id: card.speakerId,
                             defaultValue: "Detected speaker {{id}}",
@@ -2516,14 +2516,14 @@ export const TranscribeFileSettings: React.FC = () => {
                               event.target.value,
                             )
                           }
-                          className="mt-2 w-full rounded border border-[#333333] bg-[#0f0f0f] px-3 py-2 text-sm text-[#f5f5f5] focus:border-[#9b5de5] focus:outline-none"
+                          className="mt-2 w-full rounded border border-line bg-well px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
                           placeholder={card.defaultName}
                         />
                       </div>
                     ))}
                   </div>
                   {!canReapplySpeakerNames && savedFilePath && (
-                    <p className="mt-3 text-xs text-[#b8b8b8]">
+                    <p className="mt-3 text-xs text-ink-3">
                       {t(
                         "transcribeFile.speakerNames.savedDisabled",
                         "Speaker names can only be re-applied before saving to a .txt file.",
@@ -2533,7 +2533,7 @@ export const TranscribeFileSettings: React.FC = () => {
                 </div>
               )}
               <div className="flex items-center justify-between">
-                <p className="text-xs font-medium text-[#808080] uppercase tracking-wide">
+                <p className="text-xs font-medium text-ink-4">
                   {t("transcribeFile.result")}
                 </p>
                 <Button
@@ -2558,7 +2558,7 @@ export const TranscribeFileSettings: React.FC = () => {
               <textarea
                 readOnly
                 value={transcriptionResult}
-                className="w-full h-40 p-3 bg-[#0f0f0f] border border-[#333333] rounded-lg text-sm text-[#f5f5f5] resize-none focus:outline-none focus:border-[#9b5de5]"
+                className="w-full h-40 p-3 bg-well border border-line rounded-lg text-sm text-ink resize-none focus:outline-none focus:border-accent"
               />
               <div className="flex flex-wrap items-center gap-2">
                 <Button
@@ -2578,7 +2578,7 @@ export const TranscribeFileSettings: React.FC = () => {
                 )}
                 {historySaveError && historySaveError.path === selectedFile?.path && historySaveError.text === transcriptionResult && historySaveError.runId === transcriptionRunId && <p role="alert" className="text-xs text-red-400">{historySaveError.message}</p>}
               </div>
-              <p className="text-xs text-[#808080]">{t("transcribeFile.history.hint", "History keeps a separate mono audio copy and follows your History retention settings.")}</p>
+              <p className="text-xs text-ink-4">{t("transcribeFile.history.hint", "History keeps a separate mono audio copy and follows your History retention settings.")}</p>
               {savedFilePath && (
                 <div className="flex items-center gap-2 p-2 bg-green-500/10 border border-green-500/30 rounded-lg">
                   <FileText className="w-4 h-4 text-green-400" />
@@ -2593,37 +2593,37 @@ export const TranscribeFileSettings: React.FC = () => {
         {(infoMessage || chunkingTrace.length > 0) && (
           <div className="px-4 py-3 border-t border-white/[0.05] space-y-3">
             {infoMessage && (
-              <div className="p-3 bg-[#9b5de5]/10 border border-[#9b5de5]/30 rounded-lg">
-                <p className="text-sm whitespace-pre-line text-[#d7b9ff]">
+              <div className="p-3 bg-accent/10 border border-accent/30 rounded-lg">
+                <p className="text-sm whitespace-pre-line text-accent-soft">
                   {infoMessage}
                 </p>
               </div>
             )}
             {chunkingTrace.length > 0 && (
-              <div className="rounded-lg border border-[#333333] bg-[#151515] p-3">
+              <div className="rounded-lg border border-line bg-well p-3">
                 <div className="mb-3">
-                  <p className="text-sm text-[#f5f5f5]">
+                  <p className="text-sm text-ink">
                     {t("transcribeFile.chunkingConsole.title")}
                   </p>
-                  <p className="text-xs text-[#808080]">
+                  <p className="text-xs text-ink-4">
                     {t("transcribeFile.chunkingConsole.hint")}
                   </p>
                 </div>
-                <div className="max-h-56 overflow-y-auto rounded-lg border border-[#222222] bg-[#0b0b0b] px-3 py-2 font-mono text-xs text-[#d7d7d7]">
+                <div className="max-h-56 overflow-y-auto rounded-lg border border-line-faint bg-well px-3 py-2 font-mono text-xs text-ink-2">
                   <div className="space-y-1">
                     {chunkingTrace.map((entry) => (
                       <div
                         key={`${entry.chunkIndex}-${entry.startSecs}-${entry.reason}`}
                         className="flex flex-wrap items-center gap-x-3 gap-y-1"
                       >
-                        <span className="text-[#9b5de5]">
+                        <span className="text-accent">
                           #{entry.chunkIndex}
                         </span>
                         <span>
                           {formatChunkTraceTime(entry.startSecs)} {"->"}{" "}
                           {formatChunkTraceTime(entry.endSecs)}
                         </span>
-                        <span className="text-[#8a8a8a]">
+                        <span className="text-ink-4">
                           ({formatSecondsWithUnit(entry.durationSecs, i18n.language)})
                         </span>
                         <span className="text-[#9ad1ff]">

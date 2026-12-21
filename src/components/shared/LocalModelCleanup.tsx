@@ -154,7 +154,7 @@ export const LocalModelCleanupDialog: React.FC<{ onClose: () => void; onCleaned?
     onClick={() => { if (!busyRef.current) onClose(); }}>
     <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId}
       aria-busy={busy || loading} tabIndex={-1} onClick={event => event.stopPropagation()}
-      className="w-full max-w-xl rounded-xl border border-mid-gray/30 bg-[#171717] text-text shadow-2xl outline-none">
+      className="w-full max-w-xl rounded-xl border border-mid-gray/30 bg-panel text-text shadow-2xl outline-none">
       <div className="flex items-center justify-between border-b border-mid-gray/20 px-4 py-3">
         <h2 id={titleId} className="text-sm font-semibold">{t("modelCleanup.title")}</h2>
         <div className="flex items-center gap-2">
@@ -168,7 +168,7 @@ export const LocalModelCleanupDialog: React.FC<{ onClose: () => void; onCleaned?
       {loading ? <div role="status" className="flex items-center justify-center gap-2 p-6 text-xs"><Loader2 className="h-4 w-4 animate-spin" />{t("common.loading")}</div> :
         <div className="max-h-[45vh] overflow-auto border-y border-mid-gray/20">
           <table className="w-full text-xs">
-            <thead className="sticky top-0 bg-[#222] text-text/60">
+            <thead className="sticky top-0 bg-raised text-text/60">
               <tr>
                 <th className="w-8 px-3 py-1.5"><input ref={selectAllRef} type="checkbox" checked={allSelected}
                   disabled={busy || eligible.length === 0} aria-label={t("modelCleanup.selectAll")}

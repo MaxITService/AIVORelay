@@ -1,0 +1,97 @@
+/* Colour slab at the top of each section. The sand lies on the right and runs
+   off three edges; the copy keeps the clear part of the slab. */
+.section-stage {
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-end;
+  min-height: 156px;
+  overflow: hidden;
+  color: var(--color-slab-ink);
+  background-color: var(--color-slab);
+  transition: background-color 700ms var(--motion-ease-out);
+}
+
+.section-stage__plate {
+  position: absolute;
+  inset-inline-end: -150px;
+  top: 50%;
+  width: 400px;
+  height: 400px;
+  translate: 0 -50%;
+  color: var(--color-sand);
+  pointer-events: none;
+  mask-image: linear-gradient(to right, transparent 8%, #000 52%);
+}
+
+[dir="rtl"] .section-stage__plate {
+  mask-image: linear-gradient(to left, transparent 8%, #000 52%);
+}
+
+.section-stage__copy {
+  position: relative;
+  width: min(100%, 48rem);
+  margin-inline: auto;
+  padding: 28px 24px 22px;
+}
+
+.section-stage__title {
+  max-width: 17ch;
+  font-family: var(--font-display);
+  font-size: 40px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+.section-stage__description {
+  max-width: 44ch;
+  margin-top: 10px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.section-stage__link {
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.section-stage__link:hover {
+  text-decoration-thickness: 2px;
+}
+
+.section-stage__link:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+@media (min-width: 900px) and (min-height: 700px) {
+  .section-stage {
+    min-height: 208px;
+  }
+
+  .section-stage__plate {
+    inset-inline-end: -20px;
+    width: 540px;
+    height: 540px;
+  }
+
+  .section-stage__title {
+    font-size: 52px;
+  }
+
+  .section-stage__description {
+    font-size: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .section-stage {
+    transition: none;
+  }
+}

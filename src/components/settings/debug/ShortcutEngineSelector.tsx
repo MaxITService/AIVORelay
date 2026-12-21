@@ -164,7 +164,7 @@ export const ShortcutEngineSelector: React.FC = () => {
             value={configuredEngine}
             onChange={(e) => handleEngineChange(e.target.value)}
             disabled={isDisabled}
-            className="bg-[#2b2b2b] border border-[#3c3c3c] rounded-lg px-3 py-2 text-sm min-w-[160px] focus:outline-none focus:ring-2 focus:ring-[#9b5de5]/40 disabled:opacity-50"
+            className="bg-raised border border-line rounded-lg px-3 py-2 text-sm min-w-[160px] focus:outline-none focus:ring-2 focus:ring-accent/40 disabled:opacity-50"
           >
             <option value="rdev">{t("settings.debug.shortcutEngine.options.rdev")}</option>
             <option value="handy_keys">{t("settings.debug.shortcutEngine.options.handyKeys")}</option>
@@ -174,7 +174,7 @@ export const ShortcutEngineSelector: React.FC = () => {
       </SettingContainer>
 
       {/* Currently active engine indicator */}
-      <div className="mx-4 p-3 bg-[#2b2b2b]/50 border border-[#3c3c3c] rounded-lg">
+      <div className="mx-4 p-3 bg-raised/50 border border-line rounded-lg">
         <div className="flex items-center gap-2 text-xs text-gray-400">
           <CheckCircle className="w-4 h-4 text-green-400" />
           <span>
@@ -211,7 +211,7 @@ export const ShortcutEngineSelector: React.FC = () => {
       {/* Restart confirmation dialog with incompatible shortcuts warning */}
       {showRestartConfirm && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50">
-          <div className="bg-[#1e1e1e] border border-[#3c3c3c] rounded-xl p-5 max-w-md mx-4 shadow-2xl">
+          <div className="bg-panel border border-line rounded-xl p-5 max-w-md mx-4 shadow-2xl">
             <div className="flex items-start gap-3 mb-4">
               <AlertTriangle className="w-6 h-6 text-yellow-400 flex-shrink-0 mt-0.5" />
               <div>
@@ -249,7 +249,7 @@ export const ShortcutEngineSelector: React.FC = () => {
                   setShowRestartConfirm(false);
                   setPendingEngine(null);
                 }}
-                className="px-4 py-2 bg-[#2b2b2b] hover:bg-[#3c3c3c] border border-[#3c3c3c] rounded-lg text-sm text-gray-300 font-medium transition-colors"
+                className="px-4 py-2 bg-raised hover:bg-lifted border border-line rounded-lg text-sm text-gray-300 font-medium transition-colors"
               >
                 {t("settings.debug.shortcutEngine.confirmRestart.cancel")}
               </button>
@@ -309,14 +309,14 @@ export const ShortcutEngineSelector: React.FC = () => {
 
                 <div className="space-y-3">
                   <div className="bg-green-500/5 border border-green-500/10 p-3 rounded-lg shadow-sm">
-                    <p className="text-xs font-bold text-green-400 uppercase tracking-wider mb-2">{t("settings.debug.shortcutEngine.tellMeMore.tauri.pros.title")}</p>
+                    <p className="text-xs font-bold text-green-400 mb-2">{t("settings.debug.shortcutEngine.tellMeMore.tauri.pros.title")}</p>
                     <ul className="text-xs text-gray-400 space-y-1.5 list-disc list-inside">
                       <li>{t("settings.debug.shortcutEngine.tellMeMore.tauri.pros.minimalOverhead")}</li>
                       <li>{t("settings.debug.shortcutEngine.tellMeMore.tauri.pros.security")}</li>
                     </ul>
                   </div>
                   <div className="bg-orange-500/5 border border-orange-500/10 p-3 rounded-lg shadow-sm font-light">
-                    <p className="text-xs font-bold text-orange-400 uppercase tracking-wider mb-2">{t("settings.debug.shortcutEngine.tellMeMore.tauri.cons.title")}</p>
+                    <p className="text-xs font-bold text-orange-400 mb-2">{t("settings.debug.shortcutEngine.tellMeMore.tauri.cons.title")}</p>
                     <ul className="text-xs text-gray-400 space-y-1.5 list-disc list-inside">
                       <li>{t("settings.debug.shortcutEngine.tellMeMore.tauri.cons.modifierOnly")}</li>
                       <li>{t("settings.debug.shortcutEngine.tellMeMore.tauri.cons.lockKeys")}</li>
@@ -344,7 +344,7 @@ export const ShortcutEngineSelector: React.FC = () => {
 
                 <div className="space-y-3">
                   <div className="bg-green-500/5 border border-green-500/10 p-3 rounded-lg shadow-sm">
-                    <p className="text-xs font-bold text-green-400 uppercase tracking-wider mb-2">
+                    <p className="text-xs font-bold text-green-400 mb-2">
                       {t("settings.debug.shortcutEngine.tellMeMore.handyKeys.pros.title")}
                     </p>
                     <ul className="text-xs text-gray-400 space-y-1.5 list-disc list-inside">
@@ -353,7 +353,7 @@ export const ShortcutEngineSelector: React.FC = () => {
                     </ul>
                   </div>
                   <div className="bg-orange-500/5 border border-orange-500/10 p-3 rounded-lg shadow-sm font-light">
-                    <p className="text-xs font-bold text-orange-400 uppercase tracking-wider mb-2">
+                    <p className="text-xs font-bold text-orange-400 mb-2">
                       {t("settings.debug.shortcutEngine.tellMeMore.handyKeys.cons.title")}
                     </p>
                     <ul className="text-xs text-gray-400 space-y-1.5 list-disc list-inside">
@@ -378,7 +378,7 @@ export const ShortcutEngineSelector: React.FC = () => {
 
                 <div className="space-y-3">
                   <div className="bg-green-500/5 border border-green-500/10 p-3 rounded-lg shadow-sm">
-                    <p className="text-xs font-bold text-green-400 uppercase tracking-wider mb-2">{t("settings.debug.shortcutEngine.tellMeMore.rdev.pros.title")}</p>
+                    <p className="text-xs font-bold text-green-400 mb-2">{t("settings.debug.shortcutEngine.tellMeMore.rdev.pros.title")}</p>
                     <ul className="text-xs text-gray-400 space-y-1.5 list-disc list-inside">
                       <li>{t("settings.debug.shortcutEngine.tellMeMore.rdev.pros.flexibility")}</li>
                       <li>{t("settings.debug.shortcutEngine.tellMeMore.rdev.pros.enhanced")}</li>
@@ -386,7 +386,7 @@ export const ShortcutEngineSelector: React.FC = () => {
                   </div>
                   <div className="bg-red-500/5 border border-red-500/20 p-3 rounded-lg shadow-sm font-light space-y-3">
                     <div>
-                      <p className="text-xs font-bold text-red-400 uppercase tracking-wider mb-2">{t("settings.debug.shortcutEngine.tellMeMore.rdev.cons.title")}</p>
+                      <p className="text-xs font-bold text-red-400 mb-2">{t("settings.debug.shortcutEngine.tellMeMore.rdev.cons.title")}</p>
                       <ul className="text-xs text-gray-400 space-y-1.5 list-disc list-inside">
                         <li>{t("settings.debug.shortcutEngine.tellMeMore.rdev.cons.security")}</li>
                         <li>
@@ -408,7 +408,7 @@ export const ShortcutEngineSelector: React.FC = () => {
             <div className="p-4 bg-accent/5 border border-accent/20 rounded-xl flex items-start gap-3">
               <Info className="w-5 h-5 text-accent mt-0.5 flex-shrink-0" />
               <div>
-                <h4 className="text-xs font-bold text-accent uppercase tracking-widest mb-1">
+                <h4 className="text-xs font-bold text-accent mb-1">
                   {t("settings.debug.shortcutEngine.tellMeMore.verdict.title")}
                 </h4>
                 <p className="text-sm text-gray-300">

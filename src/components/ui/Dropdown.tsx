@@ -251,11 +251,11 @@ export const Dropdown: React.FC<DropdownProps> = ({
             ? `${listboxId}-option-${highlightedIndex}`
             : undefined
         }
-        className={`px-3 py-2 text-sm font-medium bg-[#1e1e1e]/80 border border-[#3c3c3c] rounded-md min-w-[200px] w-full text-left grid grid-cols-[minmax(0,1fr)_auto] gap-2 items-center transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff4d8d]/60 ${
+        className={`px-3 py-2 text-sm font-medium bg-well border border-line rounded-lg min-w-[200px] w-full text-left grid grid-cols-[minmax(0,1fr)_auto] gap-2 items-center transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
           disabled
             ? "opacity-40 cursor-not-allowed"
-            : "hover:bg-[#252525]/80 hover:border-[#4a4a4a] cursor-pointer"
-        } ${selectedOption?.className || "text-[#e8e8e8]"}`}
+            : "hover:border-line-strong cursor-pointer"
+        } ${selectedOption?.className || "text-ink"}`}
         onClick={handleToggle}
         onKeyDown={handleKeyDown}
         disabled={disabled}
@@ -265,7 +265,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
         </span>
         <svg
           aria-hidden="true"
-          className={`w-4 h-4 transition-transform duration-200 text-[#6b6b6b] ${isOpen ? "transform rotate-180" : ""}`}
+          className={`w-4 h-4 transition-transform duration-200 text-ink-4 ${isOpen ? "transform rotate-180" : ""}`}
           fill="none"
           stroke="currentColor"
           viewBox="0 0 24 24"
@@ -287,7 +287,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
             aria-labelledby={id ?? triggerId}
             data-state={menuPresence.state}
             data-placement={menuStyle?.bottom !== undefined ? "top" : "bottom"}
-            className="app-popover fixed z-[9998] overflow-y-auto rounded-lg border border-[#3c3c3c] bg-[#252525]/98 p-1 shadow-[0_12px_40px_rgba(0,0,0,0.5)] backdrop-blur-xl"
+            className="app-popover fixed z-[9998] overflow-y-auto rounded-lg border border-line bg-raised p-1 shadow-[0_12px_40px_rgba(0,0,0,0.5)]"
             style={
               menuStyle ?? {
                 top: 0,
@@ -298,7 +298,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
             onKeyDown={handleKeyDown}
           >
             {options.length === 0 ? (
-              <div role="status" className="px-3 py-2 text-sm text-[#6b6b6b]">
+              <div role="status" className="px-3 py-2 text-sm text-ink-4">
                 {t("common.noOptionsFound")}
               </div>
             ) : (
@@ -310,12 +310,12 @@ export const Dropdown: React.FC<DropdownProps> = ({
                   role="option"
                   aria-selected={selectedValue === option.value}
                   tabIndex={-1}
-                  className={`w-full px-3 py-2 text-sm text-left rounded-md transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#ff4d8d]/60 ${
+                  className={`w-full px-3 py-2 text-sm text-left rounded-md transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 ${
                     selectedValue === option.value
-                      ? `bg-[#ff4d8d]/20 font-medium ${option.className || "text-[#ff4d8d]"}`
+                      ? `bg-accent/20 font-medium ${option.className || "text-accent"}`
                       : index === highlightedIndex
-                        ? `bg-[#ffffff]/10 ${option.className || "text-[#e8e8e8]"}`
-                        : `hover:bg-[#ffffff]/5 ${option.className || "text-[#e8e8e8]"}`
+                        ? `bg-white/10 ${option.className || "text-ink"}`
+                        : `hover:bg-white/5 ${option.className || "text-ink"}`
                   } ${option.disabled ? "opacity-40 cursor-not-allowed" : "cursor-pointer"}`}
                   onClick={() => handleSelect(option.value)}
                   disabled={option.disabled}

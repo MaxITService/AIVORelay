@@ -1230,7 +1230,7 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                   onClick={() => setShowShortcutMoreOptions((shown) => !shown)}
                   aria-expanded={shortcutOptionsExpanded}
                   aria-controls={`profile-shortcut-options-${profile.id}`}
-                  className="text-[11px] text-[#8b8490] underline underline-offset-2 hover:text-[#aaa3ae] transition-colors"
+                  className="text-[11px] text-ink-4 underline underline-offset-2 hover:text-ink-3 transition-colors"
                 >
                   {t(shortcutOptionsExpanded ? "settings.general.pushToTalk.hideOptions" : "settings.general.pushToTalk.showOptions")}
                 </button>}
@@ -1678,11 +1678,11 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                       disabled={isUpdating || (isDefault && !effectiveSttSelection.model_id)}
                       aria-invalid={isOverLimit}
                       rows={3}
-                      className={`w-full px-3 py-2 text-sm bg-[#1e1e1e]/80 border rounded-md resize-none transition-colors ${
+                      className={`w-full px-3 py-2 text-sm bg-panel/80 border rounded-md resize-none transition-colors ${
                         isOverLimit
                           ? "border-red-400 focus:border-red-400"
-                          : "border-[#3c3c3c] focus:border-[#4a4a4a]"
-                      } ${isUpdating ? "opacity-40 cursor-not-allowed" : ""} text-[#e8e8e8] placeholder-[#6b6b6b]`}
+                          : "border-line focus:border-line-strong"
+                      } ${isUpdating ? "opacity-40 cursor-not-allowed" : ""} text-ink placeholder-ink-4`}
                     />
                     <div className="flex items-start justify-between gap-3">
                       <p className="text-xs text-mid-gray">
@@ -1862,7 +1862,7 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                   <>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div
-                        className="inline-flex rounded-md bg-[#1a1a1a] p-[2px]"
+                        className="inline-flex rounded-md bg-panel p-[2px]"
                         role="radiogroup"
                         aria-label={t(
                           "settings.transcriptionProfiles.astraPrompt.modeLabel",
@@ -1908,7 +1908,7 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                               }
                               className={`px-2.5 py-1 text-xs font-medium rounded-[4px] transition-all duration-150 select-none ${
                                 active
-                                  ? "bg-[#9b5de5] text-white shadow-[0_1px_3px_rgba(155,93,229,0.3)]"
+                                  ? "bg-accent-fill text-on-fill"
                                   : "text-text/60 hover:text-text/90"
                               } ${isUpdating ? "opacity-40 cursor-not-allowed" : "cursor-pointer"}`}
                             >
@@ -2097,9 +2097,9 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                           )}
                           disabled={isUpdating}
                           rows={4}
-                          className={`w-full px-3 py-2 text-sm bg-[#1e1e1e]/80 border border-[#3c3c3c] focus:border-[#4a4a4a] rounded-md resize-none transition-colors ${
+                          className={`w-full px-3 py-2 text-sm bg-panel/80 border border-line focus:border-line-strong rounded-md resize-none transition-colors ${
                             isUpdating ? "opacity-40 cursor-not-allowed" : ""
-                          } text-[#e8e8e8] placeholder-[#6b6b6b]`}
+                          } text-ink placeholder-ink-4`}
                         />
                         <div className="flex items-start justify-between gap-3">
                           <p className="text-xs text-mid-gray leading-relaxed">
@@ -2480,7 +2480,7 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                         )}
                         disabled={isUpdating}
                         rows={6}
-                        className={`w-full px-3 py-2 text-sm bg-[#1e1e1e]/80 border rounded-md resize-none transition-colors border-[#3c3c3c] focus:border-[#4a4a4a] ${isUpdating ? "opacity-40 cursor-not-allowed" : ""} text-[#e8e8e8] placeholder-[#6b6b6b]`}
+                        className={`w-full px-3 py-2 text-sm bg-panel/80 border rounded-md resize-none transition-colors border-line focus:border-line-strong ${isUpdating ? "opacity-40 cursor-not-allowed" : ""} text-ink placeholder-ink-4`}
                       />
                       <TextFileActions
                         value={localLlmPrompt}

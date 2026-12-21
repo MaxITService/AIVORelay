@@ -3,6 +3,7 @@ import React, { useEffect } from "react";
 import { formatKeyCombination, type OSType } from "@/lib/utils/keyboard";
 import { useKeyboardCapture } from "@/hooks/useKeyboardCapture";
 import { holdBindingSuspension } from "@/lib/bindingSuspension";
+import { Keycaps } from "./Keycaps";
 import { ShortcutActions } from "./ShortcutActions";
 
 interface HotkeyCaptureProps {
@@ -50,22 +51,18 @@ export const HotkeyCapture: React.FC<HotkeyCaptureProps> = ({
         <div
           role="status"
           aria-live="polite"
-          className="px-2 py-1 text-sm font-semibold border border-logo-primary bg-logo-primary/30 rounded min-w-[120px] text-center select-none"
+          className="shortcut-field shortcut-field--recording select-none"
         >
           {displayKeys || uiText("uiText.Press_keys_80b97fb")}
         </div>
       ) : (
         <button
           type="button"
-          className={`px-2 py-1 text-sm font-semibold bg-mid-gray/10 border border-mid-gray/80 rounded min-w-[120px] text-center select-none ${
-            disabled
-              ? "opacity-40 cursor-not-allowed"
-              : "hover:bg-logo-primary/10 cursor-pointer hover:border-logo-primary"
-          }`}
+          className="shortcut-field select-none"
           onClick={onStartCapture}
           disabled={disabled}
         >
-          {formattedValue || placeholder}
+          {formattedValue ? <Keycaps combination={formattedValue} /> : placeholder}
         </button>
       )}
       <ShortcutActions

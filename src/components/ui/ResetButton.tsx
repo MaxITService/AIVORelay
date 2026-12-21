@@ -18,8 +18,8 @@ export const ResetButton: React.FC<ResetButtonProps> = React.memo(
       title={title}
       className={`p-1.5 rounded-md border border-transparent transition-all duration-200 ${
         disabled
-          ? "opacity-40 cursor-not-allowed text-[#4a4a4a]"
-          : "hover:bg-[#9b5de5]/20 active:bg-[#9b5de5]/30 active:translate-y-[1px] hover:cursor-pointer hover:border-[#9b5de5]/50 text-[#b8b8b8] hover:text-[#9b5de5]"
+          ? "opacity-40 cursor-not-allowed text-ink-5"
+          : "hover:bg-accent/20 active:bg-accent/30 active:translate-y-[1px] hover:cursor-pointer hover:border-accent/50 text-ink-3 hover:text-accent"
       } ${className}`}
       onClick={onClick}
       disabled={disabled}

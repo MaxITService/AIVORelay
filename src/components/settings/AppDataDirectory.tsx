@@ -77,7 +77,7 @@ export const AppDataDirectory: React.FC<AppDataDirectoryProps> = ({
       layout="stacked"
     >
       <div className="flex items-center gap-2">
-        <div className="flex-1 min-w-0 px-2 py-2 bg-mid-gray/10 border border-mid-gray/80 rounded text-xs font-mono break-all">
+        <div className="flex-1 min-w-0 px-2 py-2 bg-mid-gray/10 border border-line rounded text-xs font-mono break-all">
           {appDirPath}
         </div>
         <Button

@@ -376,15 +376,6 @@ export const NotesSettings: React.FC = () => {
 
   return (
     <div className="max-w-3xl w-full mx-auto space-y-6 pb-8">
-      <div>
-        <h1 className="text-xl font-semibold text-[#f5f5f5]">
-          {t("notes.title")}
-        </h1>
-        <p className="text-xs text-[#a0a0a0] mt-1 leading-relaxed">
-          {t("notes.description")}
-        </p>
-      </div>
-
       <MicrophoneAccessNoticeView {...micPermission} />
 
       {state?.draft_load_error && (
@@ -402,7 +393,7 @@ export const NotesSettings: React.FC = () => {
             <button
               type="button"
               onClick={() => setSection("models")}
-              className="underline font-medium text-[#ff8ebb] hover:text-[#ff4d8d] cursor-pointer"
+              className="underline font-medium text-accent-soft hover:text-accent cursor-pointer"
             >
               {t("notes.status.openModels")}
             </button>
@@ -416,8 +407,8 @@ export const NotesSettings: React.FC = () => {
           <div className="space-y-3">
             {phase === "listening" && (
               <div className="flex flex-wrap items-center gap-3">
-                <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#ff4d8d]/15 border border-[#ff4d8d]/40 text-xs font-semibold text-[#ff8ebb]">
-                  <span className="w-2 h-2 rounded-full bg-[#ff4d8d] animate-pulse" />
+                <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-accent/15 border border-accent/40 text-xs font-semibold text-accent-soft">
+                  <span className="w-2 h-2 rounded-full bg-accent-fill animate-pulse" />
                   {t("notes.status.listening", {
                     duration: formatRecordingDuration(elapsedSeconds),
                   })}
@@ -445,7 +436,7 @@ export const NotesSettings: React.FC = () => {
 
             {phase === "stopping" && (
               <div className="flex items-center justify-between gap-3 rounded-lg bg-white/[0.03] border border-white/10 px-3 py-2.5">
-                <span className="text-sm text-[#e5e5e5]">
+                <span className="text-sm text-ink">
                   {t("notes.status.stopping")}
                 </span>
                 <Button
@@ -460,8 +451,8 @@ export const NotesSettings: React.FC = () => {
             )}
 
             {phase === "transcribing" && (
-              <div className="flex items-center justify-between gap-3 rounded-lg bg-[#9b5de5]/10 border border-[#9b5de5]/30 px-3 py-2.5">
-                <span className="text-sm text-[#e5e5e5]">
+              <div className="flex items-center justify-between gap-3 rounded-lg bg-accent/10 border border-accent/30 px-3 py-2.5">
+                <span className="text-sm text-ink">
                   {t(getTranscribingStatusKey(hasText))}
                 </span>
                 <Button
@@ -490,11 +481,11 @@ export const NotesSettings: React.FC = () => {
               </div>
             )}
 
-            <p className="text-xs text-[#a0a0a0] leading-relaxed">
+            <p className="text-xs text-ink-3 leading-relaxed">
               {t(getRecordingHintKey(hasText, phase))}
             </p>
 
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#888888]">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-4">
               <span>
                 {t("notes.status.usingStt", {
                   provider: sttStatus?.provider_label ?? "STT",
@@ -503,7 +494,7 @@ export const NotesSettings: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setSection("models")}
-                  className="underline text-[#b8b8b8] hover:text-[#ff8ebb] cursor-pointer"
+                  className="underline text-ink-3 hover:text-accent-soft cursor-pointer"
                 >
                   {t("notes.status.openModels")}
                 </button>
@@ -513,7 +504,7 @@ export const NotesSettings: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setSection("general")}
-                  className="underline text-[#b8b8b8] hover:text-[#ff8ebb] cursor-pointer"
+                  className="underline text-ink-3 hover:text-accent-soft cursor-pointer"
                 >
                   {t("notes.status.openSpeech")}
                 </button>
@@ -528,7 +519,7 @@ export const NotesSettings: React.FC = () => {
           <div className="space-y-2">
             <label
               htmlFor="notes-draft-textarea"
-              className="block text-xs font-medium text-[#b8b8b8]"
+              className="block text-xs font-medium text-ink-3"
             >
               {t("notes.draftLabel")}
             </label>
@@ -548,13 +539,13 @@ export const NotesSettings: React.FC = () => {
             />
 
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-[11px] text-[#888888]">
+              <p className="text-[11px] text-ink-4">
                 {t("notes.hints.noExternalPaste")}
               </p>
 
               {canUndoClear(clearedDraft, draft) ? (
                 <div className="flex items-center gap-2">
-                  <span className="text-xs text-[#b8b8b8]">
+                  <span className="text-xs text-ink-3">
                     {t("notes.status.textCleared")}
                   </span>
                   <Button
@@ -623,7 +614,7 @@ export const NotesSettings: React.FC = () => {
         <div className="p-4 space-y-4">
           {state?.default_folder ? (
             <div className="space-y-3">
-              <div className="rounded-lg bg-white/[0.03] border border-white/10 px-3 py-2 text-xs font-mono text-[#e5e5e5] break-all">
+              <div className="rounded-lg bg-white/[0.03] border border-white/10 px-3 py-2 text-xs font-mono text-ink break-all">
                 {state.default_folder}
               </div>
 
@@ -651,10 +642,10 @@ export const NotesSettings: React.FC = () => {
               </div>
 
               <div className="space-y-1.5">
-                <span className="block text-xs font-medium text-[#b8b8b8]">
+                <span className="block text-xs font-medium text-ink-3">
                   {t("notes.storage.formatLabel")}
                 </span>
-                <div className="inline-flex rounded-lg border border-white/10 bg-[#121212]/80 p-1 gap-1">
+                <div className="inline-flex rounded-lg border border-white/10 bg-well/80 p-1 gap-1">
                   {(["md", "txt"] as const).map((fmt) => (
                     <button
                       key={fmt}
@@ -663,8 +654,8 @@ export const NotesSettings: React.FC = () => {
                       onClick={() => void handleFormatChange(fmt)}
                       className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 ${
                         (state.default_format ?? "md") === fmt
-                          ? "bg-[#9b5de5] text-white"
-                          : "text-[#b8b8b8] hover:text-white"
+                          ? "bg-accent-fill text-on-fill"
+                          : "text-ink-3 hover:text-white"
                       }`}
                     >
                       {fmt === "md"
@@ -687,13 +678,13 @@ export const NotesSettings: React.FC = () => {
             </div>
           ) : (
             <div className="space-y-3">
-              <div className="flex items-center gap-2 text-sm font-medium text-[#f5f5f5]">
-                {storageEncrypted && <Lock className="w-4 h-4 text-[#ff6ea3]" />}
+              <div className="flex items-center gap-2 text-sm font-medium text-ink">
+                {storageEncrypted && <Lock className="w-4 h-4 text-accent-soft" />}
                 <span>{t("notes.storage.inApp")}</span>
               </div>
 
               {storageEncrypted ? (
-                <p className="text-xs text-[#a0a0a0] leading-relaxed">
+                <p className="text-xs text-ink-3 leading-relaxed">
                   {t("notes.storage.inAppEncryptedWindows")}
                 </p>
               ) : (
@@ -731,7 +722,7 @@ export const NotesSettings: React.FC = () => {
           grouped={true}
           descriptionMode="inline"
         />
-        <div className="px-4 py-3 text-xs text-[#a0a0a0]">
+        <div className="px-4 py-3 text-xs text-ink-3">
           {t("notes.shortcut.trayHint")}
         </div>
       </SettingsGroup>

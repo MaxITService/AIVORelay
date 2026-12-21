@@ -75,7 +75,7 @@ export const BackgroundActivityChip: React.FC = () => {
       <span className="hidden min-[900px]:inline">{t("label")}</span>{items.length}
     </button>
     {open && createPortal(<div ref={panel} id="background-activity" role="region" aria-label={t("title")}
-      className="fixed bottom-14 right-4 z-[80] max-h-[65vh] w-[min(430px,calc(100vw-32px))] overflow-y-auto rounded-lg border border-mid-gray/30 bg-[#1a1a1a] p-3 text-xs text-text shadow-xl">
+      className="fixed bottom-14 right-4 z-[80] max-h-[65vh] w-[min(430px,calc(100vw-32px))] overflow-y-auto rounded-lg border border-mid-gray/30 bg-panel p-3 text-xs text-text shadow-xl">
       <div className="flex items-center justify-between gap-2">
         <strong className="text-sm">{t("title")}</strong>
         <button ref={close} type="button" onClick={dismiss} aria-label={t("close")}><X size={16} /></button>
@@ -113,28 +113,28 @@ export const BackgroundActivityChip: React.FC = () => {
                 onClick={() => stop(item.id)}>{t("stop")}</button>
             </Tooltip>
           </div>
-          <p className="text-[#d4d4d4]">{[startedText,
+          <p className="text-ink-2">{[startedText,
             item.profile && t("profile", { profile: item.profile }),
             new Date(item.started_ms).toLocaleString()].filter(Boolean).join(" · ")}</p>
           {item.active_owner && (
-            <p className="text-[#f5f5f5]">{t("current", { owner: ownerName(item.active_owner) })}</p>
+            <p className="text-ink">{t("current", { owner: ownerName(item.active_owner) })}</p>
           )}
           {!item.kind && (
-            <p className="text-[#d4d4d4]">
+            <p className="text-ink-2">
               {t("capture")}{" · "}
-              <button type="button" className="cursor-pointer text-[#ff8ebb] underline underline-offset-2 hover:text-[#ffd1e6]"
+              <button type="button" className="cursor-pointer text-accent-soft underline underline-offset-2 hover:text-accent-soft"
                 onClick={() => settings("microphone")}>{t("openSettings")}</button>
             </p>
           )}
           {Array.from(owners, owner => {
             const policy = item.policies.find(p => p.owner === owner);
-            return <div key={owner} className="text-[#d4d4d4]">
+            return <div key={owner} className="text-ink-2">
               <span className="text-mid-gray">{t("keepRunningLabel")} </span>
-              <button type="button" className="cursor-pointer font-medium text-[#f5f5f5] underline decoration-mid-gray/60 underline-offset-2 hover:text-[#ffd1e6]"
+              <button type="button" className="cursor-pointer font-medium text-ink underline decoration-mid-gray/60 underline-offset-2 hover:text-accent-soft"
                 title={t("openSettings")} onClick={() => settings(owner)}>{ownerName(owner)}</button>
               {policy && <span>{" — " + t("mode." + policy.mode, { minutes: policy.minutes })}</span>}
               {" · "}
-              <button type="button" className="cursor-pointer text-[#ff8ebb] underline underline-offset-2 hover:text-[#ffd1e6]"
+              <button type="button" className="cursor-pointer text-accent-soft underline underline-offset-2 hover:text-accent-soft"
                 onClick={() => settings(owner)}>{t("openSettings")}</button>
             </div>;
           })}

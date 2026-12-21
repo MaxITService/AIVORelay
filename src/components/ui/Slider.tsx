@@ -172,14 +172,14 @@ export const Slider: React.FC<SliderProps> = ({
               disabled={disabled}
               aria-label={label}
               aria-valuetext={formatValue(internalValue)}
-              className="aivo-slider__input relative z-[1] w-full h-2 rounded-full appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#ff4d8d]/40 disabled:opacity-40 disabled:cursor-not-allowed"
+              className="aivo-slider__input relative z-[1] w-full h-2 rounded-full appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent/40 disabled:opacity-40 disabled:cursor-not-allowed"
               style={{
-                background: `linear-gradient(to right, #ff4d8d ${fillPercent}%, #333333 ${fillPercent}%)`,
+                background: `linear-gradient(to right, var(--color-accent) ${fillPercent}%, var(--color-lifted) ${fillPercent}%)`,
               }}
             />
           </div>
           {showValue && (
-            <span className="text-sm font-semibold text-[#ff4d8d] min-w-12 text-right tabular-nums">
+            <span className="text-sm font-semibold text-accent min-w-12 text-right tabular-nums">
               <span
                 key={popKey}
                 className={`aivo-slider__value${popKey > 0 ? " aivo-slider__value--pop" : ""}`}

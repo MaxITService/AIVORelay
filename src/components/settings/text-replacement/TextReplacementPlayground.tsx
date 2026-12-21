@@ -130,12 +130,12 @@ export function TextReplacementPlayground({ rules, enabled, rulesBusy }: {
   return (
     <div id="text-replacement-playground" tabIndex={-1} className="border-t border-white/[0.05] px-4 py-4 space-y-4">
       <div className="space-y-1">
-        <h3 className="text-sm font-medium text-[#f5f5f5]">{t("textReplacement.playgroundTitle")}</h3>
-        <p className="text-xs leading-relaxed text-[#a1a1aa]">{t("textReplacement.playgroundDescription")}</p>
+        <h3 className="text-sm font-medium text-ink">{t("textReplacement.playgroundTitle")}</h3>
+        <p className="text-xs leading-relaxed text-ink-3">{t("textReplacement.playgroundDescription")}</p>
         {!enabled && <p className="text-xs leading-relaxed text-[#e6b86b]">{t("textReplacement.playgroundDisabled")}</p>}
       </div>
       <div className="space-y-2">
-        <label htmlFor="text-replacement-playground-input" className="block text-sm text-[#d4d4d8]">
+        <label htmlFor="text-replacement-playground-input" className="block text-sm text-ink-2">
           {t("textReplacement.playgroundInput")}
         </label>
         <textarea
@@ -143,32 +143,32 @@ export function TextReplacementPlayground({ rules, enabled, rulesBusy }: {
           value={input}
           onChange={(event) => { setInput(event.target.value); setError(""); }}
           rows={4}
-          className="w-full resize-y rounded-md border border-[#383838] bg-[#1a1a1a] px-3 py-2 text-sm text-[#f5f5f5] outline-none focus:border-[#9b5de5]"
+          className="w-full resize-y rounded-md border border-line bg-panel px-3 py-2 text-sm text-ink outline-none focus:border-accent"
           placeholder={t("textReplacement.playgroundPlaceholder")}
         />
         <Button type="button" onClick={check} disabled={checking || rulesBusy || rules.length === 0}>
           {checking ? t("textReplacement.playgroundChecking") : t("textReplacement.playgroundCheck")}
         </Button>
       </div>
-      {rules.length === 0 && <p className="text-sm text-[#a1a1aa]">{t("textReplacement.playgroundNoRules")}</p>}
+      {rules.length === 0 && <p className="text-sm text-ink-3">{t("textReplacement.playgroundNoRules")}</p>}
       {error && <p role="alert" className="text-sm text-[#ff8f8f]">{error}</p>}
       <div aria-live="polite" aria-busy={checking}>
         {current && (
           <div className="space-y-4">
             <div className="space-y-2">
-              <h4 className="text-sm font-medium text-[#d4d4d8]">{t("textReplacement.playgroundResult")}</h4>
-              <div className="rounded-md border border-[#383838] bg-[#1a1a1a] px-3 py-3 font-mono text-sm text-[#f5f5f5] whitespace-pre-wrap break-words min-h-12">
+              <h4 className="text-sm font-medium text-ink-2">{t("textReplacement.playgroundResult")}</h4>
+              <div className="rounded-md border border-line bg-panel px-3 py-3 font-mono text-sm text-ink whitespace-pre-wrap break-words min-h-12">
                 {parts.filter((part) => part.kind !== "removed").map((part, index) => part.kind === "added"
                   ? <mark key={index} className="rounded bg-[#327a54]/55 text-[#e7ffef]">{part.text}</mark>
                   : <span key={index}>{part.text}</span>)}
               </div>
               {current.final_text !== input && (
                 <details className="group space-y-2">
-                  <summary className="cursor-pointer text-sm text-[#b69ad6] hover:text-[#d5b8f4]">
+                  <summary className="cursor-pointer text-sm text-accent-soft hover:text-accent-soft">
                     {t("textReplacement.playgroundShowChanges")}
                   </summary>
-                  <p className="pt-2 text-xs text-[#a1a1aa]">{t("textReplacement.playgroundChanges")}</p>
-                  <div className="rounded-md border border-[#383838] bg-[#1a1a1a] px-3 py-3 font-mono text-sm whitespace-pre-wrap break-words text-[#d4d4d8]">
+                  <p className="pt-2 text-xs text-ink-3">{t("textReplacement.playgroundChanges")}</p>
+                  <div className="rounded-md border border-line bg-panel px-3 py-3 font-mono text-sm whitespace-pre-wrap break-words text-ink-2">
                     {parts.map((part, index) => part.kind === "removed"
                       ? <del key={index} className="rounded bg-[#833d42]/45 text-[#ffc7ca]">{part.text}</del>
                       : part.kind === "added"
@@ -179,16 +179,16 @@ export function TextReplacementPlayground({ rules, enabled, rulesBusy }: {
               )}
             </div>
             <div className="space-y-2">
-              <h4 className="text-sm font-medium text-[#d4d4d8]">{t("textReplacement.playgroundChangedRules")}</h4>
+              <h4 className="text-sm font-medium text-ink-2">{t("textReplacement.playgroundChangedRules")}</h4>
               {current.changed_rule_indices.length === 0
-                ? <p className="text-sm text-[#a1a1aa]">{t("textReplacement.playgroundNoChanges")}</p>
+                ? <p className="text-sm text-ink-3">{t("textReplacement.playgroundNoChanges")}</p>
                 : <ol className="space-y-2">
                     {current.changed_rule_indices.map((index) => {
                       const rule = rules[index];
-                      return rule && <li key={`${index}-${rule.id}`} className="rounded-md border border-[#383838] bg-[#1a1a1a] px-3 py-2 text-sm text-[#d4d4d8]">
-                        <span className="mr-2 text-[#a1a1aa]">#{index + 1}</span>
+                      return rule && <li key={`${index}-${rule.id}`} className="rounded-md border border-line bg-panel px-3 py-2 text-sm text-ink-2">
+                        <span className="mr-2 text-ink-3">#{index + 1}</span>
                         <code className="whitespace-pre-wrap break-all">{rule.from}</code>
-                        <span className="mx-2 text-[#a1a1aa]">→</span>
+                        <span className="mx-2 text-ink-3">→</span>
                         <code className="whitespace-pre-wrap break-all">{rule.to || t("textReplacement.emptyValue")}</code>
                       </li>;
                     })}

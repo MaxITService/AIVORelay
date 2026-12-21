@@ -81,7 +81,7 @@ export const ProfileOutputSettingsFields: React.FC<ProfileOutputSettingsFieldsPr
 
 const SectionHeading: React.FC<{ children: React.ReactNode; hint?: string; first?: boolean }> = ({ children, hint, first = false }) => (
   <>
-    <h3 className={`mx-6 mb-1 text-[11px] font-bold uppercase tracking-widest text-[#ff4d8d]/80 ${first ? "mt-2" : "mt-4 border-t border-mid-gray/15 pt-3"}`}>{children}</h3>
+    <h3 className={`mx-6 mb-1 text-xs font-bold text-accent/80 ${first ? "mt-2" : "mt-4 border-t border-mid-gray/15 pt-3"}`}>{children}</h3>
     {hint && <p className="mx-6 mb-1 text-xs text-mid-gray">{hint}</p>}
   </>
 );

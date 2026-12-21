@@ -2,6 +2,7 @@ import React from "react";
 import { type as getOsType } from "@tauri-apps/plugin-os";
 import { useTranslation } from "react-i18next";
 import type { ShortcutBinding } from "@/bindings";
+import { Keycaps } from "@/components/ui/Keycaps";
 import { getShortcutAnchorId } from "@/lib/shortcutAnchors";
 import { formatKeyCombination, type OSType } from "@/lib/utils/keyboard";
 
@@ -33,7 +34,7 @@ export const HotkeyGroup: React.FC<HotkeyGroupProps> = ({
 
   return (
     <div className="mb-4">
-      <h3 className="text-xs font-semibold text-[#808080] uppercase tracking-wider mb-2 px-1">
+      <h3 className="mb-2 px-1 font-display text-base font-semibold text-ink-2">
         {title}
       </h3>
       <div className="flex flex-col gap-1.5">
@@ -50,13 +51,13 @@ export const HotkeyGroup: React.FC<HotkeyGroupProps> = ({
                 event.preventDefault();
                 onHotkeyClick(hotkey.id);
               }}
-              className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#1a1a1a]/60 hover:bg-[#252525]/80 transition-colors focus:outline-none focus:ring-2 focus:ring-[#ff4d8d]/45"
+              className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-panel hover:bg-raised transition-colors focus:outline-none focus:ring-2 focus:ring-accent/45"
             >
               <span
                 className="flex min-w-0 flex-1 flex-col items-start gap-0.5 pr-2"
                 title={displayName}
               >
-                <span className="max-w-full whitespace-normal break-words text-sm leading-snug text-[#d0d0d0]">
+                <span className="max-w-full whitespace-normal break-words text-sm leading-snug text-ink-2">
                   {displayName}
                 </span>
                 {hotkey.id === "repaste_last" && (
@@ -65,9 +66,11 @@ export const HotkeyGroup: React.FC<HotkeyGroupProps> = ({
                   </span>
                 )}
               </span>
-              <kbd className="shrink-0 whitespace-nowrap rounded border border-[#3a2a32] bg-[#2a1a22] px-2 py-1 font-mono text-xs text-[#ff6b9d]">
-                {formatKeyCombination(hotkey.current_binding, HOTKEY_OS_TYPE)}
-              </kbd>
+              <span className="shrink-0">
+                <Keycaps
+                  combination={formatKeyCombination(hotkey.current_binding, HOTKEY_OS_TYPE)}
+                />
+              </span>
             </a>
           );
         })}

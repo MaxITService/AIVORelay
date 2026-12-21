@@ -85,8 +85,8 @@ const Footer: React.FC = () => {
   };
 
   return (
-    <div className="w-full shrink-0 bg-[#0f0f0f] border-t border-[#282828] pt-3">
-      <div className="flex justify-between items-center gap-4 text-xs px-4 pb-3 text-[#b8b8b8]">
+    <div className="w-full shrink-0 bg-well">
+      <div className="flex justify-between items-center gap-4 px-4 py-2.5 text-xs text-ink-3">
         <div className="flex min-w-0 flex-1 items-center gap-4">
           <ModelSelector
             onInteraction={() => setVramRefreshNonce((prev) => prev + 1)}
@@ -108,7 +108,7 @@ const Footer: React.FC = () => {
               title={t(
                 "settings.advanced.neverLaunchWebview.footerReturnDescription",
               )}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded border border-[#ff4d8d]/35 bg-[#ff4d8d]/10 px-2 py-1 text-[10px] font-semibold text-[#ff8ebb] transition-colors hover:bg-[#ff4d8d]/20 disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded border border-accent/35 bg-accent/10 px-2 py-1 text-[10px] font-semibold text-accent-soft transition-colors hover:bg-accent/20 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <RefreshCw
                 className={`h-3 w-3 ${isRestartingLowMemory ? "animate-spin" : ""}`}
@@ -124,7 +124,7 @@ const Footer: React.FC = () => {
           <BackgroundActivityChip />
           <SessionNoticeChip />
           <UpdateChecker />
-          <span className="text-[#333333]">•</span>
+          <span className="text-ink-5">•</span>
           {/* eslint-disable-next-line i18next/no-literal-string */}
           <span className="font-medium">v{version}</span>
         </div>

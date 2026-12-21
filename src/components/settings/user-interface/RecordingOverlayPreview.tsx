@@ -329,7 +329,7 @@ export const RecordingOverlayPreview: React.FC<RecordingOverlayPreviewProps> = (
 
   return (
     <div
-      className="recording-overlay-preview relative flex items-center justify-center overflow-hidden rounded-[22px] border border-[#2f2f2f] px-6 py-6"
+      className="recording-overlay-preview relative flex items-center justify-center overflow-hidden rounded-[22px] border border-line-faint px-6 py-6"
       onPointerEnter={() => setIsHovered(true)}
       onPointerLeave={() => setIsHovered(false)}
       style={{

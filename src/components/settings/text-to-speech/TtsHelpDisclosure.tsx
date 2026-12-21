@@ -27,7 +27,7 @@ export const TtsHelpDisclosure: React.FC<TtsHelpDisclosureProps> = ({
 
   return (
     <details className="group px-6 py-3">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-md text-sm font-medium text-[#d7b9ff] outline-none transition-colors hover:text-[#eadcff] focus-visible:ring-2 focus-visible:ring-[#ff4d8d]/40 [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-md text-sm font-medium text-accent-soft outline-none transition-colors hover:text-accent-soft focus-visible:ring-2 focus-visible:ring-accent/40 [&::-webkit-details-marker]:hidden">
         <span className="flex min-w-0 items-center gap-2">
           <BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{t("textToSpeech.help.tellMeMore", "Tell me more")}</span>
@@ -57,7 +57,7 @@ export const TtsHelpDisclosure: React.FC<TtsHelpDisclosureProps> = ({
             {links.map((link) => (
               <a
                 key={`${link.href}:${link.label}`}
-                className="inline-flex items-center gap-1 text-[#d7b9ff] underline-offset-4 hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff4d8d]/40"
+                className="inline-flex items-center gap-1 text-accent-soft underline-offset-4 hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
                 href={link.href}
                 target="_blank"
                 rel="noopener noreferrer"

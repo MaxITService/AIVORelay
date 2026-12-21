@@ -59,15 +59,15 @@ const detectOsType = (): OSType => {
 
 const Var: React.FC<{ name: string; desc: string; dim?: boolean }> = ({ name, desc, dim }) => (
   <div className="flex gap-3 items-baseline">
-    <code className="text-[#ff9dbc] font-mono text-xs shrink-0 min-w-[200px]">{name}</code>
-    <span className={`text-xs ${dim ? "text-[#606060]" : "text-[#a0a0a0]"}`}>{desc}</span>
+    <code className="text-accent-soft font-mono text-xs shrink-0 min-w-[200px]">{name}</code>
+    <span className={`text-xs ${dim ? "text-ink-4" : "text-ink-3"}`}>{desc}</span>
   </div>
 );
 
 const ExamplePrompt: React.FC<{ label: string; children: string }> = ({ label, children }) => (
   <div className="mt-3">
-    <div className="text-xs text-[#808080] mb-1">{label}</div>
-    <code className="block bg-[#1a1a1a] border border-[#333] rounded px-3 py-2 text-xs text-[#c8c8c8] whitespace-pre-wrap font-mono leading-relaxed">
+    <div className="text-xs text-ink-4 mb-1">{label}</div>
+    <code className="block bg-panel border border-line rounded px-3 py-2 text-xs text-ink-2 whitespace-pre-wrap font-mono leading-relaxed">
       {children}
     </code>
   </div>
@@ -101,7 +101,7 @@ const PromptEditor: React.FC<PromptEditorProps> = ({ settingKey, rows = 3 }) => 
         onClick={() => void resetSetting(settingKey)}
         title={t("common.reset", "Reset to default")}
         aria-label={t("common.reset", "Reset to default")}
-        className="absolute top-1.5 right-1.5 flex items-center justify-center h-6 w-6 text-[#b8b8b8] hover:text-white transition-colors rounded bg-[#232323]/90 hover:bg-[#2d2d2d] border border-[#3d3d3d] hover:border-[#5a5a5a]"
+        className="absolute top-1.5 right-1.5 flex items-center justify-center h-6 w-6 text-ink-3 hover:text-white transition-colors rounded bg-raised/90 hover:bg-lifted border border-line hover:border-line-strong"
       >
         <RotateCcw className="w-3 h-3" />
       </button>
@@ -155,16 +155,16 @@ const PromptPairHelp: React.FC<{ mode: PromptHelpMode }> = ({ mode }) => {
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        className="w-full flex items-center gap-1.5 text-xs text-[#c8c8c8] hover:text-white transition-colors"
+        className="w-full flex items-center gap-1.5 text-xs text-ink-2 hover:text-white transition-colors"
       >
         <ChevronDown
-          className={`w-3.5 h-3.5 text-[#9b9b9b] transition-transform ${isOpen ? "rotate-180" : ""}`}
+          className={`w-3.5 h-3.5 text-ink-3 transition-transform ${isOpen ? "rotate-180" : ""}`}
         />
         {t("settings.aiReplace.promptHelp.toggleLabel")}
       </button>
       <Collapse open={isOpen}>
         <div className="mt-2 space-y-1">
-          <p className="text-xs text-[#8f8f8f]">{modeNote}</p>
+          <p className="text-xs text-ink-4">{modeNote}</p>
           <Var
             name="${instruction}"
             desc={t("settings.aiReplace.promptHelp.variables.instruction")}

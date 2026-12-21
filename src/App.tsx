@@ -10,7 +10,9 @@ import Footer from "./components/footer";
 import Onboarding from "./components/onboarding";
 import { clearOnboardingProgress, readOnboardingProgress } from "./components/onboarding/onboardingProgress";
 import { Sidebar, SidebarSection, SECTIONS_CONFIG } from "./components/Sidebar";
-import { QuickHelp } from "./components/settings";
+import { SectionStage } from "./components/stage/SectionStage";
+import { StageTitleContext } from "./components/stage/StageTitleContext";
+import { SECTION_STAGE } from "./components/stage/sectionFamily";
 import { HotkeySidebar } from "./components/hotkey-sidebar";
 import { RenderCrashBoundary } from "./components/RenderCrashBoundary";
 import { MissingModelDialog } from "./components/MissingModelDialog";
@@ -716,6 +718,14 @@ function App() {
     };
   }, [refreshAudioDevices, refreshSettings]);
 
+  // The section family colours everything, including menus and dialogs that are
+  // portalled to <body>, so it lives on the root element.
+  useLayoutEffect(() => {
+    document.documentElement.dataset.family = showOnboarding
+      ? "voice"
+      : SECTION_STAGE[currentSection].family;
+  }, [currentSection, showOnboarding]);
+
   const checkOnboardingStatus = async () => {
     try {
       const currentPlatform = type();
@@ -843,7 +853,7 @@ function App() {
   }
 
   return (
-    <div className="h-screen flex flex-col overflow-hidden bg-[#121212]">
+    <div className="h-screen flex flex-col overflow-hidden bg-well">
       {/* Main content area that takes remaining space */}
       <div className="min-h-0 flex-1 flex overflow-hidden">
         <Sidebar
@@ -851,8 +861,8 @@ function App() {
           onSectionChange={setCurrentSection}
           onSearchHelp={openHelpSearch}
         />
-        {/* Scrollable content area with gradient background */}
-        <div className="scroll-fade min-h-0 flex-1 flex flex-col overflow-hidden bg-gradient-to-br from-[#121212] via-[#161616] to-[#0f0f0f]">
+        {/* Scrollable content area */}
+        <div className="scroll-fade min-h-0 flex-1 flex flex-col overflow-hidden bg-ground">
           <div
             ref={settingsScrollRef}
             className="scroll-fade__viewport min-h-0 flex-1 overflow-y-auto"
@@ -865,10 +875,14 @@ function App() {
             onTouchStart={cancelPendingScrollRestore}
             onKeyDown={cancelPendingScrollRestore}
           >
+            <SectionStage section={currentSection} />
             <div className="flex flex-col items-center p-6 gap-5 max-w-3xl mx-auto min-h-full">
               <AccessibilityPermissions />
-              <QuickHelp activeSection={currentSection} />
-              {renderSettingsContent(currentSection)}
+              <StageTitleContext.Provider
+                value={t(SECTIONS_CONFIG[currentSection].labelKey)}
+              >
+                {renderSettingsContent(currentSection)}
+              </StageTitleContext.Provider>
             </div>
           </div>
         </div>

@@ -315,21 +315,21 @@ export const HelpSettings: React.FC = () => {
     return (
       <div
         key={action.labelKey}
-        className="rounded-lg border border-[#333333] bg-[#151515] p-3 transition-colors hover:border-[#ff4d8d]/45"
+        className="rounded-lg border border-line bg-well p-3 transition-colors hover:border-accent/45"
       >
         <button
           type="button"
           onClick={() => scrollToHelpAnchor(action.anchor)}
-          className="flex w-full items-start gap-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff4d8d]/60 focus-visible:ring-offset-2 focus-visible:ring-offset-[#151515]"
+          className="flex w-full items-start gap-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-2 focus-visible:ring-offset-ground"
         >
-          <span className="mt-0.5 rounded-md bg-[#ff4d8d]/10 p-1.5 text-[#ff8ebb]">
+          <span className="mt-0.5 rounded-md bg-accent/10 p-1.5 text-accent-soft">
             <Icon aria-hidden="true" className="h-4 w-4" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-xs font-semibold leading-snug text-[#f5f5f5]">
+            <span className="block text-xs font-semibold leading-snug text-ink">
               {t(action.labelKey)}
             </span>
-            <span className="mt-1 block text-xs leading-relaxed text-[#a0a0a0]">
+            <span className="mt-1 block text-xs leading-relaxed text-ink-3">
               {t(action.descriptionKey)}
             </span>
           </span>
@@ -341,13 +341,10 @@ export const HelpSettings: React.FC = () => {
   return (
     <div className="w-full space-y-7 pb-12">
       <header className="space-y-2">
-        <h1 className="text-2xl font-semibold tracking-tight text-[#f5f5f5]">
-          {t("help.title")}
-        </h1>
-        <p className="text-sm leading-relaxed text-[#b8b8b8]">
+        <p className="text-sm leading-relaxed text-ink-3">
           {t("help.definition")}
         </p>
-        <p className="text-sm leading-relaxed text-[#a0a0a0]">
+        <p className="text-sm leading-relaxed text-ink-3">
           {t("help.intro")}
         </p>
       </header>
@@ -358,14 +355,14 @@ export const HelpSettings: React.FC = () => {
         <label
           id="help-search-title"
           htmlFor="help-search"
-          className="text-xs font-semibold uppercase tracking-[0.12em] text-[#ff8ebb]"
+          className="text-xs font-semibold text-accent-soft"
         >
           {t("help.search.label")}
         </label>
         <div className="relative">
           <Search
             aria-hidden="true"
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#707070]"
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-4"
           />
           <input
             ref={searchInputRef}
@@ -385,34 +382,34 @@ export const HelpSettings: React.FC = () => {
             onFocus={handleSearchFocus}
             onChange={handleSearchChange}
             onKeyDown={handleSearchKeyDown}
-            className="w-full rounded-lg border border-[#333333] bg-[#141414] py-2.5 pl-9 pr-3 text-sm text-[#f5f5f5] outline-none placeholder:text-[#707070] focus:border-[#ff4d8d] focus:ring-2 focus:ring-[#ff4d8d]/25"
+            className="w-full rounded-lg border border-line bg-well py-2.5 pl-9 pr-3 text-sm text-ink outline-none placeholder:text-ink-4 focus:border-accent focus:ring-2 focus:ring-accent/25"
           />
         </div>
         {searchResultsOpen && (
           <div
             id="help-search-results"
-            className="rounded-lg border border-[#333333] bg-[#1a1a1a] p-2"
+            className="rounded-lg border border-line bg-panel p-2"
             aria-live="polite"
           >
             {searchStatus === "loading" && (
-              <p className="px-2 py-1 text-xs text-[#a0a0a0]">
+              <p className="px-2 py-1 text-xs text-ink-3">
                 {t("help.search.loading")}
               </p>
             )}
             {searchStatus === "error" && (
-              <p className="px-2 py-1 text-xs text-[#ffb3c9]">
+              <p className="px-2 py-1 text-xs text-accent-soft">
                 {t("help.search.error")}
               </p>
             )}
             {searchStatus === "ready" && !searchQuery.trim() && (
-              <p className="px-2 py-1 text-xs text-[#a0a0a0]">
+              <p className="px-2 py-1 text-xs text-ink-3">
                 {t("help.search.emptyQuery")}
               </p>
             )}
             {searchStatus === "ready" &&
               searchQuery.trim() &&
               searchResults.length === 0 && (
-                <p className="px-2 py-1 text-xs text-[#a0a0a0]">
+                <p className="px-2 py-1 text-xs text-ink-3">
                   {t("help.search.noResults")}
                 </p>
               )}
@@ -432,23 +429,23 @@ export const HelpSettings: React.FC = () => {
                         aria-selected={activeResultIndex === index}
                         aria-label={`${title}. ${destination}`}
                         onClick={() => chooseSearchResult(result.anchor)}
-                        className={`flex w-full items-start justify-between gap-3 rounded-md px-2 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff4d8d]/60 ${
+                        className={`flex w-full items-start justify-between gap-3 rounded-md px-2 py-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
                           activeResultIndex === index
-                            ? "bg-[#ff4d8d]/12"
+                            ? "bg-accent/12"
                             : "hover:bg-white/[0.04]"
                         }`}
                       >
                         <span className="min-w-0">
-                          <span className="block text-sm text-[#f5f5f5]">
+                          <span className="block text-sm text-ink">
                             {title}
                           </span>
-                          <span className="mt-0.5 block text-xs text-[#a0a0a0]">
+                          <span className="mt-0.5 block text-xs text-ink-3">
                             {destination}
                           </span>
                         </span>
                         <span
                           aria-hidden="true"
-                          className="shrink-0 pt-0.5 text-xs text-[#ff8ebb]"
+                          className="shrink-0 pt-0.5 text-xs text-accent-soft"
                         >
                           {index + 1}
                         </span>
@@ -464,24 +461,24 @@ export const HelpSettings: React.FC = () => {
 
       <section
         aria-labelledby="help-smart-title"
-        className="rounded-xl border border-[#ff4d8d]/25 bg-[#1a1a1a] p-4"
+        className="rounded-xl border border-accent/25 bg-panel p-4"
       >
         <div className="flex items-start gap-3">
           <Sparkles
             aria-hidden="true"
-            className="mt-0.5 h-4 w-4 shrink-0 text-[#ff8ebb]"
+            className="mt-0.5 h-4 w-4 shrink-0 text-accent-soft"
           />
           <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#ff8ebb]">
+            <p className="text-xs font-semibold text-accent-soft">
               {t("help.smartHelp.label")}
             </p>
             <h2
               id="help-smart-title"
-              className="mt-1 text-sm font-semibold text-[#f5f5f5]"
+              className="mt-1 text-sm font-semibold text-ink"
             >
               {t("help.smartHelp.title")}
             </h2>
-            <p className="mt-1 text-xs leading-relaxed text-[#b8b8b8]">
+            <p className="mt-1 text-xs leading-relaxed text-ink-3">
               {t("help.smartHelp.description")}
             </p>
           </div>
@@ -505,15 +502,15 @@ export const HelpSettings: React.FC = () => {
 
       <nav
         aria-labelledby="help-contents-title"
-        className="rounded-xl border border-[#333333] bg-[#171717] p-4"
+        className="rounded-xl border border-line bg-panel p-4"
       >
         <h2
           id="help-contents-title"
-          className="text-xs font-semibold uppercase tracking-[0.12em] text-[#ff8ebb]"
+          className="text-xs font-semibold text-accent-soft"
         >
           {t("help.contents.title")}
         </h2>
-        <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-sm text-[#d8d8d8] marker:text-[#ff8ebb]">
+        <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-sm text-ink-2 marker:text-accent-soft">
           {visibleSections.map((section) => (
             <li key={section.id} className="pl-1">
               <a
@@ -522,12 +519,12 @@ export const HelpSettings: React.FC = () => {
                   event.preventDefault();
                   scrollToHelpAnchor(section.anchor);
                 }}
-                className="rounded-sm underline decoration-[#707070] underline-offset-4 hover:text-[#ffb3c9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff4d8d]/60"
+                className="rounded-sm underline decoration-ink-4 underline-offset-4 hover:text-accent-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
               >
                 {t(section.titleKey)}
               </a>
               {section.subsections && (
-                <ol className="mt-1.5 list-[lower-alpha] space-y-1 pl-5 text-xs text-[#a0a0a0] marker:text-[#707070]">
+                <ol className="mt-1.5 list-[lower-alpha] space-y-1 pl-5 text-xs text-ink-3 marker:text-ink-4">
                   {section.subsections.map((subsection) => (
                     <li key={subsection.id} className="pl-1">
                       <a
@@ -536,7 +533,7 @@ export const HelpSettings: React.FC = () => {
                           event.preventDefault();
                           scrollToHelpAnchor(subsection.anchor);
                         }}
-                        className="rounded-sm underline decoration-[#555555] underline-offset-4 hover:text-[#ffb3c9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff4d8d]/60"
+                        className="rounded-sm underline decoration-ink-4 underline-offset-4 hover:text-accent-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                       >
                         {t(subsection.titleKey)}
                       </a>
@@ -554,7 +551,7 @@ export const HelpSettings: React.FC = () => {
           <section
             key={section.id}
             aria-labelledby={section.anchor}
-            className="border-t border-[#333333] pt-5 first:border-t-0 first:pt-0"
+            className="border-t border-line pt-5 first:border-t-0 first:pt-0"
           >
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0">
@@ -562,11 +559,11 @@ export const HelpSettings: React.FC = () => {
                   id={section.anchor}
                   tabIndex={-1}
                   data-help-heading="true"
-                  className="scroll-mt-6 rounded-sm text-base font-semibold leading-snug text-[#f5f5f5] outline-none focus:ring-2 focus:ring-[#ff4d8d]/60 focus:ring-offset-2 focus:ring-offset-[#121212]"
+                  className="scroll-mt-6 rounded-sm text-base font-semibold leading-snug text-ink outline-none focus:ring-2 focus:ring-accent/60 focus:ring-offset-2 focus:ring-offset-ground"
                 >
                   {t(section.titleKey)}
                 </h2>
-                <p className="mt-1.5 text-sm leading-relaxed text-[#b8b8b8]">
+                <p className="mt-1.5 text-sm leading-relaxed text-ink-3">
                   {t(section.summaryKey)}
                 </p>
                 {section.id === "voiceCommands" && (
@@ -595,19 +592,19 @@ export const HelpSettings: React.FC = () => {
             </div>
 
             {section.subsections && (
-              <div className="mt-5 space-y-4 border-l border-[#ff4d8d]/30 pl-4 sm:ml-2">
+              <div className="mt-5 space-y-4 border-l border-accent/30 pl-4 sm:ml-2">
                 {section.subsections.map((subsection) => (
                   <div key={subsection.id}>
                     <h3
                       id={subsection.anchor}
                       tabIndex={-1}
                       data-help-heading="true"
-                      className="scroll-mt-6 rounded-sm text-sm font-semibold text-[#f5f5f5] outline-none focus:ring-2 focus:ring-[#ff4d8d]/60 focus:ring-offset-2 focus:ring-offset-[#121212]"
+                      className="scroll-mt-6 rounded-sm text-sm font-semibold text-ink outline-none focus:ring-2 focus:ring-accent/60 focus:ring-offset-2 focus:ring-offset-ground"
                     >
                       {t(subsection.titleKey)}
                     </h3>
                     <div className="mt-1.5 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                      <p className="text-xs leading-relaxed text-[#a0a0a0]">
+                      <p className="text-xs leading-relaxed text-ink-3">
                         {t(subsection.summaryKey)}
                       </p>
                       {renderDestinationButton(subsection)}
@@ -631,34 +628,34 @@ export const HelpSettings: React.FC = () => {
 
       <section
         aria-labelledby="help-whats-new-title"
-        className="rounded-xl border border-[#ff4d8d]/30 bg-[#1a1a1a] p-4"
+        className="rounded-xl border border-accent/30 bg-panel p-4"
       >
         <div className="flex items-start gap-3">
           <Sparkles
             aria-hidden="true"
-            className="mt-0.5 h-4 w-4 shrink-0 text-[#ff8ebb]"
+            className="mt-0.5 h-4 w-4 shrink-0 text-accent-soft"
           />
           <div className="min-w-0">
             <h2
               id="help-whats-new-title"
-              className="text-base font-semibold text-[#f5f5f5]"
+              className="text-base font-semibold text-ink"
             >
               {t("help.whatsNew.title")}
             </h2>
-            <p className="mt-1 text-xs font-semibold uppercase tracking-[0.12em] text-[#ff8ebb]">
+            <p className="mt-1 text-xs font-semibold text-accent-soft">
               {t("help.whatsNew.since")}
             </p>
-            <p className="mt-1.5 text-sm leading-relaxed text-[#b8b8b8]">
+            <p className="mt-1.5 text-sm leading-relaxed text-ink-3">
               {t("help.whatsNew.description")}
             </p>
           </div>
         </div>
-        <ul className="mt-4 space-y-2 pl-7 text-sm leading-relaxed text-[#b8b8b8]">
+        <ul className="mt-4 space-y-2 pl-7 text-sm leading-relaxed text-ink-3">
           {WHATS_NEW_ITEMS.map((item) => (
             <li key={item.key} className="relative pl-4">
               <span
                 aria-hidden="true"
-                className="absolute left-0 top-[0.65em] h-1.5 w-1.5 -translate-y-1/2 rounded-full bg-[#ff4d8d]"
+                className="absolute left-0 top-[0.65em] h-1.5 w-1.5 -translate-y-1/2 rounded-full bg-accent-fill"
               />
               <a
                 href={`#${item.destination}`}
@@ -679,7 +676,7 @@ export const HelpSettings: React.FC = () => {
                     setSection(item.destination);
                   }
                 }}
-                className="rounded-sm underline decoration-[#707070] underline-offset-4 hover:text-[#ffb3c9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff4d8d]/60"
+                className="rounded-sm underline decoration-ink-4 underline-offset-4 hover:text-accent-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
               >
                 {t(item.key)}
               </a>
@@ -688,7 +685,7 @@ export const HelpSettings: React.FC = () => {
         </ul>
       </section>
 
-      <div className="border-t border-[#333333] pt-4 text-xs text-[#707070]">
+      <div className="border-t border-line pt-4 text-xs text-ink-4">
         <span>{t("help.aboutLinkPrefix")} </span>
         <a
           href="#about"
@@ -696,7 +693,7 @@ export const HelpSettings: React.FC = () => {
             event.preventDefault();
             setSection("about");
           }}
-          className="rounded-sm text-[#a0a0a0] underline decoration-[#707070] underline-offset-4 hover:text-[#f5f5f5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff4d8d]/60"
+          className="rounded-sm text-ink-3 underline decoration-ink-4 underline-offset-4 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
         >
           {t("sidebar.about")}
         </a>

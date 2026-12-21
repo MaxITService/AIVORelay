@@ -1,17 +1,15 @@
 import { t as uiText } from "i18next";
 import { exit } from "@tauri-apps/plugin-process";
-import largeLogoUrl from "../../assets/large_logo.jpg?inline";
+import logoMarkUrl from "../../assets/logo_mark.png?inline";
 
-const HandyTextLogo = ({
-  width,
-  height,
-  className,
-}: {
-  width?: number;
-  height?: number;
-  className?: string;
-}) => {
-  const resolvedWidth = width ?? (height ? undefined : 300);
+const PRODUCT_NAME = "AivoRelay";
+
+interface HandyTextLogoProps {
+  size?: "sm" | "lg";
+}
+
+const HandyTextLogo = ({ size = "sm" }: HandyTextLogoProps) => {
+  const isLarge = size === "lg";
 
   const handleDevModeDoubleClick = async () => {
     try {
@@ -22,23 +20,30 @@ const HandyTextLogo = ({
   };
 
   return (
-    <div className="flex flex-col items-center">
+    <div
+      className={`flex items-center ${isLarge ? "flex-col gap-3" : "gap-2.5"}`}
+    >
       <img
-        src={largeLogoUrl}
-        alt="AivoRelay"
-        width={resolvedWidth}
-        height={height}
-        className={className}
+        src={logoMarkUrl}
+        alt=""
+        className={`w-auto ${isLarge ? "h-24" : "h-10"}`}
       />
-      {import.meta.env.DEV && (
+      <div className={isLarge ? "text-center" : undefined}>
         <span
-          className="text-xs font-semibold text-orange-400 mt-1 cursor-pointer select-none hover:text-orange-300 transition-colors"
-          onDoubleClick={handleDevModeDoubleClick}
-          title={uiText("uiText.Double_click_to_exit_app_d4b77cc")}
+          className={`block font-display font-semibold leading-none text-ink ${isLarge ? "text-4xl" : "text-xl"}`}
         >
-          {uiText("uiText.Dev_Mode_78cb84c")}
+          {PRODUCT_NAME}
         </span>
-      )}
+        {import.meta.env.DEV && (
+          <span
+            className="mt-1 block cursor-pointer select-none text-xs font-semibold text-orange-400 transition-colors hover:text-orange-300"
+            onDoubleClick={handleDevModeDoubleClick}
+            title={uiText("uiText.Double_click_to_exit_app_d4b77cc")}
+          >
+            {uiText("uiText.Dev_Mode_78cb84c")}
+          </span>
+        )}
+      </div>
     </div>
   );
 };

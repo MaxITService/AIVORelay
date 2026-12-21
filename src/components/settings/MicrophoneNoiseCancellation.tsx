@@ -63,7 +63,7 @@ export const MicrophoneNoiseCancellation: React.FC<MicrophoneNoiseCancellationPr
         id="settings-microphone-noise-cancellation"
         title={
           <span className="inline-flex items-center gap-2">
-            <Wind className="h-4 w-4 text-[#9b5de5]" />
+            <Wind className="h-4 w-4 text-accent" />
             <span>
               {t(
                 "settings.sound.microphone.noiseCancellation.title",
@@ -107,7 +107,7 @@ export const MicrophoneNoiseCancellation: React.FC<MicrophoneNoiseCancellationPr
           />
         </div>
         {(methodUpdating || preparingModel) && (
-          <p role="status" className="mt-1 text-xs text-[#b8b8b8]">
+          <p role="status" className="mt-1 text-xs text-ink-3">
             {t("settings.sound.microphone.noiseCancellation.preparingMethod")}
           </p>
         )}

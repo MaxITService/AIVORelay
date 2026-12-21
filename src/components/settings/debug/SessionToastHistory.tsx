@@ -105,11 +105,11 @@ export const SessionToastHistory: React.FC = () => {
       </SettingContainer>
 
       {toasts.length === 0 ? (
-        <div className="px-6 py-5 text-sm text-[#a0a0a0]">
+        <div className="px-6 py-5 text-sm text-ink-3">
           {t("settings.debug.sessionToasts.empty")}
         </div>
       ) : visibleToasts.length === 0 ? (
-        <div className="px-6 py-5 text-sm text-[#a0a0a0]">
+        <div className="px-6 py-5 text-sm text-ink-3">
           {t("settings.debug.sessionToasts.filteredEmpty", {
             errorCount,
             warningCount,
@@ -133,7 +133,7 @@ export const SessionToastHistory: React.FC = () => {
                   <div className="min-w-0 flex-1">
                     <div className="mb-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span
-                        className={`text-[10px] font-semibold uppercase tracking-wider ${
+                        className={`text-[11px] font-semibold ${
                           isError ? "text-red-300" : "text-yellow-300"
                         }`}
                       >
@@ -142,24 +142,24 @@ export const SessionToastHistory: React.FC = () => {
                         )}
                       </span>
                       <time
-                        className="text-[11px] text-[#777]"
+                        className="text-[11px] text-ink-4"
                         dateTime={new Date(toast.shownAt).toISOString()}
                       >
                         {dateTimeFormatter.format(toast.shownAt)}
                       </time>
                     </div>
                     {toast.message && (
-                      <p className="whitespace-pre-wrap break-words text-sm font-medium text-[#e8e8e8] select-text">
+                      <p className="whitespace-pre-wrap break-words text-sm font-medium text-ink select-text">
                         {toast.message}
                       </p>
                     )}
                     {toast.description && (
-                      <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-relaxed text-[#b0b0b0] select-text">
+                      <p className="mt-1.5 whitespace-pre-wrap break-words text-sm leading-relaxed text-ink-3 select-text">
                         {toast.description}
                       </p>
                     )}
                     {toast.actionLabel && (
-                      <p className="mt-2 break-words text-xs text-[#888] select-text">
+                      <p className="mt-2 break-words text-xs text-ink-4 select-text">
                         {t("settings.debug.sessionToasts.action", {
                           label: toast.actionLabel,
                         })}

@@ -11,54 +11,139 @@ body,
 }
 
 /* ============================================
-   AivoRelay -  Dark Theme
+   AivoRelay theme
+
+   Every section belongs to a family (src/components/stage/sectionFamily.ts).
+   App writes it to <html data-family>, and the family colours below drive the
+   header slab, the accent and a faint tint over all surfaces.
    ============================================ */
 
+:root {
+  /* voice: also the default for windows and screens without a section */
+  --family-slab: #c21f58;
+  --family-slab-ink: #fff4ee;
+  --family-sand: #ffd9c4;
+  --family-accent: #ff6b98;
+  --family-accent-soft: #ffb0c7;
+  --family-fill: #c21f58;
+  --family-on-fill: #ffffff;
+  --family-tint: #8a1440;
+}
+
+:root[data-family="mind"] {
+  --family-slab: #3346d3;
+  --family-slab-ink: #f3f4ff;
+  --family-sand: #c9d6ff;
+  --family-accent: #8b9dff;
+  --family-accent-soft: #bfc9ff;
+  --family-fill: #3f53e0;
+  --family-tint: #2434a8;
+}
+
+:root[data-family="text"] {
+  --family-slab: #0a7568;
+  --family-slab-ink: #effff9;
+  --family-sand: #c4f5dc;
+  --family-accent: #3cc9b0;
+  --family-accent-soft: #9be8d8;
+  --family-fill: #0a7a6c;
+  --family-tint: #07584e;
+}
+
+:root[data-family="file"] {
+  --family-slab: #c4410f;
+  --family-slab-ink: #fff6ec;
+  --family-sand: #ffdfae;
+  --family-accent: #ff8f57;
+  --family-accent-soft: #ffc6a5;
+  --family-fill: #bd3f0f;
+  --family-tint: #7d2a0a;
+}
+
+:root[data-family="system"] {
+  --family-slab: #dccfb6;
+  --family-slab-ink: #231d15;
+  --family-sand: #4a3c27;
+  --family-accent: #dcbb7c;
+  --family-accent-soft: #ecdab4;
+  --family-fill: #dccfb6;
+  --family-on-fill: #231d15;
+  --family-tint: #5c4a26;
+}
+
 @theme {
-  /* Warm Dark Theme Colors - Pink/Violet/Yellow palette */
-  --color-text: #f5f5f5;
-  --color-text-secondary: #b8b8b8;
-  --color-text-muted: #707070;
+  --font-display: "Bahnschrift", "DIN Alternate", "Inter", "Segoe UI", sans-serif;
 
-  /* Background Layers (Deep Black tones) */
-  --color-background: #121212;
-  --color-background-secondary: #1a1a1a;
-  --color-background-tertiary: #222222;
-  --color-background-elevated: #2a2a2a;
-  --color-background-ui: #ff4d8d;
+  /* Family colours */
+  --color-slab: var(--family-slab);
+  --color-slab-ink: var(--family-slab-ink);
+  --color-sand: var(--family-sand);
+  --color-accent: var(--family-accent);
+  --color-accent-soft: var(--family-accent-soft);
+  --color-accent-fill: var(--family-fill);
+  --color-on-fill: var(--family-on-fill);
+  --color-accent-fill-hover: color-mix(in oklab, var(--family-fill) 86%, white);
+  --color-accent-dim: color-mix(in oklab, var(--family-tint) 62%, #1c1a1b);
 
-  /* Borders & Dividers */
-  --color-border: #333333;
-  --color-border-subtle: #282828;
-  --color-border-accent: #3d3d3d;
+  /* Surfaces, from inset fields to raised controls */
+  --color-well: color-mix(in oklab, #0f0e0f 93%, var(--family-tint));
+  --color-ground: color-mix(in oklab, #151415 92%, var(--family-tint));
+  --color-panel: color-mix(in oklab, #1e1c1d 92%, var(--family-tint));
+  --color-raised: color-mix(in oklab, #292627 91%, var(--family-tint));
+  --color-lifted: color-mix(in oklab, #3b3738 90%, var(--family-tint));
 
-  /* Accent Colors (Pink + Violet gradient) */
-  --color-accent-primary: #ff4d8d;
-  --color-accent-secondary: #9b5de5;
-  --color-accent-gradient-start: #ff4d8d;
-  --color-accent-gradient-end: #9b5de5;
+  /* Lines */
+  --color-line-faint: color-mix(in oklab, #2b2829 90%, var(--family-tint));
+  --color-line: color-mix(in oklab, #3a3637 88%, var(--family-tint));
+  --color-line-strong: color-mix(in oklab, #575152 88%, var(--family-tint));
 
-  /* Warm Accent */
-  --color-accent-warm: #ffd93d;
+  /* Text, strongest first. ink-5 is for separators only. */
+  --color-ink: #f7f3ef;
+  --color-ink-2: #dcd6d1;
+  --color-ink-3: #b8b1ad;
+  --color-ink-4: #968e8b;
+  --color-ink-5: #5e5856;
 
-  /* Logo Colors */
-  --color-logo-primary: #ff4d8d;
-  --color-logo-stroke: #ffd1e6;
-  --color-text-stroke: #222222;
+  /* Names used by components written against the older theme */
+  --color-text: var(--color-ink);
+  --color-text-secondary: var(--color-ink-3);
+  --color-text-muted: var(--color-ink-4);
+  --color-mid-gray: #968e8b;
+  --color-background: var(--color-ground);
+  --color-background-secondary: var(--color-panel);
+  --color-background-tertiary: var(--color-raised);
+  --color-background-elevated: var(--color-lifted);
+  --color-background-ui: var(--color-accent-fill);
+  --color-border: var(--color-line);
+  --color-border-subtle: var(--color-line-faint);
+  --color-border-accent: var(--color-line-strong);
+  --color-accent-primary: var(--color-accent);
+  --color-accent-secondary: var(--color-accent);
+  --color-logo-primary: var(--color-accent);
+  --color-logo-stroke: var(--color-accent-soft);
 
-  /* Status Colors - No green, using yellow for success feel */
+  /* The purple and pink utilities always meant "accent" here */
+  --color-purple-100: var(--color-accent-soft);
+  --color-purple-200: var(--color-accent-soft);
+  --color-purple-300: var(--color-accent-soft);
+  --color-purple-400: var(--color-accent);
+  --color-purple-500: var(--color-accent);
+  --color-purple-600: var(--color-accent-fill);
+  --color-purple-700: var(--color-accent-fill);
+  --color-violet-100: var(--color-accent-soft);
+  --color-violet-200: var(--color-accent-soft);
+  --color-violet-300: var(--color-accent-soft);
+  --color-violet-400: var(--color-accent);
+  --color-violet-500: var(--color-accent);
+  --color-pink-300: var(--color-accent-soft);
+  --color-pink-400: var(--color-accent);
+  --color-pink-500: var(--color-accent);
+  --color-fuchsia-300: var(--color-accent-soft);
+
+  /* Status colours stay the same in every family */
   --color-success: #ffd93d;
   --color-warning: #ffb347;
-  --color-error: #ff4757;
-
-  /* Mid Gray for compatibility */
-  --color-mid-gray: #707070;
-
-  /* Liquid Glass Effect Variables */
-  --glass-blur: 20px;
-  --glass-saturation: 180%;
-  --glass-opacity: 0.75;
-  --glass-border-opacity: 0.12;
+  --color-error: #ff5a64;
 }
 
 :root {
@@ -79,6 +164,7 @@ body,
   /* Apply colors */
   color: var(--color-text);
   background-color: var(--color-background);
+  accent-color: var(--color-accent);
 
   /* Scrollbar */
   --scrollbar-thumb: color-mix(in srgb, var(--color-text), transparent 82%);
@@ -111,6 +197,8 @@ body,
 /* Height collapse used by <Collapse>; it sets a height-scaled --app-collapse-duration. */
 .app-collapse {
   display: grid;
+  /* Wide content must shrink with the window instead of widening the page. */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 0fr;
   opacity: 0;
   transition:
@@ -183,30 +271,13 @@ body,
     forwards;
 }
 /* ============================================
-   Liquid Glass Effects (Apple Style)
+   Surfaces
    ============================================ */
 
-.glass-panel {
-  background: linear-gradient(135deg,
-      rgba(50, 50, 50, var(--glass-opacity)) 0%,
-      rgba(37, 37, 37, calc(var(--glass-opacity) - 0.1)) 100%);
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturation));
-  border: 1px solid rgba(255, 255, 255, var(--glass-border-opacity));
-  box-shadow:
-    0 8px 32px rgba(0, 0, 0, 0.4),
-    inset 0 1px 0 rgba(255, 255, 255, 0.05),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.2);
-}
-
+.glass-panel,
 .glass-panel-subtle {
-  background: rgba(43, 43, 43, 0.6);
-  backdrop-filter: blur(12px) saturate(150%);
-  -webkit-backdrop-filter: blur(12px) saturate(150%);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow:
-    0 4px 16px rgba(0, 0, 0, 0.3),
-    inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  background: var(--color-panel);
+  border: 1px solid var(--color-line-faint);
 }
 
 /* Cursor spotlight on settings cards (SettingsGroup): the card border lights up
@@ -231,13 +302,13 @@ body,
   transition: opacity 480ms var(--motion-ease-in-out);
   background: radial-gradient(
     320px circle at var(--card-spotlight-x, 50%) var(--card-spotlight-y, 50%),
-    rgba(255, 150, 195, 0.07) 0px,
-    rgba(255, 150, 195, 0.065) 24px,
-    rgba(255, 150, 195, 0.052) 48px,
-    rgba(255, 150, 195, 0.035) 72px,
-    rgba(255, 150, 195, 0.018) 96px,
-    rgba(255, 150, 195, 0.005) 120px,
-    rgba(255, 150, 195, 0) 144px
+    color-mix(in srgb, var(--color-accent) 55%, transparent) 0px,
+    color-mix(in srgb, var(--color-accent) 50%, transparent) 24px,
+    color-mix(in srgb, var(--color-accent) 38%, transparent) 48px,
+    color-mix(in srgb, var(--color-accent) 24%, transparent) 72px,
+    color-mix(in srgb, var(--color-accent) 12%, transparent) 96px,
+    color-mix(in srgb, var(--color-accent) 4%, transparent) 120px,
+    transparent 144px
   );
   -webkit-mask:
     linear-gradient(#000 0 0) content-box,
@@ -263,7 +334,7 @@ body,
   background: linear-gradient(
     180deg,
     rgba(16, 185, 129, 0.12),
-    rgba(43, 43, 43, 0.64)
+    var(--color-panel)
   );
   border-color: rgba(52, 211, 153, 0.65);
   box-shadow:
@@ -274,72 +345,46 @@ body,
 }
 
 .glass-panel-interactive {
-  background: rgba(50, 50, 50, 0.5);
-  backdrop-filter: blur(16px) saturate(160%);
-  -webkit-backdrop-filter: blur(16px) saturate(160%);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  background: var(--color-panel);
+  border: 1px solid var(--color-line);
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease;
 }
 
 .glass-panel-interactive:hover {
-  background: rgba(60, 60, 60, 0.6);
-  border-color: rgba(255, 255, 255, 0.18);
-  box-shadow:
-    0 8px 24px rgba(0, 0, 0, 0.35),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  transform: translateY(-1px);
+  background: var(--color-raised);
+  border-color: var(--color-line-strong);
 }
 
 /* ============================================
-   Adobe-style Sidebar
+   Sidebar
    ============================================ */
 
 .adobe-sidebar {
-  background: linear-gradient(180deg,
-      #1f1f1f 0%,
-      #1a1a1a 50%,
-      #121212 100%);
-  border-right: 1px solid var(--color-border);
-  box-shadow:
-    1px 0 12px rgba(0, 0, 0, 0.4),
-    inset -1px 0 0 rgba(255, 255, 255, 0.02);
+  background: var(--color-well);
+  transition: background-color 700ms var(--motion-ease-out);
 }
 
 .adobe-sidebar-item {
   position: relative;
-  padding: 10px 12px;
-  border-radius: 6px;
-  transition: all 0.15s ease;
+  padding: 8px 12px;
+  border-radius: 8px;
+  color: var(--color-ink-3);
   cursor: pointer;
-}
-
-.adobe-sidebar-item::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 3px;
-  height: 0;
-  background: linear-gradient(180deg,
-      var(--color-accent-primary) 0%,
-      var(--color-accent-secondary) 100%);
-  border-radius: 0 2px 2px 0;
-  transition: height 0.2s ease;
+  transition:
+    color 160ms ease,
+    background-color 160ms ease;
 }
 
 .adobe-sidebar-item:hover {
-  background: rgba(255, 255, 255, 0.05);
+  color: var(--color-ink);
+  background: color-mix(in srgb, var(--color-ink) 6%, transparent);
 }
 
 .adobe-sidebar-item.active {
-  background: linear-gradient(90deg,
-      rgba(255, 77, 141, 0.15) 0%,
-      rgba(155, 93, 229, 0.08) 100%);
-}
-
-.adobe-sidebar-item.active::before {
-  height: 60%;
+  color: var(--color-slab-ink);
+  background: var(--color-slab);
 }
 
 /* Sliding active indicator: one shared highlight glides between items */
@@ -347,8 +392,13 @@ body,
   background: transparent;
 }
 
-.sidebar-nav-list.has-sliding-indicator .adobe-sidebar-item.active::before {
-  height: 0;
+/* A slim scrollbar leaves the section names their width. */
+.sidebar-nav-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.sidebar-nav-scroll::-webkit-scrollbar-thumb {
+  border-width: 0 0 0 2px;
 }
 
 .sidebar-indicator-layer {
@@ -364,10 +414,6 @@ body,
   left: 0;
   right: 0;
   height: 0;
-  border-radius: 6px;
-  background: linear-gradient(90deg,
-      rgba(255, 77, 141, 0.15) 0%,
-      rgba(155, 93, 229, 0.08) 100%);
   opacity: 0;
   transition:
     transform 480ms cubic-bezier(0.34, 1.25, 0.64, 1),
@@ -376,18 +422,14 @@ body,
   will-change: transform;
 }
 
+/* The slab itself. Sidebar stretches it along the way to the next item. */
 .sidebar-indicator__bar {
   position: absolute;
-  left: 0;
-  top: 20%;
-  width: 3px;
-  height: 60%;
-  background: linear-gradient(180deg,
-      var(--color-accent-primary) 0%,
-      var(--color-accent-secondary) 100%);
-  border-radius: 0 2px 2px 0;
-  box-shadow: 0 0 6px rgba(255, 77, 141, 0.35);
+  inset: 0;
+  border-radius: 8px;
+  background: var(--color-slab);
   transform-origin: center;
+  transition: background-color 480ms var(--motion-ease-out);
 }
 
 /* Icon pop when a section becomes active */
@@ -408,79 +450,15 @@ body,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sidebar-indicator {
+  .adobe-sidebar,
+  .sidebar-indicator,
+  .sidebar-indicator__bar {
     transition: none;
   }
 
   .adobe-sidebar-item.active .sidebar-item-icon {
     animation: none;
   }
-}
-
-/* ============================================
-   Premium Buttons
-   ============================================ */
-
-.btn-premium {
-  position: relative;
-  background: var(--color-accent-primary);
-  border: none;
-  border-radius: 6px;
-  padding: 8px 16px;
-  font-weight: 500;
-  color: white;
-  cursor: pointer;
-  overflow: hidden;
-  transition: all 0.2s ease;
-  box-shadow:
-    0 2px 8px rgba(155, 93, 229, 0.3),
-    inset 0 1px 0 rgba(255, 255, 255, 0.2);
-}
-
-.btn-premium::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: -100%;
-  width: 100%;
-  height: 100%;
-  background: linear-gradient(90deg,
-      transparent,
-      rgba(255, 255, 255, 0.25),
-      transparent);
-  transition: left 0.5s ease;
-}
-
-.btn-premium:hover::before {
-  left: 100%;
-}
-
-.btn-premium:hover {
-  transform: translateY(-1px);
-  box-shadow:
-    0 4px 16px rgba(155, 93, 229, 0.4),
-    inset 0 1px 0 rgba(255, 255, 255, 0.25);
-}
-
-.btn-premium:active {
-  transform: translateY(0);
-}
-
-/* ============================================
-   Settings Container Styles
-   ============================================ */
-
-.setting-container {
-  background: rgba(43, 43, 43, 0.4);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: 8px;
-  padding: 12px 16px;
-  transition: all 0.2s ease;
-}
-
-.setting-container:hover {
-  background: rgba(50, 50, 50, 0.5);
-  border-color: var(--color-border);
 }
 
 .shortcut-settings-anchor {
@@ -500,103 +478,30 @@ body,
 
 @keyframes settings-anchor-breathe {
   0% {
-    outline: 2px solid rgba(255, 77, 141, 0.85);
+    outline: 2px solid color-mix(in srgb, var(--color-accent) 85%, transparent);
     outline-offset: 2px;
-    box-shadow: 0 0 0 0 rgba(255, 77, 141, 0.3);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-accent) 30%, transparent);
   }
 
   45% {
-    outline: 2px solid rgba(255, 77, 141, 0.55);
+    outline: 2px solid color-mix(in srgb, var(--color-accent) 55%, transparent);
     outline-offset: 3px;
-    box-shadow: 0 0 0 5px rgba(255, 77, 141, 0.16);
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--color-accent) 16%, transparent);
   }
 
   100% {
-    outline: 2px solid rgba(255, 77, 141, 0);
+    outline: 2px solid color-mix(in srgb, var(--color-accent) 0%, transparent);
     outline-offset: 6px;
-    box-shadow: 0 0 0 10px rgba(255, 77, 141, 0);
+    box-shadow: 0 0 0 10px color-mix(in srgb, var(--color-accent) 0%, transparent);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .settings-anchor-highlight {
     animation: none;
-    outline: 2px solid rgba(255, 77, 141, 0.75);
+    outline: 2px solid color-mix(in srgb, var(--color-accent) 75%, transparent);
     outline-offset: 3px;
   }
-}
-
-.settings-group {
-  background: rgba(37, 37, 37, 0.6);
-  border: 1px solid var(--color-border-subtle);
-  border-radius: 10px;
-  overflow: hidden;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
-}
-
-.settings-group>div:not(:last-child) {
-  border-bottom: 1px solid var(--color-border-subtle);
-}
-
-/* ============================================
-   Form Elements
-   ============================================ */
-
-.input-adobe {
-  background: rgba(30, 30, 30, 0.8);
-  border: 1px solid var(--color-border);
-  border-radius: 4px;
-  padding: 8px 12px;
-  color: var(--color-text);
-  font-size: 13px;
-  transition: all 0.15s ease;
-}
-
-.input-adobe:focus {
-  outline: none;
-  border-color: var(--color-accent-primary);
-  box-shadow:
-    0 0 0 2px rgba(13, 153, 255, 0.2),
-    inset 0 1px 2px rgba(0, 0, 0, 0.3);
-}
-
-.input-adobe::placeholder {
-  color: var(--color-text-muted);
-}
-
-/* ============================================
-   Toggle Switch (Adobe Style)
-   ============================================ */
-
-.toggle-adobe {
-  position: relative;
-  width: 40px;
-  height: 22px;
-  background: #3c3c3c;
-  border-radius: 11px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.toggle-adobe.active {
-  background: var(--color-accent-primary);
-}
-
-.toggle-adobe::after {
-  content: '';
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 18px;
-  height: 18px;
-  background: white;
-  border-radius: 50%;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
-  transition: all 0.2s ease;
-}
-
-.toggle-adobe.active::after {
-  transform: translateX(18px);
 }
 
 /* ============================================
@@ -619,7 +524,8 @@ body,
   height: 14px;
 }
 
-::-webkit-scrollbar-track {
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
   background: transparent;
 }
 
@@ -745,28 +651,6 @@ body,
    Animations
    ============================================ */
 
-@keyframes shimmer {
-  0% {
-    background-position: -200% 0;
-  }
-
-  100% {
-    background-position: 200% 0;
-  }
-}
-
-@keyframes glow-pulse {
-
-  0%,
-  100% {
-    box-shadow: 0 0 20px rgba(255, 77, 141, 0.3);
-  }
-
-  50% {
-    box-shadow: 0 0 40px rgba(255, 77, 141, 0.5);
-  }
-}
-
 @keyframes hotkey-edge-red-flow {
   0% {
     background-position: -220% 0;
@@ -780,14 +664,14 @@ body,
   0%,
   100% {
     box-shadow:
-      0 0 0 1px rgba(255, 77, 141, 0.3),
-      0 0 14px rgba(255, 77, 141, 0.45),
+      0 0 0 1px color-mix(in srgb, var(--color-accent) 30%, transparent),
+      0 0 14px color-mix(in srgb, var(--color-accent) 45%, transparent),
       0 0 24px rgba(255, 56, 56, 0.2);
   }
   50% {
     box-shadow:
-      0 0 0 1px rgba(255, 77, 141, 0.55),
-      0 0 18px rgba(255, 77, 141, 0.65),
+      0 0 0 1px color-mix(in srgb, var(--color-accent) 55%, transparent),
+      0 0 18px color-mix(in srgb, var(--color-accent) 65%, transparent),
       0 0 30px rgba(255, 56, 56, 0.35);
   }
 }
@@ -825,19 +709,6 @@ body,
   }
 }
 
-.animate-shimmer {
-  background: linear-gradient(90deg,
-      transparent 0%,
-      rgba(255, 255, 255, 0.08) 50%,
-      transparent 100%);
-  background-size: 200% 100%;
-  animation: shimmer 2s infinite;
-}
-
-.animate-glow {
-  animation: glow-pulse 2s ease-in-out infinite;
-}
-
 @keyframes create-prompt-border-run {
   to {
     transform: translate(-50%, -50%) rotate(1turn);
@@ -847,12 +718,12 @@ body,
 @keyframes create-prompt-ready-pulse {
   0%,
   100% {
-    box-shadow: 0 0 8px rgba(255, 77, 141, 0.35);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--color-accent) 35%, transparent);
   }
   50% {
     box-shadow:
-      0 0 14px rgba(255, 77, 141, 0.65),
-      0 0 24px rgba(155, 93, 229, 0.35);
+      0 0 14px color-mix(in srgb, var(--color-accent) 65%, transparent),
+      0 0 24px color-mix(in srgb, var(--color-accent) 35%, transparent);
   }
 }
 
@@ -887,10 +758,10 @@ body,
   background: conic-gradient(
     transparent 0deg 35deg,
     rgba(255, 255, 255, 0.95) 52deg,
-    #ff4d8d 68deg,
+    var(--color-accent) 68deg,
     transparent 100deg 215deg,
     rgba(255, 255, 255, 0.9) 232deg,
-    #9b5de5 248deg,
+    var(--color-accent-soft) 248deg,
     transparent 280deg 360deg
   );
   animation: create-prompt-border-run 6s linear infinite;
@@ -899,8 +770,8 @@ body,
 
 @media (prefers-reduced-motion: reduce) {
   .create-prompt-button-shell--ready {
-    background: #ff4d8d;
-    box-shadow: 0 0 12px rgba(255, 77, 141, 0.5);
+    background: var(--color-accent-fill);
+    box-shadow: 0 0 12px color-mix(in srgb, var(--color-accent) 50%, transparent);
     animation: none;
   }
 
@@ -911,7 +782,7 @@ body,
 
 .hotkey-edge-nudge {
   overflow: hidden;
-  border-color: rgba(255, 77, 141, 0.65);
+  border-color: color-mix(in srgb, var(--color-accent) 65%, transparent);
   animation: hotkey-edge-pulse 1.8s ease-in-out infinite;
 }
 
@@ -923,7 +794,7 @@ body,
     120deg,
     rgba(255, 45, 85, 0) 0%,
     rgba(255, 45, 85, 0.5) 22%,
-    rgba(255, 77, 141, 0.75) 50%,
+    color-mix(in srgb, var(--color-accent) 75%, transparent) 50%,
     rgba(255, 84, 84, 0.5) 78%,
     rgba(255, 45, 85, 0) 100%
   );
@@ -940,7 +811,7 @@ body,
   border-radius: inherit;
   background: radial-gradient(
     80% 60% at 50% 50%,
-    rgba(255, 77, 141, 0.35) 0%,
+    color-mix(in srgb, var(--color-accent) 35%, transparent) 0%,
     rgba(255, 56, 56, 0.2) 45%,
     rgba(255, 0, 0, 0) 78%
   );
@@ -960,11 +831,11 @@ body,
   inset: 0;
   background: linear-gradient(
     110deg,
-    rgba(255, 77, 141, 0) 0%,
-    rgba(255, 77, 141, 0.16) 38%,
+    color-mix(in srgb, var(--color-accent) 0%, transparent) 0%,
+    color-mix(in srgb, var(--color-accent) 16%, transparent) 38%,
     rgba(255, 67, 67, 0.22) 50%,
-    rgba(255, 77, 141, 0.16) 62%,
-    rgba(255, 77, 141, 0) 100%
+    color-mix(in srgb, var(--color-accent) 16%, transparent) 62%,
+    color-mix(in srgb, var(--color-accent) 0%, transparent) 100%
   );
   background-size: 230% 100%;
   animation: hotkey-edge-red-flow 2.2s linear infinite;
@@ -990,55 +861,11 @@ body,
   text-align: center;
 }
 
-@layer utilities {
-  .text-stroke {
-    -webkit-text-stroke: 2px var(--color-text-stroke);
-  }
 
-  .text-gradient {
-    background: linear-gradient(135deg,
-        var(--color-accent-primary) 0%,
-        var(--color-accent-secondary) 100%);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
-  }
-
-  .border-gradient {
-    border-image: linear-gradient(135deg,
-        var(--color-accent-primary),
-        var(--color-accent-secondary)) 1;
-  }
-}
-
-.logo-primary {
-  fill: var(--color-logo-primary);
-}
-
-.logo-stroke {
-  fill: var(--color-logo-stroke);
-  stroke: var(--color-logo-stroke);
-  stroke-width: 1;
-}
-
-/* Premium Section Divider */
+/* Section divider */
 .section-divider {
   height: 1px;
-  background: linear-gradient(90deg,
-      transparent 0%,
-      var(--color-border) 20%,
-      var(--color-border-accent) 50%,
-      var(--color-border) 80%,
-      transparent 100%);
-}
-
-/* Tooltip Styling */
-.tooltip-adobe {
-  background: rgba(50, 50, 50, 0.95);
-  backdrop-filter: blur(12px);
-  border: 1px solid var(--color-border);
-  border-radius: 6px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  background: var(--color-line-faint);
 }
 
 /* ============================================
@@ -1054,7 +881,7 @@ body,
 .auto-run-seconds-input {
   width: 50px;
   padding: 6px 8px;
-  background: rgba(30, 30, 30, 0.8);
+  background: var(--color-well);
   border: 1px solid var(--color-border);
   border-radius: 4px;
   color: var(--color-text);
@@ -1076,13 +903,4 @@ body,
 .auto-run-seconds-label {
   color: var(--color-text-secondary);
   font-size: 12px;
-}
-
-@keyframes floatBadge {
-  0%, 100% {
-    transform: translateY(-50%) translateX(0);
-  }
-  50% {
-    transform: translateY(-50%) translateX(4px);
-  }
 }

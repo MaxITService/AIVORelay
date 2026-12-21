@@ -43,18 +43,18 @@ export const ProfileScopedSttSettingsNotice: React.FC<{
 
   return (
     <div
-      className={`rounded-lg border border-[#3d3d3d] bg-white/[0.03] px-3 py-3 text-[#cfcfcf] ${className}`}
+      className={`rounded-lg border border-line bg-white/[0.03] px-3 py-3 text-ink-2 ${className}`}
     >
       <div className="flex items-start gap-2.5">
-        <Info aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#a0a0a0]" />
+        <Info aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-ink-3" />
         <div className="min-w-0">
-          <p className="text-xs font-semibold text-[#e0e0e0]">
+          <p className="text-xs font-semibold text-ink">
             {t(
               "modelSelector.profileSettingsNotice.title",
               "This model has optional additional settings in transcription profiles",
             )}
           </p>
-          <p className="mt-1 text-[11px] leading-snug text-[#a0a0a0]">
+          <p className="mt-1 text-[11px] leading-snug text-ink-3">
             <Trans
               i18nKey="modelSelector.profileSettingsNotice.description"
               defaults="Configure them if needed in <profileLink>Speech / Mic</profileLink> → Manage Profiles. Profile settings override or extend the model settings shown here."
@@ -66,7 +66,7 @@ export const ProfileScopedSttSettingsNotice: React.FC<{
                       event.preventDefault();
                       openActiveTranscriptionProfile();
                     }}
-                    className="font-medium text-[#cfcfcf] underline decoration-white/40 underline-offset-2 transition-colors hover:text-white"
+                    className="font-medium text-ink-2 underline decoration-white/40 underline-offset-2 transition-colors hover:text-white"
                   />
                 ),
               }}
@@ -76,7 +76,7 @@ export const ProfileScopedSttSettingsNotice: React.FC<{
             {features.map((feature) => (
               <span
                 key={feature}
-                className="rounded-full border border-[#3d3d3d] bg-white/5 px-2 py-0.5 text-[10px] font-medium text-[#cfcfcf]"
+                className="rounded-full border border-line bg-white/5 px-2 py-0.5 text-[10px] font-medium text-ink-2"
               >
                 {t(
                   `modelSelector.profileSettingsNotice.features.${feature}`,

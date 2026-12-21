@@ -10,7 +10,7 @@ export const ModelCapabilityBadges: React.FC<{
   // A custom endpoint's capabilities depend on the server behind it.
   if (selection.provider === "remote_openai_compatible" &&
       selection.provider_preset === "custom") {
-    return <p className="mt-2 text-[11px] text-[#a0a0a0]">
+    return <p className="mt-2 text-[11px] text-ink-3">
       {t("modelSelector.cardCapabilities.custom", "Capabilities depend on your endpoint and model.")}
     </p>;
   }
@@ -36,7 +36,7 @@ export const ModelCapabilityBadges: React.FC<{
 
   return <div className="mt-2 flex flex-wrap gap-1.5">
     {badges.map((badge) => <span key={badge}
-      className="rounded-full border border-[#3d3d3d] bg-[#1b1b1b] px-2 py-0.5 text-[10px] text-[#b8b8b8]">
+      className="rounded-full border border-line bg-panel px-2 py-0.5 text-[10px] text-ink-3">
       {badge}
     </span>)}
   </div>;
