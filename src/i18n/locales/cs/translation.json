@@ -705,6 +705,14 @@
     "noInputDeviceTitle": "Mikrofon nebyl nalezen",
     "noInputDevice": "Nebylo detekováno žádné zvukové vstupní zařízení. Připojte mikrofon nebo sluchátka a zkuste to znovu."
   },
+  "interfaceTheme": {
+    "title": "Motiv rozhraní",
+    "description": "Vyberte vzhled okna AivoRelay. Vícebarevný motiv dává každé skupině sekcí vlastní barvu.",
+    "options": {
+      "classic": "Klasický",
+      "multicolor": "Vícebarevný"
+    }
+  },
   "appLanguage": {
     "title": "Jazyk aplikace",
     "description": "Změňte jazyk rozhraní AivoRelay"

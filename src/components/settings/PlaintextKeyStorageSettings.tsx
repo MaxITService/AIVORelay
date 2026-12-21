@@ -275,7 +275,7 @@ const PlaintextKeyWizard: React.FC<PlaintextKeyWizardProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="relative z-10 mx-4 max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-red-500/50 bg-panel shadow-2xl"
+        className="relative z-10 mx-4 max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border-2 multi:border border-red-500/50 bg-gradient-to-br multi:bg-(--panel) from-red-500/10 to-red-600/5 shadow-2xl backdrop-blur-md multi:bg-none"
         onClick={(event) => event.stopPropagation()}
       >
         <button

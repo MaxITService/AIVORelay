@@ -1,4 +1,5 @@
 import { AppLanguageSelector } from "../AppLanguageSelector";
+import { InterfaceThemeSelector } from "../InterfaceThemeSelector";
 import { t as uiText } from "i18next";
 import React from "react";
 import { type } from "@tauri-apps/plugin-os";
@@ -159,11 +160,11 @@ const LivePreviewSubsection: React.FC<LivePreviewSubsectionProps> = ({
     className={`px-6 py-4 ${disabled ? "opacity-50 pointer-events-none" : ""}`}
   >
     <div className="mb-3">
-      <h3 className="text-xs font-bold text-accent-soft">
+      <h3 className="text-xs font-bold uppercase tracking-widest text-(--accent-soft,#ff8ebb) multi:normal-case multi:tracking-[inherit]">
         {title}
       </h3>
       {description && (
-        <p className="mt-1 text-xs leading-relaxed text-ink-3">
+        <p className="mt-1 text-xs leading-relaxed text-(--ink-3,#a0a0a0)">
           {description}
         </p>
       )}
@@ -371,12 +372,13 @@ export const UserInterfaceSettings: React.FC = () => {
     <div className="max-w-3xl w-full mx-auto space-y-6">
       <SettingsGroup>
         <AppLanguageSelector descriptionMode="tooltip" grouped />
+        <InterfaceThemeSelector descriptionMode="tooltip" grouped />
       </SettingsGroup>
 
       {/* Sidebar Customization Banner */}
-      <div className="rounded-lg border border-accent/30 bg-accent/10 p-4">
+      <div className="rounded-lg border border-(--accent,#ff4d8d)/30 bg-(--accent,#ff4d8d)/10 p-4">
         <div className="flex items-start gap-3">
-          <Info className="w-5 h-5 text-accent mt-0.5 flex-shrink-0" />
+          <Info className="w-5 h-5 text-(--accent,#ff4d8d) mt-0.5 flex-shrink-0" />
           <div className="space-y-1 text-sm text-text/80">
             <p className="font-medium text-text">
               {t("settings.userInterface.sidebarReorder.title")}
@@ -427,7 +429,7 @@ export const UserInterfaceSettings: React.FC = () => {
                   <li>{uiText("uiText.Use_1d4d43c")} <strong>{uiText("uiText.Insert_95802da")}</strong> {uiText("uiText.when_you_are_ready_to_bc534b2")}</li>
                 </ol>
 
-                <div className="p-3 bg-panel border border-line rounded-md space-y-2">
+                <div className="p-3 bg-(--panel,#1a1a1a) border border-(--line,#333333) rounded-md space-y-2">
                   <p>
                     <strong>{uiText("uiText.Synchronized_with_active_profile_7195a1d")}</strong>
                   </p>
@@ -439,7 +441,7 @@ export const UserInterfaceSettings: React.FC = () => {
                   </p>
                 </div>
 
-                <div className="p-3 bg-panel border border-line rounded-md space-y-2">
+                <div className="p-3 bg-(--panel,#1a1a1a) border border-(--line,#333333) rounded-md space-y-2">
                   <p>
                     <strong>{uiText("uiText.Legacy_local_streaming_preview_ff64a53")}</strong>
                   </p>
@@ -524,7 +526,7 @@ export const UserInterfaceSettings: React.FC = () => {
             <button
               type="button"
               onClick={handleTogglePreviewWindow}
-              className="px-3 py-1.5 bg-raised hover:bg-lifted border border-line rounded-lg text-xs text-gray-200 font-medium transition-colors"
+              className="px-3 py-1.5 bg-(--raised,#2b2b2b) hover:bg-(--lifted,#3c3c3c) border border-(--line,#3c3c3c) rounded-lg text-xs text-gray-200 font-medium transition-colors"
             >
               {isPreviewDemoOpen ? uiText("uiText.Close_Preview_ed326dd") : uiText("uiText.Open_Preview_To_See_How_12e73c5")}
             </button>
@@ -545,7 +547,7 @@ export const UserInterfaceSettings: React.FC = () => {
                   {uiText("uiText.Preview_Action_Buttons_4c00fc8")}
                 </h3>
                 {previewActionsExpanded ? (
-                  <p className="text-xs text-ink-3 mt-0.5">
+                  <p className="text-xs text-(--ink-3,#a0a0a0) mt-0.5">
                     {uiText("uiText.Configure_hotkeys_and_button_visibility_178d1aa")}
                   </p>
                 ) : (
@@ -580,20 +582,20 @@ export const UserInterfaceSettings: React.FC = () => {
                 return (
                   <div
                     key={config.id}
-                    className="rounded-md border border-line bg-well/70 px-3 py-2"
+                    className="rounded-md border border-(--line,#303030) bg-(--well,#151515)/70 px-3 py-2"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <div className="text-sm font-semibold text-ink">
+                        <div className="text-sm font-semibold text-(--ink,#f2f2f2)">
                           {config.title}
                         </div>
-                        <div className="text-xs text-ink-3 mt-0.5">
+                        <div className="text-xs text-(--ink-3,#a0a0a0) mt-0.5">
                           {config.description}
                         </div>
                       </div>
                       {config.showVisualKey && (
                         <div className="flex items-center gap-2 shrink-0">
-                          <span className="text-[11px] text-ink-3">
+                          <span className="text-[11px] text-(--ink-3,#a0a0a0)">
                             {uiText("uiText.Show_visual_button_471dd49")}
                           </span>
                           <ToggleSwitch
@@ -777,7 +779,7 @@ export const UserInterfaceSettings: React.FC = () => {
                   sonioxLivePreviewPosition !== "near_cursor" ||
                   isUpdating("soniox_live_preview_cursor_offset_px")
                 }
-                className="flex-grow h-2 rounded-full appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent/40 disabled:opacity-40 disabled:cursor-not-allowed"
+                className="flex-grow h-2 rounded-full appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-(--accent,#ff4d8d)/40 disabled:opacity-40 disabled:cursor-not-allowed"
                 style={{
                   background: `linear-gradient(to right, #ff4d8d ${
                     ((clampToRange(
@@ -866,7 +868,7 @@ export const UserInterfaceSettings: React.FC = () => {
                       !sonioxLivePreviewEnabled ||
                       isUpdating("soniox_live_preview_custom_x_px")
                     }
-                    className="flex-grow h-2 rounded-full appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent/40 disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="flex-grow h-2 rounded-full appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-(--accent,#ff4d8d)/40 disabled:opacity-40 disabled:cursor-not-allowed"
                     style={{
                       background: `linear-gradient(to right, #ff4d8d ${
                         ((clampToRange(
@@ -952,7 +954,7 @@ export const UserInterfaceSettings: React.FC = () => {
                       !sonioxLivePreviewEnabled ||
                       isUpdating("soniox_live_preview_custom_y_px")
                     }
-                    className="flex-grow h-2 rounded-full appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent/40 disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="flex-grow h-2 rounded-full appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-(--accent,#ff4d8d)/40 disabled:opacity-40 disabled:cursor-not-allowed"
                     style={{
                       background: `linear-gradient(to right, #ff4d8d ${
                         ((clampToRange(
@@ -1068,7 +1070,7 @@ export const UserInterfaceSettings: React.FC = () => {
                       !sonioxLivePreviewEnabled ||
                       isUpdating("soniox_live_preview_custom_width_px")
                     }
-                    className="flex-grow h-2 rounded-full appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent/40 disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="flex-grow h-2 rounded-full appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-(--accent,#ff4d8d)/40 disabled:opacity-40 disabled:cursor-not-allowed"
                     style={{
                       background: `linear-gradient(to right, #ff4d8d ${
                         ((clampToRange(
@@ -1154,7 +1156,7 @@ export const UserInterfaceSettings: React.FC = () => {
                       !sonioxLivePreviewEnabled ||
                       isUpdating("soniox_live_preview_custom_height_px")
                     }
-                    className="flex-grow h-2 rounded-full appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent/40 disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="flex-grow h-2 rounded-full appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-(--accent,#ff4d8d)/40 disabled:opacity-40 disabled:cursor-not-allowed"
                     style={{
                       background: `linear-gradient(to right, #ff4d8d ${
                         ((clampToRange(
@@ -1305,9 +1307,9 @@ export const UserInterfaceSettings: React.FC = () => {
                   !sonioxLivePreviewEnabled ||
                   isUpdating("soniox_live_preview_font_color")
                 }
-                className="h-8 w-12 rounded border border-line bg-transparent disabled:opacity-40"
+                className="h-8 w-12 rounded border border-(--line,#3c3c3c) bg-transparent disabled:opacity-40"
               />
-              <span className="text-xs text-ink-3 font-mono">
+              <span className="text-xs text-(--ink-3,#a0a0a0) font-mono">
                 {sonioxLivePreviewFontColor}
               </span>
             </div>
@@ -1334,9 +1336,9 @@ export const UserInterfaceSettings: React.FC = () => {
                   !sonioxLivePreviewEnabled ||
                   isUpdating("soniox_live_preview_interim_font_color")
                 }
-                className="h-8 w-12 rounded border border-line bg-transparent disabled:opacity-40"
+                className="h-8 w-12 rounded border border-(--line,#3c3c3c) bg-transparent disabled:opacity-40"
               />
-              <span className="text-xs text-ink-3 font-mono">
+              <span className="text-xs text-(--ink-3,#a0a0a0) font-mono">
                 {sonioxLivePreviewInterimFontColor}
               </span>
             </div>
@@ -1363,9 +1365,9 @@ export const UserInterfaceSettings: React.FC = () => {
                   !sonioxLivePreviewEnabled ||
                   isUpdating("soniox_live_preview_accent_color")
                 }
-                className="h-8 w-12 rounded border border-line bg-transparent disabled:opacity-40"
+                className="h-8 w-12 rounded border border-(--line,#3c3c3c) bg-transparent disabled:opacity-40"
               />
-              <span className="text-xs text-ink-3 font-mono">
+              <span className="text-xs text-(--ink-3,#a0a0a0) font-mono">
                 {sonioxLivePreviewAccentColor}
               </span>
             </div>
@@ -1462,7 +1464,7 @@ export const UserInterfaceSettings: React.FC = () => {
               }
             />
           </SettingContainer>
-          <div className="px-6 pt-2 text-xs leading-relaxed text-ink-4">
+          <div className="px-6 pt-2 text-xs leading-relaxed text-(--ink-4,#8f8f8f)">
             {uiText("uiText.Legacy_Auto_Flush_settings_are_4547bcb")}
           </div>
           </LivePreviewSubsection>
@@ -1661,14 +1663,14 @@ export const UserInterfaceSettings: React.FC = () => {
                   !slidingLmWindowEnabled ||
                   isUpdating("soniox_live_preview_sliding_lm_window_prompt")
                 }
-                className="px-3 py-1.5 bg-raised hover:bg-lifted disabled:opacity-50 border border-line rounded-lg text-xs text-gray-200 font-medium transition-colors"
+                className="px-3 py-1.5 bg-(--raised,#2b2b2b) hover:bg-(--lifted,#3c3c3c) disabled:opacity-50 border border-(--line,#3c3c3c) rounded-lg text-xs text-gray-200 font-medium transition-colors"
               >
                 {uiText("uiText.Reset_prompt_0a300af")}
               </button>
             </div>
           </SettingContainer>
-          <div className="px-6 pt-2 text-xs leading-relaxed text-ink-4">
-            <p className="font-semibold text-ink-3">
+          <div className="px-6 pt-2 text-xs leading-relaxed text-(--ink-4,#8f8f8f)">
+            <p className="font-semibold text-(--ink-3,#b8b8b8)">
               {uiText("uiText.What_to_expect_when_this_8517c2c")}
             </p>
             <p className="mt-1">
@@ -1677,7 +1679,7 @@ export const UserInterfaceSettings: React.FC = () => {
             <p className="mt-2">
               {uiText("uiText.This_is_a_slidingwindow_experiment_ed2d4e1")}
             </p>
-            <p className="mt-2 font-semibold text-ink-3">
+            <p className="mt-2 font-semibold text-(--ink-3,#b8b8b8)">
               {uiText("uiText.Recommended_starting_points_fcfd2c5")}
             </p>
             <ul className="mt-1 list-disc space-y-1 pl-5">
@@ -1723,7 +1725,7 @@ export const UserInterfaceSettings: React.FC = () => {
             <button
               type="button"
               onClick={handleSpawnVoiceButton}
-              className="px-3 py-1.5 bg-raised hover:bg-lifted border border-line rounded-lg text-xs text-gray-200 font-medium transition-colors"
+              className="px-3 py-1.5 bg-(--raised,#2b2b2b) hover:bg-(--lifted,#3c3c3c) border border-(--line,#3c3c3c) rounded-lg text-xs text-gray-200 font-medium transition-colors"
             >
               {t(
                 "settings.userInterface.voiceActivationButton.spawnAction",

@@ -47,8 +47,8 @@ const AccessibilityOnboarding: React.FC<AccessibilityOnboardingProps> = ({
 
   if (permissionState === "checking") {
     return (
-      <div className="flex flex-col items-center justify-center gap-3 py-10 text-ink-3">
-        <Loader2 className="h-8 w-8 animate-spin text-accent" />
+      <div className="flex flex-col items-center justify-center gap-3 py-10 text-(--ink-3,#a0a0a0)">
+        <Loader2 className="h-8 w-8 animate-spin text-(--accent,#ff4d8d)" />
         <p className="text-sm">
           {t("onboarding.permissions.checking", "Checking microphone access...")}
         </p>
@@ -62,7 +62,7 @@ const AccessibilityOnboarding: React.FC<AccessibilityOnboardingProps> = ({
         <div className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500/20">
           <Check className="h-8 w-8 text-emerald-400" />
         </div>
-        <p className="text-base font-medium text-ink">
+        <p className="text-base font-medium text-(--ink,#f5f5f5)">
           {t("onboarding.permissions.allGranted", "Microphone access is ready.")}
         </p>
       </div>
@@ -70,19 +70,19 @@ const AccessibilityOnboarding: React.FC<AccessibilityOnboardingProps> = ({
   }
 
   return (
-    <div className="glass-panel mx-auto flex w-full max-w-[520px] flex-col gap-5 rounded-2xl border border-accent/20 p-6 text-left">
+    <div className="glass-panel mx-auto flex w-full max-w-[520px] flex-col gap-5 rounded-2xl border border-(--accent,#ff4d8d)/20 p-6 text-left">
       <div className="flex items-start gap-4">
-        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-accent/15">
-          <Mic className="h-7 w-7 text-accent" />
+        <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-(--accent,#ff4d8d)/15">
+          <Mic className="h-7 w-7 text-(--accent,#ff4d8d)" />
         </div>
         <div className="space-y-2">
-          <h2 className="text-xl font-semibold text-ink">
+          <h2 className="text-xl font-semibold text-(--ink,#f5f5f5)">
             {t(
               "onboarding.permissions.title",
               "Allow microphone access",
             )}
           </h2>
-          <p className="text-sm leading-relaxed text-ink-3">
+          <p className="text-sm leading-relaxed text-(--ink-3,#b8b8b8)">
             {t(
               "onboarding.permissions.description",
               "AivoRelay needs Windows microphone permission before voice recording can work.",
@@ -91,14 +91,14 @@ const AccessibilityOnboarding: React.FC<AccessibilityOnboardingProps> = ({
         </div>
       </div>
 
-      <div className="rounded-xl border border-line bg-panel/80 p-4">
-        <h3 className="text-sm font-semibold text-ink">
+      <div className="rounded-xl border border-(--line,#333333) bg-(--panel,#1a1a1a)/80 p-4">
+        <h3 className="text-sm font-semibold text-(--ink,#f5f5f5)">
           {t(
             "onboarding.permissions.microphone.title",
             "Windows microphone privacy",
           )}
         </h3>
-        <p className="mt-2 text-sm leading-relaxed text-ink-3">
+        <p className="mt-2 text-sm leading-relaxed text-(--ink-3,#a0a0a0)">
           {t(
             "onboarding.permissions.microphone.description",
             "Open the Windows privacy settings page, allow microphone access, then return here. AivoRelay will detect the change automatically.",
@@ -117,8 +117,8 @@ const AccessibilityOnboarding: React.FC<AccessibilityOnboardingProps> = ({
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
         {permissionState === "waiting" && (
-          <div className="flex items-center gap-2 text-sm text-ink-3">
-            <Loader2 className="h-4 w-4 animate-spin text-accent" />
+          <div className="flex items-center gap-2 text-sm text-(--ink-3,#a0a0a0)">
+            <Loader2 className="h-4 w-4 animate-spin text-(--accent,#ff4d8d)" />
             {t(
               "onboarding.permissions.waiting",
               "Waiting for Windows microphone access...",
@@ -126,14 +126,14 @@ const AccessibilityOnboarding: React.FC<AccessibilityOnboardingProps> = ({
           </div>
         )}
         <button
-          className="rounded-xl bg-accent-fill px-5 py-3 text-sm font-semibold text-on-fill transition-colors hover:bg-accent-fill-hover"
+          className="rounded-xl bg-(--accent-fill,#ff4d8d) px-5 py-3 text-sm font-semibold text-white transition-colors multi:text-(--on-fill) hover:bg-(--accent-fill-hover,#ff3377)"
           onClick={() => void openSettings()}
           type="button"
         >
           {t("onboarding.permissions.openSettings", "Open Windows settings")}
         </button>
         <button
-          className="text-sm font-medium text-ink-3 underline-offset-4 transition-colors hover:text-ink hover:underline"
+          className="text-sm font-medium text-(--ink-3,#a0a0a0) underline-offset-4 transition-colors hover:text-(--ink,#f5f5f5) hover:underline"
           onClick={handleContinueWithout}
           type="button"
         >
@@ -143,7 +143,7 @@ const AccessibilityOnboarding: React.FC<AccessibilityOnboardingProps> = ({
           )}
         </button>
       </div>
-      <p className="text-xs leading-relaxed text-ink-4">
+      <p className="text-xs leading-relaxed text-(--ink-4,#7a7a7a)">
         {t(
           "onboarding.permissions.continueWithoutHint",
           "You can allow access later. AivoRelay shows a reminder in its settings until Windows grants it.",

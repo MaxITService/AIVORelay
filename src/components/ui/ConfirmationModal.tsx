@@ -78,6 +78,10 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
 
   if (!isOpen) return null;
 
+  const bgGradient =
+    variant === "danger"
+      ? "from-red-500/10 to-red-600/5"
+      : "from-yellow-500/10 to-orange-500/5";
   const borderColor =
     variant === "danger" ? "border-red-500/50" : "border-yellow-500/50";
   const iconColor = variant === "danger" ? "text-red-400" : "text-yellow-400";
@@ -101,8 +105,11 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
         aria-describedby={descriptionId}
         className={`
           relative z-10 w-full max-w-md mx-4
-          bg-panel border ${borderColor}
+          bg-gradient-to-br ${bgGradient}
+          border-2 ${borderColor}
           rounded-xl shadow-2xl
+          backdrop-blur-md
+          multi:border multi:bg-(--panel) multi:bg-none multi:backdrop-blur-none
           animate-in fade-in zoom-in-95 duration-200
         `}
         onClick={(e) => e.stopPropagation()}

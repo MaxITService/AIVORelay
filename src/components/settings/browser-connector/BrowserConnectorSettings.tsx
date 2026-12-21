@@ -916,7 +916,7 @@ export const BrowserConnectorSettings: React.FC = () => {
         </div>
       </div>
 
-      <div className="rounded-lg border border-line bg-well p-4">
+      <div className="rounded-lg border border-(--line,#3c3c3c) bg-(--well,#151515) p-4">
         <div className="space-y-3">
           <div>
             <p className="text-sm font-semibold text-text">
@@ -948,11 +948,11 @@ export const BrowserConnectorSettings: React.FC = () => {
                   key={item.key}
                   type="button"
                   onClick={item.onClick}
-                  className="group w-full rounded-md border border-line bg-panel px-3 py-2 text-left transition-colors hover:border-amber-500/40 hover:bg-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 cursor-pointer"
+                  className="group w-full rounded-md border border-(--line,#303030) bg-(--panel,#1a1a1a) px-3 py-2 text-left transition-colors hover:border-amber-500/40 hover:bg-(--raised,#222222) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--accent,#ff4d8d)/60 cursor-pointer"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-start gap-3 min-w-0">
-                      <span className="mt-0.5 inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-raised px-1.5 text-[10px] font-semibold text-ink-3 transition-colors group-hover:bg-amber-500/20 group-hover:text-amber-300">
+                      <span className="mt-0.5 inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-(--raised,#262626) px-1.5 text-[10px] font-semibold text-(--ink-3,#a0a0a0) transition-colors group-hover:bg-amber-500/20 group-hover:text-amber-300">
                         {t("settings.browserConnector.quickChecklist.status.todo")}
                       </span>
                       <div className="min-w-0">
@@ -1023,7 +1023,7 @@ export const BrowserConnectorSettings: React.FC = () => {
             </ul>
             <div className="space-y-3 pt-2">
               <div className="space-y-1">
-                <p className="text-xs font-medium text-text/50">
+                <p className="text-xs font-medium uppercase tracking-wide text-text/50 multi:normal-case multi:tracking-[inherit]">
                   {t("settings.browserConnector.tellMeMore.getExtension.actions.pathLabel")}
                 </p>
                 <div className="flex flex-col gap-2 sm:flex-row">
@@ -1287,7 +1287,7 @@ export const BrowserConnectorSettings: React.FC = () => {
             
             {/* Prompt Templates - now inside feature block */}
             <div className="border-t border-white/[0.08] mt-2 pt-2">
-              <div className="px-6 py-2 text-xs font-bold text-accent">
+              <div className="px-6 py-2 text-xs font-bold text-(--accent,#ff4d8d) uppercase tracking-widest multi:normal-case multi:tracking-[inherit]">
                 {t("settings.browserConnector.prompts.title")}
               </div>
               <SettingContainer
@@ -1452,7 +1452,7 @@ export const BrowserConnectorSettings: React.FC = () => {
             
             {/* Screenshot Settings - now inside feature block */}
             <div className="border-t border-white/[0.08] mt-2 pt-2">
-              <div className="px-6 py-2 text-xs font-bold text-accent">
+              <div className="px-6 py-2 text-xs font-bold text-(--accent,#ff4d8d) uppercase tracking-widest multi:normal-case multi:tracking-[inherit]">
                 {t("settings.browserConnector.screenshot.title")}
               </div>
               <div className="mx-6 mb-2 p-3 rounded border border-red-500/30 bg-red-500/10 text-red-200/90 text-sm italic">

@@ -6043,6 +6043,14 @@
     "microphonePermissionDenied": "Windows Datenschutzeinstellungen erlauben AivoRelay nicht die Verwendung des Mikrofons. Mikrofonzugriff für Desktop-Apps erlauben und es erneut versuchen.",
     "modelLoadFailedSettingsRestored": "Modell konnte nicht geladen werden. Vorherige Einstellungen wiederhergestellt."
   },
+  "interfaceTheme": {
+    "title": "Design der Oberfläche",
+    "description": "Wähle, wie das AivoRelay-Fenster aussieht. Mit „Mehrfarbig“ hat jede Gruppe von Bereichen ihre eigene Farbe.",
+    "options": {
+      "classic": "Klassisch",
+      "multicolor": "Mehrfarbig"
+    }
+  },
   "appLanguage": {
     "title": "Sprache der App",
     "description": "Wähle die Sprache der Benutzeroberfläche von AivoRelay.",

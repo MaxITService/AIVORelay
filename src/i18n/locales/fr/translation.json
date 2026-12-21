@@ -712,6 +712,14 @@
     "noInputDeviceTitle": "Aucun microphone trouvé",
     "noInputDevice": "Aucun périphérique d'entrée audio n'a été détecté. Veuillez connecter un microphone ou un casque et réessayer."
   },
+  "interfaceTheme": {
+    "title": "Thème de l'interface",
+    "description": "Choisissez l'apparence de la fenêtre AivoRelay. Le thème Multicolore donne à chaque groupe de sections sa propre couleur.",
+    "options": {
+      "classic": "Classique",
+      "multicolor": "Multicolore"
+    }
+  },
   "appLanguage": {
     "title": "Langue de l'application",
     "description": "Changer la langue de l'interface de AivoRelay"

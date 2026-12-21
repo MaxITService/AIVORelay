@@ -409,7 +409,7 @@ export const TtsFolderAutomation: React.FC<TtsFolderAutomationProps> = ({
               )
             }
           />
-          <span className="text-xs text-ink-4">
+          <span className="text-xs text-(--ink-4,#808080)">
             {t("textToSpeech.units.milliseconds")}
           </span>
         </div>
@@ -437,13 +437,13 @@ export const TtsFolderAutomation: React.FC<TtsFolderAutomationProps> = ({
               )
             }
           />
-          <span className="text-xs text-ink-4">
+          <span className="text-xs text-(--ink-4,#808080)">
             {t("textToSpeech.units.megabytes")}
           </span>
         </div>
       </SettingContainer>
 
-      <div className="px-6 py-4 text-xs leading-relaxed text-ink-3">
+      <div className="px-6 py-4 text-xs leading-relaxed text-(--ink-3,#a0a0a0)">
         {t("textToSpeech.folder.footer")}
       </div>
       <div className="px-6 py-4 text-xs leading-relaxed text-amber-200/80">

@@ -63,17 +63,17 @@ export const AudioProcessingSettings: React.FC = () => {
         {/* VAD Threshold */}
         <div id="settings-vad-sensitivity" tabIndex={-1} className="px-4 py-4 border-t border-white/[0.05] outline-none">
           <div className="flex items-center justify-between mb-2">
-            <label className="text-sm text-ink">
+            <label className="text-sm text-(--ink,#f5f5f5)">
               {t("audioProcessing.vadThreshold", "Voice Detection Sensitivity")}
             </label>
             <div className="flex items-center gap-3">
-              <span className="text-sm text-accent font-mono min-w-[24px] text-right">
+              <span className="text-sm text-(--accent,#9b5de5) font-mono min-w-[24px] text-right">
                 {(settings?.vad_threshold ?? 0.3).toFixed(1)}
               </span>
               <button
                 onClick={handleResetVad}
                 disabled={isUpdating("vad_threshold")}
-                className="p-1.5 text-ink-4 hover:text-ink transition-colors rounded-md hover:bg-lifted"
+                className="p-1.5 text-(--ink-4,#606060) hover:text-(--ink,#f5f5f5) transition-colors rounded-md hover:bg-(--lifted,#333333)"
                 title={t("common.reset", "Reset")}
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -90,10 +90,10 @@ export const AudioProcessingSettings: React.FC = () => {
             step="0.1"
             value={settings?.vad_threshold ?? 0.3}
             onChange={(e) => updateSetting("vad_threshold", parseFloat(e.target.value))}
-            className="w-full h-2 bg-raised rounded-lg appearance-none cursor-pointer accent-accent"
+            className="w-full h-2 bg-(--raised,#252525) rounded-lg appearance-none cursor-pointer accent-(--accent,#9b5de5)"
           />
           
-          <div className="flex justify-between text-xs text-ink-4 mt-2">
+          <div className="flex justify-between text-xs text-(--ink-4,#606060) mt-2">
             <span>{t("audioProcessing.moreSensitive", "More sensitive")}</span>
             <span>{t("audioProcessing.lessSensitive", "Less sensitive")}</span>
           </div>
@@ -107,41 +107,41 @@ export const AudioProcessingSettings: React.FC = () => {
             )}
           >
             <div className="text-sm">
-              <h4 className="font-medium text-ink mb-2">
+              <h4 className="font-medium text-(--ink,#f5f5f5) mb-2">
                 {t("audioProcessing.vadExplanation", "Voice Activity Detection (VAD)")}
               </h4>
-              <p className="text-ink-3 mb-3">
+              <p className="text-(--ink-3,#b8b8b8) mb-3">
                 {t(
                   "audioProcessing.vadDescription",
                   "VAD determines when you're speaking vs when there's silence or background noise. The threshold controls how confident the system must be before recording audio."
                 )}
               </p>
               <div className="space-y-3">
-                <div className="flex items-start gap-3 p-2 bg-raised rounded">
+                <div className="flex items-start gap-3 p-2 bg-(--raised,#252525) rounded">
                   <div className="px-2 py-1 bg-[#4ade80]/20 text-[#4ade80] rounded text-xs font-mono">0.3</div>
                   <div>
-                    <p className="text-ink font-medium text-xs">{t("audioProcessing.lowThreshold", "Low (Default)")}</p>
-                    <p className="text-ink-4 text-xs">{t("audioProcessing.lowThresholdDesc", "Very sensitive — captures quiet speech but may include noise. Good for quiet environments.")}</p>
+                    <p className="text-(--ink,#f5f5f5) font-medium text-xs">{t("audioProcessing.lowThreshold", "Low (Default)")}</p>
+                    <p className="text-(--ink-4,#808080) text-xs">{t("audioProcessing.lowThresholdDesc", "Very sensitive — captures quiet speech but may include noise. Good for quiet environments.")}</p>
                   </div>
                 </div>
-                <div className="flex items-start gap-3 p-2 bg-raised rounded">
+                <div className="flex items-start gap-3 p-2 bg-(--raised,#252525) rounded">
                   <div className="px-2 py-1 bg-[#f59e0b]/20 text-[#f59e0b] rounded text-xs font-mono">0.5</div>
                   <div>
-                    <p className="text-ink font-medium text-xs">{t("audioProcessing.midThreshold", "Medium")}</p>
-                    <p className="text-ink-4 text-xs">{t("audioProcessing.midThresholdDesc", "Balanced — reduces background noise while still capturing most speech.")}</p>
+                    <p className="text-(--ink,#f5f5f5) font-medium text-xs">{t("audioProcessing.midThreshold", "Medium")}</p>
+                    <p className="text-(--ink-4,#808080) text-xs">{t("audioProcessing.midThresholdDesc", "Balanced — reduces background noise while still capturing most speech.")}</p>
                   </div>
                 </div>
-                <div className="flex items-start gap-3 p-2 bg-raised rounded">
+                <div className="flex items-start gap-3 p-2 bg-(--raised,#252525) rounded">
                   <div className="px-2 py-1 bg-[#ef4444]/20 text-[#ef4444] rounded text-xs font-mono">0.7</div>
                   <div>
-                    <p className="text-ink font-medium text-xs">{t("audioProcessing.highThreshold", "High")}</p>
-                    <p className="text-ink-4 text-xs">{t("audioProcessing.highThresholdDesc", "Conservative — only passes clear speech. Reduces stuttering artifacts but may miss quiet words.")}</p>
+                    <p className="text-(--ink,#f5f5f5) font-medium text-xs">{t("audioProcessing.highThreshold", "High")}</p>
+                    <p className="text-(--ink-4,#808080) text-xs">{t("audioProcessing.highThresholdDesc", "Conservative — only passes clear speech. Reduces stuttering artifacts but may miss quiet words.")}</p>
                   </div>
                 </div>
               </div>
-              <div className="mt-3 p-3 bg-raised rounded border border-line-strong">
-                <p className="text-ink-3 text-xs">
-                  <strong className="text-ink">
+              <div className="mt-3 p-3 bg-(--raised,#252525) rounded border border-(--line-strong,#444444)">
+                <p className="text-(--ink-3,#b8b8b8) text-xs">
+                  <strong className="text-(--ink,#f5f5f5)">
                     {t("audioProcessing.tipTitle", "Tip:")}
                   </strong>{" "}
                   {t(
@@ -159,7 +159,7 @@ export const AudioProcessingSettings: React.FC = () => {
             <button
               type="button"
               onClick={openWhisperChunkingSettings}
-              className="font-medium text-accent underline underline-offset-2 transition-colors hover:text-accent/80"
+              className="font-medium text-primary underline underline-offset-2 transition-colors hover:text-primary/80 multi:text-(--accent) multi:hover:text-(--accent)/80"
             >
               {t("audioProcessing.whisperChunkMovedLink")}
             </button>

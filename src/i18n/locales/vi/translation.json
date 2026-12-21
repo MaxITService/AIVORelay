@@ -706,6 +706,14 @@
     "noInputDeviceTitle": "Không tìm thấy micrô",
     "noInputDevice": "Không phát hiện thiết bị đầu vào âm thanh nào. Vui lòng kết nối micrô hoặc tai nghe và thử lại."
   },
+  "interfaceTheme": {
+    "title": "Giao diện màu",
+    "description": "Chọn giao diện cho cửa sổ AivoRelay. Chủ đề Nhiều màu dùng một màu riêng cho mỗi nhóm mục.",
+    "options": {
+      "classic": "Cổ điển",
+      "multicolor": "Nhiều màu"
+    }
+  },
   "appLanguage": {
     "title": "Ngôn ngữ ứng dụng",
     "description": "Thay đổi ngôn ngữ giao diện của AivoRelay"

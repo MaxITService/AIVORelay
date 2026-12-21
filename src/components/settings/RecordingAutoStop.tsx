@@ -53,7 +53,7 @@ export const RecordingAutoStop: React.FC<RecordingAutoStopProps> = ({
       </SettingContainer>
 
       {enabled && (
-        <div className="pl-4 ml-6 border-l-2 border-line py-2 space-y-4 relative -top-2">
+        <div className="pl-4 ml-6 border-l-2 border-surface-highlight multi:border-(--line) py-2 space-y-4 relative -top-2">
           <SettingContainer
             id="settings-recording-auto-stop-timeout"
             title={t("settings.advanced.autoStop.timeoutTitle")}

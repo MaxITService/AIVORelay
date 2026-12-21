@@ -759,7 +759,7 @@ const DictationStatsSection: React.FC = () => {
               </Alert>
             )}
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="flex flex-col gap-2 text-xs font-medium text-text/50">
+              <label className="flex flex-col gap-2 text-xs font-medium uppercase tracking-[0.12em] text-text/50 multi:normal-case multi:tracking-[inherit]">
                 <span>
                   {t("settings.history.dictationStats.edit.wordsLabel", {
                     defaultValue: "Words",
@@ -776,7 +776,7 @@ const DictationStatsSection: React.FC = () => {
                   disabled={savingEdit}
                 />
               </label>
-              <label className="flex flex-col gap-2 text-xs font-medium text-text/50">
+              <label className="flex flex-col gap-2 text-xs font-medium uppercase tracking-[0.12em] text-text/50 multi:normal-case multi:tracking-[inherit]">
                 <span>
                   {t("settings.history.dictationStats.edit.charactersLabel", {
                     defaultValue: "Characters",
@@ -1423,7 +1423,7 @@ export const HistorySettings: React.FC = () => {
         <div className="space-y-2">
           <div className="px-4 flex items-center justify-between gap-3">
             <div>
-              <h2 className="text-xs font-medium text-mid-gray">
+              <h2 className="text-xs font-medium text-mid-gray uppercase tracking-wide multi:normal-case multi:tracking-[inherit]">
                 {t("settings.history.title")}
               </h2>
             </div>
@@ -1669,7 +1669,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
         {postProcessWarning && (
           <>
             <br />
-            <span className="text-ink-3">
+            <span className="text-(--ink-3,#b8b8b8)">
               {t(
                 postProcessInterrupted
                   ? "settings.history.postProcess.interruptedTooltipDescription"
@@ -1703,13 +1703,13 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
         {!postProcessWarning && rawToggle === "unchanged" && (
           <>
             <br />
-            <span className="text-ink-3">
+            <span className="text-(--ink-3,#b8b8b8)">
               {t("settings.history.processedTextUnchanged")}
             </span>
           </>
         )}
         <br />
-        <span className="text-xs text-ink-3">
+        <span className="text-xs text-(--ink-3,#b8b8b8)">
           {t(
             showPostProcessDetails
               ? "settings.history.postProcess.clickToHide"
@@ -2053,7 +2053,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
           {/* Instruction (transcription_text) */}
           {entry.transcription_text && (
             <div>
-              <p className="text-xs text-mid-gray">
+              <p className="text-xs text-mid-gray uppercase multi:normal-case">
                 {t("settings.history.aiReplace.instruction")}
               </p>
               <p className="italic text-text/90 text-sm select-text cursor-text">
@@ -2065,7 +2065,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
           {/* Original Selection (if any) */}
           {entry.original_selection && (
             <div>
-              <p className="text-xs text-mid-gray">
+              <p className="text-xs text-mid-gray uppercase multi:normal-case">
                 {t("settings.history.aiReplace.originalSelection")}
               </p>
               <p className="text-text/70 text-sm select-text cursor-text">
@@ -2076,7 +2076,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
 
           {/* AI Response or Error */}
           <div>
-            <p className="text-xs text-mid-gray">
+            <p className="text-xs text-mid-gray uppercase multi:normal-case">
               {t("settings.history.aiReplace.response")}
             </p>
             {entry.ai_response ? (
@@ -2194,7 +2194,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
                 )}
                 {postProcessInterrupted && (
                   <div>
-                    <p className="text-xs text-text/50 mb-0.5">
+                    <p className="text-[11px] multi:text-xs uppercase tracking-wide text-text/50 mb-0.5 multi:normal-case multi:tracking-[inherit]">
                       {t("settings.history.postProcess.keptAnswer")}
                     </p>
                     <p className="italic text-text/80 text-sm select-text cursor-text whitespace-pre-wrap break-words">
@@ -2207,7 +2207,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
                 )}
                 {rawToggle === "available" ? (
                   <div>
-                    <p className="text-xs text-text/50 mb-0.5">
+                    <p className="text-[11px] multi:text-xs uppercase tracking-wide text-text/50 mb-0.5 multi:normal-case multi:tracking-[inherit]">
                       {t("settings.history.postProcess.originalText")}
                     </p>
                     <p className="italic text-text/80 text-sm select-text cursor-text whitespace-pre-wrap break-words">
@@ -2228,7 +2228,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
                       type="button"
                       onClick={() => setShowPostProcessPrompt((open) => !open)}
                       aria-expanded={showPostProcessPrompt}
-                      className="inline-flex items-center gap-1 text-xs text-text/55 hover:text-text/90 transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1 text-[11px] multi:text-xs uppercase tracking-wide text-text/55 hover:text-text/90 transition-colors cursor-pointer multi:normal-case multi:tracking-[inherit]"
                     >
                       <ChevronDown
                         width={14}

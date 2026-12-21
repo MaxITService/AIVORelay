@@ -310,7 +310,7 @@ export const DebugSettings: React.FC = () => {
           <button
             type="button"
             onClick={handleOpenFirstStartWizard}
-            className="px-3 py-1.5 bg-raised hover:bg-lifted border border-line rounded-lg text-xs text-gray-200 font-medium transition-colors"
+            className="px-3 py-1.5 bg-(--raised,#2b2b2b) hover:bg-(--lifted,#3c3c3c) border border-(--line,#3c3c3c) rounded-lg text-xs text-gray-200 font-medium transition-colors"
           >
             {t("settings.debug.firstStartWizard.button")}
           </button>

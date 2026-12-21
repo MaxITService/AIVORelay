@@ -136,10 +136,10 @@ export const SettingContainer: React.FC<SettingContainerProps> = ({
     }
   };
 
-  const basePadding = compact ? "px-5 py-2.5" : "px-5 py-3.5";
+  const basePadding = compact ? "px-6 multi:px-5 py-2.5" : "px-6 multi:px-5 py-4 multi:py-3.5";
   const containerClasses = grouped
     ? basePadding
-    : `${basePadding} rounded-lg bg-raised/50 border border-line-faint`;
+    : `${basePadding} rounded-lg bg-[#2b2b2b]/40 multi:bg-(--raised)/50 border border-(--line-faint,#2f2f2f) hover:bg-[#323232]/50 hover:border-[#3c3c3c] transition-all duration-200 multi:hover:bg-(--raised)/50 multi:hover:border-(--line-faint)`;
 
   const renderTooltipPortal = () => {
     if (!showTooltip) return null;
@@ -167,18 +167,18 @@ export const SettingContainer: React.FC<SettingContainerProps> = ({
           ref={tooltipContentRef}
           // Focusable by mouse so pressing on the text moves focus here, not away.
           tabIndex={tooltipWide ? -1 : undefined}
-          className="relative focus:outline-none px-4 py-2.5 bg-lifted border border-line-strong rounded-lg shadow-[0_8px_24px_rgba(0,0,0,0.5)] max-w-xs min-w-[200px] whitespace-normal animate-in fade-in-0 zoom-in-95 duration-200"
+          className="relative focus:outline-none px-4 py-2.5 bg-[#323232]/98 multi:bg-(--lifted) backdrop-blur-xl border border-(--line-strong,#4a4a4a) rounded-lg shadow-[0_8px_24px_rgba(0,0,0,0.5)] max-w-xs min-w-[200px] whitespace-normal animate-in fade-in-0 zoom-in-95 duration-200"
           style={tooltipWide ? { width: "min(560px, calc(100vw - 32px))", maxWidth: "none", maxHeight: "calc(100vh - 48px)", overflowY: "auto" } : undefined}
         >
-          <p className={`text-sm text-ink leading-relaxed ${tooltipWide ? "text-left whitespace-pre-line" : "text-center"}`}>
+          <p className={`text-sm text-(--ink,#e8e8e8) leading-relaxed ${tooltipWide ? "text-left whitespace-pre-line" : "text-center"}`}>
             {description}
           </p>
           {/* Arrow */}
           <div
             className={`absolute w-0 h-0 border-l-[6px] border-r-[6px] border-[6px] border-l-transparent border-r-transparent ${
               activePlacement === "top"
-                ? "top-full border-t-line-strong border-b-transparent"
-                : "bottom-full border-b-line-strong border-t-transparent"
+                ? "top-full border-t-(--line-strong,#4a4a4a) border-b-transparent"
+                : "bottom-full border-b-(--line-strong,#4a4a4a) border-t-transparent"
             }`}
             style={{
               left: tooltipLayout ? tooltipLayout.arrowLeft : "50%",
@@ -195,7 +195,7 @@ export const SettingContainer: React.FC<SettingContainerProps> = ({
     <button
       type="button"
       ref={tooltipRef}
-      className="relative flex items-center justify-center rounded p-1 text-ink-4 transition-colors duration-200 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+      className="relative flex items-center justify-center rounded p-1 text-(--ink-4,#707070) transition-colors duration-200 hover:text-(--accent,#ff4d8d) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--accent,#ff4d8d)/60"
       onMouseEnter={showTooltipFromHover}
       onMouseLeave={hideTooltipAfterMouseLeave}
       onFocus={showTooltipFromHover}
@@ -269,7 +269,7 @@ export const SettingContainer: React.FC<SettingContainerProps> = ({
             {title}
           </h3>
           {descriptionMode !== "none" && (
-            <p className={`text-[13px] leading-snug text-ink-3 ${disabled ? "opacity-50" : ""}`}>
+            <p className={`text-sm multi:text-[13px] multi:leading-snug multi:text-(--ink-3) ${disabled ? "opacity-50" : ""}`}>
               {description}
             </p>
           )}
@@ -282,7 +282,7 @@ export const SettingContainer: React.FC<SettingContainerProps> = ({
   // Horizontal layout (default) - responsive: stacks on small screens, side-by-side on md+
   const horizontalContainerClasses = grouped
     ? `flex flex-col ${compact ? "gap-1.5" : "gap-2"} md:flex-row md:items-center md:justify-between ${basePadding}`
-    : `flex flex-col ${compact ? "gap-1.5" : "gap-2"} md:flex-row md:items-center md:justify-between ${basePadding} rounded-lg bg-raised/50 border border-line-faint`;
+    : `flex flex-col ${compact ? "gap-1.5" : "gap-2"} md:flex-row md:items-center md:justify-between ${basePadding} rounded-lg bg-[#2b2b2b]/40 multi:bg-(--raised)/50 border border-(--line-faint,#2f2f2f) hover:bg-[#323232]/50 hover:border-[#3c3c3c] transition-all duration-200 multi:hover:bg-(--raised)/50 multi:hover:border-(--line-faint)`;
 
   if (descriptionMode === "tooltip") {
     return (
@@ -309,7 +309,7 @@ export const SettingContainer: React.FC<SettingContainerProps> = ({
           {title}
         </h3>
         {descriptionMode !== "none" && (
-          <p className={`text-[13px] leading-snug text-ink-3 ${disabled ? "opacity-50" : ""}`}>
+          <p className={`text-sm multi:text-[13px] multi:leading-snug multi:text-(--ink-3) ${disabled ? "opacity-50" : ""}`}>
             {description}
           </p>
         )}

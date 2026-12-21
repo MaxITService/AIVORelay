@@ -20,6 +20,7 @@ export { TextToSpeechSettings } from "./text-to-speech/TextToSpeechSettings";
 export { TtsFileOperationsSettings } from "./text-to-speech/TtsFileOperationsSettings";
 export { HelpSettings } from "./help/HelpSettings";
 export { BenchmarkSettings } from "./benchmark/BenchmarkSettings";
+export { QuickHelp } from "./QuickHelp";
 
 // Individual setting components
 export { MicrophoneSelector } from "./MicrophoneSelector";

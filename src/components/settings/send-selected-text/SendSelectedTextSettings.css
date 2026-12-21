@@ -1,6 +1,6 @@
 .sst-page {
   width: 100%;
-  color: var(--color-ink);
+  color: var(--ink, #e7e7e7);
 }
 
 .sst-page *,
@@ -19,23 +19,45 @@
 }
 
 .sst-page-title {
+  display: flex;
   flex: 1 1 240px;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.sst-page-title > div {
   min-width: 0;
 }
 
+.sst-page-title > svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: #ff5b98;
+}
+
+.sst-page-title h1 {
+  margin: 0;
+  color: #f5f5f5;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+/* Multicolor theme: the section header already carries the page title. */
 .sst-page-title h2 {
   margin: 0;
   font-family: var(--font-display);
   font-size: 1.25rem;
   font-weight: 600;
   line-height: 1.25;
-  color: var(--color-ink);
+  color: var(--ink);
 }
 
 .sst-page-title p,
 .sst-options-bar p {
   margin: 4px 0 0;
-  color: var(--color-ink-3);
+  color: var(--ink-3, #969696);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -59,19 +81,19 @@
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
-  color: var(--color-ink-3);
+  color: var(--ink-3, #999);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
 }
 
 .sst-tabs button:hover {
-  color: var(--color-ink-2);
+  color: var(--ink-2, #ddd);
   background: rgba(255, 255, 255, 0.035);
 }
 
 .sst-tabs button.active {
-  border-bottom-color: var(--color-accent);
+  border-bottom-color: var(--accent, #ff5b98);
   color: #fff;
 }
 
@@ -88,7 +110,7 @@
 
 .sst-options-bar h2 {
   margin: 0;
-  color: var(--color-ink);
+  color: var(--ink, #e9e9e9);
   font-size: 13px;
   font-weight: 650;
 }
@@ -98,7 +120,7 @@
   min-width: 0;
   flex-direction: column;
   gap: 6px;
-  color: var(--color-ink-3);
+  color: var(--ink-3, #aaa);
   font-size: 11px;
 }
 
@@ -153,7 +175,7 @@
 }
 
 .sst-field-label {
-  color: var(--color-ink-2);
+  color: var(--ink-2, #d6d6d6);
   font-size: 12px;
   font-weight: 600;
   line-height: 1.35;
@@ -165,7 +187,7 @@
 .sst-sample-section p,
 .sst-json-note p {
   margin: 0;
-  color: var(--color-ink-4);
+  color: var(--ink-4, #858585);
   font-size: 11px;
   line-height: 1.45;
 }
@@ -178,7 +200,7 @@
   border-radius: 5px;
   outline: none;
   background: rgba(5, 5, 5, 0.3);
-  color: var(--color-ink);
+  color: var(--ink, #ececec);
   font: inherit;
   font-size: 12px;
 }
@@ -201,7 +223,7 @@
 }
 
 .sst-page textarea::placeholder {
-  color: var(--color-ink-4);
+  color: var(--ink-4, #686868);
 }
 
 .sst-page input[type="checkbox"] {
@@ -222,7 +244,7 @@
   min-height: 34px;
   align-items: center;
   gap: 8px;
-  color: var(--color-ink-3);
+  color: var(--ink-3, #aaa);
   font-size: 12px;
 }
 
@@ -259,7 +281,7 @@
 
 .sst-status-chip.neutral {
   background: rgba(255, 255, 255, 0.07);
-  color: var(--color-ink-3);
+  color: var(--ink-3, #aaa);
 }
 
 .sst-status-chip.completed,
@@ -328,7 +350,7 @@
 .sst-toolbar h2,
 .sst-help-heading h2 {
   margin: 0;
-  color: var(--color-ink);
+  color: var(--ink, #ededed);
   font-size: 13px;
   font-weight: 650;
 }
@@ -373,7 +395,7 @@
 
 .sst-toolbar p {
   margin: 4px 0 0;
-  color: var(--color-ink-4);
+  color: var(--ink-4, #8c8c8c);
   font-size: 11px;
 }
 
@@ -383,7 +405,7 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  color: var(--color-ink-4);
+  color: var(--ink-4, #8f8f8f);
   font-size: 12px;
   text-align: center;
 }
@@ -396,7 +418,7 @@
 }
 
 .sst-empty strong {
-  color: var(--color-ink-2);
+  color: var(--ink-2, #ddd);
   font-size: 13px;
 }
 
@@ -411,12 +433,12 @@
 
 .sst-history-entry h3 {
   margin: 0;
-  color: var(--color-ink);
+  color: var(--ink, #eee);
   font-size: 12px;
 }
 
 .sst-history-entry time {
-  color: var(--color-ink-4);
+  color: var(--ink-4, #7f7f7f);
   font-size: 10px;
 }
 
@@ -438,7 +460,7 @@
 
 .sst-history-format {
   background: rgba(255, 255, 255, 0.06);
-  color: var(--color-ink-3);
+  color: var(--ink-3, #aaa);
 }
 
 .sst-history-path {
@@ -461,7 +483,7 @@
 
 .sst-history-block > p {
   margin: 0;
-  color: var(--color-ink-3);
+  color: var(--ink-3, #bcbcbc);
   font-size: 11px;
   line-height: 1.5;
 }
@@ -472,7 +494,7 @@
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 6px;
-  color: var(--color-ink-3);
+  color: var(--ink-3, #9d9d9d);
   font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
@@ -485,7 +507,7 @@
   overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  color: var(--color-ink-2);
+  color: var(--ink-2, #d4d4d4);
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
   font-size: 11px;
   line-height: 1.5;
@@ -504,7 +526,7 @@
 
 .sst-history-details summary {
   padding: 8px 11px;
-  color: var(--color-ink-3);
+  color: var(--ink-3, #9a9a9a);
   font-size: 11px;
   cursor: pointer;
 }
@@ -532,7 +554,7 @@
 
 .sst-help-intro h2 {
   margin: 0 0 5px;
-  color: var(--color-ink);
+  color: var(--ink, #eef5ff);
   font-size: 14px;
 }
 
@@ -542,7 +564,7 @@
 .sst-example-card dd,
 .sst-variable-table,
 .sst-safety-help {
-  color: var(--color-ink-3);
+  color: var(--ink-3, #9b9b9b);
   font-size: 11px;
   line-height: 1.55;
 }
@@ -561,12 +583,12 @@
 
 .sst-help-heading > svg {
   flex: 0 0 auto;
-  color: var(--color-accent-soft);
+  color: var(--accent-soft, #ff7bac);
 }
 
 .sst-help-heading p {
   margin: 4px 0 0;
-  color: var(--color-ink-4);
+  color: var(--ink-4, #888);
   font-size: 11px;
 }
 
@@ -583,7 +605,7 @@
 .sst-example-card h3,
 .sst-command-example h3 {
   margin: 0;
-  color: var(--color-ink);
+  color: var(--ink, #e8e8e8);
   font-size: 12px;
 }
 
@@ -600,7 +622,7 @@
 }
 
 .sst-example-card dt {
-  color: var(--color-ink-4);
+  color: var(--ink-4, #777);
   font-size: 10px;
 }
 
@@ -611,7 +633,7 @@
   gap: 6px;
   margin: 0;
   overflow-wrap: anywhere;
-  color: var(--color-ink-2);
+  color: var(--ink-2, #c8c8c8);
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
 }
 
@@ -656,7 +678,7 @@
 }
 
 .sst-variable-table > span {
-  color: var(--color-ink-3);
+  color: var(--ink-3, #999);
 }
 
 .sst-variable-table > code {

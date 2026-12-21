@@ -213,7 +213,7 @@ export const FileDropZone: React.FC<FileDropZoneProps> = ({
               onSelect();
             }
           }}
-          className="aivo-file-drop rounded-xl p-8 text-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+          className="aivo-file-drop rounded-xl p-8 text-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--accent,#ff4d8d)/60"
           data-drag-over={isDragOver}
           data-receiving={isReceiving}
           data-phase={
@@ -251,10 +251,10 @@ export const FileDropZone: React.FC<FileDropZoneProps> = ({
               </svg>
             </div>
             <div>
-              <p className="text-sm font-medium text-ink">{title}</p>
-              <p className="text-xs text-ink-4 mt-1">{subtitle}</p>
+              <p className="text-sm font-medium text-(--ink,#f5f5f5)">{title}</p>
+              <p className="text-xs text-(--ink-4,#808080) mt-1">{subtitle}</p>
             </div>
-            <p className="text-xs text-ink-4">{formats}</p>
+            <p className="text-xs text-(--ink-4,#606060)">{formats}</p>
           </div>
         </div>
       )}

@@ -1,8 +1,8 @@
 /* Springy toggle switch: press-stretch thumb, overshoot travel, pulse ring on enable. */
 
 .aivo-toggle {
-  --aivo-toggle-accent: var(--color-accent-fill);
-  --aivo-toggle-off: var(--color-lifted);
+  --aivo-toggle-accent: var(--accent-fill, #9b5de5);
+  --aivo-toggle-off: var(--lifted, #333333);
   --aivo-toggle-thumb: 20px;
   --aivo-toggle-thumb-stretched: 26px;
   --aivo-toggle-travel: 20px;
@@ -32,7 +32,7 @@
 }
 
 .aivo-toggle__input:focus-visible + .aivo-toggle__track {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 40%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #9b5de5) 40%, transparent);
 }
 
 .aivo-toggle[data-interactive="false"] .aivo-toggle__track {
@@ -60,7 +60,7 @@
 }
 
 .aivo-toggle[data-checked="true"] .aivo-toggle__thumb {
-  background-color: var(--color-on-fill);
+  background-color: var(--on-fill, #ffffff);
   transform: translateX(calc(var(--aivo-toggle-travel) * var(--aivo-toggle-dir)));
 }
 
@@ -100,10 +100,10 @@
 
 @keyframes aivo-toggle-pulse {
   0% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-accent) 55%, transparent);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent, #9b5de5) 55%, transparent);
   }
   100% {
-    box-shadow: 0 0 0 9px color-mix(in srgb, var(--color-accent) 0%, transparent);
+    box-shadow: 0 0 0 9px color-mix(in srgb, var(--accent, #9b5de5) 0%, transparent);
   }
 }
 

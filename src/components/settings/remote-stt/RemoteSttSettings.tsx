@@ -3585,7 +3585,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                         href="https://developers.openai.com/api/docs/guides/transcription"
                         target="_blank"
                         rel="noreferrer"
-                        className="text-accent hover:underline"
+                        className="multi:text-(--accent) hover:underline"
                       >
                         {uiText("uiText.OpenAI_transcription_model_guide_9feb5c9")}
                       </a>
@@ -3609,7 +3609,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                       href="https://developers.openai.com/api/docs/guides/speech-to-text"
                       target="_blank"
                       rel="noreferrer"
-                      className="text-accent hover:underline"
+                      className="multi:text-(--accent) hover:underline"
                     >
                       {uiText("uiText.OpenAI_file_transcription_guide_6137bb2")}
                     </a>
@@ -3698,7 +3698,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                             setRealtimeAgentPromptDraft(event.target.value)
                           }
                           placeholder={uiText("uiText.Add_names_vocabulary_formatting_rules_8a881db")}
-                          className="min-h-[120px] w-full resize-y border-blue-400/20 bg-well text-sm"
+                          className="min-h-[120px] w-full resize-y border-blue-400/20 bg-(--well,#151515) text-sm"
                         />
                         <TextFileActions
                           className="mt-2"
@@ -3729,7 +3729,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                           <Textarea
                             value={realtimeAgentInstructionPreview}
                             readOnly
-                            className="mt-2 min-h-[150px] w-full resize-y border-blue-400/20 bg-well text-xs font-mono text-text/80"
+                            className="mt-2 min-h-[150px] w-full resize-y border-blue-400/20 bg-(--well,#101010) text-xs font-mono text-text/80"
                           />
                         </details>
                       </div>
@@ -3760,7 +3760,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                   ) : (
                     <>
                       <div className="mb-3 rounded-lg border border-red-500/50 bg-red-500/15 p-3 text-red-100">
-                        <p className="font-semibold">
+                        <p className="font-semibold uppercase tracking-wide multi:normal-case multi:tracking-[inherit]">
                           {uiText("uiText.Important_output_language_warning_42a2205")}
                         </p>
                         <p className="mt-1">
@@ -4233,7 +4233,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                     href="https://soniox.com/docs/stt/concepts/supported-languages"
                     target="_blank"
                     rel="noreferrer"
-                    className="text-xs text-accent hover:underline"
+                    className="text-xs multi:text-(--accent) hover:underline"
                   >
                     {t("settings.advanced.soniox.languageHints.supportedLanguagesLink")}
                   </a>
@@ -4242,7 +4242,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                     href="https://soniox.com/docs/stt/concepts/language-hints"
                     target="_blank"
                     rel="noreferrer"
-                    className="text-xs text-accent hover:underline"
+                    className="text-xs multi:text-(--accent) hover:underline"
                   >
                     {t("settings.advanced.soniox.languageHints.languageHintsDocsLink", "Language hints docs")}
                   </a>
@@ -4559,7 +4559,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                         href="https://developers.deepgram.com/reference/speech-to-text/listen-streaming"
                         target="_blank"
                         rel="noreferrer"
-                        className="text-accent hover:underline"
+                        className="multi:text-(--accent) hover:underline"
                       >
                         {t("settings.advanced.deepgram.tellMeMore.docs.liveApi")}
                       </a>
@@ -4569,7 +4569,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                         href="https://developers.deepgram.com/docs/audio-keep-alive"
                         target="_blank"
                         rel="noreferrer"
-                        className="text-accent hover:underline"
+                        className="multi:text-(--accent) hover:underline"
                       >
                         {t("settings.advanced.deepgram.tellMeMore.docs.keepalive")}
                       </a>
@@ -4579,7 +4579,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                         href="https://developers.deepgram.com/docs/finalize"
                         target="_blank"
                         rel="noreferrer"
-                        className="text-accent hover:underline"
+                        className="multi:text-(--accent) hover:underline"
                       >
                         {t("settings.advanced.deepgram.tellMeMore.docs.finalize")}
                       </a>
@@ -4589,7 +4589,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                         href="https://developers.deepgram.com/docs/close-stream"
                         target="_blank"
                         rel="noreferrer"
-                        className="text-accent hover:underline"
+                        className="multi:text-(--accent) hover:underline"
                       >
                         {t("settings.advanced.deepgram.tellMeMore.docs.closeStream")}
                       </a>
@@ -4599,7 +4599,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                         href="https://developers.deepgram.com/docs/endpointing"
                         target="_blank"
                         rel="noreferrer"
-                        className="text-accent hover:underline"
+                        className="multi:text-(--accent) hover:underline"
                       >
                         {t("settings.advanced.deepgram.tellMeMore.docs.endpointing")}
                       </a>
@@ -4609,7 +4609,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                         href="https://developers.deepgram.com/docs/interim-results"
                         target="_blank"
                         rel="noreferrer"
-                        className="text-accent hover:underline"
+                        className="multi:text-(--accent) hover:underline"
                       >
                         {t("settings.advanced.deepgram.tellMeMore.docs.interimResults")}
                       </a>
@@ -4619,7 +4619,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                         href="https://developers.deepgram.com/docs/smart-format"
                         target="_blank"
                         rel="noreferrer"
-                        className="text-accent hover:underline"
+                        className="multi:text-(--accent) hover:underline"
                       >
                         {t("settings.advanced.deepgram.tellMeMore.docs.smartFormat")}
                       </a>
@@ -4629,7 +4629,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                         href="https://developers.deepgram.com/docs/model"
                         target="_blank"
                         rel="noreferrer"
-                        className="text-accent hover:underline"
+                        className="multi:text-(--accent) hover:underline"
                       >
                         {t("settings.advanced.deepgram.tellMeMore.docs.modelOptions")}
                       </a>
@@ -4639,7 +4639,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                         href="https://developers.deepgram.com/docs/stt-troubleshooting-websocket-data-and-net-errors"
                         target="_blank"
                         rel="noreferrer"
-                        className="text-accent hover:underline"
+                        className="multi:text-(--accent) hover:underline"
                       >
                         {t("settings.advanced.deepgram.tellMeMore.docs.troubleshooting")}
                       </a>

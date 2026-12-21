@@ -13,6 +13,7 @@ import { type } from "@tauri-apps/plugin-os";
 import HandyTextLogo from "./icons/HandyTextLogo";
 import SpeechProcessingIcon from "./icons/SpeechProcessingIcon";
 import { useSettings } from "../hooks/useSettings";
+import { useIsMulticolor } from "../lib/uiTheme";
 import { useDragReorder } from "../hooks/useDragReorder";
 import { useTooltipOpen } from "../hooks/useTooltipOpen";
 import { SidebarItemTooltip } from "./SidebarItemTooltip";
@@ -269,6 +270,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSectionChange,
   onSearchHelp,
 }) => {
+  const isMulticolor = useIsMulticolor();
+  const iconSize = isMulticolor ? 18 : 20;
   const { t } = useTranslation();
   const { settings } = useSettings();
   const [notesAvailable, setNotesAvailable] = useState(isNotesAvailable);
@@ -415,7 +418,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       }
       indicatorTopRef.current = top;
 
-      // Liquid stretch of the slab, proportional to travel distance
+      // Liquid stretch of the indicator, proportional to travel distance
       const distance = prevTop === null ? 0 : Math.abs(top - prevTop);
       const bar = indicatorBarRef.current;
       const reduceMotion = window.matchMedia(
@@ -428,20 +431,23 @@ export const Sidebar: React.FC<SidebarProps> = ({
         typeof bar.animate === "function" &&
         !reduceMotion
       ) {
-        const stretch = Math.min(1 + distance / 500, 1.6);
+        // The Multicolor slab is a full row, so it deforms far less.
+        const [stretch, squash, settle] = isMulticolor
+          ? [Math.min(1 + distance / 500, 1.6), 0.94, "1.01, 0.94"]
+          : [Math.min(1 + distance / 100, 2.6), 0.7, "1.15, 0.85"];
         barAnimationRef.current?.cancel();
         barAnimationRef.current = bar.animate(
           [
             { transform: "scale(1, 1)" },
-            { transform: `scale(0.94, ${stretch})`, offset: 0.3 },
-            { transform: "scale(1.01, 0.94)", offset: 0.72 },
+            { transform: `scale(${squash}, ${stretch})`, offset: 0.3 },
+            { transform: `scale(${settle})`, offset: 0.72 },
             { transform: "scale(1, 1)" },
           ],
           { duration: 520, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
         );
       }
     },
-    [activeSection],
+    [activeSection, isMulticolor],
   );
 
   // Re-measure on section change and on any order change (drag preview, commit)
@@ -482,11 +488,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
   }, [drag]);
 
   return (
-    <div className="adobe-sidebar flex flex-col w-58 shrink-0 h-full items-center ps-3 pe-2 pt-4 pb-3">
+    <div className="adobe-sidebar flex flex-col w-56 h-full items-center px-3 py-4 multi:w-58 multi:shrink-0 multi:pe-2 multi:pb-3">
       {/* Logo — fixed at top */}
-      <div className="mb-4 w-full shrink-0 px-2">
+      <div className="w-full p-3 mb-2 shrink-0 multi:mb-4 multi:px-2 multi:py-0">
         <HandyTextLogo />
       </div>
+
+      {/* Gradient Divider */}
+      {!isMulticolor && <div className="section-divider w-full mb-4 shrink-0" />}
 
       <SettingsSearch
         entries={searchEntries}
@@ -507,7 +516,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       >
         <div
           ref={navListRef}
-          className="sidebar-nav-list has-sliding-indicator relative flex flex-col w-full gap-0.5"
+          className="sidebar-nav-list has-sliding-indicator relative flex flex-col w-full gap-1 multi:gap-0.5"
         >
           {/* Shared active indicator; clipped layer prevents scroll overflow */}
           <div className="sidebar-indicator-layer" aria-hidden="true">
@@ -570,21 +579,29 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     onSectionChange(sectionId);
                   }
                 }}
-                className={`adobe-sidebar-item flex gap-2.5 items-center w-full select-none hover:cursor-grab focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent/70 ${
+                className={`adobe-sidebar-item flex gap-3 multi:gap-2.5 items-center w-full select-none hover:cursor-grab focus-visible:outline focus-visible:outline-2 focus-visible:outline-(--accent,#ff4d8d)/70 ${
                   isActive ? "active" : ""
                 }`}
               >
                 {/* Icon */}
                 <div
-                  className="sidebar-item-icon sidebar-icon-motion shrink-0"
+                  className={`sidebar-item-icon sidebar-icon-motion shrink-0 transition-all duration-200 multi:text-inherit multi:drop-shadow-none multi:transition-none ${
+                    isActive
+                      ? "text-[#ff4d8d] drop-shadow-[0_0_6px_rgba(255,77,141,0.5)]"
+                      : "text-[#b8b8b8]"
+                  }`}
                 >
-                  <Icon width={18} height={18} aria-hidden="true">
+                  <Icon width={iconSize} height={iconSize} aria-hidden="true">
                     {ICON_MOTION_EXTRAS[sectionId]}
                   </Icon>
                 </div>
 
                 {/* Label */}
-                <p className="truncate text-[13px] font-medium">
+                <p
+                  className={`text-sm font-medium truncate transition-colors duration-200 multi:text-[13px] multi:leading-normal multi:text-inherit multi:transition-none ${
+                    isActive ? "text-[#f5f5f5]" : "text-[#b8b8b8]"
+                  }`}
+                >
                   {t(section.labelKey)}
                 </p>
               </div>
@@ -602,7 +619,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
           tooltipId={tooltipId}
         />
       )}
-
+      {/* Footer — fixed at bottom */}
+      {!isMulticolor && (
+        <>
+          <div className="section-divider w-full mt-4 shrink-0" />
+          <div className="w-full py-3 px-2 text-center shrink-0">
+            <span className="text-xs text-[#707070]">AivoRelay</span>
+          </div>
+        </>
+      )}
     </div>
   );
 };

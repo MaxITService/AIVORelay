@@ -3656,7 +3656,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
             ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-100"
             : readinessBanner.tone === "warning"
               ? "border-amber-400/35 bg-amber-400/10 text-amber-100"
-              : "border-white/10 bg-white/[0.04] text-ink-2"
+              : "border-white/10 bg-white/[0.04] text-(--ink-2,#d8d8d8)"
         }`}
       >
         <div className="flex min-w-0 flex-1 items-start gap-2.5">
@@ -3672,7 +3672,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
             />
           ) : (
             <Loader2
-              className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-ink-3"
+              className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-(--ink-3,#a0a0a0)"
               aria-hidden="true"
             />
           )}
@@ -4097,7 +4097,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
                   <div
                     role="status"
                     aria-live="polite"
-                    className="mt-3 flex items-center gap-2 text-xs text-ink-3"
+                    className="mt-3 flex items-center gap-2 text-xs text-(--ink-3,#a0a0a0)"
                   >
                     <Loader2 className="h-4 w-4 animate-spin" />
                     {t("textToSpeech.conversion.inspect")}
@@ -4138,8 +4138,8 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
                           key={String(label)}
                           className="rounded-lg border border-white/[0.06] bg-black/15 p-3"
                         >
-                          <div className="text-xs text-ink-4">{label}</div>
-                          <div className="mt-1 text-lg font-semibold text-ink">
+                          <div className="text-xs text-(--ink-4,#808080)">{label}</div>
+                          <div className="mt-1 text-lg font-semibold text-(--ink,#f5f5f5)">
                             {typeof value === "number"
                               ? value.toLocaleString()
                               : "—"}
@@ -4147,7 +4147,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
                         </div>
                       ))}
                     </div>
-                    <p className="mt-3 text-xs leading-relaxed text-ink-4">
+                    <p className="mt-3 text-xs leading-relaxed text-(--ink-4,#909090)">
                       {inspectionCountsAreEstimates(inspection)
                         ? t("textToSpeech.conversion.localEstimateDisclosure")
                         : t("textToSpeech.conversion.localInspectionDisclosure")}
@@ -4156,28 +4156,28 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
                 )}
               </SettingContainer>
               <details className="group border-b border-white/[0.05] px-6 py-4">
-                <summary className="cursor-pointer select-none text-sm font-medium text-accent-soft">
+                <summary className="cursor-pointer select-none text-sm font-medium text-(--accent-soft,#d7b9ff)">
                   {t("textToSpeech.conversion.cliHelpTitle")}
                 </summary>
-                <div className="mt-3 space-y-2 text-xs leading-relaxed text-ink-3">
+                <div className="mt-3 space-y-2 text-xs leading-relaxed text-(--ink-3,#a0a0a0)">
                   <p>{t("textToSpeech.conversion.cliHelpDescription")}</p>
-                  <code className="block overflow-x-auto rounded-lg bg-black/30 p-3 text-ink">
+                  <code className="block overflow-x-auto rounded-lg bg-black/30 p-3 text-(--ink,#e8e8e8)">
                     {t("textToSpeech.conversion.cliExample")}
                   </code>
-                  <code className="block overflow-x-auto rounded-lg bg-black/30 p-3 text-ink">
+                  <code className="block overflow-x-auto rounded-lg bg-black/30 p-3 text-(--ink,#e8e8e8)">
                     {t("textToSpeech.conversion.cliBatchExample")}
                   </code>
                   <p>{t("textToSpeech.conversion.cliBatchDescription")}</p>
-                  <code className="block overflow-x-auto rounded-lg bg-black/30 p-3 text-ink">
+                  <code className="block overflow-x-auto rounded-lg bg-black/30 p-3 text-(--ink,#e8e8e8)">
                     {t("textToSpeech.conversion.cliOverrideExample")}
                   </code>
                   <p>{t("textToSpeech.conversion.cliOverrideDescription")}</p>
-                  <code className="block overflow-x-auto rounded-lg bg-black/30 p-3 text-ink">
+                  <code className="block overflow-x-auto rounded-lg bg-black/30 p-3 text-(--ink,#e8e8e8)">
                     {t("textToSpeech.conversion.cliPromptExample")}
                   </code>
                   <p>{t("textToSpeech.conversion.cliLongInstructions")}</p>
                   <p>{t("textToSpeech.conversion.cliHistory")}</p>
-                  <code className="block overflow-x-auto rounded-lg bg-black/30 p-3 text-ink">
+                  <code className="block overflow-x-auto rounded-lg bg-black/30 p-3 text-(--ink,#e8e8e8)">
                     {t("textToSpeech.conversion.cliRegenerateExample")}
                   </code>
                   <p>{t("textToSpeech.conversion.cliRegenerateDescription")}</p>
@@ -4305,7 +4305,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
 
               {(conversionBusy || conversionProgress) && (
                 <div className="space-y-2 px-6 py-4">
-                  <div className="flex items-center justify-between text-xs text-ink-3">
+                  <div className="flex items-center justify-between text-xs text-(--ink-3,#b8b8b8)">
                     <span>
                       {conversionStatus}{" "}
                       {totalChunks > 0 && conversionPhase !== "preparing"
@@ -4314,14 +4314,14 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
                     </span>
                     <span>{progressPercent}%</span>
                   </div>
-                  <div className="h-2 overflow-hidden rounded-full bg-raised">
+                  <div className="h-2 overflow-hidden rounded-full bg-(--raised,#252525)">
                     <div
-                      className="h-full rounded-full bg-accent-fill transition-[width]"
+                      className="h-full rounded-full bg-(--accent-fill,#9b5de5) transition-[width]"
                       style={{ width: `${progressPercent}%` }}
                     />
                   </div>
                   {conversionProgress?.message && (
-                    <p className="text-xs text-ink-3">
+                    <p className="text-xs text-(--ink-3,#a0a0a0)">
                       {conversionProgress.message}
                     </p>
                   )}
@@ -4611,7 +4611,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
                         localInstallMetadata.author}
                     </div>
                     <a
-                      className="mt-1 inline-flex items-start gap-1 break-all text-accent-soft underline-offset-4 hover:underline"
+                      className="mt-1 inline-flex items-start gap-1 break-all text-(--accent-soft,#d7b9ff) underline-offset-4 hover:underline"
                       href={
                         localTtsStatus?.model_source_url ??
                         localInstallMetadata.sourceUrl
@@ -4678,7 +4678,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
                   </dt>
                   <dd className="min-w-0 text-text/65">
                     <a
-                      className="inline-flex items-center gap-1 text-accent-soft underline-offset-4 hover:underline"
+                      className="inline-flex items-center gap-1 text-(--accent-soft,#d7b9ff) underline-offset-4 hover:underline"
                       href={
                         localTtsStatus?.model_license_url ??
                         localInstallMetadata.licenseUrl
@@ -4717,7 +4717,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
                   localTtsStatus.total_bytes > 0 && (
                     <div className="h-2 overflow-hidden rounded-full bg-white/10">
                       <div
-                        className="h-full bg-accent-fill transition-[width]"
+                        className="h-full bg-(--accent-fill,#a66cff) transition-[width]"
                         style={{
                           width: `${Math.min(100, localTtsStatus.percentage)}%`,
                         }}
@@ -4748,7 +4748,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
                       {localInstallMetadata.runtimeLicenses.map(([label, href]) => (
                         <a
                           key={href}
-                          className="text-accent-soft underline underline-offset-4"
+                          className="text-(--accent-soft,#d7b9ff) underline underline-offset-4"
                           href={href}
                           target="_blank"
                           rel="noopener noreferrer"
@@ -4759,7 +4759,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
                     </div>
                     <label className="flex cursor-pointer items-start gap-3 text-xs leading-relaxed text-text/80">
                       <input
-                        className="mt-0.5 h-4 w-4 shrink-0 accent-accent"
+                        className="mt-0.5 h-4 w-4 shrink-0 accent-(--accent,#a66cff)"
                         type="checkbox"
                         checked={activeLocalInstallConsent.sourceTrusted}
                         onChange={(event) =>
@@ -4775,7 +4775,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
                     </label>
                     <label className="flex cursor-pointer items-start gap-3 text-xs leading-relaxed text-text/80">
                       <input
-                        className="mt-0.5 h-4 w-4 shrink-0 accent-accent"
+                        className="mt-0.5 h-4 w-4 shrink-0 accent-(--accent,#a66cff)"
                         type="checkbox"
                         checked={activeLocalInstallConsent.riskAcknowledged}
                         onChange={(event) =>
@@ -4789,7 +4789,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
                     </label>
                     <label className="flex cursor-pointer items-start gap-3 text-xs leading-relaxed text-text/80">
                       <input
-                        className="mt-0.5 h-4 w-4 shrink-0 accent-accent"
+                        className="mt-0.5 h-4 w-4 shrink-0 accent-(--accent,#a66cff)"
                         type="checkbox"
                         checked={activeLocalInstallConsent.licensesAcknowledged}
                         onChange={(event) =>
@@ -5859,7 +5859,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
           >
             <div className="flex flex-wrap gap-3">
               <a
-                className="inline-flex items-center gap-1 text-sm text-accent-soft underline-offset-4 hover:underline"
+                className="inline-flex items-center gap-1 text-sm text-(--accent-soft,#d7b9ff) underline-offset-4 hover:underline"
                 href={voiceResources.voices}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -5869,7 +5869,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
               </a>
               {voiceResources.playground && (
                 <a
-                  className="inline-flex items-center gap-1 text-sm text-accent-soft underline-offset-4 hover:underline"
+                  className="inline-flex items-center gap-1 text-sm text-(--accent-soft,#d7b9ff) underline-offset-4 hover:underline"
                   href={voiceResources.playground}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -6346,7 +6346,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
             </ActionTooltip>
           </div>
           <div className="flex flex-wrap gap-5">
-            <label className="flex items-center gap-2 text-xs text-ink-3">
+            <label className="flex items-center gap-2 text-xs text-(--ink-3,#b8b8b8)">
               <input
                 type="checkbox"
                 checked={ruleIsRegex}
@@ -6354,7 +6354,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
               />
               {t("textToSpeech.preprocessing.regularExpression")}
             </label>
-            <label className="flex items-center gap-2 text-xs text-ink-3">
+            <label className="flex items-center gap-2 text-xs text-(--ink-3,#b8b8b8)">
               <input
                 type="checkbox"
                 checked={ruleCaseSensitive}
@@ -6377,14 +6377,14 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
               })}
             />
             <div className="min-w-0 flex-1">
-              <div className="break-words text-sm text-ink">
+              <div className="break-words text-sm text-(--ink,#f5f5f5)">
                 <span className="font-mono">{rule.from}</span>
-                <span className="mx-2 text-ink-4">→</span>
+                <span className="mx-2 text-(--ink-4,#707070)">→</span>
                 <span className="font-mono">
                   {rule.to || t("textToSpeech.preprocessing.deleteValue")}
                 </span>
               </div>
-              <div className="mt-1 text-xs text-ink-4">
+              <div className="mt-1 text-xs text-(--ink-4,#808080)">
                 {rule.is_regex
                   ? t("textToSpeech.preprocessing.regex")
                   : t("textToSpeech.preprocessing.literal")}{" "}
@@ -6397,7 +6397,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
             <Tooltip content={t("textToSpeech.preprocessing.deleteRule")}>
               <button
                 type="button"
-                className="rounded p-2 text-ink-4 hover:bg-red-500/10 hover:text-red-300"
+                className="rounded p-2 text-(--ink-4,#808080) hover:bg-red-500/10 hover:text-red-300"
                 onClick={() => void removeRule(rule.id)}
                 aria-label={t("textToSpeech.preprocessing.deleteRule")}
               >
@@ -6407,7 +6407,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
           </div>
         ))}
         {tts.preprocessing_rules.length === 0 && (
-          <div className="px-6 py-4 text-sm text-ink-4">
+          <div className="px-6 py-4 text-sm text-(--ink-4,#808080)">
             {t("textToSpeech.preprocessing.empty")}
           </div>
         )}

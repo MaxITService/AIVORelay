@@ -705,6 +705,14 @@
     "noInputDeviceTitle": "マイクが見つかりません",
     "noInputDevice": "オーディオ入力デバイスが検出されませんでした。マイクまたはヘッドセットを接続してから再試行してください。"
   },
+  "interfaceTheme": {
+    "title": "インターフェーステーマ",
+    "description": "AivoRelay ウィンドウの外観を選択します。「マルチカラー」ではセクションのグループごとに色が変わります。",
+    "options": {
+      "classic": "クラシック",
+      "multicolor": "マルチカラー"
+    }
+  },
   "appLanguage": {
     "title": "アプリケーション言語",
     "description": "AivoRelayインターフェースの言語を変更"

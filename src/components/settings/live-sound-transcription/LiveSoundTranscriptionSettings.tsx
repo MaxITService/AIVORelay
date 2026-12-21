@@ -204,7 +204,7 @@ const NumericOverrideInput: React.FC<NumericOverrideInputProps> = ({
           event.currentTarget.blur();
         }
       }}
-      className="w-24 rounded border border-line bg-panel px-2 py-1 text-[13px] text-ink"
+      className="w-24 rounded border border-(--line,#333) bg-(--panel,#1a1a1a) px-2 py-1 text-[13px] text-(--ink,#e0e0e0)"
     />
   );
 };
@@ -837,25 +837,25 @@ export const LiveSoundTranscriptionSettings: React.FC = () => {
 
   return (
     <div className="max-w-3xl w-full mx-auto space-y-8 pb-12">
-      <div className="rounded-lg border border-line-faint bg-well">
+      <div className="rounded-lg border border-(--line-faint,#2a2a2a) bg-(--well,#111111)">
         <button
           type="button"
           onClick={() => setShowWhatIsThis((v) => !v)}
           aria-expanded={showWhatIsThis}
           aria-controls={whatIsThisContentId}
-          className="w-full flex items-center justify-between px-4 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60"
+          className="w-full flex items-center justify-between px-4 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--accent,#ff4d8d)/60"
         >
-          <span className="text-[13px] text-ink-4 hover:text-ink-2 transition-colors">
+          <span className="text-[13px] text-(--ink-4,#8a8a8a) hover:text-(--ink-2,#c0c0c0) transition-colors">
             {t("settings.liveSoundTranscription.whatIsThis.toggle")}
           </span>
           <ChevronDown
             size={14}
-            className={`text-ink-4 transition-transform duration-200 ${showWhatIsThis ? "rotate-180" : ""}`}
+            className={`text-(--ink-4,#666) transition-transform duration-200 ${showWhatIsThis ? "rotate-180" : ""}`}
           />
         </button>
         <Collapse open={showWhatIsThis}>
           <div id={whatIsThisContentId} className="px-4 pb-4">
-            <p className="text-[13px] text-ink-3 leading-relaxed whitespace-pre-line">
+            <p className="text-[13px] text-(--ink-3,#9a9a9a) leading-relaxed whitespace-pre-line">
               {t("settings.liveSoundTranscription.whatIsThis.content")}
             </p>
           </div>
@@ -933,7 +933,7 @@ export const LiveSoundTranscriptionSettings: React.FC = () => {
         </SettingContainer>
       </SettingsGroup>
 
-      <div className="sticky top-3 z-40 space-y-2 rounded-xl border border-accent/35 bg-well/95 p-3 shadow-[0_12px_32px_rgba(0,0,0,0.45)] backdrop-blur-md">
+      <div className="sticky top-3 z-40 space-y-2 rounded-xl border border-(--accent,#9b5de5)/35 bg-(--well,#111111)/95 p-3 shadow-[0_12px_32px_rgba(0,0,0,0.45)] backdrop-blur-md">
         <div className="flex flex-wrap gap-2">
           <Button
             variant="primary"
@@ -1000,7 +1000,7 @@ export const LiveSoundTranscriptionSettings: React.FC = () => {
           </Button>
         </div>
 
-        <p className="text-sm text-ink-3">
+        <p className="text-sm text-(--ink-3,#9a9a9a)">
           {isRecording
             ? t("settings.liveSoundTranscription.session.recordingHint")
             : t("settings.liveSoundTranscription.session.idleHint")}
@@ -1025,7 +1025,7 @@ export const LiveSoundTranscriptionSettings: React.FC = () => {
         >
           <div className="space-y-4">
             <div className="grid gap-3 md:grid-cols-2">
-              <div className="rounded-lg border border-line bg-well/70 px-4 py-3 md:col-span-2">
+              <div className="rounded-lg border border-(--line,#333333) bg-(--well,#121212)/70 px-4 py-3 md:col-span-2">
                 <SttModelSelector
                   workflow="live"
                   selection={liveSelection}
@@ -1037,22 +1037,22 @@ export const LiveSoundTranscriptionSettings: React.FC = () => {
                   }
                 />
               </div>
-              <div className="rounded-lg border border-line bg-well/70 px-4 py-3">
-                <p className="text-xs text-ink-4">
+              <div className="rounded-lg border border-(--line,#333333) bg-(--well,#121212)/70 px-4 py-3">
+                <p className="text-[11px] multi:text-xs uppercase tracking-[0.18em] text-(--ink-4,#8a8a8a) multi:normal-case multi:tracking-[inherit]">
                   {t("settings.liveSoundTranscription.session.liveModeLabel")}
                 </p>
-                <p className="mt-1 text-sm font-medium text-ink">
+                <p className="mt-1 text-sm font-medium text-(--ink,#f5f5f5)">
                   {liveModeEnabled
                     ? t("settings.liveSoundTranscription.session.enabled")
                     : t("settings.liveSoundTranscription.session.disabled")}
                 </p>
               </div>
               {providerSupportsDiarization && (
-                <div className="rounded-lg border border-line bg-well/70 px-4 py-3">
-                  <p className="text-xs text-ink-4">
+                <div className="rounded-lg border border-(--line,#333333) bg-(--well,#121212)/70 px-4 py-3">
+                  <p className="text-[11px] multi:text-xs uppercase tracking-[0.18em] text-(--ink-4,#8a8a8a) multi:normal-case multi:tracking-[inherit]">
                     {t("settings.liveSoundTranscription.session.diarizationLabel")}
                   </p>
-                  <p className="mt-1 text-sm font-medium text-ink">
+                  <p className="mt-1 text-sm font-medium text-(--ink,#f5f5f5)">
                     {diarizationEnabled
                       ? t("settings.liveSoundTranscription.session.enabled")
                       : t("settings.liveSoundTranscription.session.disabled")}
@@ -1077,10 +1077,10 @@ export const LiveSoundTranscriptionSettings: React.FC = () => {
                 </p>
                 <div className="flex items-center justify-between gap-3">
                   <div>
-                    <p className="text-sm font-medium text-ink">
+                    <p className="text-sm font-medium text-(--ink,#f5f5f5)">
                       {t("settings.gemini.liveMode.title", "Live transcription mode")}
                     </p>
-                    <p className="text-xs text-ink-3">
+                    <p className="text-xs text-(--ink-3,#9a9a9a)">
                       {liveGeminiMode === "smart"
                         ? t("settings.gemini.liveMode.smartHelp", "Smart removes disfluencies and applies readable formatting.")
                         : t("settings.gemini.liveMode.verbatimHelp", "Verbatim preserves fillers, repetitions, and false starts.")}
@@ -1127,13 +1127,13 @@ export const LiveSoundTranscriptionSettings: React.FC = () => {
               <div
                 id="live-monitor-diarization"
                 tabIndex={-1}
-                className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-well/50 px-4 py-3 outline-none"
+                className="flex flex-wrap items-center gap-3 rounded-lg border border-(--line,#333333) bg-(--well,#121212)/50 px-4 py-3 outline-none"
               >
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-ink">
+                  <p className="text-sm font-medium text-(--ink,#f5f5f5)">
                     {t("settings.liveSoundTranscription.session.diarizationToggleTitle")}
                   </p>
-                  <p className="text-xs text-ink-3">
+                  <p className="text-xs text-(--ink-3,#9a9a9a)">
                     {t("settings.liveSoundTranscription.session.diarizationToggleDescription")}
                   </p>
                 </div>
@@ -1150,7 +1150,7 @@ export const LiveSoundTranscriptionSettings: React.FC = () => {
             )}
 
             <div className="flex items-center gap-2">
-              <span className="text-sm text-ink-3">
+              <span className="text-sm text-(--ink-3,#9a9a9a)">
                 {t("settings.liveSoundTranscription.session.autoStop")}
               </span>
               <input
@@ -1158,10 +1158,10 @@ export const LiveSoundTranscriptionSettings: React.FC = () => {
                 min={0}
                 max={480}
                 className={[
-                  "w-16 rounded border bg-well px-2 py-1 text-center text-sm focus:outline-none",
+                  "w-16 rounded border bg-(--well,#0f0f0f) px-2 py-1 text-center text-sm focus:outline-none",
                   isRecording
-                    ? "border-line-faint text-ink-4 cursor-not-allowed"
-                    : "border-line text-ink focus:border-accent",
+                    ? "border-(--line-faint,#2a2a2a) text-(--ink-4,#555) cursor-not-allowed"
+                    : "border-(--line,#333333) text-(--ink,#f5f5f5) focus:border-(--accent,#9b5de5)",
                 ].join(" ")}
                 value={isRecording ? (autoStopMinutesLeft ?? autoStopMinutes) : autoStopInput}
                 disabled={isRecording}
@@ -1175,7 +1175,7 @@ export const LiveSoundTranscriptionSettings: React.FC = () => {
                   else await refreshSettings();
                 }}
               />
-              <span className="text-sm text-ink-3">
+              <span className="text-sm text-(--ink-3,#9a9a9a)">
                 {isRecording && autoStopMinutesLeft !== null
                   ? t("settings.liveSoundTranscription.session.autoStopLeft")
                   : t("settings.liveSoundTranscription.session.autoStopMinutes")}
@@ -1200,7 +1200,7 @@ export const LiveSoundTranscriptionSettings: React.FC = () => {
           <div className="space-y-3">
             {discoveredSpeakers.length > 0 && (
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs text-ink-4">
+                <span className="text-xs text-(--ink-4,#8a8a8a)">
                   {t("settings.liveSoundTranscription.transcript.filterSpeaker")}
                 </span>
                 <NameSortedDropdown
@@ -1219,11 +1219,11 @@ export const LiveSoundTranscriptionSettings: React.FC = () => {
               </div>
             )}
             {segments.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-line bg-well/60 px-4 py-6 text-sm text-ink-4">
+              <div className="rounded-lg border border-dashed border-(--line,#333333) bg-(--well,#111111)/60 px-4 py-6 text-sm text-(--ink-4,#8a8a8a)">
                 {t("settings.liveSoundTranscription.transcript.empty")}
               </div>
             ) : !hasVisibleSpeakerSegments ? (
-              <div className="rounded-lg border border-dashed border-line bg-well/60 px-4 py-6 text-sm text-ink-4">
+              <div className="rounded-lg border border-dashed border-(--line,#333333) bg-(--well,#111111)/60 px-4 py-6 text-sm text-(--ink-4,#8a8a8a)">
                 {t("settings.liveSoundTranscription.transcript.noSpeakerResults")}
               </div>
             ) : (
@@ -1235,13 +1235,13 @@ export const LiveSoundTranscriptionSettings: React.FC = () => {
                   return (
                     <div
                       key={`final-${index}`}
-                      className="rounded-lg border border-line bg-well/70 px-4 py-3"
+                      className="rounded-lg border border-(--line,#333333) bg-(--well,#121212)/70 px-4 py-3"
                     >
                       {displayName && (
                         isEditing ? (
                           <input
                             autoFocus
-                            className="text-xs text-ink-2 bg-transparent border-b border-line-strong outline-none w-full mb-0"
+                            className="text-[11px] multi:text-xs uppercase tracking-[0.18em] text-(--ink-2,#c0c0c0) bg-transparent border-b border-(--line-strong,#555) outline-none w-full mb-0 multi:normal-case multi:tracking-[inherit]"
                             value={editValue}
                             placeholder={t("settings.liveSoundTranscription.transcript.speakerNamePlaceholder")}
                             onChange={(e) => setEditValue(e.target.value)}
@@ -1253,7 +1253,7 @@ export const LiveSoundTranscriptionSettings: React.FC = () => {
                           />
                         ) : (
                           <button
-                            className="text-xs text-ink-4 hover:text-ink-3 text-left transition-colors"
+                            className="text-[11px] multi:text-xs uppercase tracking-[0.18em] text-(--ink-4,#8a8a8a) hover:text-(--ink-3,#bbbbbb) text-left transition-colors multi:normal-case multi:tracking-[inherit]"
                             title={t("settings.liveSoundTranscription.transcript.speakerNameHint")}
                             onClick={() => speakerId != null && handleSpeakerClick(speakerId, displayName)}
                           >
@@ -1261,7 +1261,7 @@ export const LiveSoundTranscriptionSettings: React.FC = () => {
                           </button>
                         )
                       )}
-                      <p className="mt-1 whitespace-pre-wrap text-sm text-ink">
+                      <p className="mt-1 whitespace-pre-wrap text-sm text-(--ink,#f5f5f5)">
                         {getSegmentText(segment)}
                       </p>
                     </div>
@@ -1270,13 +1270,13 @@ export const LiveSoundTranscriptionSettings: React.FC = () => {
                 {visibleInterimSegments.map((segment, index) => (
                   <div
                     key={`interim-${index}`}
-                    className="rounded-lg border border-dashed border-line bg-well/60 px-4 py-3"
+                    className="rounded-lg border border-dashed border-(--line,#3a3a3a) bg-(--well,#111111)/60 px-4 py-3"
                   >
-                    <p className="text-xs text-ink-4">
+                    <p className="text-[11px] multi:text-xs uppercase tracking-[0.18em] text-(--ink-4,#8a8a8a) multi:normal-case multi:tracking-[inherit]">
                       {getSegmentSpeakerLabel(segment) ??
                         t("settings.liveSoundTranscription.transcript.interimLabel")}
                     </p>
-                    <p className="mt-1 whitespace-pre-wrap text-sm text-ink-2">
+                    <p className="mt-1 whitespace-pre-wrap text-sm text-(--ink-2,#d0d0d0)">
                       {getSegmentText(segment)}
                     </p>
                   </div>
@@ -1284,7 +1284,7 @@ export const LiveSoundTranscriptionSettings: React.FC = () => {
               </div>
             )}
             {interimText.trim().length > 0 && (
-              <p className="text-xs text-ink-3">
+              <p className="text-xs text-(--ink-3,#9a9a9a)">
                 {t("settings.liveSoundTranscription.transcript.interimActive")}
               </p>
             )}
@@ -1473,19 +1473,19 @@ export const LiveSoundTranscriptionSettings: React.FC = () => {
           layout="stacked"
         >
           {discoveredSpeakers.length === 0 ? (
-            <p className="text-sm text-ink-4">
+            <p className="text-sm text-(--ink-4,#8a8a8a)">
               {t("settings.liveSoundTranscription.speakerNames.noSpeakers")}
             </p>
           ) : (
             <div className="space-y-2">
               {discoveredSpeakers.map(({ speakerId, defaultName }) => (
                 <div key={speakerId} className="flex items-center gap-3">
-                  <span className="w-28 shrink-0 text-xs text-ink-4 truncate">
+                  <span className="w-28 shrink-0 text-xs text-(--ink-4,#8a8a8a) truncate">
                     {defaultName}
                   </span>
                   <input
                     type="text"
-                    className="min-w-0 flex-1 rounded border border-line bg-well px-3 py-1.5 text-sm text-ink focus:border-accent focus:outline-none"
+                    className="min-w-0 flex-1 rounded border border-(--line,#333333) bg-(--well,#0f0f0f) px-3 py-1.5 text-sm text-(--ink,#f5f5f5) focus:border-(--accent,#9b5de5) focus:outline-none"
                     placeholder={t("settings.liveSoundTranscription.speakerNames.inputPlaceholder")}
                     value={speakerNames.get(speakerId) ?? ""}
                     onChange={(e) => {
@@ -1512,7 +1512,7 @@ export const LiveSoundTranscriptionSettings: React.FC = () => {
         >
           <div className="grid gap-3 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
             <div className="space-y-2">
-              <label className="text-xs text-ink-4">
+              <label className="text-xs text-(--ink-4,#808080)">
                 {t("transcribeFile.speakerNames.savedProfiles")}
               </label>
               <NameSortedDropdown
@@ -1526,14 +1526,14 @@ export const LiveSoundTranscriptionSettings: React.FC = () => {
               />
             </div>
             <div className="space-y-2">
-              <label className="text-xs text-ink-4">
+              <label className="text-xs text-(--ink-4,#808080)">
                 {t("transcribeFile.speakerNames.profileNameLabel")}
               </label>
               <input
                 type="text"
                 value={speakerNameProfileDraftName}
                 onChange={(e) => setSpeakerNameProfileDraftName(e.target.value)}
-                className="w-full rounded border border-line bg-well px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
+                className="w-full rounded border border-(--line,#333333) bg-(--well,#0f0f0f) px-3 py-2 text-sm text-(--ink,#f5f5f5) focus:border-(--accent,#9b5de5) focus:outline-none"
                 placeholder={t("transcribeFile.speakerNames.profileNamePlaceholder")}
                 disabled={isSavingSpeakerNameProfile}
               />
@@ -1579,7 +1579,7 @@ export const LiveSoundTranscriptionSettings: React.FC = () => {
 
       <SettingsGroup title={t("settings.sound.title")}>
         {!supportsSystemAudio && (
-          <p className="px-4 py-3 text-sm text-ink-3">
+          <p className="px-4 py-3 text-sm text-(--ink-3,#9a9a9a)">
             {t("settings.liveSoundTranscription.audio.microphoneOnly", "Live Monitor uses the microphone on this platform. System audio capture is currently available on Windows.")}
           </p>
         )}

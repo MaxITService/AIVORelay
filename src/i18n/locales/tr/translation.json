@@ -725,6 +725,14 @@
     "noInputDeviceTitle": "Mikrofon bulunamadı",
     "noInputDevice": "Ses giriş aygıtı algılanamadı. Lütfen bir mikrofon veya kulaklık bağlayın ve tekrar deneyin."
   },
+  "interfaceTheme": {
+    "title": "Arayüz Teması",
+    "description": "AivoRelay penceresinin görünümünü seçin. Çok Renkli tema her bölüm grubuna kendi rengini verir.",
+    "options": {
+      "classic": "Klasik",
+      "multicolor": "Çok Renkli"
+    }
+  },
   "appLanguage": {
     "title": "Uygulama Dili",
     "description": "AivoRelay arayüzünün dilini değiştirin"

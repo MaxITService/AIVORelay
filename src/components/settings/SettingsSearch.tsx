@@ -39,7 +39,7 @@ const HighlightMatch: React.FC<{ text: string; query: string }> = ({
   return (
     <>
       {text.slice(0, matchStart)}
-      <mark className="rounded-sm bg-accent/25 px-0.5 text-inherit">
+      <mark className="rounded-sm bg-(--accent,#ff4d8d)/25 px-0.5 text-inherit">
         {text.slice(matchStart, matchEnd)}
       </mark>
       {text.slice(matchEnd)}
@@ -304,8 +304,8 @@ export const SettingsSearch: React.FC<SettingsSearchProps> = ({
       <label className="sr-only" htmlFor="global-settings-search">
         {t("settingsSearch.label", "Search settings")}
       </label>
-      <div className="flex items-center gap-2 rounded-lg border border-line bg-well px-2.5 focus-within:border-accent/70 focus-within:ring-1 focus-within:ring-accent/25">
-        <Search className="h-4 w-4 shrink-0 text-ink-4" aria-hidden="true" />
+      <div className="flex items-center gap-2 rounded-lg border border-(--line,#333333) bg-(--well,#141414) px-2.5 focus-within:border-(--accent,#ff4d8d)/70 focus-within:ring-1 focus-within:ring-(--accent,#ff4d8d)/25">
+        <Search className="h-4 w-4 shrink-0 text-(--ink-4,#777777)" aria-hidden="true" />
         <input
           ref={inputRef}
           id="global-settings-search"
@@ -333,7 +333,7 @@ export const SettingsSearch: React.FC<SettingsSearchProps> = ({
           }}
           placeholder={t("settingsSearch.placeholder", "Search settings…")}
           autoComplete="off"
-          className="min-w-0 flex-1 bg-transparent py-2 text-xs text-ink outline-none placeholder:text-ink-4 [&::-webkit-search-cancel-button]:hidden"
+          className="min-w-0 flex-1 bg-transparent py-2 text-xs text-(--ink,#f5f5f5) outline-none placeholder:text-(--ink-4,#666666) [&::-webkit-search-cancel-button]:hidden"
           role="combobox"
           aria-autocomplete="list"
           aria-haspopup="listbox"
@@ -347,7 +347,7 @@ export const SettingsSearch: React.FC<SettingsSearchProps> = ({
           }
         />
         {!query && (
-          <kbd className="hidden rounded border border-line px-1 text-[9px] text-ink-4 sm:inline">
+          <kbd className="hidden rounded border border-(--line,#3a3a3a) px-1 text-[9px] text-(--ink-4,#777777) sm:inline">
             Ctrl F
           </kbd>
         )}
@@ -356,7 +356,7 @@ export const SettingsSearch: React.FC<SettingsSearchProps> = ({
             type="button"
             onClick={() => setQuery("")}
             aria-label={t("settingsSearch.clear", "Clear search")}
-            className="rounded p-0.5 text-ink-4 hover:bg-white/[0.06] hover:text-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+            className="rounded p-0.5 text-(--ink-4,#777777) hover:bg-white/[0.06] hover:text-(--ink-2,#d0d0d0) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--accent,#ff4d8d)/60"
             title={t("settingsSearch.clear", "Clear search")}
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -370,7 +370,7 @@ export const SettingsSearch: React.FC<SettingsSearchProps> = ({
           data-state={resultsPresence.state}
           role="listbox"
           aria-label={t("settingsSearch.results", "Settings search results")}
-          className="app-popover absolute left-0 top-full mt-1 max-h-96 w-96 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg border border-line bg-panel p-1 shadow-2xl"
+          className="app-popover absolute left-0 top-full mt-1 max-h-96 w-96 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg border border-(--line,#3b3b3b) bg-(--panel,#171717) p-1 shadow-2xl"
         >
           {shownResults.length > 0 ? (
             shownResults.map((result, index) => {
@@ -392,7 +392,7 @@ export const SettingsSearch: React.FC<SettingsSearchProps> = ({
                   {startsSection && (
                     <div
                       role="presentation"
-                      className="px-3 pb-1 pt-2 text-[11px] font-semibold text-ink-4"
+                      className="px-3 pb-1 pt-2 text-[10px] multi:text-[11px] font-semibold uppercase tracking-wide text-(--ink-4,#707070) multi:normal-case multi:tracking-[inherit]"
                     >
                       <HighlightMatch text={sectionLabel} query={shownQuery} />
                     </div>
@@ -408,20 +408,20 @@ export const SettingsSearch: React.FC<SettingsSearchProps> = ({
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => selectEntry(entry)}
                     className={`block w-full rounded-md px-3 py-2 text-left focus:outline-none ${
-                      index === activeIndex ? "bg-raised" : "hover:bg-raised"
+                      index === activeIndex ? "bg-(--raised,#252525)" : "hover:bg-(--raised,#252525)"
                     } ${isAvailable ? "" : "cursor-not-allowed opacity-65"}`}
                   >
-                    <span className="block text-sm text-ink">
+                    <span className="block text-sm text-(--ink,#f0f0f0)">
                       <HighlightMatch text={sectionLabel} query={shownQuery} />
                       {groupLabel && (
                         <>
-                          <span aria-hidden="true" className="px-1.5 text-ink-4">
+                          <span aria-hidden="true" className="px-1.5 text-(--ink-4,#626262)">
                             →
                           </span>
                           <HighlightMatch text={groupLabel} query={shownQuery} />
                         </>
                       )}
-                      <span aria-hidden="true" className="px-1.5 text-ink-4">
+                      <span aria-hidden="true" className="px-1.5 text-(--ink-4,#626262)">
                         →
                       </span>
                       <HighlightMatch text={label} query={shownQuery} />
@@ -434,7 +434,7 @@ export const SettingsSearch: React.FC<SettingsSearchProps> = ({
                       !normalizeSearchText(groupLabel).includes(
                         shownNormalizedQuery,
                       ) && (
-                        <span className="mt-1 block text-[11px] text-ink-4">
+                        <span className="mt-1 block text-[11px] text-(--ink-4,#858585)">
                           {t("settingsSearch.matched", "Matched")}: {" "}
                           <HighlightMatch text={matchedTerm} query={shownQuery} />
                         </span>
@@ -453,7 +453,7 @@ export const SettingsSearch: React.FC<SettingsSearchProps> = ({
               <p
                 role="status"
                 aria-live="polite"
-                className="text-xs text-ink-4"
+                className="text-xs text-(--ink-4,#858585)"
               >
                 {t("settingsSearch.noResults", "No matching settings")}
               </p>
@@ -461,7 +461,7 @@ export const SettingsSearch: React.FC<SettingsSearchProps> = ({
                 type="button"
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={searchHelp}
-                className="mt-2 text-left text-xs font-medium text-accent-soft hover:text-accent-soft focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+                className="mt-2 text-left text-xs font-medium text-(--accent-soft,#ff8ebb) hover:text-(--accent-soft,#ffc0d5) focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--accent,#ff4d8d)/60"
               >
                 {t("settingsSearch.searchHelp", "Search Help for “{{query}}”", {
                   query: shownQuery.trim(),

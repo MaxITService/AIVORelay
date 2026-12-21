@@ -42,7 +42,7 @@ export const NameSortControl: React.FC<NameSortControlProps> = ({
 
   return (
     <span className="inline-flex shrink-0 items-center gap-1.5">
-      <span className="text-xs text-ink-4">{label}</span>
+      <span className="text-xs text-(--ink-4,#8a8a8a)">{label}</span>
       {control}
     </span>
   );

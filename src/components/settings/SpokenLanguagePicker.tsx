@@ -123,7 +123,7 @@ export const SpokenLanguagePicker: React.FC<{
     </div>
     {expanded && position && createPortal(<div ref={menu} id={`${id}-list`} role="listbox" aria-multiselectable="true"
       aria-label={t("settings.spokenLanguage.add")} aria-busy={saving} style={position}
-      className="z-[100] overflow-y-auto overscroll-contain rounded border border-mid-gray/50 bg-panel p-1 text-xs text-text shadow-xl">
+      className="z-[100] overflow-y-auto overscroll-contain rounded border border-mid-gray/50 bg-(--panel,#1a1a1a) p-1 text-xs text-text shadow-xl">
       {filtered.length === 0 && <p role="status" className="px-2 py-3 text-text/60">{t("settings.spokenLanguage.noResults")}</p>}
       {filtered.map((option, index) => <button key={option.value} id={`${id}-option-${index}`} data-index={index}
         type="button" role="option" aria-selected={Boolean(selectedCode(option.value))} aria-disabled={saving} tabIndex={-1}

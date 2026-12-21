@@ -132,17 +132,17 @@ export const TextReplacementImportDialog = ({
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
         tabIndex={-1}
-        className="relative z-10 max-h-[calc(100vh-2rem)] w-full max-w-lg overflow-y-auto rounded-lg border border-line bg-well shadow-2xl"
+        className="relative z-10 max-h-[calc(100vh-2rem)] w-full max-w-lg overflow-y-auto rounded-lg border border-(--line,#3c3c3c) bg-(--well,#151515) shadow-2xl"
         onMouseDown={(event) => event.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 border-b border-white/[0.06] p-4">
           <div className="min-w-0">
-            <h2 id={titleId} className="text-base font-semibold text-ink">
+            <h2 id={titleId} className="text-base font-semibold text-(--ink,#f5f5f5)">
               {t("textReplacement.importDialogTitle", "Import replacement rules")}
             </h2>
             <p
               id={descriptionId}
-              className="mt-1 text-sm leading-relaxed text-ink-3"
+              className="mt-1 text-sm leading-relaxed text-(--ink-3,#a0a0a0)"
             >
               {t(
                 "textReplacement.importDialogDescription",
@@ -156,14 +156,14 @@ export const TextReplacementImportDialog = ({
             disabled={isApplying}
             aria-label={t("textReplacement.importDialogCancel", "Cancel")}
             title={t("textReplacement.importDialogCancel", "Cancel")}
-            className="shrink-0 rounded-md p-1 text-ink-4 transition-colors hover:bg-white/[0.06] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-not-allowed"
+            className="shrink-0 rounded-md p-1 text-(--ink-4,#808080) transition-colors hover:bg-white/[0.06] hover:text-(--ink,#f5f5f5) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--accent,#9b5de5)/60 disabled:cursor-not-allowed"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
         <div className="space-y-4 p-4">
-          <p className="text-xs text-ink-4">
+          <p className="text-xs text-(--ink-4,#8f8f8f)">
             {t("textReplacement.importDialogRuleCounts", {
               imported: importedRuleCount,
               current: currentRuleCount,
@@ -173,24 +173,24 @@ export const TextReplacementImportDialog = ({
           <div className="space-y-2">
             <span
               id={modeLabelId}
-              className="block text-xs font-medium text-ink-4"
+              className="block text-xs font-medium text-(--ink-4,#8f8f8f)"
             >
               {t("textReplacement.importDialogMode", "Import strategy")}
             </span>
             <div
               role="group"
               aria-labelledby={modeLabelId}
-              className="grid grid-cols-2 overflow-hidden rounded-md border border-line bg-panel"
+              className="grid grid-cols-2 overflow-hidden rounded-md border border-(--line,#3c3c3c) bg-(--panel,#181818)"
             >
               <button
                 type="button"
                 aria-pressed={mode === "replace"}
                 disabled={isApplying}
                 onClick={() => onModeChange("replace")}
-                className={`min-h-9 px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/70 disabled:cursor-not-allowed disabled:opacity-50 ${
+                className={`min-h-9 px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--accent,#9b5de5)/70 disabled:cursor-not-allowed disabled:opacity-50 ${
                   mode === "replace"
-                    ? "bg-accent/20 text-accent-soft"
-                    : "text-ink-3 hover:bg-white/[0.04] hover:text-ink"
+                    ? "bg-(--accent,#9b5de5)/20 text-(--accent-soft,#d0b2ff)"
+                    : "text-(--ink-3,#a0a0a0) hover:bg-white/[0.04] hover:text-(--ink,#e0e0e0)"
                 }`}
               >
                 {t("textReplacement.importDialogReplace", "Replace current")}
@@ -201,10 +201,10 @@ export const TextReplacementImportDialog = ({
                 aria-pressed={mode === "merge"}
                 disabled={isApplying}
                 onClick={() => onModeChange("merge")}
-                className={`min-h-9 border-l border-line px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/70 disabled:cursor-not-allowed disabled:opacity-50 ${
+                className={`min-h-9 border-l border-(--line,#3c3c3c) px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--accent,#9b5de5)/70 disabled:cursor-not-allowed disabled:opacity-50 ${
                   mode === "merge"
-                    ? "bg-accent/20 text-accent-soft"
-                    : "text-ink-3 hover:bg-white/[0.04] hover:text-ink"
+                    ? "bg-(--accent,#9b5de5)/20 text-(--accent-soft,#d0b2ff)"
+                    : "text-(--ink-3,#a0a0a0) hover:bg-white/[0.04] hover:text-(--ink,#e0e0e0)"
                 }`}
               >
                 {t("textReplacement.importDialogMerge", "Merge")}
@@ -212,7 +212,7 @@ export const TextReplacementImportDialog = ({
             </div>
           </div>
 
-          <p className="text-sm leading-relaxed text-ink-3">
+          <p className="text-sm leading-relaxed text-(--ink-3,#a0a0a0)">
             {mode === "replace"
               ? t(
                   "textReplacement.importDialogReplaceDescription",
@@ -255,7 +255,7 @@ export const TextReplacementImportDialog = ({
             size="sm"
             onClick={closeDialog}
             disabled={isApplying}
-            className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+            className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--accent,#9b5de5)/60"
           >
             {t("textReplacement.importDialogCancel", "Cancel")}
           </Button>
@@ -265,7 +265,7 @@ export const TextReplacementImportDialog = ({
             size="sm"
             onClick={onConfirm}
             disabled={isApplying}
-            className="inline-flex min-w-0 items-center justify-center gap-1.5 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+            className="inline-flex min-w-0 items-center justify-center gap-1.5 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--accent,#9b5de5)/60"
           >
             {isApplying ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />

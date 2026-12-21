@@ -51,7 +51,7 @@ export const AutomaticMicrophoneMask: React.FC<
             "Automatic Microphone Selection",
           )}
         </h3>
-        <p className="mt-1 text-sm leading-relaxed text-ink-3">
+        <p className="mt-1 text-sm leading-relaxed text-(--ink-3,#b8b8b8)">
           {autoSelectDescription}
         </p>
       </div>

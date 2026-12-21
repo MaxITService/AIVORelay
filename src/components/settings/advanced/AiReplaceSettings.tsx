@@ -67,7 +67,7 @@ export const AiReplaceSettings: React.FC<AiReplaceSettingsProps> = ({
             <p className="font-semibold text-red-300 mb-1">{uiText("uiText.Configuration_Required_7d2543b")}</p>
             <p className="text-xs">
               {uiText("uiText.This_feature_requires_an_active_b7ff593")} <strong>LLM API</strong> {uiText("uiText.connection_to_process_instructions_Local_b7446fa")}<br/><br/>
-              {uiText("uiText.Please_configure_an_API_Key_05831a8")} <span className="font-bold text-accent">{uiText("uiText.LLM_API_Relay_824d412")}</span> {uiText("uiText.settings_4fd2f8c")}
+              {uiText("uiText.Please_configure_an_API_Key_05831a8")} <span className="font-bold multi:text-(--accent)">{uiText("uiText.LLM_API_Relay_824d412")}</span> {uiText("uiText.settings_4fd2f8c")}
             </p>
           </div>
 
@@ -120,7 +120,7 @@ export const AiReplaceSettings: React.FC<AiReplaceSettingsProps> = ({
               <div className="text-sm font-medium text-text">
                 {t("settings.advanced.aiReplace.quickTapThreshold.title")}
               </div>
-              <div className="text-xs text-ink-4">
+              <div className="text-xs text-text-muted multi:text-(--ink-4)">
                 {t("settings.advanced.aiReplace.quickTapThreshold.description")}
               </div>
             </div>

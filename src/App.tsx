@@ -10,6 +10,7 @@ import Footer from "./components/footer";
 import Onboarding from "./components/onboarding";
 import { clearOnboardingProgress, readOnboardingProgress } from "./components/onboarding/onboardingProgress";
 import { Sidebar, SidebarSection, SECTIONS_CONFIG } from "./components/Sidebar";
+import { QuickHelp } from "./components/settings";
 import { SectionStage } from "./components/stage/SectionStage";
 import { StageTitleContext } from "./components/stage/StageTitleContext";
 import { SECTION_STAGE } from "./components/stage/sectionFamily";
@@ -24,6 +25,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { type } from "@tauri-apps/plugin-os";
 import { useNavigationStore } from "./stores/navigationStore";
+import { useIsMulticolor } from "./lib/uiTheme";
 import { OPEN_FIRST_START_WIZARD_EVENT } from "./constants/appEvents";
 import type { ModelStateEvent } from "./lib/types/events";
 import type { WindowsMicrophonePermissionStatus } from "./lib/types/windowsPermissions";
@@ -89,6 +91,7 @@ const renderSettingsContent = (section: SidebarSection) => {
 };
 
 function App() {
+  const isMulticolor = useIsMulticolor();
   useEffect(() => {
     const unlisten = listenForVoiceCommandResults();
     return () => { void unlisten.then((stop) => stop()).catch(console.error); };
@@ -853,7 +856,7 @@ function App() {
   }
 
   return (
-    <div className="h-screen flex flex-col overflow-hidden bg-well">
+    <div className="h-screen flex flex-col overflow-hidden bg-(--well,#121212)">
       {/* Main content area that takes remaining space */}
       <div className="min-h-0 flex-1 flex overflow-hidden">
         <Sidebar
@@ -862,7 +865,7 @@ function App() {
           onSearchHelp={openHelpSearch}
         />
         {/* Scrollable content area */}
-        <div className="scroll-fade min-h-0 flex-1 flex flex-col overflow-hidden bg-ground">
+        <div className="scroll-fade min-h-0 flex-1 flex flex-col overflow-hidden bg-gradient-to-br from-[#121212] via-[#161616] to-[#0f0f0f] multi:bg-(--ground) multi:bg-none">
           <div
             ref={settingsScrollRef}
             className="scroll-fade__viewport min-h-0 flex-1 overflow-y-auto"
@@ -875,11 +878,16 @@ function App() {
             onTouchStart={cancelPendingScrollRestore}
             onKeyDown={cancelPendingScrollRestore}
           >
-            <SectionStage section={currentSection} />
+            {isMulticolor && <SectionStage section={currentSection} />}
             <div className="flex flex-col items-center p-6 gap-5 max-w-3xl mx-auto min-h-full">
               <AccessibilityPermissions />
+              {!isMulticolor && <QuickHelp activeSection={currentSection} />}
               <StageTitleContext.Provider
-                value={t(SECTIONS_CONFIG[currentSection].labelKey)}
+                value={
+                  isMulticolor
+                    ? t(SECTIONS_CONFIG[currentSection].labelKey)
+                    : null
+                }
               >
                 {renderSettingsContent(currentSection)}
               </StageTitleContext.Provider>

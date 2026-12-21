@@ -50,7 +50,7 @@ export const SortControl: React.FC<SortControlProps> = ({
         {variant !== "subtle" && (
           <ArrowUpDown
             className={`pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 ${
-              direction === "off" ? "text-ink-4" : "text-accent-soft"
+              direction === "off" ? "text-(--ink-4,#606060)" : "text-(--accent-soft,#c69cff)"
             }`}
             aria-hidden="true"
           />
@@ -65,11 +65,11 @@ export const SortControl: React.FC<SortControlProps> = ({
           aria-label={ariaLabel}
           className={`min-h-7 w-full appearance-none rounded-md border py-1 text-xs outline-none transition-colors [color-scheme:dark] ${
             variant === "subtle"
-              ? "cursor-pointer border-transparent bg-transparent pl-2 pr-6 font-normal text-ink-3 hover:border-line hover:bg-raised hover:text-ink-2 focus-visible:border-line-strong focus-visible:bg-raised"
-              : `bg-panel pl-7 pr-7 focus:border-accent ${
+              ? "cursor-pointer border-transparent bg-transparent pl-2 pr-6 font-normal text-(--ink-3,#999999) hover:border-(--line,#3c3c3c) hover:bg-(--raised,#282828) hover:text-(--ink-2,#c0c0c0) focus-visible:border-(--line-strong,#606060) focus-visible:bg-(--raised,#282828)"
+              : `bg-(--panel,#181818) pl-7 pr-7 focus:border-(--accent,#9b5de5) ${
                   direction === "off"
-                    ? "border-line text-ink-4 hover:border-line-strong"
-                    : "border-accent text-accent-soft"
+                    ? "border-(--line,#3c3c3c) text-(--ink-4,#8a8a8a) hover:border-(--line-strong,#505050)"
+                    : "border-(--accent,#9b5de5) text-(--accent-soft,#c69cff)"
                 }`
           }`}
         >
@@ -84,7 +84,7 @@ export const SortControl: React.FC<SortControlProps> = ({
           </option>
         </select>
         <ChevronDown
-          className={`pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-ink-4 ${
+          className={`pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-(--ink-4,#707070) ${
             variant === "subtle" ? "h-3 w-3" : "h-3.5 w-3.5"
           }`}
           aria-hidden="true"
