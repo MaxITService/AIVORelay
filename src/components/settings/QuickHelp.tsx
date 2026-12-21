@@ -96,7 +96,7 @@ export const QuickHelp: React.FC<QuickHelpProps> = ({ activeSection }) => {
   if (!help) return null;
 
   return (
-    <div className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-[#333333] bg-[#1a1a1a]/80 px-3 py-2">
+    <div className="relay-help flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-[#333333] bg-[#1a1a1a]/80 px-3 py-2">
       <p className="min-w-0 flex-1 text-xs leading-relaxed text-[#b8b8b8]">
         {t(help.copyKey)}
       </p>

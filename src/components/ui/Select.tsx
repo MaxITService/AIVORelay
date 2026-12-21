@@ -43,15 +43,15 @@ type NonCreatableProps = {
 
 export type SelectProps = BaseProps & (CreatableProps | NonCreatableProps);
 
-// Adobe-style dark theme colors
-const darkBg = "rgba(30, 30, 30, 0.9)";
-const darkBgHover = "rgba(37, 37, 37, 0.95)";
-const darkBgFocus = "rgba(43, 43, 43, 0.98)";
-const borderColor = "#3c3c3c";
-const borderHover = "#4a4a4a";
-const accentPrimary = "#ff4d8d";
-const textPrimary = "#e8e8e8";
-const textMuted = "#6b6b6b";
+// The menu can be mounted outside the workspace in a portal.
+const fieldBg = "var(--color-background-secondary)";
+const fieldHover = "var(--color-background-tertiary)";
+const fieldFocus = "var(--color-background-elevated)";
+const borderColor = "var(--color-border)";
+const borderHover = "var(--color-border-accent)";
+const accentPrimary = "var(--color-accent-primary)";
+const textPrimary = "var(--color-text)";
+const textMuted = "var(--color-text-secondary)";
 
 const selectStyles: StylesConfig<
   SelectOption,
@@ -66,13 +66,13 @@ const selectStyles: StylesConfig<
     boxShadow: state.isFocused
       ? `0 0 0 2px rgba(255, 77, 141, 0.2)`
       : "0 2px 8px rgba(0, 0, 0, 0.2)",
-    backgroundColor: state.isFocused ? darkBgFocus : darkBg,
+    backgroundColor: state.isFocused ? fieldFocus : fieldBg,
     fontSize: "0.875rem",
     color: textPrimary,
     transition: "all 200ms ease",
     ":hover": {
       borderColor: borderHover,
-      backgroundColor: darkBgHover,
+      backgroundColor: fieldHover,
     },
   }),
   valueContainer: (base) => ({
@@ -101,7 +101,7 @@ const selectStyles: StylesConfig<
     ...base,
     color: textMuted,
     ":hover": {
-      color: "#ff6b9d",
+      color: accentPrimary,
     },
   }),
   // Enter animation only: react-select unmounts the menu immediately on close.
@@ -112,7 +112,7 @@ const selectStyles: StylesConfig<
     animation:
       "app-popover-in var(--motion-popover-enter-duration) var(--motion-ease-out)",
     zIndex: 9999,
-    backgroundColor: "rgba(37, 37, 37, 0.98)",
+    backgroundColor: fieldBg,
     backdropFilter: "blur(12px) saturate(150%)",
     color: textPrimary,
     border: `1px solid ${borderColor}`,
@@ -129,22 +129,23 @@ const selectStyles: StylesConfig<
     ...base,
     borderRadius: 4,
     backgroundColor: state.isSelected
-      ? "rgba(255, 77, 141, 0.2)"
+      ? "color-mix(in srgb, currentColor 8%, transparent)"
       : state.isFocused
-        ? "rgba(255, 255, 255, 0.05)"
+        ? fieldHover
         : "transparent",
     color: state.isSelected ? accentPrimary : textPrimary,
     cursor: state.isDisabled ? "not-allowed" : "pointer",
-    opacity: state.isDisabled ? 0.4 : 1,
+    opacity: state.isDisabled ? 0.75 : 1,
     transition: "all 150ms ease",
   }),
   groupHeading: (base) => ({
     ...base,
-    color: "#a7a7a7",
+    color: textMuted,
     fontSize: "0.7rem",
     letterSpacing: "0.06em",
     marginBlock: 4,
   }),
+  noOptionsMessage: (base) => ({ ...base, color: textMuted }),
   placeholder: (base) => ({
     ...base,
     color: textMuted,

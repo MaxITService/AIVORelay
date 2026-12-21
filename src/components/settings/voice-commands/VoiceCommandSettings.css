@@ -5,12 +5,12 @@
   margin-bottom: 20px;
 }
 .setting-section-header h3 {
-  color: #f5f5f5;
+  color: var(--color-text, #f5f5f5);
   font-size: 16px;
   margin-bottom: 6px;
 }
 .setting-description {
-  color: #888;
+  color: var(--color-text-secondary, #888);
   font-size: 13px;
   line-height: 1.4;
 }
@@ -37,11 +37,11 @@
   gap: 4px;
 }
 .setting-label > span:first-child {
-  color: #e0e0e0;
+  color: var(--color-text, #e0e0e0);
   font-size: 14px;
 }
 .setting-sublabel {
-  color: #666;
+  color: var(--color-text-secondary, #666);
   font-size: 12px;
 }
 .threshold-slider {
@@ -79,18 +79,18 @@
   gap: 4px;
 }
 .llm-api-title {
-  color: #e0e0e0;
+  color: var(--color-text, #e0e0e0);
   font-size: 13px;
   font-weight: 600;
 }
 .llm-api-sublabel {
-  color: #666;
+  color: var(--color-text-secondary, #666);
   font-size: 12px;
 }
 .llm-api-toggle-icon {
   width: 22px;
   text-align: center;
-  color: #888;
+  color: var(--color-text-secondary, #888);
   font-size: 16px;
 }
 .llm-api-content {
@@ -133,17 +133,17 @@
 .llm-api-note-ready {
   background: rgba(16, 185, 129, 0.1);
   border: 1px solid rgba(16, 185, 129, 0.3);
-  color: #6ee7b7;
+  color: var(--light-success, #6ee7b7);
 }
 .llm-api-note-not-set {
   background: rgba(245, 158, 11, 0.1);
   border: 1px solid rgba(245, 158, 11, 0.3);
-  color: #fcd34d;
+  color: var(--light-warning, #fcd34d);
 }
 .llm-api-apple-note {
   background: rgba(255,255,255,0.04);
   border: 1px solid rgba(255,255,255,0.12);
-  color: #bbb;
+  color: var(--color-text, #bbb);
   font-size: 12px;
   padding: 10px 12px;
   border-radius: 8px;
@@ -151,11 +151,11 @@
 .llm-api-apple-title {
   font-weight: 600;
   margin-bottom: 6px;
-  color: #ddd;
+  color: var(--color-text, #ddd);
 }
 .llm-api-apple-requirements {
   margin-top: 6px;
-  color: #888;
+  color: var(--color-text-secondary, #888);
 }
 .llm-api-model-row {
   display: flex;
@@ -184,24 +184,24 @@
   padding-bottom: 8px;
 }
 .section-divider span {
-  color: #8a2be2;
+  color: var(--light-action, #8a2be2);
   font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
 .execution-defaults-description {
-  color: #888;
+  color: var(--color-text-secondary, #888);
   font-size: 12px;
   margin-bottom: 12px;
   line-height: 1.4;
 }
 .execution-policy-select {
-  background: rgba(0,0,0,0.3);
+  background: var(--light-surface-inset, rgba(0,0,0,0.3));
   border: 1px solid rgba(255,255,255,0.1);
   border-radius: 8px;
   padding: 8px 12px;
-  color: #e0e0e0;
+  color: var(--color-text, #e0e0e0);
   font-size: 13px;
   min-width: 200px;
   cursor: pointer;
@@ -217,11 +217,11 @@
 }
 .timeout-input {
   width: 80px;
-  background: rgba(0,0,0,0.3);
+  background: var(--light-surface-inset, rgba(0,0,0,0.3));
   border: 1px solid rgba(255,255,255,0.1);
   border-radius: 8px;
   padding: 8px 12px;
-  color: #e0e0e0;
+  color: var(--color-text, #e0e0e0);
   font-size: 13px;
   text-align: center;
 }
@@ -230,7 +230,7 @@
   border-color: rgba(138, 43, 226, 0.5);
 }
 .timeout-label {
-  color: #888;
+  color: var(--color-text-secondary, #888);
   font-size: 13px;
 }
 
@@ -263,18 +263,18 @@
   gap: 4px;
 }
 .fuzzy-matching-title {
-  color: #e0e0e0;
+  color: var(--color-text, #e0e0e0);
   font-size: 13px;
   font-weight: 600;
 }
 .fuzzy-matching-sublabel {
-  color: #666;
+  color: var(--color-text-secondary, #666);
   font-size: 12px;
 }
 .fuzzy-matching-toggle-icon {
   width: 22px;
   text-align: center;
-  color: #888;
+  color: var(--color-text-secondary, #888);
   font-size: 16px;
 }
 .fuzzy-matching-content {
@@ -298,7 +298,7 @@
 .execution-toggle {
   background: transparent;
   border: none;
-  color: #888;
+  color: var(--color-text-secondary, #888);
   font-size: 13px;
   cursor: pointer;
   padding: 4px 0;
@@ -307,7 +307,7 @@
   gap: 6px;
 }
 .execution-toggle:hover {
-  color: #aaa;
+  color: var(--color-text-secondary, #aaa);
 }
 .execution-options-content {
   margin-top: 12px;
@@ -322,7 +322,7 @@
   justify-content: space-between;
   align-items: center;
   font-size: 12px;
-  color: #aaa;
+  color: var(--color-text-secondary, #aaa);
 }
 .execution-option-row.column {
   flex-direction: column;
@@ -330,11 +330,11 @@
   gap: 6px;
 }
 .execution-policy-select-small {
-  background: rgba(0,0,0,0.3);
+  background: var(--light-surface-inset, rgba(0,0,0,0.3));
   border: 1px solid rgba(255,255,255,0.1);
   border-radius: 6px;
   padding: 5px 8px;
-  color: #e0e0e0;
+  color: var(--color-text, #e0e0e0);
   font-size: 11px;
   min-width: 160px;
   cursor: pointer;
@@ -345,11 +345,11 @@
 }
 .working-directory-input {
   width: 100%;
-  background: rgba(0,0,0,0.3);
+  background: var(--light-surface-inset, rgba(0,0,0,0.3));
   border: 1px solid rgba(255,255,255,0.1);
   border-radius: 6px;
   padding: 6px 8px;
-  color: #e0e0e0;
+  color: var(--color-text, #e0e0e0);
   font-size: 12px;
 }
 .working-directory-input:focus {
@@ -357,7 +357,7 @@
   border-color: rgba(138, 43, 226, 0.5);
 }
 .working-directory-input::placeholder {
-  color: #666;
+  color: var(--color-text-secondary, #666);
   font-style: italic;
 }
 
@@ -374,7 +374,7 @@
   margin-bottom: 12px;
 }
 .log-header h4 {
-  color: #ccc;
+  color: var(--color-text, #ccc);
   font-size: 14px;
   font-weight: 500;
 }
@@ -387,14 +387,14 @@
   border: 1px solid rgba(255,255,255,0.1);
   border-radius: 6px;
   padding: 6px 12px;
-  color: #999;
+  color: var(--color-text-secondary, #999);
   font-size: 12px;
   cursor: pointer;
   transition: all 0.2s;
 }
 .btn-log-action:hover:not(:disabled) {
   background: rgba(255,255,255,0.1);
-  color: #fff;
+  color: var(--color-text, #fff);
 }
 .btn-log-action:disabled {
   opacity: 0.4;
@@ -403,13 +403,13 @@
 .execution-log-container {
   max-height: 300px;
   overflow-y: auto;
-  background: rgba(0,0,0,0.2);
+  background: var(--light-surface-inset, rgba(0,0,0,0.2));
   border: 1px solid rgba(255,255,255,0.08);
   border-radius: 8px;
   padding: 8px;
 }
 .log-empty {
-  color: #666;
+  color: var(--color-text-secondary, #666);
   font-size: 13px;
   text-align: center;
   padding: 24px;
@@ -432,7 +432,7 @@
   margin-bottom: 6px;
 }
 .log-time {
-  color: #888;
+  color: var(--color-text-secondary, #888);
   font-size: 11px;
   font-family: monospace;
 }
@@ -444,15 +444,15 @@
 }
 .log-status.success {
   background: rgba(76, 175, 80, 0.2);
-  color: #4caf50;
+  color: var(--light-success, #4caf50);
 }
 .log-status.error {
   background: rgba(244, 67, 54, 0.2);
-  color: #f44336;
+  color: var(--light-action, #f44336);
 }
 .log-status.opened {
   background: rgba(33, 150, 243, 0.2);
-  color: #2196f3;
+  color: var(--light-info, #2196f3);
 }
 .log-entry-actions {
   display: flex;
@@ -475,13 +475,13 @@
   opacity: 0.7;
 }
 .log-command {
-  color: #4fc3f7;
+  color: var(--light-info, #4fc3f7);
   font-family: 'Consolas', monospace;
   font-size: 12px;
   word-break: break-all;
 }
 .log-spoken {
-  color: #888;
+  color: var(--color-text-secondary, #888);
   font-size: 11px;
   font-style: italic;
   margin-top: 4px;
@@ -489,9 +489,9 @@
 .log-output {
   margin-top: 6px;
   padding: 8px;
-  background: rgba(0,0,0,0.3);
+  background: var(--light-surface-inset, rgba(0,0,0,0.3));
   border-radius: 4px;
-  color: #ccc;
+  color: var(--color-text, #ccc);
   font-family: 'Consolas', monospace;
   font-size: 11px;
   white-space: pre-wrap;
@@ -510,12 +510,12 @@
   margin-bottom: 16px;
 }
 .list-header h4 {
-  color: #ccc;
+  color: var(--color-text, #ccc);
   font-size: 14px;
   font-weight: 500;
 }
 .btn-add {
-  background: #9b5de5;
+  background: var(--light-action, #9b5de5);
   color: white;
   border: none;
   padding: 8px 16px;
@@ -535,11 +535,11 @@
   text-align: center;
 }
 .empty-state p {
-  color: #888;
+  color: var(--color-text-secondary, #888);
   font-size: 14px;
 }
 .empty-state .hint {
-  color: #666;
+  color: var(--color-text-secondary, #666);
   font-size: 12px;
   margin-top: 8px;
 }
@@ -564,7 +564,7 @@
   margin-bottom: 8px;
 }
 .voice-command-name {
-  color: #f5f5f5;
+  color: var(--color-text, #f5f5f5);
   font-weight: 600;
   font-size: 14px;
 }
@@ -574,16 +574,16 @@
   gap: 8px;
 }
 .voice-command-phrase {
-  color: #888;
+  color: var(--color-text-secondary, #888);
   font-size: 13px;
   font-style: italic;
   margin-bottom: 6px;
 }
 .voice-command-script {
-  color: #4fc3f7;
+  color: var(--light-info, #4fc3f7);
   font-family: 'Consolas', monospace;
   font-size: 12px;
-  background: rgba(0,0,0,0.2);
+  background: var(--light-surface-inset, rgba(0,0,0,0.2));
   padding: 6px 10px;
   border-radius: 6px;
   overflow-x: auto;
@@ -593,22 +593,22 @@
 }
 .voice-command-field label {
   display: block;
-  color: #aaa;
+  color: var(--color-text-secondary, #aaa);
   font-size: 12px;
   margin-bottom: 6px;
 }
 .voice-command-field input[type="text"] {
   width: 100%;
-  background: rgba(0,0,0,0.3);
+  background: var(--light-surface-inset, rgba(0,0,0,0.3));
   border: 1px solid rgba(255,255,255,0.1);
   border-radius: 8px;
   padding: 10px 12px;
-  color: #f5f5f5;
+  color: var(--color-text, #f5f5f5);
   font-size: 13px;
 }
 .voice-command-field input.mono {
   font-family: 'Consolas', monospace;
-  color: #4fc3f7;
+  color: var(--light-info, #4fc3f7);
 }
 .voice-command-field input[type="range"] {
   width: 100%;
@@ -628,10 +628,10 @@
 }
 .btn-cancel {
   background: rgba(255,255,255,0.08);
-  color: #999;
+  color: var(--color-text-secondary, #999);
 }
 .btn-save {
-  background: #4caf50;
+  background: var(--light-success, #4caf50);
   color: white;
 }
 .btn-edit, .btn-delete {
@@ -698,12 +698,12 @@
 .system-prompt-textarea {
   width: 100%;
   min-height: 160px;
-  background: rgba(0,0,0,0.3);
+  background: var(--light-surface-inset, rgba(0,0,0,0.3));
   border: 1px solid rgba(255,255,255,0.1);
   border-radius: 8px;
   padding: 12px;
   padding-right: 40px;
-  color: #e0e0e0;
+  color: var(--color-text, #e0e0e0);
   font-size: 12px;
   font-family: 'Consolas', 'Monaco', monospace;
   line-height: 1.5;
@@ -721,14 +721,14 @@
   border: none;
   border-radius: 6px;
   padding: 6px 10px;
-  color: #888;
+  color: var(--color-text-secondary, #888);
   font-size: 16px;
   cursor: pointer;
   transition: all 0.2s;
 }
 .btn-reset-prompt:hover {
   background: rgba(138, 43, 226, 0.3);
-  color: #fff;
+  color: var(--color-text, #fff);
 }
 
 /* Mock Testing */
@@ -738,7 +738,7 @@
   padding-top: 24px;
 }
 .mock-description {
-  color: #888;
+  color: var(--color-text-secondary, #888);
   font-size: 13px;
   margin-bottom: 16px;
   line-height: 1.4;
@@ -749,11 +749,11 @@
 }
 .mock-input {
   flex: 1;
-  background: rgba(0,0,0,0.3);
+  background: var(--light-surface-inset, rgba(0,0,0,0.3));
   border: 1px solid rgba(255,255,255,0.1);
   border-radius: 8px;
   padding: 10px 14px;
-  color: #f5f5f5;
+  color: var(--color-text, #f5f5f5);
   font-size: 14px;
 }
 .mock-input:focus {
@@ -761,11 +761,11 @@
   border-color: rgba(138, 43, 226, 0.5);
 }
 .mock-input::placeholder {
-  color: #666;
+  color: var(--color-text-secondary, #666);
   font-style: italic;
 }
 .btn-mock-test {
-  background: #9b5de5;
+  background: var(--light-action, #9b5de5);
   color: white;
   border: none;
   padding: 10px 20px;
@@ -793,16 +793,16 @@
 .mock-status.success {
   background: rgba(76, 175, 80, 0.15);
   border: 1px solid rgba(76, 175, 80, 0.3);
-  color: #4caf50;
+  color: var(--light-success, #4caf50);
 }
 .mock-status.error {
   background: rgba(244, 67, 54, 0.15);
   border: 1px solid rgba(244, 67, 54, 0.3);
-  color: #f44336;
+  color: var(--light-action, #f44336);
 }
 .mock-status.loading {
   background: rgba(33, 150, 243, 0.15);
   border: 1px solid rgba(33, 150, 243, 0.3);
-  color: #2196f3;
+  color: var(--light-info, #2196f3);
 }
       

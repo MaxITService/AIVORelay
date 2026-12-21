@@ -1,0 +1,176 @@
+.relay-sidebar.adobe-sidebar {
+  --selection: linear-gradient(110deg, #ff902333, #ffffff0e 84%);
+  flex: none;
+  width: 16rem;
+  padding: 0 0.85rem 0.7rem;
+  background: #101011;
+  border-inline-end: 1px solid #ffffff21;
+  box-shadow: inset 0 1px #ffffff0a;
+  backdrop-filter: blur(28px) saturate(135%);
+  z-index: 3;
+}
+
+.relay-brand {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 0.78rem;
+  padding: 1.4rem 0.55rem 1.3rem;
+  color: #fafafa;
+  font-size: 1.45rem;
+  font-weight: 680;
+  letter-spacing: -0.05em;
+  user-select: none;
+}
+
+.relay-mark {
+  width: 2.65rem;
+  height: 2.65rem;
+  padding: 0.24rem;
+  border-radius: 29%;
+  background:
+    radial-gradient(ellipse 90% 60% at 20% 5%, #ffdb9c99, transparent),
+    linear-gradient(145deg, #ffac42, #ff7f1e 52%, #ed5315);
+  box-shadow:
+    inset 0 1px 2px #ffffffcf,
+    inset 0 -2px 3px #7731008f,
+    0 5px 16px #ff7f1e45;
+}
+
+.relay-mark path {
+  filter: drop-shadow(0 1px 1px #77310070);
+}
+
+.relay-search {
+  flex: none;
+  margin-bottom: 1rem;
+}
+
+.relay-search > div {
+  margin-bottom: 0;
+}
+
+.relay-search div:has(> #global-settings-search) {
+  border-radius: 999px;
+  background: #1d1d1f99;
+  border: 1px solid #ffffff26;
+  box-shadow: inset 0 2px 4px #00000042, 0 1px #ffffff0b;
+  min-height: 2.55rem;
+}
+
+.relay-search div:has(> #global-settings-search):focus-within {
+  border-color: #ff9c36;
+  box-shadow: 0 0 0 3px #ff9c3638;
+}
+
+.relay-search :is(svg, kbd),
+.relay-search input::placeholder {
+  color: #aaa9ad;
+  border-color: #ffffff38;
+}
+
+.relay-search #global-settings-search-results {
+  max-height: min(27rem, 55vh);
+  background: #1d1d1f;
+  border-radius: 1rem;
+  border-color: #ffffff38;
+}
+
+.relay-search [aria-selected="true"],
+.relay-search mark {
+  background: #ff9c3640;
+}
+
+.relay-sections {
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  scroll-padding: 0.5rem;
+}
+
+.relay-sidebar .adobe-sidebar-item {
+  padding: 0.55rem 0.8rem;
+  min-height: 2.6rem;
+  border-radius: 0.85rem;
+  color: #cdccca;
+  font-size: 0.94rem;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  transition: background-color 140ms, color 140ms;
+}
+
+.relay-sidebar .sidebar-item-icon {
+  color: #aaa9ad;
+}
+
+.relay-sidebar .adobe-sidebar-item:is(.active, :hover, :focus-visible),
+.relay-sidebar .adobe-sidebar-item:is(.active, :hover, :focus-visible) .sidebar-item-icon {
+  color: #ffac54;
+}
+
+.relay-sidebar .adobe-sidebar-item:focus-visible {
+  outline: 2px solid #ff9c36;
+  outline-offset: -2px;
+}
+
+.relay-sidebar .sidebar-indicator,
+.relay-sidebar.adobe-sidebar [data-reorder-drag] .adobe-sidebar-item.active:not([data-drag-state="lifted"]) {
+  border-radius: 0.85rem;
+  background: var(--selection);
+  box-shadow: inset 0 1px #ffffff14, inset 0 0 0 1px #ffffff28;
+}
+
+.relay-sidebar .sidebar-indicator__bar {
+  left: 2px;
+  width: 2px;
+  background: #ff9c36;
+  border-radius: 4px;
+  box-shadow: 0 0 9px #ff9c36;
+}
+
+.relay-sidebar.adobe-sidebar [data-reorder-drag] .adobe-sidebar-item[data-drag-state="lifted"] {
+  background: #1d1d1f;
+  box-shadow: 0 8px 18px #00000080, inset 0 0 0 1px #ff9c368f;
+}
+
+.relay-sidebar .adobe-sidebar-item::before {
+  content: none;
+}
+
+@container shell (max-width: 840px) {
+  .relay-sidebar.adobe-sidebar {
+    width: 4.85rem;
+    padding-inline: 0.6rem;
+  }
+
+  .relay-brand,
+  .relay-sidebar .adobe-sidebar-item {
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  .relay-sidebar .relay-brand span,
+  .relay-sidebar .relay-section-name,
+  .relay-search:not(:focus-within) :is(kbd, button) {
+    display: none;
+  }
+
+  .relay-search:focus-within {
+    width: min(24rem, 90cqw);
+  }
+
+  .relay-search:focus-within div:has(> #global-settings-search) {
+    background: #1d1d1f;
+  }
+
+  .relay-search:not(:focus-within) div:has(> #global-settings-search) {
+    justify-content: center;
+  }
+
+  .relay-search:not(:focus-within) input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+}

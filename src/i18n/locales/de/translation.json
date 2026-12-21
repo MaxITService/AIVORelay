@@ -1,4 +1,20 @@
 {
+  "appearance": {
+    "title": "Erscheinungsbild",
+    "description": "Bei „System“ übernimmt AivoRelay den hellen oder dunklen Modus deines Betriebssystems.",
+    "light": "Hell",
+    "dark": "Dunkel",
+    "system": "System"
+  },
+  "workspace": {
+    "cycle": "Profil wechseln",
+    "back": "Zurück",
+    "forward": "Vorwärts",
+    "out": "Verkleinern (Strg −)",
+    "in": "Vergrößern (Strg +)",
+    "reset": "Zoom zurücksetzen (Strg 0)",
+    "active": "Aktives Profil"
+  },
   "notices": {
     "duplicateShortcutRemoved": "Eine doppelte Belegung wurde entfernt. Das Tastenkürzel löst weiterhin die andere Aktion aus. Du kannst in den Einstellungen ein neues Kürzel zuweisen.",
     "active": "Hinweise: {{count}}",

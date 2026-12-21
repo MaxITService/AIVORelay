@@ -1,5 +1,7 @@
 import { navigateToSettingsAnchor } from "@/lib/anchorNavigation";
 import { shortcutMessage } from "@/lib/utils/shortcutEngineErrorToast";
+import { Spectrum } from "../Spectrum";
+import { AudioLines, Repeat2, PanelsTopLeft, CircleHelp } from "lucide-react";
 import { useProviderModels } from "@/lib/subscriptionCli";
 import React, { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -1054,108 +1056,48 @@ export const TranscriptionProfiles: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <SettingsGroup title={t("settings.transcriptionProfiles.title")}>
-      {/* Help text */}
-      <SettingContainer
-        title=""
-        description=""
-        descriptionMode="inline"
-        layout="stacked"
-        grouped={true}
-      >
-        <div className="p-3 bg-purple-500/10 border border-purple-500/30 rounded-lg">
-          <p className="text-sm text-text/80">
-            {t("settings.transcriptionProfiles.help")}
-          </p>
-        </div>
-      </SettingContainer>
-
-      {/* Transcribe with Active Profile - MAIN SHORTCUT */}
-      <SettingContainer
-        title=""
-        description=""
-        descriptionMode="inline"
-        layout="stacked"
-        grouped={true}
-      >
-        <div className="p-3 bg-gradient-to-r from-purple-500/15 to-pink-500/10 border border-purple-500/40 rounded-lg">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex flex-col gap-1 min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm font-semibold text-text">
-                  {t("settings.transcriptionProfiles.transcribeActiveProfile")}
-                </span>
-                <Badge
-                  variant="secondary"
-                  className="bg-purple-500/20 text-purple-400 border-purple-500/30 text-[10px] px-1.5 py-0"
-                >
-                  {activeProfileId === "default"
-                    ? t("settings.transcriptionProfiles.defaultProfile")
-                    : profiles.find((p) => p.id === activeProfileId)?.name ||
-                      activeProfileId}
-                </Badge>
-              </div>
-              <span className="text-xs text-mid-gray">
-                {t(
-                  "settings.transcriptionProfiles.transcribeActiveProfileDescription",
-                )}
-              </span>
-            </div>
-            <div className="shrink-0">
-              <HandyShortcut shortcutId="transcribe" />
-            </div>
+      <div className="profile-dashboard">
+        <section className="voice-hero">
+          <Spectrum />
+          <div className="voice-caption">
+            <AudioLines size={17} aria-hidden="true" />
+            {t("workspace.active", "Active profile")}
           </div>
-        </div>
-      </SettingContainer>
-
-      {/* General Settings: Cycle Shortcut & Overlay */}
-      <SettingContainer
-        title="General Settings"
-        description=""
-        descriptionMode="inline"
-        layout="stacked"
-        grouped={true}
-      >
-        <div className="space-y-3">
-          {/* Cycle Shortcut */}
-          <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-            <div className="flex flex-col min-w-0">
-              <span className="text-sm font-medium">
-                {t("settings.transcriptionProfiles.includeInCycleDescription")}
-              </span>
-              <span className="text-xs text-mid-gray leading-snug">
-                {t(
-                  "settings.transcriptionProfiles.cycleActiveProfilesShort",
-                  "Global shortcut to cycle through active profiles",
-                )}
-              </span>
-            </div>
-            <div className="shrink-0">
-              <HandyShortcut shortcutId="cycle_profile" />
-            </div>
+          <h2>{activeProfileId === "default"
+            ? t("settings.transcriptionProfiles.defaultProfile")
+            : profiles.find((p) => p.id === activeProfileId)?.name || activeProfileId}</h2>
+          <HandyShortcut grouped shortcutId="transcribe" descriptionMode="tooltip"
+            title={t("settings.transcriptionProfiles.transcribeActiveProfile")}
+            description={t("settings.transcriptionProfiles.transcribeActiveProfileDescription")} />
+        </section>
+        <div className="profile-controls">
+          <div className="profile-line glass-panel-subtle">
+            <Repeat2 aria-hidden="true" />
+            <HandyShortcut grouped shortcutId="cycle_profile" descriptionMode="inline"
+              title={t("workspace.cycle", "Cycle profiles")}
+              description={t("settings.transcriptionProfiles.cycleActiveProfilesShort", "Global shortcut to cycle through active profiles")} />
           </div>
-
-          {/* Overlay Toggle */}
-          <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-            <div className="flex flex-col min-w-0">
-              <span id="settings-profile-switch-overlay" tabIndex={-1} className="text-sm font-medium">
+          <div className="profile-line glass-panel-subtle">
+            <PanelsTopLeft aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <h3 id="settings-profile-switch-overlay" tabIndex={-1} className="text-sm font-medium">
                 {t("settings.transcriptionProfiles.showOverlayOnSwitch")}
-              </span>
-              <span className="text-xs text-mid-gray leading-snug">
-                {t(
-                  "settings.transcriptionProfiles.showOverlayOnSwitchDescription",
-                )}
-              </span>
+              </h3>
+              <p className="text-sm text-mid-gray">
+                {t("settings.transcriptionProfiles.showOverlayOnSwitchDescription")}
+              </p>
             </div>
-            <div className="shrink-0">
-              <ToggleSwitch
-                checked={overlayEnabled}
-                onChange={handleOverlayChange}
-              />
-            </div>
+            <ToggleSwitch checked={overlayEnabled} onChange={handleOverlayChange}
+              ariaLabel={t("settings.transcriptionProfiles.showOverlayOnSwitch")} />
           </div>
         </div>
-      </SettingContainer>
+      </div>
+
+      <SettingsGroup title={t("settings.transcriptionProfiles.title")}>
+        <details className="profile-guide">
+          <summary><CircleHelp size={15} />{t("settings.transcriptionProfiles.title")} · {t("quickHelp.learnMore")}</summary>
+          <p>{t("settings.transcriptionProfiles.help")}</p>
+        </details>
 
       <SettingContainer
         id="settings-manage-profiles"

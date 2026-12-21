@@ -1,4 +1,20 @@
 {
+  "appearance": {
+    "title": "Appearance",
+    "description": "System follows the light or dark mode of your operating system.",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System"
+  },
+  "workspace": {
+    "cycle": "Cycle profiles",
+    "back": "Back",
+    "forward": "Forward",
+    "out": "Zoom out (Ctrl −)",
+    "in": "Zoom in (Ctrl +)",
+    "reset": "Reset zoom (Ctrl 0)",
+    "active": "Active profile"
+  },
   "notices": {
     "duplicateShortcutRemoved": "An inactive duplicate shortcut was removed. Its key still runs the other action; you can assign a new shortcut in settings.",
     "active": "Notices: {{count}}",

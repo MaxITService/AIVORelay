@@ -1,6 +1,6 @@
 .sst-page {
   width: 100%;
-  color: #e7e7e7;
+  color: var(--color-text, #e7e7e7);
 }
 
 .sst-page *,
@@ -33,12 +33,12 @@
 .sst-page-title > svg {
   flex: 0 0 auto;
   margin-top: 2px;
-  color: #ff5b98;
+  color: var(--light-action, #ff5b98);
 }
 
 .sst-page-title h1 {
   margin: 0;
-  color: #f5f5f5;
+  color: var(--color-text, #f5f5f5);
   font-size: 18px;
   font-weight: 700;
   line-height: 1.3;
@@ -47,7 +47,7 @@
 .sst-page-title p,
 .sst-options-bar p {
   margin: 4px 0 0;
-  color: #969696;
+  color: var(--color-text-secondary, #969696);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -71,20 +71,20 @@
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
-  color: #999;
+  color: var(--color-text-secondary, #999);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
 }
 
 .sst-tabs button:hover {
-  color: #ddd;
+  color: var(--color-text, #ddd);
   background: rgba(255, 255, 255, 0.035);
 }
 
 .sst-tabs button.active {
   border-bottom-color: #ff5b98;
-  color: #fff;
+  color: var(--color-text, #fff);
 }
 
 .sst-options-bar {
@@ -100,7 +100,7 @@
 
 .sst-options-bar h2 {
   margin: 0;
-  color: #e9e9e9;
+  color: var(--color-text, #e9e9e9);
   font-size: 13px;
   font-weight: 650;
 }
@@ -110,7 +110,7 @@
   min-width: 0;
   flex-direction: column;
   gap: 6px;
-  color: #aaa;
+  color: var(--color-text-secondary, #aaa);
   font-size: 11px;
 }
 
@@ -165,7 +165,7 @@
 }
 
 .sst-field-label {
-  color: #d6d6d6;
+  color: var(--color-text, #d6d6d6);
   font-size: 12px;
   font-weight: 600;
   line-height: 1.35;
@@ -177,7 +177,7 @@
 .sst-sample-section p,
 .sst-json-note p {
   margin: 0;
-  color: #858585;
+  color: var(--color-text-secondary, #858585);
   font-size: 11px;
   line-height: 1.45;
 }
@@ -189,8 +189,8 @@
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 5px;
   outline: none;
-  background: rgba(5, 5, 5, 0.3);
-  color: #ececec;
+  background: var(--light-surface-inset, rgba(5, 5, 5, 0.3));
+  color: var(--color-text, #ececec);
   font: inherit;
   font-size: 12px;
 }
@@ -213,7 +213,7 @@
 }
 
 .sst-page textarea::placeholder {
-  color: #686868;
+  color: var(--color-text-secondary, #686868);
 }
 
 .sst-page input[type="checkbox"] {
@@ -234,7 +234,7 @@
   min-height: 34px;
   align-items: center;
   gap: 8px;
-  color: #aaa;
+  color: var(--color-text-secondary, #aaa);
   font-size: 12px;
 }
 
@@ -271,24 +271,24 @@
 
 .sst-status-chip.neutral {
   background: rgba(255, 255, 255, 0.07);
-  color: #aaa;
+  color: var(--color-text-secondary, #aaa);
 }
 
 .sst-status-chip.completed,
 .sst-status-chip.saved {
   background: rgba(101, 214, 166, 0.1);
-  color: #83e8bd;
+  color: var(--light-success, #83e8bd);
 }
 
 .sst-status-chip.command_started {
   background: rgba(132, 184, 255, 0.1);
-  color: #a5caff;
+  color: var(--light-info, #a5caff);
 }
 
 .sst-status-chip.command_failed,
 .sst-status-chip.failed {
   background: rgba(255, 91, 121, 0.11);
-  color: #ff9bae;
+  color: var(--light-action, #ff9bae);
 }
 
 .sst-json-note {
@@ -302,16 +302,16 @@
 }
 
 .sst-json-note > svg {
-  color: #65d6a6;
+  color: var(--light-success, #65d6a6);
 }
 
 .sst-json-note strong {
-  color: #dff9ef;
+  color: var(--color-text, #dff9ef);
   font-size: 12px;
 }
 
 .sst-json-note label {
-  color: #a7beb5;
+  color: var(--color-text-secondary, #a7beb5);
   font-size: 10px;
 }
 
@@ -340,7 +340,7 @@
 .sst-toolbar h2,
 .sst-help-heading h2 {
   margin: 0;
-  color: #ededed;
+  color: var(--color-text, #ededed);
   font-size: 13px;
   font-weight: 650;
 }
@@ -359,7 +359,7 @@
   padding: 10px;
   border-left: 2px solid #f2bb52;
   background: rgba(242, 187, 82, 0.06);
-  color: #d7c28e;
+  color: var(--light-warning, #d7c28e);
   font-size: 11px;
   line-height: 1.5;
 }
@@ -368,7 +368,7 @@
 .sst-safety-help > svg {
   flex: 0 0 auto;
   margin-top: 1px;
-  color: #f2bb52;
+  color: var(--light-warning, #f2bb52);
 }
 
 .sst-card-actions {
@@ -385,7 +385,7 @@
 
 .sst-toolbar p {
   margin: 4px 0 0;
-  color: #8c8c8c;
+  color: var(--color-text-secondary, #8c8c8c);
   font-size: 11px;
 }
 
@@ -395,7 +395,7 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  color: #8f8f8f;
+  color: var(--color-text-secondary, #8f8f8f);
   font-size: 12px;
   text-align: center;
 }
@@ -408,7 +408,7 @@
 }
 
 .sst-empty strong {
-  color: #ddd;
+  color: var(--color-text, #ddd);
   font-size: 13px;
 }
 
@@ -423,34 +423,34 @@
 
 .sst-history-entry h3 {
   margin: 0;
-  color: #eee;
+  color: var(--color-text, #eee);
   font-size: 12px;
 }
 
 .sst-history-entry time {
-  color: #7f7f7f;
+  color: var(--color-text-secondary, #7f7f7f);
   font-size: 10px;
 }
 
 .sst-history-status {
   background: rgba(101, 214, 166, 0.1);
-  color: #83e8bd;
+  color: var(--light-success, #83e8bd);
 }
 
 .sst-history-status.command_failed,
 .sst-history-status.failed {
   background: rgba(255, 91, 121, 0.11);
-  color: #ff9bae;
+  color: var(--light-action, #ff9bae);
 }
 
 .sst-history-status.command_started {
   background: rgba(132, 184, 255, 0.1);
-  color: #a5caff;
+  color: var(--light-info, #a5caff);
 }
 
 .sst-history-format {
   background: rgba(255, 255, 255, 0.06);
-  color: #aaa;
+  color: var(--color-text-secondary, #aaa);
 }
 
 .sst-history-path {
@@ -461,7 +461,7 @@
   padding: 8px 11px;
   overflow-wrap: anywhere;
   border-top: 1px solid rgba(255, 255, 255, 0.055);
-  color: #a9c9ed;
+  color: var(--light-info, #a9c9ed);
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
   font-size: 10px;
 }
@@ -473,7 +473,7 @@
 
 .sst-history-block > p {
   margin: 0;
-  color: #bcbcbc;
+  color: var(--color-text, #bcbcbc);
   font-size: 11px;
   line-height: 1.5;
 }
@@ -484,7 +484,7 @@
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 6px;
-  color: #9d9d9d;
+  color: var(--color-text-secondary, #9d9d9d);
   font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
@@ -497,7 +497,7 @@
   overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  color: #d4d4d4;
+  color: var(--color-text, #d4d4d4);
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
   font-size: 11px;
   line-height: 1.5;
@@ -507,7 +507,7 @@
   padding: 10px 11px;
   border-left: 2px solid #ff5b79;
   background: rgba(255, 91, 121, 0.055);
-  color: #ffc0cb;
+  color: var(--light-action, #ffc0cb);
 }
 
 .sst-history-details {
@@ -516,7 +516,7 @@
 
 .sst-history-details summary {
   padding: 8px 11px;
-  color: #9a9a9a;
+  color: var(--color-text-secondary, #9a9a9a);
   font-size: 11px;
   cursor: pointer;
 }
@@ -539,12 +539,12 @@
 }
 
 .sst-help-intro > svg {
-  color: #84b8ff;
+  color: var(--light-info, #84b8ff);
 }
 
 .sst-help-intro h2 {
   margin: 0 0 5px;
-  color: #eef5ff;
+  color: var(--color-text, #eef5ff);
   font-size: 14px;
 }
 
@@ -554,7 +554,7 @@
 .sst-example-card dd,
 .sst-variable-table,
 .sst-safety-help {
-  color: #9b9b9b;
+  color: var(--color-text-secondary, #9b9b9b);
   font-size: 11px;
   line-height: 1.55;
 }
@@ -573,12 +573,12 @@
 
 .sst-help-heading > svg {
   flex: 0 0 auto;
-  color: #ff7bac;
+  color: var(--light-action, #ff7bac);
 }
 
 .sst-help-heading p {
   margin: 4px 0 0;
-  color: #888;
+  color: var(--color-text-secondary, #888);
   font-size: 11px;
 }
 
@@ -595,7 +595,7 @@
 .sst-example-card h3,
 .sst-command-example h3 {
   margin: 0;
-  color: #e8e8e8;
+  color: var(--color-text, #e8e8e8);
   font-size: 12px;
 }
 
@@ -612,7 +612,7 @@
 }
 
 .sst-example-card dt {
-  color: #777;
+  color: var(--color-text-secondary, #777);
   font-size: 10px;
 }
 
@@ -623,7 +623,7 @@
   gap: 6px;
   margin: 0;
   overflow-wrap: anywhere;
-  color: #c8c8c8;
+  color: var(--color-text, #c8c8c8);
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
 }
 
@@ -643,8 +643,8 @@
   grid-column: 1 / -1;
   padding: 9px;
   border-left: 2px solid rgba(101, 214, 166, 0.75);
-  background: rgba(0, 0, 0, 0.2);
-  color: #bfead7;
+  background: var(--light-surface-inset, rgba(0, 0, 0, 0.2));
+  color: var(--light-success, #bfead7);
 }
 
 .sst-command-example > button {
@@ -668,11 +668,11 @@
 }
 
 .sst-variable-table > span {
-  color: #999;
+  color: var(--color-text-secondary, #999);
 }
 
 .sst-variable-table > code {
-  color: #b8d6ff;
+  color: var(--light-info, #b8d6ff);
   font-size: 10px;
 }
 

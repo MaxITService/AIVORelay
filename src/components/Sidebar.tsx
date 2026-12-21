@@ -10,7 +10,7 @@ import React, {
 import { useTranslation } from "react-i18next";
 import { Cog, FlaskConical, Gauge, Globe, History, Info, Sparkles, Wand2, Terminal, FileAudio, FileVolume2, Replace, Mic, Palette, Cpu, Radio, StickyNote, TextSelect, CircleHelp, Send } from "lucide-react";
 import { type } from "@tauri-apps/plugin-os";
-import HandyTextLogo from "./icons/HandyTextLogo";
+import { RelayBrand } from "./RelayBrand";
 import SpeechProcessingIcon from "./icons/SpeechProcessingIcon";
 import { useSettings } from "../hooks/useSettings";
 import { useDragReorder } from "../hooks/useDragReorder";
@@ -48,6 +48,7 @@ import {
 } from "./settings";
 import "./SidebarIconMotion.css";
 import "./SidebarDrag.css";
+import "./SidebarGlass.css";
 
 export type SidebarSection = keyof typeof SECTIONS_CONFIG;
 
@@ -449,6 +450,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
     updateIndicator(true);
   }, [updateIndicator, visualOrder]);
 
+  // Reveal destinations reached from search, links and navigation history.
+  useLayoutEffect(() => {
+    itemRefs.current.get(activeSection)?.scrollIntoView?.({ block: "nearest" });
+  }, [activeSection]);
+
   // Keep the indicator aligned if the list itself resizes. Uses a ref so the
   // observer is not re-created (and does not fire) on every section change.
   const updateIndicatorRef = useRef(updateIndicator);
@@ -482,31 +488,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
   }, [drag]);
 
   return (
-    <div className="adobe-sidebar flex flex-col w-56 h-full items-center px-3 py-4">
-      {/* Logo — fixed at top */}
-      <div className="w-full p-3 mb-2 shrink-0">
-        <HandyTextLogo className="w-full h-auto drop-shadow-[0_0_8px_rgba(255,107,157,0.3)]" />
+    <nav className="adobe-sidebar relay-sidebar flex flex-col h-full">
+      <RelayBrand />
+
+      <div className="relay-search">
+        <SettingsSearch
+          entries={searchEntries}
+          settings={settings}
+          availableSections={availableSections}
+          sectionLabelKey={(section) =>
+            SECTIONS_CONFIG[section as SidebarSection]?.labelKey ?? null
+          }
+          onNavigate={navigateFromSearch}
+          onSearchHelp={onSearchHelp}
+        />
       </div>
-
-      {/* Gradient Divider */}
-      <div className="section-divider w-full mb-4 shrink-0" />
-
-      <SettingsSearch
-        entries={searchEntries}
-        settings={settings}
-        availableSections={availableSections}
-        sectionLabelKey={(section) =>
-          SECTIONS_CONFIG[section as SidebarSection]?.labelKey ?? null
-        }
-        onNavigate={navigateFromSearch}
-        onSearchHelp={onSearchHelp}
-      />
 
       {/* Navigation Items — scrollable */}
       <div
         ref={scrollRef}
         onScroll={hideSectionTooltip}
-        className="flex-1 w-full min-h-0 overflow-y-auto"
+        className="relay-sections flex-1 w-full min-h-0 overflow-y-auto"
       >
         <div
           ref={navListRef}
@@ -532,6 +534,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 key={id}
                 data-testid={`sidebar-section-${id}`}
                 role="button"
+                aria-label={t(section.labelKey)}
                 tabIndex={0}
                 aria-current={isActive ? "page" : undefined}
                 aria-describedby={isTooltipTarget ? tooltipId : undefined}
@@ -573,31 +576,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     onSectionChange(sectionId);
                   }
                 }}
-                className={`adobe-sidebar-item flex gap-3 items-center w-full select-none hover:cursor-grab focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#ff4d8d]/70 ${
+                className={`adobe-sidebar-item flex gap-3 items-center w-full select-none ${
                   isActive ? "active" : ""
                 }`}
               >
-                {/* Icon */}
-                <div
-                  className={`sidebar-item-icon sidebar-icon-motion shrink-0 transition-all duration-200 ${
-                    isActive
-                      ? "text-[#ff4d8d] drop-shadow-[0_0_6px_rgba(255,77,141,0.5)]"
-                      : "text-[#b8b8b8]"
-                  }`}
-                >
-                  <Icon width={20} height={20} aria-hidden="true">
+                <div className="sidebar-item-icon sidebar-icon-motion shrink-0">
+                  <Icon width={19} height={19} aria-hidden="true">
                     {ICON_MOTION_EXTRAS[sectionId]}
                   </Icon>
                 </div>
-
-                {/* Label */}
-                <p
-                  className={`text-sm font-medium truncate transition-colors duration-200 ${
-                    isActive ? "text-[#f5f5f5]" : "text-[#b8b8b8]"
-                  }`}
-                >
+                <span className="relay-section-name truncate">
                   {t(section.labelKey)}
-                </p>
+                </span>
               </div>
             );
           })}
@@ -613,12 +603,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
           tooltipId={tooltipId}
         />
       )}
-
-      {/* Footer — fixed at bottom */}
-      <div className="section-divider w-full mt-4 shrink-0" />
-      <div className="w-full py-3 px-2 text-center shrink-0">
-        <span className="text-xs text-[#707070]">AivoRelay</span>
-      </div>
-    </div>
+    </nav>
   );
 };

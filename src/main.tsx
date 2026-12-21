@@ -3,6 +3,8 @@ import ReactDOM from "react-dom/client";
 import { Toaster } from "sonner";
 import { platform } from "@tauri-apps/plugin-os";
 import App from "./App";
+import { useResolvedTheme } from "./lib/appearance";
+import "./Appearance.css";
 import { ActiveNoticeConnection } from "./components/footer/SessionNoticeChip";
 import { RenderCrashBoundary } from "./components/RenderCrashBoundary";
 import { installFrontendErrorLogging } from "./lib/frontendErrorLog";
@@ -15,19 +17,26 @@ import "./i18n";
 
 installFrontendErrorLogging();
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>
+function AppToaster() {
+  const theme = useResolvedTheme();
+  return (
     <Toaster
-      theme="dark"
+      theme={theme}
       toastOptions={{
         style: {
-          background: "rgba(26, 26, 26, 0.98)",
-          border: "1px solid #333333",
-          color: "#f5f5f5",
+          background: "var(--color-background-secondary)",
+          border: "1px solid var(--color-border)",
+          color: "var(--color-text)",
           backdropFilter: "blur(12px)",
         },
       }}
     />
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+  <React.StrictMode>
+    <AppToaster />
     <ActiveNoticeConnection />
     <RenderCrashBoundary>
       <App />

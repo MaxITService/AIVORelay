@@ -1,0 +1,265 @@
+.theme-picker {
+  display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: 3px;
+  padding: 4px;
+  background: #08080866;
+  border: 1px solid #aacaff30;
+  border-radius: 1rem;
+}
+
+.theme-picker button {
+  display: inline-flex;
+  flex: 1;
+  justify-content: center;
+  align-items: center;
+  gap: .52rem;
+  padding: .6rem .95rem;
+  border-radius: .75rem;
+  cursor: pointer;
+  font-size: .94rem;
+  font-weight: 550;
+  color: var(--color-text-secondary);
+}
+
+.theme-picker button:hover { background: #30212b22; }
+.theme-picker button[aria-pressed="true"] {
+  background: var(--color-background-elevated);
+  box-shadow: inset 0 1px #ffffff42, 0 3px 8px #30212b33;
+  color: white;
+}
+
+@container workspace (max-width: 610px) {
+  #settings-appearance { flex-direction: column; align-items: stretch; }
+  .theme-picker { width: 100%; }
+  .theme-picker button { padding: .55rem .35rem; gap: .3rem; }
+}
+
+/* Also set tokens on the root for dropdowns and dialogs rendered through portals. */
+:root[data-theme="light"],
+:root[data-theme="light"] .relay-shell {
+  --color-text: #141623;
+  --light-success: #00573e;
+  --light-warning: #733900;
+  --light-info: #165786;
+  --light-surface-inset: #f5f3f1;
+  --light-action: #993046;
+  --color-text-secondary: #45434c;
+  --color-text-muted: var(--color-text-secondary);
+  --color-mid-gray: var(--color-text-secondary);
+  --color-background: #efedea;
+  --color-background-secondary: #fff;
+  --color-background-tertiary: #efedea;
+  --color-background-elevated: #fff;
+  --color-accent-gradient-start: #fd755b;
+  --color-accent-gradient-end: #e44381;
+  --color-background-ui: #b33142;
+  --color-border: #d1cdca;
+  --color-border-subtle: #d1cdca;
+  --color-border-accent: #d1cdca;
+  --color-logo-primary: #b33142;
+  --color-accent-primary: #b33142;
+  --color-accent-secondary: #b33142;
+  --color-success: #087355;
+  --color-warning: #894c0d;
+  --color-error: #ac2547;
+  --color-purple-400: #b33142;
+  --color-purple-500: #b33142;
+  --scrollbar-thumb: #8c898b64;
+  --scrollbar-thumb-hover: #8c898ba0;
+  color: var(--color-text);
+  background: var(--color-background);
+}
+
+[data-theme="light"] .theme-picker button[aria-pressed="true"] { background: #141623; }
+[data-theme="light"] .relay-sidebar.adobe-sidebar {
+  --selection: linear-gradient(110deg, #bd4032, #b52760);
+  background: #101320;
+  color: #fafafa;
+}
+[data-theme="light"] .relay-sidebar .sidebar-indicator__bar { background: white; box-shadow: none; }
+[data-theme="light"] .relay-sidebar .adobe-sidebar-item:is(.active, :hover, :focus-visible),
+[data-theme="light"] .relay-sidebar .adobe-sidebar-item:is(.active, :hover, :focus-visible) .sidebar-item-icon { color: white; }
+[data-theme="light"] .relay-sidebar .adobe-sidebar-item:not(.active):hover { background: #ffffff10; }
+[data-theme="light"] .relay-mark { background: linear-gradient(140deg, #ff8555, #eb417a); }
+[data-theme="light"] .relay-main .relay-section-title,
+[data-theme="light"] .relay-setup .relay-brand { color: #141623; }
+[data-theme="light"] .relay-search div:has(> #global-settings-search),
+[data-theme="light"] .relay-search:focus-within div:has(> #global-settings-search),
+[data-theme="light"] .theme-picker {
+  background: #efedea;
+  border-color: #d1cdca;
+  box-shadow: inset 0 1px 3px #30212b12;
+}
+[data-theme="light"] .relay-search :is(svg,kbd,input,input::placeholder) { color: #45434c; }
+[data-theme="light"] .relay-search #global-settings-search-results {
+  background: #fff;
+  color: #141623;
+  border-color: #d1cdca;
+}
+[data-theme="light"] .relay-search mark { color: #872338; background: #ffe1dc; }
+[data-theme="light"] .workspace-zoom {
+  border-color: #d1cdca;
+  background: #ffffffb8;
+  box-shadow: inset 0 1px white, 0 3px 8px #30212b0b;
+}
+[data-theme="light"] .workspace-bar button:hover:enabled { background: #30212b19; }
+[data-theme="light"] .relay-shell :is(button,summary,a):focus-visible { outline-color: #b33142; }
+[data-theme="light"] .relay-shell :is(.settings-card,.glass-panel,.glass-panel-subtle,.glass-panel-interactive) {
+  background: linear-gradient(125deg,#ffffffed,#fffafade);
+  border-color: #d1cdca8c;
+  box-shadow: inset 0 1px white, 0 8px 26px #30212b10, 0 2px 6px #30212b0a;
+}
+[data-theme="light"] .relay-shell .glass-panel-interactive:hover {
+  border-color: #ec877b;
+  background: #fff;
+}
+[data-theme="light"] .relay-shell .glass-panel-interactive:hover h3,
+[data-theme="light"] .relay-help a,
+[data-theme="light"] .profile-guide summary { color: #b33142; }
+[data-theme="light"] .profile-guide p,
+[data-theme="light"] .relay-help p,
+[data-theme="light"] .relay-shell .settings-card h3 + p,
+[data-theme="light"] .relay-shell .profile-line p { color: #45434c; }
+[data-theme="light"] .settings-card [class*="divide-white"] > * { border-color: #d1cdca; }
+[data-theme="light"] .profile-line > svg { color: #b33142; background: #ffe1dc; }
+[data-theme="light"] .profile-line + .profile-line > svg { color: #b33142; background: #ffe1dc; }
+[data-theme="light"] .relay-shell .aivo-toggle { --aivo-toggle-off: #8c898b; }
+[data-theme="light"] .relay-footer { background: #efedeaeb; border-color: #d1cdca; }
+
+/* Keep the branded audio surface and its shortcut controls high contrast. */
+[data-theme="light"] .voice-hero {
+  background: linear-gradient(115deg, #bd4032, #c12865);
+  border-color: transparent;
+  color: white;
+  --color-text: #ffffff;
+  --color-mid-gray: #fffafa;
+  box-shadow: inset 0 1px #fff3, 0 10px 24px #30212b2e;
+}
+[data-theme="light"] :is(.voice-caption, .spectrum, .voice-hero h3) { color: white; }
+[data-theme="light"] .voice-hero .shortcut-settings-anchor button.font-semibold { background: #141623; }
+[data-theme="light"] .relay-shell .aivo-toggle { --aivo-toggle-accent: #d53757; }
+[data-theme="light"] .relay-shell .aivo-btn.bg-\[\#9b5de5\],
+[data-theme="light"] .setup-bar > button { background: #141623; color: white; }
+[data-theme="light"] .relay-shell .bg-\[\#ff4d8d\] { background-color: #b33142; }
+[data-theme="light"] .profile-line .shortcut-settings-anchor :is(button, [role=status]).font-semibold {
+  background: linear-gradient(white,#efedea);
+  color: #141623;
+  border-color: #d1cdca;
+  box-shadow: 0 2px #d1cdca;
+}
+[data-theme="light"] .profile-line .shortcut-settings-anchor button.font-semibold:hover { background: #ffe1dc; }
+[data-theme="light"] .profile-line h3 + button { color: #45434c; }
+
+/* Older settings use literal Tailwind shades rather than the semantic palette. */
+[data-theme="light"] :is([class^="bg-[#1"],[class*=" bg-[#1"],[class^="bg-[#2"],[class*=" bg-[#2"],
+  [class~="bg-[#0f0f0f]"],[class~="bg-[#323232]"],[class~="bg-[#3c3c3c]"],[class*="from-[#1e1e1e]"],
+  [class*="from-[#2a2a2a]"],[class*="from-[#353535]"],[class*="from-[#1a1a1a]"]) {
+  background: #efedea;
+}
+[data-theme="light"] :is([class*="border-[#3"],[class*="border-[#4"],[class*="border-[#2"],
+  [class*="border-[#55"],[class*="border-white/"]) { border-color: #d1cdca; }
+[data-theme="light"] :is(
+  [class~="text-[#c0c0c0]"], [class~="text-[#c4c4c4]"], [class~="text-[#c8c8c8]"],
+  [class~="text-[#cfcfcf]"], [class~="text-[#d0d0d0]"], [class~="text-[#d4d4d8]"],
+  [class~="text-[#d6d6d6]"], [class~="text-[#d7d7d7]"], [class~="text-[#d8d8d8]"],
+  [class~="text-[#ded7e7]"], [class~="text-[#e0e0e0]"], [class~="text-[#e2e2e2]"],
+  [class~="text-[#e5e5e5]"], [class~="text-[#e8e8e8]"], [class~="text-[#ededed]"],
+  [class~="text-[#f0f0f0]"], [class~="text-[#f2f2f2]"], [class~="text-[#f4f4f4]"],
+  [class~="text-[#f5f5f5]"], .text-gray-200, .text-gray-300
+) { color: var(--color-text); }
+[data-theme="light"] :is(
+  [class~="text-[#606060]"], [class~="text-[#626262]"], [class~="text-[#666]"],
+  [class~="text-[#666666]"], [class~="text-[#6b6b6b]"], [class~="text-[#707070]"],
+  [class~="text-[#727272]"], [class~="text-[#747474]"], [class~="text-[#777]"],
+  [class~="text-[#777777]"], [class~="text-[#787878]"], [class~="text-[#7a7a7a]"],
+  [class~="text-[#7f7f7f]"], [class~="text-[#808080]"], [class~="text-[#858585]"],
+  [class~="text-[#888]"], [class~="text-[#888888]"], [class~="text-[#8a8a8a]"],
+  [class~="text-[#8b8490]"], [class~="text-[#8f8f8f]"], [class~="text-[#909090]"],
+  [class~="text-[#969696]"], [class~="text-[#999]"], [class~="text-[#999999]"],
+  [class~="text-[#9a9a9a]"], [class~="text-[#9b9b9b]"], [class~="text-[#9d9d9d]"],
+  [class~="text-[#a0a0a0]"], [class~="text-[#a1a1aa]"], [class~="text-[#a7a7a7]"],
+  [class~="text-[#a8a8a8]"], [class~="text-[#aaa3ae]"], [class~="text-[#b0b0b0]"],
+  [class~="text-[#b6b6b6]"], [class~="text-[#b8b8b8]"], [class~="text-[#bbbbbb]"],
+  [class~="text-[#bdbdbd]"], .text-gray-400
+) { color: var(--color-text-secondary); }
+
+/* Match base utilities only, leaving hover variants and colored buttons intact. */
+[data-theme="light"] :is(
+  [class^="text-text/"], [class*=" text-text/"],
+  [class^="text-mid-gray/"], [class*=" text-mid-gray/"], [class~="text-white/60"]
+):not([class*="text-text/8"], [class*="text-text/9"]) { color: var(--color-text-secondary); }
+[data-theme="light"] .relay-shell :is(.text-\[\#ff4d8d\], .text-\[\#ff8ebb\]),
+[data-theme="light"] :is(
+  [class^="text-[#ff"], [class*=" text-[#ff"], [class~="text-[#9b5de5]"], [class~="text-[#b47eff]"],
+  [class~="text-[#b69ad6]"], [class~="text-[#b99bdc]"], [class~="text-[#c69cff]"],
+  [class~="text-[#d0b2ff]"], [class~="text-[#d5b8f4]"], [class^="text-[#d7b"], [class*=" text-[#d7b"],
+  [class~="text-[#eadcff]"], [class^="text-purple-"], [class*=" text-purple-"], [class^="text-violet-"], [class*=" text-violet-"],
+  [class^="text-fuchsia-"], [class*=" text-fuchsia-"]
+) { color: var(--light-action); }
+[data-theme="light"] :is([class^="text-sky-"], [class*=" text-sky-"], [class^="text-blue-"], [class*=" text-blue-"], [class^="text-cyan-"], [class*=" text-cyan-"],
+  [class~="text-[#84b8ff]"], [class~="text-[#9ad1ff]"]) { color: var(--light-info); }
+[data-theme="light"] :is([class^="text-red-"], [class*=" text-red-"], [class^="text-rose-"], [class*=" text-rose-"], [class~="text-[#ef4444]"]) { color: var(--color-error); }
+[data-theme="light"] :is([class^="text-amber-"], [class*=" text-amber-"], [class^="text-yellow-"], [class*=" text-yellow-"], [class^="text-orange-"], [class*=" text-orange-"],
+  [class~="text-[#d8a36f]"], [class~="text-[#e6b86b]"], [class~="text-[#f2c97b]"],
+  [class~="text-[#f2d8a6]"], [class~="text-[#f59e0b]"], [class~="text-[#f97316]"]) { color: var(--light-warning); }
+[data-theme="light"] :is([class^="text-green-"], [class*=" text-green-"], [class^="text-emerald-"], [class*=" text-emerald-"], [class^="text-teal-"], [class*=" text-teal-"],
+  [class~="text-[#22c55e]"], [class~="text-[#4ade80]"], [class~="text-[#65d6a6]"],
+  [class~="text-[#e7ffef]"]) { color: var(--light-success); }
+
+[data-theme="light"] .relay-main :is(.opacity-40, .opacity-50, .opacity-60, :disabled[class*="disabled:opacity-"]):not(svg) {
+  opacity: .82;
+}
+[data-theme="light"] .relay-main :is(.opacity-40, .opacity-50, .opacity-60) :is(:disabled, .opacity-40, .opacity-50, .opacity-60) {
+  opacity: 1;
+}
+[data-theme="light"] .relay-main .aivo-file-drop:hover { background-color: #ffeae5; }
+[data-theme="light"] :is(.auto-run-seconds-input, .input-adobe) { background: white; }
+[data-theme="light"] .relay-main .shortcut-settings-anchor:not(.profile-line *) :is(button, [role=status]).font-semibold {
+  color: #fff;
+}
+[data-theme="light"] .relay-shell .text-white:is([class~="bg-[#9b5de5]"], [class~="bg-[#9b5de5]/50"], [class~="bg-[#555]/80"], .bg-purple-500) {
+  background: #141623;
+  color: white;
+}
+[data-theme="light"] :is(.app-popover,[role="dialog"],.tooltip-adobe) {
+  background: #fff;
+  color: #141623;
+  border-color: #d1cdca;
+  box-shadow: 0 12px 40px #30212b29;
+}
+[data-theme="light"] :is(input:not([type="checkbox"],[type="radio"],[type="range"],[type="color"]),textarea,select) {
+  color: #141623;
+  border-color: #d1cdca;
+}
+[data-theme="light"] :is(input,textarea)::placeholder { color: #45434c; opacity: 1; }
+[data-theme="light"] .relay-shell .aivo-btn.bg-\[\#1a1a1a\]\/70 {
+  background: #efedea;
+  border-color: #d1cdca;
+  color: #141623;
+}
+[data-theme="light"] .relay-shell .aivo-btn.bg-\[\#1a1a1a\]\/70:hover,
+[data-theme="light"] .app-popover button:hover { background: #ffe1dc; }
+[data-theme="light"] .relay-content button[class*="bg-[#1e1e1e]"]:hover { border-color: #ec877b; }
+[data-theme="light"] .relay-setup .glass-panel-interactive svg { color: #b33142; }
+
+[data-theme="light"] .relay-main .relay-help { background: transparent; }
+[data-theme="light"] .relay-brand .relay-mark { color: #fff; }
+[data-theme="light"] .relay-main .voice-hero button:not(.font-semibold) { color: #fffafa; }
+[data-theme="light"] .aivo-tooltip { color: #141623; background: #fff; }
+[data-theme="light"] .relay-shell .aivo-tooltip,
+[data-theme="light"] [class*="bg-[#323232]/98"] { background: #fff; border-color: #d1cdca; }
+[data-theme="light"] .relay-shell :is(.bg-\[\#ff4d8d\]\/10, .bg-\[\#ff4d8d\]\/5) {
+  background: #ffe1dc;
+  border-color: #ec877b;
+}
+[data-theme="light"] .relay-main .settings-card .text-mid-gray { color: var(--color-text-secondary); }
+[data-theme="light"] :is(h2,h3,p).text-white { color: var(--color-text); }
+[data-theme="light"] .relay-main .glass-panel-subtle button.text-white :is(span,svg) { color: #fff; }
+[data-theme="light"] .relay-shell .relay-search .text-white { color: #141623; }
+[data-theme="light"] .relay-setup .text-\[\#6b6b6b\] { color: #45434c; }
+[data-theme="light"] .relay-sidebar.adobe-sidebar [data-reorder-drag] .adobe-sidebar-item[data-drag-state="lifted"] {
+  background: #25283a;
+  border-color: #ec877b;
+}

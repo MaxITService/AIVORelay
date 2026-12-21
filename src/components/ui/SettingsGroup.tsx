@@ -65,7 +65,7 @@ export const SettingsGroup: React.FC<SettingsGroupProps> = ({
               title={collapsedActionLabel}
             >
               <span>
-                <span className="block text-xs font-bold text-[#ff4d8d] uppercase tracking-widest">
+                <span className="block relay-section-title text-xs font-bold text-[#ff4d8d] uppercase tracking-widest">
                   {title}
                 </span>
                 {description && (
@@ -86,7 +86,7 @@ export const SettingsGroup: React.FC<SettingsGroupProps> = ({
               <span className="sr-only">{collapsedActionLabel}</span>
             </button>
           ) : (
-            <h2 className="text-xs font-bold text-[#ff4d8d] uppercase tracking-widest">
+            <h2 className="relay-section-title text-xs font-bold text-[#ff4d8d] uppercase tracking-widest">
               {title}
             </h2>
           )}

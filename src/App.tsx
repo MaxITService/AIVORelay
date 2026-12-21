@@ -5,6 +5,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { sessionToast as toast } from "@/lib/sessionToast";
 import "./App.css";
+import "./Workspace.css";
+import { WorkspaceBar } from "./components/WorkspaceBar";
 import AccessibilityPermissions from "./components/AccessibilityPermissions";
 import Footer from "./components/footer";
 import Onboarding from "./components/onboarding";
@@ -843,7 +845,7 @@ function App() {
   }
 
   return (
-    <div className="h-screen flex flex-col overflow-hidden bg-[#121212]">
+    <div className="relay-shell h-screen flex flex-col overflow-hidden">
       {/* Main content area that takes remaining space */}
       <div className="min-h-0 flex-1 flex overflow-hidden">
         <Sidebar
@@ -852,7 +854,8 @@ function App() {
           onSearchHelp={openHelpSearch}
         />
         {/* Scrollable content area with gradient background */}
-        <div className="scroll-fade min-h-0 flex-1 flex flex-col overflow-hidden bg-gradient-to-br from-[#121212] via-[#161616] to-[#0f0f0f]">
+        <div className="relay-main min-w-0 min-h-0 flex-1 flex flex-col overflow-hidden">
+          <WorkspaceBar title={t(SECTIONS_CONFIG[currentSection].labelKey)} />
           <div
             ref={settingsScrollRef}
             className="scroll-fade__viewport min-h-0 flex-1 overflow-y-auto"
@@ -865,7 +868,7 @@ function App() {
             onTouchStart={cancelPendingScrollRestore}
             onKeyDown={cancelPendingScrollRestore}
           >
-            <div className="flex flex-col items-center p-6 gap-5 max-w-3xl mx-auto min-h-full">
+            <div className="relay-content flex flex-col items-center gap-5 mx-auto min-h-full">
               <AccessibilityPermissions />
               <QuickHelp activeSection={currentSection} />
               {renderSettingsContent(currentSection)}

@@ -1,3 +1,4 @@
+import { AppearancePicker } from "../../AppearancePicker";
 import { AppLanguageSelector } from "../AppLanguageSelector";
 import { t as uiText } from "i18next";
 import React from "react";
@@ -370,6 +371,7 @@ export const UserInterfaceSettings: React.FC = () => {
   return (
     <div className="max-w-3xl w-full mx-auto space-y-6">
       <SettingsGroup>
+        <AppearancePicker />
         <AppLanguageSelector descriptionMode="tooltip" grouped />
       </SettingsGroup>
 
