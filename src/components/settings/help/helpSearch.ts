@@ -234,9 +234,9 @@ const HELP_SEARCH_RECORDS: readonly HelpSearchRecord[] = [
     anchor: "help-user-interface",
     title: "Choose how results appear.",
     summary:
-      "Open User Interface → Recording Overlay → Preset Packs and click a preset to change the recording indicator. You can also save your own style and export or import it.",
+      "Open User Interface → Recording Overlay → Preset Packs and click a preset to change the recording indicator. You can also save your own style and export or import it. To change how the app window looks, choose an Interface Theme on the same page; Workspace adds zoom and light and dark modes.",
     destination: "User Interface",
-    keywords: ["UI", "interface", "overlay", "preview", "appearance", "preset", "export", "import", "пресет"],
+    keywords: ["UI", "interface", "overlay", "preview", "appearance", "theme", "dark", "light", "zoom", "preset", "export", "import", "пресет", "тема"],
   },
   {
     anchor: "help-debug",

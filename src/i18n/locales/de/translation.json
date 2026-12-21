@@ -759,7 +759,7 @@
       },
       "userInterface": {
         "title": "Wählen Sie, wie Ergebnisse erscheinen.",
-        "summary": "Öffnen Sie die Benutzeroberfläche → Aufzeichnen von Overlay → Voreinstellung Packs und klicken Sie auf eine Voreinstellung, um die Aufzeichnungsanzeige zu ändern. Sie können auch Ihren eigenen Stil speichern und exportieren oder importieren."
+        "summary": "Öffnen Sie die Benutzeroberfläche → Aufzeichnen von Overlay → Voreinstellung Packs und klicken Sie auf eine Voreinstellung, um die Aufzeichnungsanzeige zu ändern. Sie können auch Ihren eigenen Stil speichern und exportieren oder importieren. Das Aussehen des App-Fensters ändern Sie auf derselben Seite unter „Design der Oberfläche“; „Arbeitsbereich“ bietet zusätzlich Zoom sowie einen hellen und dunklen Modus."
       },
       "debug": {
         "title": "Testmerkmale und Diagnoseprobleme.",

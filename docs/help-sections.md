@@ -284,7 +284,8 @@ details.
 
 Open **User Interface → Recording Overlay → Preset Packs** and click a preset to
 change the recording indicator. You can also save your own style and export or
-import it.
+import it. To change how the app window looks, choose an **Interface Theme** on
+the same page; **Workspace** adds zoom and light and dark modes.
 
 Console commands: no direct command is documented for this page.
 

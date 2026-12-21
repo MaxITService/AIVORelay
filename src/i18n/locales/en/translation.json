@@ -759,7 +759,7 @@
       },
       "userInterface": {
         "title": "Choose how results appear.",
-        "summary": "Open User Interface → Recording Overlay → Preset Packs and click a preset to change the recording indicator. You can also save your own style and export or import it."
+        "summary": "Open User Interface → Recording Overlay → Preset Packs and click a preset to change the recording indicator. You can also save your own style and export or import it. To change how the app window looks, choose an Interface Theme on the same page; Workspace adds zoom and light and dark modes."
       },
       "debug": {
         "title": "Test features and diagnose problems.",
