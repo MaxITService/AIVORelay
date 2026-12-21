@@ -13,6 +13,7 @@ Rules:
 
 | Propagation Date | Target Branch | Main SHA | Main Message | Branch SHA | Branch Message | Issues |
 | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-22 | `release/microsoft-store` | `b56669b3a` | chore: bump version to 1.0.65 | `a4d269b57` | chore: bump version to 1.0.65 | Nine ordered picks 23d3c581a..b56669b3a -> 938387c61..a4d269b57. Code-notes, help-sections, SmartScreen docs and main release notes excluded. Store lock changed only the app version. Source and bindings identical to main. TypeScript and 109 settings tests passed on both, no app build. |
 | 2026-12-20 | `release/microsoft-store` | `556441ac1` | chore: bump version to 1.0.64 | `4ece21850` | chore: bump version to 1.0.64 | v1.0.63..1789a0148 shared source and dependency changes grouped in 2dac10808. Store lock resolved separately. Packaging preserved. Docs, workflows, scripts, Nix and main release notes excluded. Source parity reviewed, no local builds. |
 | 2026-12-18 | `release/microsoft-store` | `48cfd3cd2` | chore: bump version to 1.0.63 | `b44b53647` | chore: bump version to 1.0.63 | Astra/history already through 92d2c2c8b. CLI and activity 02e9d1e55..9af13cc87 to cb94d86cd..785cb2f46. Store lock updated independently. Main release notes excluded. |
 | 2026-12-16 | `release/microsoft-store` | `d9464a932` | chore: bump version to 1.0.62 | `f181e8e80` | chore: bump version to 1.0.62 | a452f34f7 -> b208e917b (CLI doc conflict skipped, then CLI-SPEECH-TO-TEXT.md synced to main in f2de8a5b0 by user approval); bump with release-notes/main.md excluded. Source identical to main. No Store-side build/tests. |
@@ -22,7 +23,6 @@ Rules:
 | 2026-12-02 | `release/microsoft-store` | `8c709bb74` | chore: bump version to 1.0.59 | `78917a085` | chore: bump version to 1.0.59 | 4 ordered picks f509d2a9e..9672deaf7 + bump; 5c50c9591 already present. Clean picks; source identical to main. No Store-side build/tests. |
 | 2026-11-30 | `release/microsoft-store` | `df7b13d15` | chore: bump version to 1.0.58 | `071f36e24` | chore: bump version to 1.0.58 | 22 ordered picks 70e309f52..f43aa7495 + bump; docs 34dff6bb0 excluded. Clean picks; source identical to main. transcribe-cpp 0.5.0 lock hunk applied cleanly; both lockfiles pass `cargo metadata --locked`. No Store-side build/tests. |
 | 2026-11-25 | `release/microsoft-store` | `a177a84cb` | feat(benchmark): make reference text easy to find and set from results | `8f59911d5` | feat(benchmark): make reference text easy to find and set from results | Ten ordered picks. TESTING and README changes excluded. Shared source matched after updating What's New for 1.0.57. |
-| 2026-11-24 | `release/microsoft-store` | `931baa9c5` | chore(bindings): remove the retired macOS permission reset command | `7599805cf` | chore(bindings): remove the retired macOS permission reset command | Independently generated bindings matched byte for byte. Both branches passed 433 frontend tests and TypeScript. |
 
 Entry template:
 

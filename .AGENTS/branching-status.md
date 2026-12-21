@@ -6,8 +6,9 @@ Before starting a new `main` -> branch sync, verify the target branch directly w
 
 ## release/microsoft-store
 
-Last synced commit from `main` is `556441ac1` — chore: bump version to 1.0.64.
+Last synced commit from `main` is `b56669b3a` — chore: bump version to 1.0.65.
 
+Current alignment (2026-12-22): main b56669b3a maps to Store a4d269b57. Shared sources match. Store packaging retained. Release builds pending.
 Current alignment (2026-12-20): main 556441ac1 maps to Store 4ece21850. Shared sources match. Store packaging retained. Release builds pending.
 
 Current alignment (2026-12-18): main 48cfd3cd2 maps to Store b44b53647. Shared application sources match. Store packaging retained. Release builds pending.
