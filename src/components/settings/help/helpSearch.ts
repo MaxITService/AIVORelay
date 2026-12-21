@@ -18,7 +18,7 @@ const HELP_SEARCH_RECORDS: readonly HelpSearchRecord[] = [
     summary:
       "In Speech / Mic, choose your microphone, then open Default (Global) to set a model and shortcut. Press the shortcut and speak. For another setup, click Create New Profile. In a profile, open More → Key presses before and after insertion. Set “Press this key after recording ends, before insertion” to open chat and “Press this key after insertion” to send text.",
     destination: "Speech / Mic",
-    keywords: ["speech", "mic", "microphone", "shortcut", "cancel", "shared shortcut", "tap", "hold", "dictation", "voice", "profile", "text output", "before insertion", "after insertion", "профиль", "вывод текста"],
+    keywords: ["speech", "mic", "microphone", "shortcut", "cancel", "shared shortcut", "tap", "hold", "dictation", "voice", "profile", "text output", "before insertion", "after insertion", "профиль", "вывод текста", "dashboard", "дашборд"],
   },
   {
     anchor: "help-models",
@@ -236,7 +236,7 @@ const HELP_SEARCH_RECORDS: readonly HelpSearchRecord[] = [
     summary:
       "Open User Interface → Recording Overlay → Preset Packs and click a preset to change the recording indicator. You can also save your own style and export or import it. To change how the app window looks, choose an Interface Theme on the same page; Workspace adds zoom and light and dark modes.",
     destination: "User Interface",
-    keywords: ["UI", "interface", "overlay", "preview", "appearance", "theme", "dark", "light", "zoom", "preset", "export", "import", "пресет", "тема"],
+    keywords: ["UI", "interface", "overlay", "preview", "appearance", "theme", "dark", "light", "zoom", "preset", "export", "import", "пресет", "тема", "multicolor", "classic", "colors", "colours", "light mode", "night mode", "ui scale", "text size", "font size", "bigger text", "larger text", "тёмная тема", "светлая тема", "тёмный режим", "светлый режим", "ночной режим", "ночная тема", "рабочая область", "мультиколор", "оформление", "внешний вид", "увеличить масштаб", "размер текста", "размер шрифта"],
   },
   {
     anchor: "help-debug",
@@ -279,6 +279,8 @@ export const searchHelp = (query: string): HelpSearchResult[] => {
 
     if (normalize(record.title).includes(normalizedQuery)) score += 8;
     if (normalize(record.destination) === normalizedQuery) score += 10;
+    // A whole phrase listed as a keyword beats records that only share one of its words.
+    if (words.length > 1 && record.keywords.some((keyword) => normalize(keyword) === normalizedQuery)) score += 10;
 
     return { anchor: record.anchor, score };
   })
