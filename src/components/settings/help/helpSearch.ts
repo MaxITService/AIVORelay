@@ -263,8 +263,8 @@ export const searchHelp = (query: string): HelpSearchResult[] => {
   return HELP_SEARCH_RECORDS.map((record) => {
     const fields = [
       { value: normalize(record.title), weight: 8 },
-      { value: normalize(record.summary), weight: 5 },
       { value: normalize(record.destination), weight: 7 },
+      { value: normalize(record.summary), weight: 5 },
       ...record.keywords.map((keyword) => ({
         value: normalize(keyword),
         weight: 3,
