@@ -3206,6 +3206,9 @@ pub enum RecordingOverlayBackgroundMode {
     TunnelRings,
     GalaxySpiral,
     DotSwell,
+    AuroraCurtain,
+    NeonRain,
+    Kintsugi,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type)]
@@ -3222,6 +3225,7 @@ pub enum RecordingOverlayMaterialMode {
     Porcelain,
     Clay,
     Keycap,
+    HoloFoil,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type)]
@@ -3237,6 +3241,8 @@ pub enum RecordingOverlayCenterpieceMode {
     HoloGlobe,
     RingedPlanet,
     PlasmaOrb,
+    BlackHole,
+    Jellyfish,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type)]
@@ -3329,6 +3335,11 @@ pub enum RecordingOverlayBarStyle {
     Ridgeline,
     Carousel,
     TwistRibbon,
+    Lightning,
+    NeonTube,
+    InkBrush,
+    Flame,
+    VuMeter,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type)]

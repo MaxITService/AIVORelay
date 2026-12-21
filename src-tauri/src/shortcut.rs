@@ -1934,6 +1934,9 @@ pub fn change_recording_overlay_background_mode_setting(
         "tunnel_rings" => RecordingOverlayBackgroundMode::TunnelRings,
         "galaxy_spiral" => RecordingOverlayBackgroundMode::GalaxySpiral,
         "dot_swell" => RecordingOverlayBackgroundMode::DotSwell,
+        "aurora_curtain" => RecordingOverlayBackgroundMode::AuroraCurtain,
+        "neon_rain" => RecordingOverlayBackgroundMode::NeonRain,
+        "kintsugi" => RecordingOverlayBackgroundMode::Kintsugi,
         _ => RecordingOverlayBackgroundMode::None,
     };
     settings::write_settings_checked(&app, settings)?;
@@ -1959,6 +1962,7 @@ pub fn change_recording_overlay_material_mode_setting(
         "porcelain" => RecordingOverlayMaterialMode::Porcelain,
         "clay" => RecordingOverlayMaterialMode::Clay,
         "keycap" => RecordingOverlayMaterialMode::Keycap,
+        "holo_foil" => RecordingOverlayMaterialMode::HoloFoil,
         _ => RecordingOverlayMaterialMode::LiquidGlass,
     };
     settings::write_settings_checked(&app, settings)?;
@@ -1983,6 +1987,8 @@ pub fn change_recording_overlay_centerpiece_mode_setting(
         "holo_globe" => RecordingOverlayCenterpieceMode::HoloGlobe,
         "ringed_planet" => RecordingOverlayCenterpieceMode::RingedPlanet,
         "plasma_orb" => RecordingOverlayCenterpieceMode::PlasmaOrb,
+        "black_hole" => RecordingOverlayCenterpieceMode::BlackHole,
+        "jellyfish" => RecordingOverlayCenterpieceMode::Jellyfish,
         _ => RecordingOverlayCenterpieceMode::None,
     };
     settings::write_settings_checked(&app, settings)?;
@@ -2151,6 +2157,11 @@ pub fn change_recording_overlay_bar_style_setting(
         "ridgeline" => RecordingOverlayBarStyle::Ridgeline,
         "carousel" => RecordingOverlayBarStyle::Carousel,
         "twist_ribbon" => RecordingOverlayBarStyle::TwistRibbon,
+        "lightning" => RecordingOverlayBarStyle::Lightning,
+        "neon_tube" => RecordingOverlayBarStyle::NeonTube,
+        "ink_brush" => RecordingOverlayBarStyle::InkBrush,
+        "flame" => RecordingOverlayBarStyle::Flame,
+        "vu_meter" => RecordingOverlayBarStyle::VuMeter,
         other => {
             warn!(
                 "Invalid recording overlay bar style '{}', defaulting to solid",

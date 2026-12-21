@@ -2492,6 +2492,7 @@
           "memoryHint": "Voreingestellte Pakete zusammenklappen, um die Vorschaukarten zu entladen und Speicher zu speichern.",
           "collapse": "Voreinstellungen zusammenklappen",
           "expand": "Voreinstellungen erweitern",
+          "cinematicTitle": "Kino",
           "modernTitle": "Modern",
           "depthTitle": "3D-Tiefe",
           "originalTitle": "Originalpackungen",
@@ -2573,7 +2574,8 @@
             "gradientMesh": "Gradientes Mesh",
             "porcelain": "Porzellan (Licht)",
             "clay": "Ton (weiche 3D)",
-            "keycap": "Tastenkombination (3D)"
+            "keycap": "Tastenkombination (3D)",
+            "holoFoil": "Holofolie"
           }
         },
         "backgroundMode": {
@@ -2592,7 +2594,10 @@
             "starfieldWarp": "Warpsterne (3D)",
             "tunnelRings": "Tunnel (3D)",
             "galaxySpiral": "Spiralgalaxie (3D)",
-            "dotSwell": "Punktwell (3D)"
+            "dotSwell": "Punktwell (3D)",
+            "auroraCurtain": "Polarlichtvorhang",
+            "neonRain": "Neonregen",
+            "kintsugi": "Kintsugi"
           }
         },
         "centerpieceMode": {
@@ -2608,7 +2613,9 @@
             "gyroscope": "Gyroskop (3D)",
             "holoGlobe": "Holografische Kugel (3D)",
             "ringedPlanet": "Geläuteter Planet (3D)",
-            "plasmaOrb": "Plasmakugel (3D)"
+            "plasmaOrb": "Plasmakugel (3D)",
+            "blackHole": "Schwarzes Loch (3D)",
+            "jellyfish": "Quallen"
           }
         },
         "animatedBorderMode": {
@@ -2683,7 +2690,12 @@
             "cubes": "3D-Spinnenwürfel",
             "ridgeline": "3D Ridgeline (Stimmegeschichte)",
             "carousel": "3D-Karussell",
-            "twistRibbon": "3D verdrehtes Band"
+            "twistRibbon": "3D verdrehtes Band",
+            "lightning": "Blitz",
+            "neonTube": "Neonröhre",
+            "inkBrush": "Tuschepinsel",
+            "flame": "Flamme",
+            "vuMeter": "VU-Meter"
           }
         },
         "barCount": {
@@ -7016,6 +7028,11 @@
     "Processing_e63451d": "Verarbeitung",
     "Silence_0d18b46": "Stille",
     "Recording_9b98e1a": "Aufnahme",
+    "VU_Meter_2dc25ca": "VU-Meter",
+    "Flame_245eb6d": "Flamme",
+    "Ink_Brush_ad7a416": "Tuschepinsel",
+    "Neon_Tube_547b43b": "Neonröhre",
+    "Lightning_4504e5f": "Blitz",
     "3D_Twisted_Ribbon_7076cd0": "3D verdrehtes Band",
     "3D_Carousel_7e6d60e": "3D-Karussell",
     "3D_Ridgeline_a3f27c8": "3D-Bergkamm",
@@ -7069,6 +7086,8 @@
     "Clean_fa893d8": "Sauber",
     "Glass_Capsule_21a2614": "Glaskapsel",
     "Auto_match_material_bc082c1": "Auto (Match-Material)",
+    "Jellyfish_e0941ab": "Quallen",
+    "Black_Hole_3D_ddd865a": "Schwarzes Loch (3D)",
     "Plasma_Orb_3D_fb7f678": "Plasmakugel (3D)",
     "Ringed_Planet_3D_31aa3ce": "Geläuteter Planet (3D)",
     "Holo_Globe_3D_54fa138": "Holografische Kugel (3D)",
@@ -7078,6 +7097,7 @@
     "Orbital_Beads_7619beb": "Orbitalperlen",
     "Aurora_Ribbon_8477f55": "Aurora-Band",
     "Halo_Core_a4fb4a8": "Halo Kern",
+    "Holo_Foil_b3339b9": "Holofolie",
     "Keycap_3D_e959a0e": "Tastenkombination (3D)",
     "Clay_soft_3D_4eb387f": "Ton (weiche 3D)",
     "Porcelain_79e59b6": "Porzellan",
@@ -7089,6 +7109,9 @@
     "Velvet_Neon_e94395b": "Samt Neon",
     "Pearl_7927d99": "Perle",
     "Liquid_Glass_ff85a1a": "Flüssigglas",
+    "Kintsugi_00848d5": "Kintsugi",
+    "Neon_Rain_9d2729b": "Neonregen",
+    "Aurora_Curtain_37b435f": "Polarlichtvorhang",
     "Dot_Swell_3D_bd8fe7c": "Punktwell (3D)",
     "Spiral_Galaxy_3D_3b29f16": "Spiralgalaxie (3D)",
     "Tunnel_3D_39ac649": "Tunnel (3D)",
@@ -7270,6 +7293,16 @@
     "unavailable": "Nicht verfügbar"
   },
   "overlayPresetDescriptions": {
+    "cinematic_event_horizon": "Ein schwarzes Loch krümmt seine leuchtende Scheibe um sich, während deine Stimme hindurchzieht.",
+    "cinematic_northern_lights": "Grüne und violette Vorhänge wehen über einem dunklen Bergkamm und leuchten beim Sprechen auf.",
+    "cinematic_tesla_arc": "Ein Lichtbogen knistert zwischen zwei Elektroden und verzweigt sich, wenn du lauter wirst.",
+    "cinematic_neon_rain": "Eine gebogene Neonröhre leuchtet über einer verregneten Stadt bei Nacht.",
+    "cinematic_sumi_ink": "Deine Stimme, mit nassem Pinsel auf Papier geschrieben und mit rotem Siegel signiert.",
+    "cinematic_inferno": "Flammen, die deine Stimme nährt, mit Funken, die nach oben sprühen.",
+    "cinematic_hifi": "Zwei warm beleuchtete Zeigerinstrumente wie an einem klassischen Stereoverstärker.",
+    "cinematic_kintsugi": "Schwarzer Lack, mit Gold gekittet. Die Nähte leuchten auf, wenn du sprichst.",
+    "cinematic_abyss": "Leuchtende Quallen pulsieren in tiefem Wasser hinter einer Reihe von Perlen.",
+    "cinematic_holo_foil": "Schillernde Folie wie auf einer seltenen Sammelkarte, mit klaren, dunklen Balken.",
     "modern_graphite": "Matte, grafitfarbene Kapsel mit klaren, gespiegelten Balken.",
     "modern_obsidian_wave": "Tiefschwarze Kapsel mit einer sanften, mehrschichtigen Sprachwelle.",
     "modern_spectrum": "Ein langsam kreisender Farbverlauf umrahmt die schwarze Kapsel.",

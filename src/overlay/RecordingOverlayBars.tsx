@@ -7,6 +7,16 @@ import {
   shiftRecordingOverlayHue,
   type RecordingOverlayBarStyle,
 } from "./recordingOverlayAppearance";
+import {
+  clampUnit,
+  smoothPath,
+  usePrefersReducedMotion,
+  useSmoothedLevels,
+} from "./visualizerMotion";
+import {
+  isCinematicBarStyle,
+  RecordingOverlayCinematicBars,
+} from "./RecordingOverlayCinematicBars";
 import "./RecordingOverlayDepthLayers.css";
 
 interface RecordingOverlayBarsProps {
@@ -21,13 +31,6 @@ interface RecordingOverlayBarsProps {
 }
 
 const BAR_GAP_PX = 3;
-
-function clampUnit(value: number): number {
-  if (!Number.isFinite(value)) {
-    return 0;
-  }
-  return Math.max(0, Math.min(1, value));
-}
 
 function barHeightFromLevel(level: number, maxHeightPx: number): number {
   return Math.min(maxHeightPx, 4 + Math.pow(clampUnit(level), 0.7) * (maxHeightPx - 4));
@@ -108,63 +111,6 @@ function isCenterAlignedStyle(style: RecordingOverlayBarStyle): boolean {
     default:
       return false;
   }
-}
-
-/**
- * Eases displayed levels toward the latest input every frame, so a continuous
- * line does not jump between audio level updates.
- */
-function useSmoothedLevels(
-  levels: number[],
-  enabled: boolean,
-  timeConstantMs: number,
-): number[] {
-  const [smoothed, setSmoothed] = React.useState(levels);
-  const currentRef = React.useRef(levels);
-
-  React.useEffect(() => {
-    if (!enabled) {
-      currentRef.current = levels;
-      return;
-    }
-    let frameId = 0;
-    let lastTime = performance.now();
-    const step = (now: number) => {
-      const elapsed = Math.min(64, now - lastTime);
-      lastTime = now;
-      const blend = 1 - Math.exp(-elapsed / timeConstantMs);
-      let moving = false;
-      const next = levels.map((target, index) => {
-        const from = currentRef.current[index] ?? 0;
-        const delta = clampUnit(target) - from;
-        if (Math.abs(delta) > 0.002) {
-          moving = true;
-        }
-        return from + delta * blend;
-      });
-      currentRef.current = next;
-      setSmoothed(next);
-      frameId = moving ? window.requestAnimationFrame(step) : 0;
-    };
-    frameId = window.requestAnimationFrame(step);
-    return () => window.cancelAnimationFrame(frameId);
-  }, [enabled, levels, timeConstantMs]);
-
-  return enabled ? smoothed : levels;
-}
-
-/** Catmull-Rom spline through the points, written as cubic Bezier segments. */
-function smoothPath(points: Array<[number, number]>): string {
-  const format = (value: number) => value.toFixed(2);
-  let path = `M ${format(points[0][0])} ${format(points[0][1])}`;
-  for (let index = 0; index < points.length - 1; index += 1) {
-    const [x0, y0] = points[index - 1] ?? points[index];
-    const [x1, y1] = points[index];
-    const [x2, y2] = points[index + 1];
-    const [x3, y3] = points[index + 2] ?? points[index + 1];
-    path += ` C ${format(x1 + (x2 - x0) / 6)} ${format(y1 + (y2 - y0) / 6)}, ${format(x2 - (x3 - x1) / 6)} ${format(y2 - (y3 - y1) / 6)}, ${format(x2)} ${format(y2)}`;
-  }
-  return path;
 }
 
 interface RecordingOverlayWaveLineProps {
@@ -509,13 +455,6 @@ const RecordingOverlayCubes: React.FC<RecordingOverlayCubesProps> = ({
     </svg>
   );
 };
-
-function usePrefersReducedMotion(): boolean {
-  const [reducedMotion] = React.useState(
-    () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false,
-  );
-  return reducedMotion;
-}
 
 /** History rows behind the live front ridge; one more fades out at the back. */
 const RIDGE_HISTORY_ROWS = 6;
@@ -892,6 +831,21 @@ export const RecordingOverlayBars: React.FC<RecordingOverlayBarsProps> = ({
   const alignItems = isCenterAlignedStyle(normalizedStyle) ? "center" : "flex-end";
   const mirrorSecondary = shiftRecordingOverlayHue(accent, 36);
   const trackWidth = effectiveCount * effectiveWidth + (effectiveCount - 1) * BAR_GAP_PX;
+
+  if (isCinematicBarStyle(normalizedStyle)) {
+    return (
+      <RecordingOverlayCinematicBars
+        barStyle={normalizedStyle}
+        levels={levels.slice(0, effectiveCount)}
+        widthPx={trackWidth}
+        heightPx={maxHeightPx + 4}
+        barWidthPx={effectiveWidth}
+        accent={accent}
+        animated={animated}
+        softness={softness}
+      />
+    );
+  }
 
   if (normalizedStyle === "ridgeline") {
     return (

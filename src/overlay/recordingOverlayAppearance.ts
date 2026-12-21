@@ -12,7 +12,8 @@ export type RecordingOverlayMaterialMode =
   | "gradient_mesh"
   | "porcelain"
   | "clay"
-  | "keycap";
+  | "keycap"
+  | "holo_foil";
 export type RecordingOverlayBackgroundMode =
   | "none"
   | "mist"
@@ -26,7 +27,10 @@ export type RecordingOverlayBackgroundMode =
   | "starfield_warp"
   | "tunnel_rings"
   | "galaxy_spiral"
-  | "dot_swell";
+  | "dot_swell"
+  | "aurora_curtain"
+  | "neon_rain"
+  | "kintsugi";
 export type RecordingOverlayCenterpieceMode =
   | "none"
   | "halo_core"
@@ -37,7 +41,9 @@ export type RecordingOverlayCenterpieceMode =
   | "gyroscope"
   | "holo_globe"
   | "ringed_planet"
-  | "plasma_orb";
+  | "plasma_orb"
+  | "black_hole"
+  | "jellyfish";
 export type RecordingOverlayAnimatedBorderMode =
   | "none"
   | "shimmer_edge"
@@ -93,7 +99,12 @@ export type RecordingOverlayBarStyle =
   | "cubes"
   | "ridgeline"
   | "carousel"
-  | "twist_ribbon";
+  | "twist_ribbon"
+  | "lightning"
+  | "neon_tube"
+  | "ink_brush"
+  | "flame"
+  | "vu_meter";
 
 export const LEGACY_RECORDING_OVERLAY_BAR_STYLES: RecordingOverlayBarStyle[] = [
   "solid",
@@ -212,6 +223,12 @@ export function normalizeRecordingOverlayBackgroundMode(
       return "galaxy_spiral";
     case "dot_swell":
       return "dot_swell";
+    case "aurora_curtain":
+      return "aurora_curtain";
+    case "neon_rain":
+      return "neon_rain";
+    case "kintsugi":
+      return "kintsugi";
     default:
       return "none";
   }
@@ -241,6 +258,8 @@ export function normalizeRecordingOverlayMaterialMode(
       return "clay";
     case "keycap":
       return "keycap";
+    case "holo_foil":
+      return "holo_foil";
     case "liquid_glass":
     default:
       return "liquid_glass";
@@ -269,6 +288,10 @@ export function normalizeRecordingOverlayCenterpieceMode(
       return "ringed_planet";
     case "plasma_orb":
       return "plasma_orb";
+    case "black_hole":
+      return "black_hole";
+    case "jellyfish":
+      return "jellyfish";
     default:
       return "none";
   }
@@ -441,6 +464,17 @@ export function getRecordingOverlaySurfaceStyle(
   const keycapTopColor = mixRecordingOverlayHexColors(normalizedBodyBackgroundColor, "#ffffff", 0.08);
   const keycapWallColor = mixRecordingOverlayHexColors(normalizedBodyBackgroundColor, "#000000", 0.45);
   const keycapIsLight = recordingOverlayRelativeLuminance(normalizedBodyBackgroundColor) > 0.4;
+  // Foil is always a light pastel rainbow; the body color only tints it.
+  const foilBaseColor = mixRecordingOverlayHexColors(
+    "#eef0fb",
+    normalizedBodyBackgroundColor,
+    0.12,
+  );
+  const foilBand = (color: string, alpha: number) =>
+    recordingOverlayHexToRgba(
+      mixRecordingOverlayHexColors(color, normalizedBodyBackgroundColor, 0.08),
+      alpha * surfaceOpacity,
+    );
 
   const materialByMode: Record<RecordingOverlayMaterialMode, CSSProperties> = {
     liquid_glass: {
@@ -485,6 +519,10 @@ export function getRecordingOverlaySurfaceStyle(
     keycap: {
       ...flatMaterialLayers(0, 0),
       ...(keycapIsLight ? { "--recording-overlay-ink": DARK_INK } : {}),
+    } as CSSProperties,
+    holo_foil: {
+      ...flatMaterialLayers(0, 0),
+      "--recording-overlay-ink": DARK_INK,
     } as CSSProperties,
   };
 
@@ -620,6 +658,23 @@ export function getRecordingOverlaySurfaceStyle(
       border: `1px solid ${recordingOverlayHexToRgba(keycapWallColor, 0.9)}`,
       borderRadius: "11px",
       boxShadow: `inset 0 1px 0 rgba(255,255,255,${keycapIsLight ? 0.7 : 0.14}), inset 0 -2px 0 rgba(0,0,0,0.14), 0 3px 0 ${keycapWallColor}, 0 3px 9px ${recordingOverlayHexToRgba(accent, 0.38)}, 0 5px 6px rgba(0,0,0,0.4)`,
+      backdropFilter: "none",
+      WebkitBackdropFilter: "none",
+    },
+    // Two crossed pastel spectra, a bright crease, and fine diffraction lines.
+    holo_foil: {
+      background: stackSurfaceLayers(
+        [
+          `repeating-linear-gradient(112deg, rgba(255,255,255,${0.2 * surfaceOpacity}) 0 1px, rgba(255,255,255,0) 1px 3px)`,
+          `linear-gradient(100deg, rgba(255,255,255,0) 22%, rgba(255,255,255,${0.75 * surfaceOpacity}) 30%, rgba(255,255,255,0) 38%, rgba(255,255,255,0) 64%, rgba(255,255,255,${0.6 * surfaceOpacity}) 70%, rgba(255,255,255,0) 79%)`,
+          `linear-gradient(62deg, ${foilBand("#ff9de0", 0.8)} 0%, ${foilBand("#ffd59a", 0)} 24%, ${foilBand("#8ff5d2", 0.75)} 46%, ${foilBand("#8fc7ff", 0)} 68%, ${foilBand("#c99bff", 0.85)} 100%)`,
+          `linear-gradient(118deg, ${foilBand("#8fd3ff", 1)} 0%, ${foilBand("#c6a4ff", 1)} 20%, ${foilBand("#ffa6d5", 1)} 38%, ${foilBand("#ffe3a3", 1)} 54%, ${foilBand("#9df5cf", 1)} 70%, ${foilBand("#8fc9ff", 1)} 86%, ${foilBand("#d3a8ff", 1)} 100%)`,
+        ].join(", "),
+        foilBaseColor,
+      ),
+      border: "1px solid rgba(255,255,255,0.75)",
+      boxShadow:
+        "inset 0 1px 1px rgba(255,255,255,0.95), inset 0 -1px 2px rgba(90,60,160,0.28), 0 1px 2px rgba(30,16,70,0.3), 0 3px 8px rgba(80,50,160,0.26)",
       backdropFilter: "none",
       WebkitBackdropFilter: "none",
     },
@@ -776,6 +831,16 @@ export function normalizeRecordingOverlayBarStyle(
       return "carousel";
     case "twist_ribbon":
       return "twist_ribbon";
+    case "lightning":
+      return "lightning";
+    case "neon_tube":
+      return "neon_tube";
+    case "ink_brush":
+      return "ink_brush";
+    case "flame":
+      return "flame";
+    case "vu_meter":
+      return "vu_meter";
     default:
       return "solid";
   }

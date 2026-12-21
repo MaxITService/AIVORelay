@@ -2384,6 +2384,7 @@
           "memoryHint": "折叠预设包可卸载预览卡片并节省内存。",
           "collapse": "折叠预设",
           "expand": "展开预设",
+          "cinematicTitle": "电影质感",
           "modernTitle": "现代风格",
           "depthTitle": "3D 景深",
           "originalTitle": "经典预设包",
@@ -2465,7 +2466,8 @@
             "gradientMesh": "渐变网格",
             "porcelain": "陶瓷（浅色）",
             "clay": "黏土（柔和 3D）",
-            "keycap": "键帽（3D）"
+            "keycap": "键帽（3D）",
+            "holoFoil": "全息箔"
           }
         },
         "backgroundMode": {
@@ -2484,7 +2486,10 @@
             "starfieldWarp": "跃迁星海（3D）",
             "tunnelRings": "光之隧道（3D）",
             "galaxySpiral": "螺旋星系（3D）",
-            "dotSwell": "点阵波浪（3D）"
+            "dotSwell": "点阵波浪（3D）",
+            "auroraCurtain": "极光帷幕",
+            "neonRain": "霓虹雨",
+            "kintsugi": "金缮"
           }
         },
         "centerpieceMode": {
@@ -2500,7 +2505,9 @@
             "gyroscope": "陀螺仪（3D）",
             "holoGlobe": "全息地球（3D）",
             "ringedPlanet": "光环行星（3D）",
-            "plasmaOrb": "等离子球（3D）"
+            "plasmaOrb": "等离子球（3D）",
+            "blackHole": "黑洞（3D）",
+            "jellyfish": "水母"
           }
         },
         "animatedBorderMode": {
@@ -2575,7 +2582,12 @@
             "cubes": "3D 旋转方块",
             "ridgeline": "3D 山脊线（声音轨迹）",
             "carousel": "3D 旋转木马",
-            "twistRibbon": "3D 扭转丝带"
+            "twistRibbon": "3D 扭转丝带",
+            "lightning": "闪电",
+            "neonTube": "霓虹灯管",
+            "inkBrush": "水墨笔触",
+            "flame": "火焰",
+            "vuMeter": "VU 表"
           }
         },
         "barCount": {

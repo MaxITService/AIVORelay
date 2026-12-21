@@ -2492,6 +2492,7 @@
           "memoryHint": "Collapse preset packs to unload the preview cards and save memory.",
           "collapse": "Collapse Presets",
           "expand": "Expand Presets",
+          "cinematicTitle": "Cinematic",
           "modernTitle": "Modern",
           "depthTitle": "3D Depth",
           "originalTitle": "Original Packs",
@@ -2573,7 +2574,8 @@
             "gradientMesh": "Gradient Mesh",
             "porcelain": "Porcelain (light)",
             "clay": "Clay (soft 3D)",
-            "keycap": "Keycap (3D)"
+            "keycap": "Keycap (3D)",
+            "holoFoil": "Holo Foil"
           }
         },
         "backgroundMode": {
@@ -2592,7 +2594,10 @@
             "starfieldWarp": "Warp Stars (3D)",
             "tunnelRings": "Tunnel (3D)",
             "galaxySpiral": "Spiral Galaxy (3D)",
-            "dotSwell": "Dot Swell (3D)"
+            "dotSwell": "Dot Swell (3D)",
+            "auroraCurtain": "Aurora Curtain",
+            "neonRain": "Neon Rain",
+            "kintsugi": "Kintsugi"
           }
         },
         "centerpieceMode": {
@@ -2608,7 +2613,9 @@
             "gyroscope": "Gyroscope (3D)",
             "holoGlobe": "Holo Globe (3D)",
             "ringedPlanet": "Ringed Planet (3D)",
-            "plasmaOrb": "Plasma Orb (3D)"
+            "plasmaOrb": "Plasma Orb (3D)",
+            "blackHole": "Black Hole (3D)",
+            "jellyfish": "Jellyfish"
           }
         },
         "animatedBorderMode": {
@@ -2683,7 +2690,12 @@
             "cubes": "3D Spinning Cubes",
             "ridgeline": "3D Ridgeline (voice history)",
             "carousel": "3D Carousel",
-            "twistRibbon": "3D Twisted Ribbon"
+            "twistRibbon": "3D Twisted Ribbon",
+            "lightning": "Lightning",
+            "neonTube": "Neon Tube",
+            "inkBrush": "Ink Brush",
+            "flame": "Flame",
+            "vuMeter": "VU Meter"
           }
         },
         "barCount": {
@@ -7016,6 +7028,11 @@
     "Processing_e63451d": "Processing",
     "Silence_0d18b46": "Silence",
     "Recording_9b98e1a": "Recording",
+    "VU_Meter_2dc25ca": "VU Meter",
+    "Flame_245eb6d": "Flame",
+    "Ink_Brush_ad7a416": "Ink Brush",
+    "Neon_Tube_547b43b": "Neon Tube",
+    "Lightning_4504e5f": "Lightning",
     "3D_Twisted_Ribbon_7076cd0": "3D Twisted Ribbon",
     "3D_Carousel_7e6d60e": "3D Carousel",
     "3D_Ridgeline_a3f27c8": "3D Ridgeline",
@@ -7069,6 +7086,8 @@
     "Clean_fa893d8": "Clean",
     "Glass_Capsule_21a2614": "Glass Capsule",
     "Auto_match_material_bc082c1": "Auto (match material)",
+    "Jellyfish_e0941ab": "Jellyfish",
+    "Black_Hole_3D_ddd865a": "Black Hole (3D)",
     "Plasma_Orb_3D_fb7f678": "Plasma Orb (3D)",
     "Ringed_Planet_3D_31aa3ce": "Ringed Planet (3D)",
     "Holo_Globe_3D_54fa138": "Holo Globe (3D)",
@@ -7078,6 +7097,7 @@
     "Orbital_Beads_7619beb": "Orbital Beads",
     "Aurora_Ribbon_8477f55": "Aurora Ribbon",
     "Halo_Core_a4fb4a8": "Halo Core",
+    "Holo_Foil_b3339b9": "Holo Foil",
     "Keycap_3D_e959a0e": "Keycap (3D)",
     "Clay_soft_3D_4eb387f": "Clay (soft 3D)",
     "Porcelain_79e59b6": "Porcelain",
@@ -7089,6 +7109,9 @@
     "Velvet_Neon_e94395b": "Velvet Neon",
     "Pearl_7927d99": "Pearl",
     "Liquid_Glass_ff85a1a": "Liquid Glass",
+    "Kintsugi_00848d5": "Kintsugi",
+    "Neon_Rain_9d2729b": "Neon Rain",
+    "Aurora_Curtain_37b435f": "Aurora Curtain",
     "Dot_Swell_3D_bd8fe7c": "Dot Swell (3D)",
     "Spiral_Galaxy_3D_3b29f16": "Spiral Galaxy (3D)",
     "Tunnel_3D_39ac649": "Tunnel (3D)",
@@ -7270,6 +7293,16 @@
     "unavailable": "Not available"
   },
   "overlayPresetDescriptions": {
+    "cinematic_event_horizon": "A black hole bends its glowing disc around itself while your voice crosses it.",
+    "cinematic_northern_lights": "Green and violet curtains sway over a dark mountain ridge and flare up as you speak.",
+    "cinematic_tesla_arc": "A live electric arc crackles between two electrodes and forks as you get louder.",
+    "cinematic_neon_rain": "A bent neon tube glows over a rainy night city.",
+    "cinematic_sumi_ink": "Your voice written with a wet brush on white paper and signed with a red seal.",
+    "cinematic_inferno": "Tongues of fire that your voice feeds, with sparks flying off the top.",
+    "cinematic_hifi": "Two warm backlit needle meters from a classic stereo amplifier.",
+    "cinematic_kintsugi": "Black lacquer mended with gold. The seams light up when you talk.",
+    "cinematic_abyss": "Glowing jellyfish pulse through deep water behind a row of pearls.",
+    "cinematic_holo_foil": "Iridescent foil, like a rare trading card, with crisp ink bars.",
     "modern_graphite": "Matte graphite capsule with crisp mirrored bars. Quiet and neutral.",
     "modern_obsidian_wave": "Pure black capsule with a smooth, layered voice wave.",
     "modern_spectrum": "A slow spectrum edge turns around a black capsule, like a modern voice assistant.",

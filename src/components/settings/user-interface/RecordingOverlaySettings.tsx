@@ -134,6 +134,9 @@ const BACKGROUND_MODE_OPTIONS: Array<{
   { value: "tunnel_rings", get label() { return uiText("uiText.Tunnel_3D_39ac649"); }, labelKey: "tunnelRings" },
   { value: "galaxy_spiral", get label() { return uiText("uiText.Spiral_Galaxy_3D_3b29f16"); }, labelKey: "galaxySpiral" },
   { value: "dot_swell", get label() { return uiText("uiText.Dot_Swell_3D_bd8fe7c"); }, labelKey: "dotSwell" },
+  { value: "aurora_curtain", get label() { return uiText("uiText.Aurora_Curtain_37b435f"); }, labelKey: "auroraCurtain" },
+  { value: "neon_rain", get label() { return uiText("uiText.Neon_Rain_9d2729b"); }, labelKey: "neonRain" },
+  { value: "kintsugi", get label() { return uiText("uiText.Kintsugi_00848d5"); }, labelKey: "kintsugi" },
 ];
 
 const MATERIAL_MODE_OPTIONS: Array<{
@@ -168,6 +171,7 @@ const MATERIAL_MODE_OPTIONS: Array<{
   { value: "porcelain", get label() { return uiText("uiText.Porcelain_79e59b6"); }, labelKey: "porcelain" },
   { value: "clay", get label() { return uiText("uiText.Clay_soft_3D_4eb387f"); }, labelKey: "clay" },
   { value: "keycap", get label() { return uiText("uiText.Keycap_3D_e959a0e"); }, labelKey: "keycap" },
+  { value: "holo_foil", get label() { return uiText("uiText.Holo_Foil_b3339b9"); }, labelKey: "holoFoil" },
 ];
 
 const CENTERPIECE_MODE_OPTIONS: Array<{
@@ -197,6 +201,8 @@ const CENTERPIECE_MODE_OPTIONS: Array<{
   { value: "holo_globe", get label() { return uiText("uiText.Holo_Globe_3D_54fa138"); }, labelKey: "holoGlobe" },
   { value: "ringed_planet", get label() { return uiText("uiText.Ringed_Planet_3D_31aa3ce"); }, labelKey: "ringedPlanet" },
   { value: "plasma_orb", get label() { return uiText("uiText.Plasma_Orb_3D_fb7f678"); }, labelKey: "plasmaOrb" },
+  { value: "black_hole", get label() { return uiText("uiText.Black_Hole_3D_ddd865a"); }, labelKey: "blackHole" },
+  { value: "jellyfish", get label() { return uiText("uiText.Jellyfish_e0941ab"); }, labelKey: "jellyfish" },
 ];
 
 const STATUS_ICON_STYLE_OPTIONS: Array<{
@@ -310,6 +316,11 @@ const BAR_STYLE_OPTIONS: Array<{
   { value: "ridgeline", get label() { return uiText("uiText.3D_Ridgeline_a3f27c8"); }, labelKey: "ridgeline" },
   { value: "carousel", get label() { return uiText("uiText.3D_Carousel_7e6d60e"); }, labelKey: "carousel" },
   { value: "twist_ribbon", get label() { return uiText("uiText.3D_Twisted_Ribbon_7076cd0"); }, labelKey: "twistRibbon" },
+  { value: "lightning", get label() { return uiText("uiText.Lightning_4504e5f"); }, labelKey: "lightning" },
+  { value: "neon_tube", get label() { return uiText("uiText.Neon_Tube_547b43b"); }, labelKey: "neonTube" },
+  { value: "ink_brush", get label() { return uiText("uiText.Ink_Brush_ad7a416"); }, labelKey: "inkBrush" },
+  { value: "flame", get label() { return uiText("uiText.Flame_245eb6d"); }, labelKey: "flame" },
+  { value: "vu_meter", get label() { return uiText("uiText.VU_Meter_2dc25ca"); }, labelKey: "vuMeter" },
 ];
 
 const PREVIEW_STATES: Array<{
@@ -429,6 +440,9 @@ const StylePresetPreview: React.FC<{ config: RecordingOverlayStyleConfig }> = ({
   />
 );
 
+const CINEMATIC_RECORDING_OVERLAY_PRESETS = RECORDING_OVERLAY_STYLE_PRESETS.filter(
+  (preset) => preset.collection === "cinematic",
+);
 const MODERN_RECORDING_OVERLAY_PRESETS = RECORDING_OVERLAY_STYLE_PRESETS.filter(
   (preset) => preset.collection === "modern",
 );
@@ -656,6 +670,7 @@ export const RecordingOverlaySettings: React.FC = () => {
     "aurora", "glow", "comet", "ember", "wave_line", "spectrum",
     "bloom_bounce", "daisy", "lotus", "garden_sway", "constellation",
     "fireflies", "helix", "petals", "petal_rain", "pulse_rings",
+    "lightning", "neon_tube", "flame",
   ].includes(effectiveBarStyle);
   const presetNeedsExtraSpace = customOverlayEnabled && (
     visualizerNeedsExtraSpace || centerpieceMode !== "none" || backgroundMode !== "none"
@@ -1777,6 +1792,13 @@ export const RecordingOverlaySettings: React.FC = () => {
           </div>
           <Collapse open={arePresetsExpanded} className="-mt-3">
             <div className="space-y-3 pt-3">
+              {renderPresetGroup(
+                t(
+                  "settings.userInterface.recordingOverlay.presets.cinematicTitle",
+                  "Cinematic",
+                ),
+                CINEMATIC_RECORDING_OVERLAY_PRESETS,
+              )}
               {renderPresetGroup(
                 t(
                   "settings.userInterface.recordingOverlay.presets.modernTitle",
