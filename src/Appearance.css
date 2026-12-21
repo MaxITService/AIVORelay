@@ -82,9 +82,7 @@
 [data-theme="light"] .relay-sidebar .adobe-sidebar-item:is(.active, :hover, :focus-visible),
 [data-theme="light"] .relay-sidebar .adobe-sidebar-item:is(.active, :hover, :focus-visible) .sidebar-item-icon { color: white; }
 [data-theme="light"] .relay-sidebar .adobe-sidebar-item:not(.active):hover { background: #ffffff10; }
-[data-theme="light"] .relay-mark { background: linear-gradient(140deg, #ff8555, #eb417a); }
-[data-theme="light"] .relay-main .relay-section-title,
-[data-theme="light"] .relay-setup .relay-brand { color: #141623; }
+[data-theme="light"] .relay-main .relay-section-title { color: #141623; }
 [data-theme="light"] .relay-search div:has(> #global-settings-search),
 [data-theme="light"] .relay-search:focus-within div:has(> #global-settings-search),
 [data-theme="light"] .theme-picker {
@@ -245,7 +243,6 @@
 [data-theme="light"] .relay-setup .glass-panel-interactive svg { color: #b33142; }
 
 [data-theme="light"] .relay-main .relay-help { background: transparent; }
-[data-theme="light"] .relay-brand .relay-mark { color: #fff; }
 [data-theme="light"] .relay-main .voice-hero button:not(.font-semibold) { color: #fffafa; }
 [data-theme="light"] .aivo-tooltip { color: #141623; background: #fff; }
 [data-theme="light"] .relay-shell .aivo-tooltip,

@@ -248,6 +248,7 @@
 .profile-line h3 { font-weight: 600; }
 .profile-line p { color: var(--color-text-muted); font-size: .82rem; }
 .profile-line .shortcut-settings-anchor > div { gap: .6rem; }
+.profile-line .shortcut-settings-anchor > div > :first-child { flex: 1 1 10rem; }
 .profile-dashboard .shortcut-settings-anchor > div > * { min-width: 0; max-width: 100%; }
 .workspace-history {
   background: var(--color-background-secondary);
@@ -273,8 +274,7 @@
   box-shadow: inset 0 1px #ffffff30, 0 3px 14px #00000044;
 }
 .setup-bar > button:hover { filter: brightness(1.16); }
-.relay-setup .relay-brand { font-size: 2rem; padding-block: .4rem; }
-.relay-setup .relay-mark { width: 3.3rem; height: 3.3rem; }
+.relay-setup .relay-brand { padding-block: .4rem; }
 .relay-setup .glass-panel-interactive > div:last-child {
   opacity: 1;
   background-color: #ff882b44;
