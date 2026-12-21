@@ -282,14 +282,14 @@ export const HandyKeysShortcutInput: React.FC<HandyKeysShortcutInputProps> = ({
             ref={shortcutRef}
             role="status"
             aria-live="polite"
-            className="shortcut-field shortcut-field--recording"
+            className="shortcut-field shortcut-field--recording px-2 py-1 text-sm font-semibold border border-logo-primary bg-logo-primary/30 rounded min-w-[120px] text-center"
           >
             {formatCurrentKeys()}
           </div>
         ) : (
           <button
             type="button"
-            className="shortcut-field"
+            className="shortcut-field px-2 py-1 text-sm font-semibold bg-mid-gray/10 border border-mid-gray/80 hover:bg-logo-primary/10 rounded cursor-pointer hover:border-logo-primary min-w-[120px] text-center"
             onClick={startRecording}
             disabled={disabled}
           >

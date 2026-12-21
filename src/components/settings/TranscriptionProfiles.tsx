@@ -29,6 +29,7 @@ import { LANGUAGES } from "../../lib/constants/languages";
 import { ELEVENLABS_ADDITIONAL_LANGUAGE_OPTIONS } from "../../lib/constants/elevenlabsLanguages";
 import { RESON8_ADDITIONAL_LANGUAGE_OPTIONS } from "../../lib/constants/reson8Languages";
 import { useNavigationStore } from "../../stores/navigationStore";
+import { useIsMulticolor } from "@/lib/uiTheme";
 import { GEMINI_LOCALES } from "../../lib/gemini/geminiConfig";
 import ProfileSettingsForm, { resolveEffectiveProfileSttSelection, useProfileSttCapabilities, type ProfileSettingsFormProps, type ProfileValidationReason, type ExtendedTranscriptionProfile, type LlmPromptSourceOption, strictModeToApi, DEFAULT_CLEAN_PROMPT } from "./ProfileSettingsForm";
 import { copyDefaultProfileOutput, getGlobalProfileOutputDefaults } from "./ProfileOutputSettings";
@@ -452,6 +453,7 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
 };
 
 export const TranscriptionProfiles: React.FC = () => {
+  const isMulticolor = useIsMulticolor();
   const { t } = useTranslation();
   const {
     settings,
@@ -1063,9 +1065,11 @@ export const TranscriptionProfiles: React.FC = () => {
         layout="stacked"
         grouped={true}
       >
-        <p className="text-[13px] leading-relaxed text-ink-3">
-          {t("settings.transcriptionProfiles.help")}
-        </p>
+        <div className="p-3 multi:p-0 bg-purple-500/10 multi:bg-transparent border multi:border-0 border-purple-500/30 rounded-lg">
+          <p className="text-sm multi:text-[13px] multi:leading-relaxed text-(--ink-3,color-mix(in_oklab,#f5f5f5_80%,transparent))">
+            {t("settings.transcriptionProfiles.help")}
+          </p>
+        </div>
       </SettingContainer>
 
       {/* Transcribe with Active Profile - MAIN SHORTCUT */}
@@ -1076,25 +1080,56 @@ export const TranscriptionProfiles: React.FC = () => {
         layout="stacked"
         grouped={true}
       >
-        <div className="flush-shortcut main-shortcut">
-          <div className="min-w-0">
-            <span className="text-[13px] font-medium text-ink-3">
-              {t("settings.transcriptionProfiles.transcribeActiveProfile")}
-            </span>
-            <span className="mt-0.5 block break-words font-display text-2xl font-semibold leading-tight text-ink">
-              {activeProfileId === "default"
-                ? t("settings.transcriptionProfiles.defaultProfile")
-                : profiles.find((p) => p.id === activeProfileId)?.name ||
-                  activeProfileId}
-            </span>
+        {isMulticolor ? (
+          <div className="flush-shortcut main-shortcut">
+            <div className="min-w-0">
+              <span className="text-[13px] font-medium text-(--ink-3)">
+                {t("settings.transcriptionProfiles.transcribeActiveProfile")}
+              </span>
+              <span className="mt-0.5 block break-words font-display text-2xl font-semibold leading-tight text-(--ink)">
+                {activeProfileId === "default"
+                  ? t("settings.transcriptionProfiles.defaultProfile")
+                  : profiles.find((p) => p.id === activeProfileId)?.name ||
+                    activeProfileId}
+              </span>
+            </div>
+            <HandyShortcut shortcutId="transcribe" grouped={true} />
+            <p className="col-span-full text-xs leading-relaxed text-(--ink-4)">
+              {t(
+                "settings.transcriptionProfiles.transcribeActiveProfileDescription",
+              )}
+            </p>
           </div>
-          <HandyShortcut shortcutId="transcribe" grouped={true} />
-          <p className="col-span-full text-xs leading-relaxed text-ink-4">
-            {t(
-              "settings.transcriptionProfiles.transcribeActiveProfileDescription",
-            )}
-          </p>
-        </div>
+        ) : (
+          <div className="p-3 bg-gradient-to-r from-purple-500/15 to-pink-500/10 border border-purple-500/40 rounded-lg">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-semibold text-text">
+                    {t("settings.transcriptionProfiles.transcribeActiveProfile")}
+                  </span>
+                  <Badge
+                    variant="secondary"
+                    className="bg-purple-500/20 text-purple-400 border-purple-500/30 text-[10px] px-1.5 py-0"
+                  >
+                    {activeProfileId === "default"
+                      ? t("settings.transcriptionProfiles.defaultProfile")
+                      : profiles.find((p) => p.id === activeProfileId)?.name ||
+                        activeProfileId}
+                  </Badge>
+                </div>
+                <span className="text-xs text-mid-gray">
+                  {t(
+                    "settings.transcriptionProfiles.transcribeActiveProfileDescription",
+                  )}
+                </span>
+              </div>
+              <div className="shrink-0">
+                <HandyShortcut shortcutId="transcribe" />
+              </div>
+            </div>
+          </div>
+        )}
       </SettingContainer>
 
       {/* General Settings: Cycle Shortcut & Overlay */}
@@ -1107,17 +1142,36 @@ export const TranscriptionProfiles: React.FC = () => {
       >
         <div className="space-y-3">
           {/* Cycle Shortcut */}
-          <div className="flush-shortcut">
-            <HandyShortcut
-              shortcutId="cycle_profile"
-              grouped={true}
-              descriptionMode="inline"
-              description={t(
-                "settings.transcriptionProfiles.cycleActiveProfilesShort",
-                "Global shortcut to cycle through active profiles",
-              )}
-            />
-          </div>
+          {isMulticolor ? (
+            <div className="flush-shortcut">
+              <HandyShortcut
+                shortcutId="cycle_profile"
+                grouped={true}
+                descriptionMode="inline"
+                description={t(
+                  "settings.transcriptionProfiles.cycleActiveProfilesShort",
+                  "Global shortcut to cycle through active profiles",
+                )}
+              />
+            </div>
+          ) : (
+            <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+              <div className="flex flex-col min-w-0">
+                <span className="text-sm font-medium">
+                  {t("settings.transcriptionProfiles.includeInCycleDescription")}
+                </span>
+                <span className="text-xs text-mid-gray leading-snug">
+                  {t(
+                    "settings.transcriptionProfiles.cycleActiveProfilesShort",
+                    "Global shortcut to cycle through active profiles",
+                  )}
+                </span>
+              </div>
+              <div className="shrink-0">
+                <HandyShortcut shortcutId="cycle_profile" />
+              </div>
+            </div>
+          )}
 
           {/* Overlay Toggle */}
           <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
@@ -1192,7 +1246,7 @@ export const TranscriptionProfiles: React.FC = () => {
         onToggle={handleAutomaticAppsDisclosureToggle}
         className="group glass-panel-subtle rounded-xl overflow-visible border border-white/[0.08] transition-colors open:border-purple-500/30"
       >
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-5 py-4 text-left transition-colors hover:bg-white/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35 [&::-webkit-details-marker]:hidden">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-5 py-4 text-left transition-colors hover:bg-white/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--accent,#ff4d8d)/35 [&::-webkit-details-marker]:hidden">
           <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-sm font-semibold text-text">
             {automaticAppProfilesEnabled && !automaticAppsExpanded && (
               <span

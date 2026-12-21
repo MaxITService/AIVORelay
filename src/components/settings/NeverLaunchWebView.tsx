@@ -79,7 +79,7 @@ export const NeverLaunchWebView: React.FC = React.memo(() => {
         <button
           type="button"
           onClick={openTrayIconSettings}
-          className="font-medium text-accent underline underline-offset-2 transition-colors hover:text-accent/80"
+          className="font-medium text-primary underline underline-offset-2 transition-colors hover:text-primary/80 multi:text-(--accent) multi:hover:text-(--accent)/80"
         >
           {t("settings.advanced.neverLaunchWebview.trayIndicatorLink")}
         </button>

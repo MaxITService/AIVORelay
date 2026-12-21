@@ -1,0 +1,262 @@
+/* ============================================
+   Multicolor theme
+
+   Active only under <html data-theme="multicolor"> (src/lib/uiTheme.ts). The
+   default theme lives in App.css and never defines the short tokens below, so
+   a component gives each themed colour its default as the fallback:
+   text-(--accent,#ff4d8d). Everything that is not a colour uses the `multi:`
+   variant.
+
+   Every section belongs to a family (src/components/stage/sectionFamily.ts).
+   App writes it to <html data-family>, and the family colours drive the header
+   slab, the accent and a faint tint over all surfaces.
+   ============================================ */
+
+:root[data-theme="multicolor"] {
+  /* voice: also the default for screens without a section */
+  --slab: #c21f58;
+  --slab-ink: #fff4ee;
+  --sand: #ffd9c4;
+  --accent: #ff6b98;
+  --accent-soft: #ffb0c7;
+  --accent-fill: #c21f58;
+  --on-fill: #ffffff;
+  --family-tint: #8a1440;
+}
+
+:root[data-theme="multicolor"][data-family="mind"] {
+  --slab: #3346d3;
+  --slab-ink: #f3f4ff;
+  --sand: #c9d6ff;
+  --accent: #8b9dff;
+  --accent-soft: #bfc9ff;
+  --accent-fill: #3f53e0;
+  --family-tint: #2434a8;
+}
+
+:root[data-theme="multicolor"][data-family="text"] {
+  --slab: #0a7568;
+  --slab-ink: #effff9;
+  --sand: #c4f5dc;
+  --accent: #3cc9b0;
+  --accent-soft: #9be8d8;
+  --accent-fill: #0a7a6c;
+  --family-tint: #07584e;
+}
+
+:root[data-theme="multicolor"][data-family="file"] {
+  --slab: #c4410f;
+  --slab-ink: #fff6ec;
+  --sand: #ffdfae;
+  --accent: #ff8f57;
+  --accent-soft: #ffc6a5;
+  --accent-fill: #bd3f0f;
+  --family-tint: #7d2a0a;
+}
+
+:root[data-theme="multicolor"][data-family="system"] {
+  --slab: #dccfb6;
+  --slab-ink: #231d15;
+  --sand: #4a3c27;
+  --accent: #dcbb7c;
+  --accent-soft: #ecdab4;
+  --accent-fill: #dccfb6;
+  --on-fill: #231d15;
+  --family-tint: #5c4a26;
+}
+
+:root[data-theme="multicolor"] {
+  --accent-fill-hover: color-mix(in oklab, var(--accent-fill) 86%, white);
+  --accent-dim: color-mix(in oklab, var(--family-tint) 62%, #1c1a1b);
+
+  /* Surfaces, from inset fields to raised controls */
+  --well: color-mix(in oklab, #0f0e0f 93%, var(--family-tint));
+  --ground: color-mix(in oklab, #151415 92%, var(--family-tint));
+  --panel: color-mix(in oklab, #1e1c1d 92%, var(--family-tint));
+  --raised: color-mix(in oklab, #292627 91%, var(--family-tint));
+  --lifted: color-mix(in oklab, #3b3738 90%, var(--family-tint));
+
+  /* Lines */
+  --line-faint: color-mix(in oklab, #2b2829 90%, var(--family-tint));
+  --line: color-mix(in oklab, #3a3637 88%, var(--family-tint));
+  --line-strong: color-mix(in oklab, #575152 88%, var(--family-tint));
+
+  /* Text, strongest first. ink-5 is for separators only. */
+  --ink: #f7f3ef;
+  --ink-2: #dcd6d1;
+  --ink-3: #b8b1ad;
+  --ink-4: #968e8b;
+  --ink-5: #5e5856;
+
+  /* Named colours of the default theme (@theme in App.css) */
+  --color-text: var(--ink);
+  --color-text-secondary: var(--ink-3);
+  --color-text-muted: var(--ink-4);
+  --color-mid-gray: var(--ink-4);
+  --color-background: var(--ground);
+  --color-background-secondary: var(--panel);
+  --color-background-tertiary: var(--raised);
+  --color-background-elevated: var(--lifted);
+  --color-background-ui: var(--accent-fill);
+  --color-border: var(--line);
+  --color-border-subtle: var(--line-faint);
+  --color-border-accent: var(--line-strong);
+  --color-accent-primary: var(--accent);
+  --color-accent-secondary: var(--accent);
+  --color-logo-primary: var(--accent);
+  --color-logo-stroke: var(--accent-soft);
+  --color-error: #ff5a64;
+
+  /* The purple and pink utilities always meant "accent" here */
+  --color-purple-100: var(--accent-soft);
+  --color-purple-200: var(--accent-soft);
+  --color-purple-300: var(--accent-soft);
+  --color-purple-400: var(--accent);
+  --color-purple-500: var(--accent);
+  --color-purple-600: var(--accent-fill);
+  --color-purple-700: var(--accent-fill);
+  --color-violet-100: var(--accent-soft);
+  --color-violet-200: var(--accent-soft);
+  --color-violet-300: var(--accent-soft);
+  --color-violet-400: var(--accent);
+  --color-violet-500: var(--accent);
+  --color-pink-300: var(--accent-soft);
+  --color-pink-400: var(--accent);
+  --color-pink-500: var(--accent);
+  --color-fuchsia-300: var(--accent-soft);
+
+  accent-color: var(--accent);
+}
+
+/* The rules below undo the default look of the same classes in App.css.
+   `revert-layer` hands a property back to the element's Tailwind utilities. */
+:root[data-theme="multicolor"] {
+  .glass-panel,
+  .glass-panel-subtle {
+    background: var(--panel);
+    border: 1px solid var(--line-faint);
+    backdrop-filter: revert-layer;
+    -webkit-backdrop-filter: revert-layer;
+    box-shadow: revert-layer;
+  }
+
+  .settings-card__spotlight {
+    background: radial-gradient(
+      320px circle at var(--card-spotlight-x, 50%) var(--card-spotlight-y, 50%),
+      color-mix(in srgb, var(--accent) 55%, transparent) 0px,
+      color-mix(in srgb, var(--accent) 50%, transparent) 24px,
+      color-mix(in srgb, var(--accent) 38%, transparent) 48px,
+      color-mix(in srgb, var(--accent) 24%, transparent) 72px,
+      color-mix(in srgb, var(--accent) 12%, transparent) 96px,
+      color-mix(in srgb, var(--accent) 4%, transparent) 120px,
+      transparent 144px
+    );
+  }
+
+  .model-filter-panel-active {
+    background: linear-gradient(
+      180deg,
+      rgba(16, 185, 129, 0.12),
+      var(--panel)
+    );
+    border-color: rgba(52, 211, 153, 0.65);
+    box-shadow:
+      0 0 0 1px rgba(52, 211, 153, 0.22),
+      0 0 28px rgba(52, 211, 153, 0.28),
+      0 4px 16px rgba(0, 0, 0, 0.3),
+      inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
+
+  .glass-panel-interactive {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    backdrop-filter: revert-layer;
+    -webkit-backdrop-filter: revert-layer;
+    transition:
+      background-color 160ms ease,
+      border-color 160ms ease;
+  }
+
+  .glass-panel-interactive:hover {
+    background: var(--raised);
+    border-color: var(--line-strong);
+    box-shadow: revert-layer;
+    transform: revert-layer;
+  }
+
+  .adobe-sidebar {
+    background: var(--well);
+    border-right: 0;
+    box-shadow: none;
+    transition: background-color 700ms var(--motion-ease-out);
+  }
+
+  .adobe-sidebar-item {
+    padding: 8px 12px;
+    border-radius: 8px;
+    color: var(--ink-3);
+    transition:
+      color 160ms ease,
+      background-color 160ms ease;
+  }
+
+  .adobe-sidebar-item::before {
+    content: none;
+  }
+
+  .adobe-sidebar-item:hover {
+    color: var(--ink);
+  }
+
+  .adobe-sidebar-item.active {
+    color: var(--slab-ink);
+    background: var(--slab);
+  }
+
+  /* A slim scrollbar leaves the section names their width. */
+  .sidebar-nav-scroll::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .sidebar-nav-scroll::-webkit-scrollbar-thumb {
+    border-width: 0 0 0 2px;
+  }
+
+  .sidebar-indicator {
+    border-radius: 0;
+    background: none;
+  }
+
+  /* The bar becomes a full slab. Sidebar stretches it along the way to the next
+     item. */
+  .sidebar-indicator__bar {
+    inset: 0;
+    width: auto;
+    height: auto;
+    border-radius: 8px;
+    background: var(--slab);
+    box-shadow: none;
+    transition: background-color 480ms var(--motion-ease-out);
+  }
+
+  .section-divider {
+    background: var(--line-faint);
+  }
+
+  .auto-run-seconds-input {
+    background: var(--well);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .adobe-sidebar,
+    .sidebar-indicator__bar {
+      transition: none;
+    }
+  }
+}
+
+/* Weaker than the active and dragged item backgrounds. */
+:where(:root[data-theme="multicolor"])
+  .adobe-sidebar-item:not([data-drag-state]):hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}

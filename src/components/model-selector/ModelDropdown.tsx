@@ -129,7 +129,7 @@ const ModelDropdown: React.FC<ModelDropdownProps> = ({
       <div className="sticky top-0 z-10 border-b border-mid-gray/20 bg-background px-3 pb-2 pt-3">
         <ModelSelectionProfileNotice compact onNavigate={onProfileNavigate} />
         <div className="mt-3 flex items-center justify-between gap-2 px-1">
-          <span className="text-[11px] font-semibold text-ink-4">
+          <span className="text-[10px] multi:text-[11px] font-semibold uppercase tracking-wider text-(--ink-4,#8a8a8a) multi:normal-case multi:tracking-[inherit]">
             {t("sidebar.models", "Models")}
           </span>
           <NameSortControl

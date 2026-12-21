@@ -112,20 +112,20 @@ export const SidebarItemTooltip: React.FC<SidebarItemTooltipProps> = ({
     >
       <div
         data-state={presence.state}
-        className="aivo-tooltip relative px-3.5 py-2.5 bg-lifted border border-line-strong rounded-lg shadow-[0_8px_24px_rgba(0,0,0,0.5)] max-w-[260px] min-w-[200px] whitespace-normal"
+        className="aivo-tooltip relative px-3.5 py-2.5 bg-[#323232]/98 multi:bg-(--lifted) backdrop-blur-xl border border-(--line-strong,#4a4a4a) rounded-lg shadow-[0_8px_24px_rgba(0,0,0,0.5)] max-w-[260px] min-w-[200px] whitespace-normal"
         style={{ transformOrigin }}
       >
-        <p className="text-xs font-semibold text-ink leading-snug">
+        <p className="text-xs font-semibold text-(--ink,#f5f5f5) leading-snug">
           {title}
         </p>
-        <p className="mt-1 text-xs text-ink-2 leading-relaxed">
+        <p className="mt-1 text-xs text-(--ink-2,#d0d0d0) leading-relaxed">
           {description}
         </p>
         <div
           className={`absolute w-0 h-0 border-t-[6px] border-b-[6px] border-t-transparent border-b-transparent ${
             side === "right"
-              ? "right-full border-r-[6px] border-r-line-strong"
-              : "left-full border-l-[6px] border-l-line-strong"
+              ? "right-full border-r-[6px] border-r-(--line-strong,#4a4a4a)"
+              : "left-full border-l-[6px] border-l-(--line-strong,#4a4a4a)"
           }`}
           style={{
             top: `${arrowTop}px`,

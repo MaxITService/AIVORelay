@@ -6043,6 +6043,14 @@
     "microphonePermissionDenied": "Windows privacy settings do not allow AivoRelay to use the microphone. Allow microphone access for desktop apps and try again.",
     "modelLoadFailedSettingsRestored": "Failed to load the model. Previous settings were restored."
   },
+  "interfaceTheme": {
+    "title": "Interface Theme",
+    "description": "Choose how the AivoRelay window looks. Multicolor gives each group of sections its own color.",
+    "options": {
+      "classic": "Classic",
+      "multicolor": "Multicolor"
+    }
+  },
   "appLanguage": {
     "title": "Application Language",
     "description": "Change the language of the AivoRelay interface",

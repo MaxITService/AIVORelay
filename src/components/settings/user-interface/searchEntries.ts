@@ -10,6 +10,7 @@ const isWindows = (() => {
 })();
 
 export const userInterfaceSearchEntries = [
+  { id: "interface-theme", section: "userInterface", anchor: "settings-interface-theme", labelKey: "interfaceTheme.title", fallbackLabel: "Interface Theme", keywords: ["theme", "multicolor", "classic", "color", "colour", "appearance", "look", "skin", "тема", "мультиколор", "цвет", "оформление", "внешний вид"] },
   { id: "tray-icon", section: "userInterface", anchor: "tray-icon-settings", labelKey: "settings.userInterface.showTrayIcon.label", fallbackLabel: "Show Tray Icon", keywords: ["tray", "tray icon", "system tray", "notification area", "blink", "blinking", "трей", "иконка в трее", "мигание"] },
   { id: "overlay", section: "userInterface", anchor: "recording-overlay-settings", labelKey: "settingsSearch.items.overlay", fallbackLabel: "Recording overlay", keywords: ["overlay", "finalizing", "recording indicator", "appearance", "оверлей", "финализация"] },
   { id: "overlay-drag-grip", section: "userInterface", anchor: "recording-overlay-drag-grip", expandAnchor: "recording-overlay-settings", labelKey: "settings.advanced.overlay.dragGrip.label", fallbackLabel: "Show Recording Overlay Drag Grip", keywords: ["handle", "drag handle", "grip", "drag", "move overlay", "move the overlay", "move recording overlay", "reposition", "hover", "ручка", "перетаскивание", "переместить оверлей"] },

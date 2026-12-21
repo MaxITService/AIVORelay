@@ -146,7 +146,7 @@ export const ModelsSettings: React.FC = () => {
   const renderLanguageGrades = (model: ModelInfo) => {
     const grades = modelLanguageGrades(model, comparisonLanguages);
     if (!grades.length) return null;
-    return <p className="mt-1 text-xs text-ink-3">
+    return <p className="mt-1 text-xs text-(--ink-3,#a0a0a0)">
       {t("onboarding.modelLanguages.benchmarks", "Language benchmark grades")}: {grades.map((grade) =>
         `${grade.language}: ${grade.kind === "measured" ? grade.label : grade.kind === "unmeasured" ? t("onboarding.modelLanguages.unmeasured", "not measured") : t("onboarding.modelLanguages.unsupported", "not supported")}`
       ).join("; ")}
@@ -557,7 +557,7 @@ export const ModelsSettings: React.FC = () => {
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   <Cloud className={`w-4 h-4 ${row.iconClassName}`} />
-                  <p className="text-sm font-medium text-ink">
+                  <p className="text-sm font-medium text-(--ink,#f5f5f5)">
                     {row.title}
                   </p>
                   {isActive && (
@@ -576,7 +576,7 @@ export const ModelsSettings: React.FC = () => {
                   row.id === "reson8" ||
                   row.id === "astra" ||
                   row.id === "elevenlabs") && (
-                  <p className="text-xs text-ink-3 mt-1">
+                  <p className="text-xs text-(--ink-3,#a0a0a0) mt-1">
                     {row.notRecommended && (
                       <>
                         <span className="font-medium text-red-400">
@@ -617,7 +617,7 @@ export const ModelsSettings: React.FC = () => {
               </div>
             )}
             {isActive && (
-              <div className="border-t border-line pt-3">
+              <div className="border-t border-(--line,#3d3d3d) pt-3">
                 <RemoteSttSettings
                   descriptionMode="tooltip"
                   grouped={true}
@@ -645,7 +645,7 @@ export const ModelsSettings: React.FC = () => {
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <Radio className="w-4 h-4 text-teal-400" />
-                <p className="text-sm font-medium text-ink">
+                <p className="text-sm font-medium text-(--ink,#f5f5f5)">
                   {t("modelSelector.remoteSonioxMode")}
                 </p>
                 {effectiveTranscriptionProvider === "remote_soniox" && (
@@ -658,7 +658,7 @@ export const ModelsSettings: React.FC = () => {
                 provider: "remote_soniox", provider_preset: "", model_id: "stt-rt-v6",
               }} />
               {effectiveTranscriptionProvider === "remote_soniox" && (
-                <p className="text-xs text-ink-3 mt-1">
+                <p className="text-xs text-(--ink-3,#a0a0a0) mt-1">
                   {t("modelSelector.remoteSonioxModeDescription")}
                 </p>
               )}
@@ -681,7 +681,7 @@ export const ModelsSettings: React.FC = () => {
             )}
           </div>
           {effectiveTranscriptionProvider === "remote_soniox" && (
-            <div className="border-t border-line pt-3">
+            <div className="border-t border-(--line,#3d3d3d) pt-3">
               <RemoteSttSettings
                 descriptionMode="tooltip"
                 grouped={true}
@@ -691,7 +691,7 @@ export const ModelsSettings: React.FC = () => {
           )}
         </div>
 
-        <div className="border-t border-line" />
+        <div className="border-t border-(--line,#3d3d3d)" />
       </React.Fragment>
     ) : (
       <React.Fragment key={kind}>
@@ -706,7 +706,7 @@ export const ModelsSettings: React.FC = () => {
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <Radio className="w-4 h-4 text-cyan-400" />
-                <p className="text-sm font-medium text-ink">
+                <p className="text-sm font-medium text-(--ink,#f5f5f5)">
                   {t("modelSelector.remoteDeepgramMode", "Remote via Deepgram")}
                 </p>
                 {effectiveTranscriptionProvider === "remote_deepgram" && (
@@ -719,7 +719,7 @@ export const ModelsSettings: React.FC = () => {
                 provider: "remote_deepgram", provider_preset: "", model_id: "nova-3",
               }} />
               {effectiveTranscriptionProvider === "remote_deepgram" && (
-                <p className="text-xs text-ink-3 mt-1">
+                <p className="text-xs text-(--ink-3,#a0a0a0) mt-1">
                   {t(
                     "modelSelector.remoteDeepgramModeDescription",
                     "Deepgram Nova streaming service",
@@ -745,7 +745,7 @@ export const ModelsSettings: React.FC = () => {
             )}
           </div>
           {effectiveTranscriptionProvider === "remote_deepgram" && (
-            <div className="border-t border-line pt-3">
+            <div className="border-t border-(--line,#3d3d3d) pt-3">
               <RemoteSttSettings
                 descriptionMode="tooltip"
                 grouped={true}
@@ -755,7 +755,7 @@ export const ModelsSettings: React.FC = () => {
           )}
         </div>
 
-        <div className="border-t border-line" />
+        <div className="border-t border-(--line,#3d3d3d)" />
       </React.Fragment>
     );
 
@@ -768,7 +768,7 @@ export const ModelsSettings: React.FC = () => {
         "--models-profile-notice-offset": `calc(${profileNoticeHeight}px + 2.25rem)`,
       } as React.CSSProperties}
     >
-      <div ref={profileNoticeRef} className="sticky top-3 z-40 rounded-xl bg-well">
+      <div ref={profileNoticeRef} className="sticky top-3 z-40 rounded-xl bg-(--well,#121212)">
         <ModelSelectionProfileNotice />
       </div>
       {/* Help Section */}
@@ -829,7 +829,7 @@ export const ModelsSettings: React.FC = () => {
         )}
         {discouragedRemoteRows.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-3">
-            <p className="text-xs text-ink-3">
+            <p className="text-xs text-(--ink-3,#a0a0a0)">
               {t("modelSelector.discouragedModelsMoved")}
             </p>
             <Button
@@ -851,14 +851,14 @@ export const ModelsSettings: React.FC = () => {
         </SettingsGroup>
       )}
 
-      <div className="glass-panel-subtle border border-line rounded-xl p-4">
-        <p className="text-sm text-ink">
+      <div className="glass-panel-subtle border border-(--line,#3d3d3d) rounded-xl p-4">
+        <p className="text-sm text-(--ink,#f5f5f5)">
           {t("modelSelector.customModelsHelpTitle")}
         </p>
-        <p className="text-xs text-ink-3 mt-1">
+        <p className="text-xs text-(--ink-3,#a0a0a0) mt-1">
           {t("modelSelector.customModelsHelpDescription")}
         </p>
-        <p className="text-xs text-ink-4 mt-2">
+        <p className="text-xs text-(--ink-4,#8a8a8a) mt-2">
           {customModelsCount > 0
             ? t("modelSelector.customModelsDetected", {
                 count: customModelsCount,
@@ -869,15 +869,15 @@ export const ModelsSettings: React.FC = () => {
 
       <SettingsGroup title={t("onboarding.modelLanguages.title", "Languages to compare")}>
         <div className="space-y-2 px-4 py-3">
-          <p className="text-xs text-ink-3">{t("onboarding.modelLanguages.savedHint", "These languages are saved for model comparison and do not change dictation settings. Grades use FLEURS data for the catalog's default model files.")}</p>
+          <p className="text-xs text-(--ink-3,#a0a0a0)">{t("onboarding.modelLanguages.savedHint", "These languages are saved for model comparison and do not change dictation settings. Grades use FLEURS data for the catalog's default model files.")}</p>
           <select aria-label={t("onboarding.modelLanguages.add", "Add a language…")} value="" onChange={(event) => {
             const code = languageIdentity(event.target.value);
             if (code && !comparisonLanguages.includes(code)) changeComparisonLanguages([...comparisonLanguages, code]);
-          }} className="w-full rounded-lg border border-line-strong bg-raised p-2 text-sm text-ink">
+          }} className="w-full rounded-lg border border-(--line-strong,#4a4a4a) bg-(--raised,#202020) p-2 text-sm text-(--ink,#f5f5f5)">
             <option value="">{t("onboarding.modelLanguages.add", "Add a language…")}</option>
             {MODEL_CAPABILITY_LANGUAGES.filter((language) => !comparisonLanguages.includes(languageIdentity(language.value))).map((language) => <option key={language.value} value={language.value}>{language.label}</option>)}
           </select>
-          <div className="flex flex-wrap gap-2">{comparisonLanguages.map((code) => <button key={code} type="button" className="rounded-full border border-line-strong px-3 py-1 text-xs text-ink-2 hover:border-accent" onClick={() => changeComparisonLanguages(comparisonLanguages.filter((item) => item !== code))} aria-label={t("onboarding.modelLanguages.remove", { defaultValue: "Remove {{language}}", language: MODEL_CAPABILITY_LANGUAGES.find((item) => languageIdentity(item.value) === code)?.label ?? code })}>{MODEL_CAPABILITY_LANGUAGES.find((item) => languageIdentity(item.value) === code)?.label ?? code} ×</button>)}</div>
+          <div className="flex flex-wrap gap-2">{comparisonLanguages.map((code) => <button key={code} type="button" className="rounded-full border border-(--line-strong,#4a4a4a) px-3 py-1 text-xs text-(--ink-2,#d0d0d0) hover:border-(--accent,#ff4d8d)" onClick={() => changeComparisonLanguages(comparisonLanguages.filter((item) => item !== code))} aria-label={t("onboarding.modelLanguages.remove", { defaultValue: "Remove {{language}}", language: MODEL_CAPABILITY_LANGUAGES.find((item) => languageIdentity(item.value) === code)?.label ?? code })}>{MODEL_CAPABILITY_LANGUAGES.find((item) => languageIdentity(item.value) === code)?.label ?? code} ×</button>)}</div>
         </div>
       </SettingsGroup>
       <ModelFilterBar
@@ -908,19 +908,19 @@ export const ModelsSettings: React.FC = () => {
 
       <SettingsGroup title={t("modelSelector.availableModels")}>
         {loading && (
-          <div className="px-6 py-4 text-sm text-ink-3">
+          <div className="px-6 py-4 text-sm text-(--ink-3,#a0a0a0)">
             {t("common.loading")}
           </div>
         )}
 
         {!loading && downloadedModels.length === 0 && (
-          <div className="px-6 py-4 text-sm text-ink-3">
+          <div className="px-6 py-4 text-sm text-(--ink-3,#a0a0a0)">
             {t("modelSelector.noModelsAvailable")}
           </div>
         )}
 
         {!loading && downloadedModels.length > 0 && filteredDownloaded.length === 0 && (
-          <div className="px-6 py-4 text-sm text-ink-3">
+          <div className="px-6 py-4 text-sm text-(--ink-3,#a0a0a0)">
             {t("modelSelector.filter.noResults", "No models match the current filters")}
           </div>
         )}
@@ -957,32 +957,32 @@ export const ModelsSettings: React.FC = () => {
                     >
                       <HardDrive
                         aria-hidden="true"
-                        className="h-4 w-4 text-ink-3"
+                        className="h-4 w-4 text-(--ink-3,#a0a0a0)"
                       />
                     </span>
-                    <p className="text-sm font-medium text-ink">
+                    <p className="text-sm font-medium text-(--ink,#f5f5f5)">
                       <ModelReleaseDate
                         modelId={model.id}
-                        className="mr-2 text-[10px] font-normal text-ink-4"
+                        className="mr-2 text-[10px] font-normal text-(--ink-4,#777)"
                       />
                       {modelName}
                     </p>
                     {model.is_custom && (
-                      <span className="text-[11px] text-ink-3">
+                      <span className="text-[10px] multi:text-[11px] tracking-wide uppercase text-(--ink-3,#a0a0a0) multi:tracking-[inherit] multi:normal-case">
                         {t("modelSelector.custom")}
                       </span>
                     )}
                     {isActive && (
-                      <span className="text-xs text-accent">
+                      <span className="text-xs text-(--accent,#ff4d8d)">
                         {t("modelSelector.active")}
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-ink-3 mt-1">
+                  <p className="text-xs text-(--ink-3,#a0a0a0) mt-1">
                     {getTranslatedModelDescription(model, t)}
                   </p>
                   {renderLanguageGrades(model)}
-                  <p className="mt-1 flex items-center gap-1.5 text-xs text-ink-4">
+                  <p className="mt-1 flex items-center gap-1.5 text-xs text-(--ink-4,#8a8a8a)">
                     <Download aria-hidden="true" className="h-3.5 w-3.5" />
                     <span>
                       {t("modelSelector.downloadSize")} ·{" "}
@@ -1020,13 +1020,13 @@ export const ModelsSettings: React.FC = () => {
 
       <SettingsGroup title={t("modelSelector.downloadModels")}>
         {downloadableModels.length === 0 && (
-          <div className="px-6 py-4 text-sm text-ink-3">
+          <div className="px-6 py-4 text-sm text-(--ink-3,#a0a0a0)">
             {t("modelSelector.noModelsAvailable")}
           </div>
         )}
 
         {downloadableModels.length > 0 && filteredDownloadable.length === 0 && (
-          <div className="px-6 py-4 text-sm text-ink-3">
+          <div className="px-6 py-4 text-sm text-(--ink-3,#a0a0a0)">
             {t("modelSelector.filter.noResults", "No models match the current filters")}
           </div>
         )}
@@ -1052,19 +1052,19 @@ export const ModelsSettings: React.FC = () => {
               className="px-6 py-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between"
             >
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-ink">
+                <p className="text-sm font-medium text-(--ink,#f5f5f5)">
                   <ModelReleaseDate
                     modelId={model.id}
-                    className="mr-2 text-[10px] font-normal text-ink-4"
+                    className="mr-2 text-[10px] font-normal text-(--ink-4,#777)"
                   />
                   {getTranslatedModelName(model, t)}
                   {isActive && (
-                    <span className="ml-2 text-xs text-accent">
+                    <span className="ml-2 text-xs text-(--accent,#ff4d8d)">
                       {t("modelSelector.active")}
                     </span>
                   )}
                 </p>
-                <p className="text-xs text-ink-3 mt-1">
+                <p className="text-xs text-(--ink-3,#a0a0a0) mt-1">
                   {getTranslatedModelDescription(model, t)}
                 </p>
                 {renderLanguageGrades(model)}
@@ -1072,17 +1072,17 @@ export const ModelsSettings: React.FC = () => {
                   model={model}
                   showProfileScopedSettings={isActive}
                 />
-                <p className="text-xs text-ink-4 mt-1">
+                <p className="text-xs text-(--ink-4,#8a8a8a) mt-1">
                   {t("modelSelector.downloadSize")} ·{" "}
                   {formatModelSize(Number(model.size_mb))}
                 </p>
                 {isDownloading && (
-                  <p className="text-xs text-accent mt-1">
+                  <p className="text-xs text-(--accent,#ff4d8d) mt-1">
                     {t("modelSelector.downloading", { percentage: percent })}
                   </p>
                 )}
                 {isExtracting && (
-                  <p className="text-xs text-accent mt-1">
+                  <p className="text-xs text-(--accent,#ff4d8d) mt-1">
                     {t("modelSelector.extractingGeneric")}
                   </p>
                 )}

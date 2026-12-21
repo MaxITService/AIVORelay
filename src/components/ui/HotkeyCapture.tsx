@@ -51,14 +51,18 @@ export const HotkeyCapture: React.FC<HotkeyCaptureProps> = ({
         <div
           role="status"
           aria-live="polite"
-          className="shortcut-field shortcut-field--recording select-none"
+          className="shortcut-field shortcut-field--recording px-2 py-1 text-sm font-semibold border border-logo-primary bg-logo-primary/30 rounded min-w-[120px] text-center select-none"
         >
           {displayKeys || uiText("uiText.Press_keys_80b97fb")}
         </div>
       ) : (
         <button
           type="button"
-          className="shortcut-field select-none"
+          className={`shortcut-field px-2 py-1 text-sm font-semibold bg-mid-gray/10 border border-mid-gray/80 rounded min-w-[120px] text-center select-none ${
+            disabled
+              ? "opacity-40 cursor-not-allowed"
+              : "hover:bg-logo-primary/10 cursor-pointer hover:border-logo-primary"
+          }`}
           onClick={onStartCapture}
           disabled={disabled}
         >

@@ -22,7 +22,7 @@ export const AudioFeedback: React.FC<AudioFeedbackProps> = React.memo(
           <h3 className="text-sm font-semibold text-text">
             {t("settings.sound.audioFeedback.sectionTitle")}
           </h3>
-          <p className="mt-1 text-sm leading-relaxed text-ink-3">
+          <p className="mt-1 text-sm leading-relaxed text-(--ink-3,#b8b8b8)">
             {t("settings.sound.audioFeedback.sectionDescription")}
           </p>
         </div>

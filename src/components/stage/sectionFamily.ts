@@ -2,7 +2,7 @@ import type { SidebarSection } from "../Sidebar";
 
 /**
  * Sections that do related work share a colour. App sets the family on <html>,
- * where App.css turns it into the accent, slab and surface tint tokens.
+ * where src/theme/multicolor.css turns it into the accent, slab and tint tokens.
  */
 export type SectionFamily = "voice" | "mind" | "text" | "file" | "system";
 

@@ -211,14 +211,14 @@ export const HotkeySidebar: React.FC = () => {
         }
       >
         <div
-          className={`relative flex items-center justify-center w-6 h-20 rounded-l-lg bg-raised border border-r-0 border-line transition-all duration-200 hover:w-8 hover:bg-lifted ${
-            isDragging ? "w-8 bg-lifted" : ""
+          className={`relative flex items-center justify-center w-6 h-20 rounded-l-lg bg-gradient-to-b multi:bg-(--raised) from-[#2a2a2a] to-[#1a1a1a] border border-r-0 border-(--line,#3a3a3a) shadow-lg transition-all duration-200 hover:w-8 hover:bg-gradient-to-b multi:hover:bg-(--lifted) hover:from-[#353535] hover:to-[#252525] multi:bg-none multi:hover:bg-none multi:shadow-none ${
+            isDragging ? "w-8 bg-gradient-to-b multi:bg-(--lifted) from-[#404040] to-[#303030] multi:bg-none" : ""
           }`}
         >
           {shouldShow ? (
-            <ChevronRight className="w-4 h-4 text-ink-4" />
+            <ChevronRight className="w-4 h-4 text-(--ink-4,#808080)" />
           ) : (
-            <ChevronLeft className="w-4 h-4 text-ink-4" />
+            <ChevronLeft className="w-4 h-4 text-(--ink-4,#808080)" />
           )}
         </div>
       </button>
@@ -237,15 +237,15 @@ export const HotkeySidebar: React.FC = () => {
       >
         {/* Resize Handle */}
         <div
-          className="absolute left-0 top-0 w-1 h-full cursor-ew-resize hover:bg-accent/30 transition-colors z-10"
+          className="absolute left-0 top-0 w-1 h-full cursor-ew-resize hover:bg-(--accent,#ff6b9d)/30 transition-colors z-10"
           onMouseDown={handleResizeStart}
         />
-        <div className="h-full bg-ground border-l border-line flex flex-col shadow-2xl">
+        <div className="h-full bg-gradient-to-bl multi:bg-(--ground) from-[#1a1a1a] via-[#151515] to-[#121212] border-l border-(--line,#2a2a2a) flex flex-col shadow-2xl multi:bg-none">
           {/* Header */}
-          <div className="flex items-center justify-between px-4 py-4 border-b border-line-faint">
+          <div className="flex items-center justify-between px-4 py-4 border-b border-(--line-faint,#2a2a2a)">
             <div className="flex items-center gap-2">
-              <Keyboard className="w-5 h-5 text-accent" />
-              <h2 className="text-base font-semibold text-ink">
+              <Keyboard className="w-5 h-5 text-(--accent,#ff6b9d)" />
+              <h2 className="text-base font-semibold text-(--ink,#f0f0f0)">
                 {t("hotkeySidebar.title")}
               </h2>
             </div>
@@ -259,8 +259,8 @@ export const HotkeySidebar: React.FC = () => {
               }
               className={`p-2 rounded-lg transition-colors ${
                 isPinned
-                  ? "bg-accent/20 text-accent"
-                  : "text-ink-4 hover:text-ink-3 hover:bg-raised"
+                  ? "bg-(--accent,#ff6b9d)/20 text-(--accent,#ff6b9d)"
+                  : "text-(--ink-4,#707070) hover:text-(--ink-3,#a0a0a0) hover:bg-(--raised,#252525)"
               }`}
               title={
                 isPinned
@@ -289,8 +289,8 @@ export const HotkeySidebar: React.FC = () => {
           </div>
 
           {/* Footer hint */}
-          <div className="px-4 py-3 border-t border-line-faint text-center">
-            <span className="text-xs text-ink-5">
+          <div className="px-4 py-3 border-t border-(--line-faint,#2a2a2a) text-center">
+            <span className="text-xs text-(--ink-5,#505050)">
               {t("hotkeySidebar.configureHint")}
             </span>
           </div>

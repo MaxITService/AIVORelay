@@ -45,18 +45,18 @@ export const TriStateToggle: React.FC<TriStateToggleProps> = ({
     if (key === "global") {
       // Inherit: show dimmed purple to indicate it follows global
       return globalValue
-        ? "bg-accent-fill text-on-fill"
-        : "bg-lifted/80 text-white shadow-[0_1px_3px_rgba(0,0,0,0.3)]";
+        ? "bg-[#9b5de5]/50 multi:bg-(--accent-fill) text-white multi:text-(--on-fill) shadow-[0_1px_3px_rgba(155,93,229,0.3)] multi:shadow-none"
+        : "bg-(--lifted,#555)/80 text-white shadow-[0_1px_3px_rgba(0,0,0,0.3)]";
     }
     if (key === "on")
-      return "bg-accent-fill text-on-fill";
+      return "bg-(--accent-fill,#9b5de5) text-white multi:text-(--on-fill) shadow-[0_1px_3px_rgba(155,93,229,0.3)] multi:shadow-none";
     // off
-    return "bg-lifted text-white shadow-[0_1px_3px_rgba(0,0,0,0.3)]";
+    return "bg-(--lifted,#555) text-white shadow-[0_1px_3px_rgba(0,0,0,0.3)]";
   };
 
   return (
     <div
-      className={`inline-flex rounded-md bg-panel p-[2px] ${
+      className={`inline-flex rounded-md bg-(--panel,#1a1a1a) p-[2px] ${
         disabled ? "opacity-40 pointer-events-none" : ""
       }`}
       role="radiogroup"

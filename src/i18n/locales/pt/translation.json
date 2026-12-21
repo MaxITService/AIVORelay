@@ -705,6 +705,14 @@
     "noInputDeviceTitle": "Nenhum microfone encontrado",
     "noInputDevice": "Nenhum dispositivo de entrada de áudio foi detectado. Conecte um microfone ou fone de ouvido e tente novamente."
   },
+  "interfaceTheme": {
+    "title": "Tema da interface",
+    "description": "Escolha a aparência da janela do AivoRelay. Multicolorido dá a cada grupo de seções sua própria cor.",
+    "options": {
+      "classic": "Clássico",
+      "multicolor": "Multicolorido"
+    }
+  },
   "appLanguage": {
     "title": "Idioma da Aplicação",
     "description": "Alterar o idioma da interface do AivoRelay"

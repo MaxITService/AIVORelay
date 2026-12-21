@@ -57,7 +57,7 @@ const formatDurationMs = (durationMs: number): string =>
   `${(durationMs / 1000).toFixed(2)} s`;
 
 const clipActionClass =
-  "p-1.5 rounded text-ink-3 hover:bg-white/[0.06] disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0";
+  "p-1.5 rounded text-(--ink-3,#9a9a9a) hover:bg-white/[0.06] disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0";
 
 interface ResultRowProps {
   item: BenchmarkRunResult;
@@ -142,7 +142,7 @@ const BenchmarkResultRow: React.FC<ResultRowProps> = ({
               type="button"
               onClick={() => onSelectClip(item.clipId)}
               title={t("benchmark.results.selectClipTooltip", "Select this test clip")}
-              className="inline-flex min-w-0 max-w-full items-center gap-1 text-xs rounded border border-accent/35 bg-accent/15 px-2 py-0.5 text-accent-soft hover:bg-accent/25 transition-colors cursor-pointer"
+              className="inline-flex min-w-0 max-w-full items-center gap-1 text-xs rounded border border-(--accent,#9b5de5)/35 bg-(--accent,#9b5de5)/15 px-2 py-0.5 text-(--accent-soft,#d7b8ff) hover:bg-(--accent,#9b5de5)/25 transition-colors cursor-pointer"
             >
               <FileAudio className="w-3 h-3 shrink-0" />
               <span className="min-w-0 wrap-anywhere">
@@ -151,7 +151,7 @@ const BenchmarkResultRow: React.FC<ResultRowProps> = ({
             </button>
           ) : (
             <span
-              className="inline-flex items-center gap-1 text-xs rounded border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 text-ink-4"
+              className="inline-flex items-center gap-1 text-xs rounded border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 text-(--ink-4,#888888)"
               title={t("benchmark.results.deletedClipTooltip", "The source audio clip was deleted")}
             >
               <FileAudio className="w-3 h-3 shrink-0" />
@@ -164,18 +164,18 @@ const BenchmarkResultRow: React.FC<ResultRowProps> = ({
             </span>
           )}
 
-          <span className="text-sm font-medium text-ink">
+          <span className="text-sm font-medium text-(--ink,#f5f5f5)">
             {item.label}
           </span>
 
-          <span className="text-xs rounded bg-white/[0.06] px-2 py-0.5 text-ink-2">
+          <span className="text-xs rounded bg-white/[0.06] px-2 py-0.5 text-(--ink-2,#c8c8c8)">
             {item.providerLabel}
             {item.modelLabel ? ` · ${item.modelLabel}` : ""}
           </span>
 
           {item.llmPostProcessed && (
             <span
-              className="inline-flex items-center gap-1 text-xs rounded border border-accent/35 bg-accent/15 px-2 py-0.5 text-accent-soft font-medium"
+              className="inline-flex items-center gap-1 text-xs rounded border border-(--accent,#ff4d8d)/35 bg-(--accent,#ff4d8d)/15 px-2 py-0.5 text-(--accent-soft,#ff8ebb) font-medium"
               title={t(
                 "benchmark.results.llmBadgeTooltip",
                 "Processed with the profile's LLM post-processing pipeline",
@@ -186,10 +186,10 @@ const BenchmarkResultRow: React.FC<ResultRowProps> = ({
             </span>
           )}
 
-          <span className="text-xs font-mono text-ink-3">
+          <span className="text-xs font-mono text-(--ink-3,#9a9a9a)">
             {formatDurationMs(item.durationMs)}
           </span>
-          <span className="text-xs text-ink-4">{formattedTime}</span>
+          <span className="text-xs text-(--ink-4,#707070)">{formattedTime}</span>
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
@@ -204,8 +204,8 @@ const BenchmarkResultRow: React.FC<ResultRowProps> = ({
               }
               className={`p-1.5 rounded transition-colors cursor-pointer ${
                 showRaw
-                  ? "text-accent-soft bg-accent/15"
-                  : "text-ink-3 hover:text-ink hover:bg-white/[0.06]"
+                  ? "text-(--accent-soft,#ff8ebb) bg-(--accent,#ff4d8d)/15"
+                  : "text-(--ink-3,#b8b8b8) hover:text-(--ink,#f5f5f5) hover:bg-white/[0.06]"
               }`}
             >
               <FileText className="w-4 h-4" />
@@ -230,7 +230,7 @@ const BenchmarkResultRow: React.FC<ResultRowProps> = ({
             onClick={() => void handleCopy()}
             disabled={!hasText}
             title={t("settings.history.copyToClipboard", "Copy to clipboard")}
-            className="p-1.5 rounded text-ink-3 hover:text-ink hover:bg-white/[0.06] disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+            className="p-1.5 rounded text-(--ink-3,#b8b8b8) hover:text-(--ink,#f5f5f5) hover:bg-white/[0.06] disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
           >
             <CopyFeedbackIcon copied={copied} burstKey={copyBurst} />
           </button>
@@ -238,7 +238,7 @@ const BenchmarkResultRow: React.FC<ResultRowProps> = ({
             type="button"
             onClick={() => onRemove(item.id)}
             title={t("settings.history.delete", "Delete")}
-            className="p-1.5 rounded text-ink-3 hover:text-red-400 hover:bg-white/[0.06] transition-colors cursor-pointer"
+            className="p-1.5 rounded text-(--ink-3,#b8b8b8) hover:text-red-400 hover:bg-white/[0.06] transition-colors cursor-pointer"
           >
             <Trash2 className="w-4 h-4" />
           </button>
@@ -251,11 +251,11 @@ const BenchmarkResultRow: React.FC<ResultRowProps> = ({
           <span className="break-words">{item.error}</span>
         </div>
       ) : hasText ? (
-        <p className="italic text-sm text-ink select-text cursor-text whitespace-pre-wrap break-words">
+        <p className="italic text-sm text-(--ink,#e8e8e8) select-text cursor-text whitespace-pre-wrap break-words">
           {displayText}
         </p>
       ) : (
-        <p className="italic text-sm text-ink-4">
+        <p className="italic text-sm text-(--ink-4,#787878)">
           {t("benchmark.results.empty", "(No speech detected)")}
         </p>
       )}
@@ -284,7 +284,7 @@ const BenchmarkResultRow: React.FC<ResultRowProps> = ({
       )}
 
       {showSettings && (
-        <pre className="rounded-md border border-white/[0.08] bg-well/85 px-3 py-2.5 text-xs font-mono text-ink-2 whitespace-pre-wrap break-words select-text overflow-x-auto">
+        <pre className="rounded-md border border-white/[0.08] bg-(--well,#101010)/85 px-3 py-2.5 text-xs font-mono text-(--ink-2,#d0d0d0) whitespace-pre-wrap break-words select-text overflow-x-auto">
           {item.settingsText}
         </pre>
       )}
@@ -706,12 +706,12 @@ export const BenchmarkSettings: React.FC = () => {
               )}
             </div>
 
-            <div className="text-xs text-ink-3">
+            <div className="text-xs text-(--ink-3,#9a9a9a)">
               {t("benchmark.recording.microphoneLabel", "Microphone:")}{" "}
               <button
                 type="button"
                 onClick={() => setSection("general")}
-                className="text-accent-soft hover:underline cursor-pointer"
+                className="text-(--accent-soft,#ff8ebb) hover:underline cursor-pointer"
               >
                 {currentMicLabel}
               </button>
@@ -720,7 +720,7 @@ export const BenchmarkSettings: React.FC = () => {
 
           {clips.length > 0 && (
             <div className="space-y-2">
-              <div className="text-xs text-ink-3">
+              <div className="text-xs text-(--ink-3,#9a9a9a)">
                 {t("benchmark.recording.savedClips", {
                   defaultValue: "Saved clips ({{count}}):",
                   count: clips.length,
@@ -740,7 +740,7 @@ export const BenchmarkSettings: React.FC = () => {
                       key={clip.id}
                       className={`flex items-center gap-1 rounded-lg border px-3 py-2 transition-colors ${
                         isSelected
-                          ? "border-accent/70 bg-accent/15"
+                          ? "border-(--accent,#9b5de5)/70 bg-(--accent,#9b5de5)/15"
                           : "border-white/[0.06] bg-white/[0.02] hover:bg-white/[0.04]"
                       }`}
                     >
@@ -801,26 +801,26 @@ export const BenchmarkSettings: React.FC = () => {
                           >
                             <FileAudio
                               className={`w-4 h-4 shrink-0 ${
-                                isSelected ? "text-accent-soft" : "text-ink-4"
+                                isSelected ? "text-(--accent-soft,#d7b8ff)" : "text-(--ink-4,#8a8a8a)"
                               }`}
                             />
                             <span
-                              className="min-w-0 wrap-anywhere text-sm font-medium text-ink"
+                              className="min-w-0 wrap-anywhere text-sm font-medium text-(--ink,#f5f5f5)"
                               title={t("benchmark.recording.doubleClickToRename")}
                             >
                               {clip.name}
                             </span>
-                            <span className="text-xs font-mono text-ink-2">
+                            <span className="text-xs font-mono text-(--ink-2,#c8c8c8)">
                               {clip.durationSeconds.toFixed(1)} s
                             </span>
-                            <span className="text-xs text-ink-4 truncate">
+                            <span className="text-xs text-(--ink-4,#8a8a8a) truncate">
                               {clip.deviceName}
                             </span>
-                            <span className="text-xs text-ink-4">
+                            <span className="text-xs text-(--ink-4,#707070)">
                               {clipTime}
                             </span>
                             {runCount > 0 && (
-                              <span className="text-[11px] rounded bg-white/[0.07] px-1.5 py-0.5 text-ink-2">
+                              <span className="text-[11px] rounded bg-white/[0.07] px-1.5 py-0.5 text-(--ink-2,#c8c8c8)">
                                 {t("benchmark.recording.runsBadge", {
                                   defaultValue: "{{count}} runs",
                                   count: runCount,
@@ -830,7 +830,7 @@ export const BenchmarkSettings: React.FC = () => {
                           </button>
                           <button
                             type="button"
-                            className={`${clipActionClass} hover:text-accent-soft`}
+                            className={`${clipActionClass} hover:text-(--accent-soft,#d7b8ff)`}
                             disabled={clipRename !== null || isSavingClipName}
                             onClick={() => startClipRename(clip.id, clip.name)}
                             title={renameClipLabel}
@@ -862,7 +862,7 @@ export const BenchmarkSettings: React.FC = () => {
 
           {selectedClip && (
             <div className="space-y-2 pt-1 border-t border-white/[0.06]">
-              <div className="text-xs text-ink-3 wrap-anywhere">
+              <div className="text-xs text-(--ink-3,#a0a0a0) wrap-anywhere">
                 {t("benchmark.recording.selectedClipSummary", {
                   defaultValue: "Selected: {{name}} · {{seconds}} s from {{device}}",
                   name: selectedClip.name,
@@ -930,7 +930,7 @@ export const BenchmarkSettings: React.FC = () => {
               />
             )}
             {isRunning && (
-              <p className="text-xs text-ink-3">
+              <p className="text-xs text-(--ink-3,#b8b8b8)">
                 {t("benchmark.run.backgroundNote")}
               </p>
             )}
@@ -976,14 +976,14 @@ export const BenchmarkSettings: React.FC = () => {
         </SettingContainer>
 
         <div className="px-4 py-4 space-y-3">
-          <div className="text-xs text-ink-3 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <div className="text-xs text-(--ink-3,#9a9a9a) flex flex-wrap items-center gap-x-2 gap-y-1">
             <span>
               {t("benchmark.run.currentAudioSummary", "Current settings:")}
             </span>
             <button
               type="button"
               onClick={() => setSection("general")}
-              className="text-accent-soft hover:underline cursor-pointer"
+              className="text-(--accent-soft,#ff8ebb) hover:underline cursor-pointer"
             >
               {currentBoostDb <= 0
                 ? t("benchmark.run.boostOffChip", "Boost Off")
@@ -1001,7 +1001,7 @@ export const BenchmarkSettings: React.FC = () => {
             <button
               type="button"
               onClick={() => setSection("audioProcessing")}
-              className="text-accent-soft hover:underline cursor-pointer"
+              className="text-(--accent-soft,#ff8ebb) hover:underline cursor-pointer"
             >
               {currentFilterSilence
                 ? t("benchmark.run.vadOnChip", {
@@ -1014,7 +1014,7 @@ export const BenchmarkSettings: React.FC = () => {
             <button
               type="button"
               onClick={() => setSection("postprocessing")}
-              className="text-accent-soft hover:underline cursor-pointer"
+              className="text-(--accent-soft,#ff8ebb) hover:underline cursor-pointer"
             >
               {effectiveLlmEnabled
                 ? t("benchmark.run.llmOnChip", "LLM Post-Processing On")
@@ -1022,7 +1022,7 @@ export const BenchmarkSettings: React.FC = () => {
             </button>
           </div>
 
-          <p className="flex items-start gap-2 text-xs text-ink-3">
+          <p className="flex items-start gap-2 text-xs text-(--ink-3,#b8b8b8)">
             <Clock3 className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>{t("benchmark.run.liveDurationNote")}</span>
           </p>
@@ -1087,7 +1087,7 @@ export const BenchmarkSettings: React.FC = () => {
           {isRunning && progress && (
             <div className="rounded-md border border-white/[0.08] bg-white/[0.02] px-3 py-2.5 space-y-2">
               <div className="flex items-center justify-between gap-3">
-                <span className="text-xs text-ink">
+                <span className="text-xs text-(--ink,#e0e0e0)">
                   {t("benchmark.run.progress", {
                     defaultValue: "Running {{current}} / {{total}} — {{step}}",
                     current: progress.current,
@@ -1112,7 +1112,7 @@ export const BenchmarkSettings: React.FC = () => {
                 </Button>
               </div>
               <progress
-                className="w-full h-1.5 accent-accent"
+                className="w-full h-1.5 accent-(--accent,#9b5de5)"
                 value={progress.current}
                 max={progress.total}
               />
@@ -1188,7 +1188,7 @@ export const BenchmarkSettings: React.FC = () => {
         </div>
 
         {visibleResults.length === 0 ? (
-          <div className="px-4 py-8 text-center text-sm text-ink-4">
+          <div className="px-4 py-8 text-center text-sm text-(--ink-4,#787878)">
             {selectedClip && resultsFilter === "selected" && results.length > 0
               ? t(
                   "benchmark.results.noResultsForClip",

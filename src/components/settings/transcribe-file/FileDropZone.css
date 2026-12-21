@@ -39,8 +39,8 @@
   display: flex;
   padding: 12px;
   border-radius: 9999px;
-  background-color: var(--color-panel);
-  color: var(--color-ink-3);
+  background-color: var(--panel, #1a1a1a);
+  color: var(--ink-3, #b8b8b8);
   transform-origin: 50% 100%;
   transition:
     background-color 200ms ease,
@@ -65,7 +65,7 @@
 }
 
 .aivo-file-drop:hover .aivo-file-drop__outline rect {
-  stroke: color-mix(in srgb, var(--color-accent) 50%, transparent);
+  stroke: color-mix(in srgb, var(--accent, #9b5de5) 50%, transparent);
   animation-play-state: running;
 }
 
@@ -74,7 +74,7 @@
 .aivo-file-drop[data-receiving="true"],
 .aivo-file-drop[data-phase="swallowing"] {
   --aivo-file-drop-march: 0.5s;
-  background-color: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  background-color: color-mix(in srgb, var(--accent, #9b5de5) 10%, transparent);
 }
 
 .aivo-file-drop[data-drag-over="true"] .aivo-file-drop__outline rect,
@@ -87,8 +87,8 @@
 .aivo-file-drop[data-drag-over="true"] .aivo-file-drop__icon,
 .aivo-file-drop[data-receiving="true"] .aivo-file-drop__icon,
 .aivo-file-drop[data-phase="swallowing"] .aivo-file-drop__icon {
-  background-color: color-mix(in srgb, var(--color-accent) 20%, transparent);
-  color: var(--color-accent);
+  background-color: color-mix(in srgb, var(--accent, #9b5de5) 20%, transparent);
+  color: var(--accent, #9b5de5);
 }
 
 /* File cleared: the zone unfolds again while the slot grows back */

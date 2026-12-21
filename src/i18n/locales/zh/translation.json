@@ -5750,6 +5750,14 @@
     "microphonePermissionDeniedTitle": "麦克风访问被阻止",
     "microphonePermissionDenied": "Windows 隐私设置不允许 AivoRelay 使用麦克风。请为桌面应用开启麦克风访问权限后重试。"
   },
+  "interfaceTheme": {
+    "title": "界面主题",
+    "description": "选择 AivoRelay 窗口的外观。“多彩”主题会为每组页面使用不同的颜色。",
+    "options": {
+      "classic": "经典",
+      "multicolor": "多彩"
+    }
+  },
   "appLanguage": {
     "title": "应用语言",
     "description": "更改 AivoRelay 界面的语言",

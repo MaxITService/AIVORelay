@@ -48,6 +48,7 @@ import { useSettings } from "@/hooks/useSettings";
 import { useSortedDisplayNames } from "@/hooks/useSortedDisplayNames";
 import { useListSortDirection } from "@/hooks/useListSortPreference";
 import { sessionToast as toast } from "@/lib/sessionToast";
+import { useIsMulticolor } from "@/lib/uiTheme";
 import { formatKeyCombination, type OSType } from "@/lib/utils/keyboard";
 import { shouldUseSystem12HourClock } from "@/utils/dateFormat";
 import { Button } from "../../ui/Button";
@@ -566,7 +567,7 @@ function PresetCard({
             ) : (
               <FileText size={17} className="shrink-0 text-[#84b8ff]" />
             )}
-            <h3 className="truncate text-sm font-semibold text-ink">
+            <h3 className="truncate text-sm font-semibold text-(--ink,#f2f2f2)">
               {draft.name.trim() || preset.name}
             </h3>
             {!draft.enabled ? (
@@ -622,7 +623,7 @@ function PresetCard({
               </span>
             )}
           </div>
-          <p className="mt-1 truncate text-xs text-ink-3">
+          <p className="mt-1 truncate text-xs text-(--ink-3,#969696)">
             {t(WRITE_MODE_LABEL_KEYS[draft.write_mode])}
           </p>
         </div>
@@ -1362,6 +1363,7 @@ function HelpView() {
 }
 
 export default function SendSelectedTextSettings() {
+  const isMulticolor = useIsMulticolor();
   const { t } = useTranslation();
   const { getSetting, refreshSettings } = useSettings();
   const bindings = getSetting("bindings") || {};
@@ -1756,7 +1758,19 @@ export default function SendSelectedTextSettings() {
     <main className="sst-page">
       <header className="sst-page-header">
         <div className="sst-page-title">
-          <h2 id="settings-selected-text-presets" tabIndex={-1}>{t("sendSelectedText.title")}</h2>
+          {isMulticolor ? (
+            <h2 id="settings-selected-text-presets" tabIndex={-1}>{t("sendSelectedText.title")}</h2>
+          ) : (
+            <>
+              <Send size={22} />
+              <div className="min-w-0">
+                <h1 id="settings-selected-text-presets" tabIndex={-1}>{t("sendSelectedText.title")}</h1>
+                <p>
+                  {t("sendSelectedText.description")}
+                </p>
+              </div>
+            </>
+          )}
         </div>
         <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
           {tab === "presets" && (

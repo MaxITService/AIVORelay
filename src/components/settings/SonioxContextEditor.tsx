@@ -331,7 +331,7 @@ export const SonioxContextEditor: React.FC<SonioxContextEditorProps> = ({
           href="https://soniox.com/docs/stt/concepts/context"
           target="_blank"
           rel="noreferrer"
-          className="text-xs text-accent hover:underline whitespace-nowrap shrink-0"
+          className="text-xs multi:text-(--accent) hover:underline whitespace-nowrap shrink-0"
         >
           {t("settings.transcriptionProfiles.sonioxContext.docsLink", "Context docs")}
         </a>
@@ -392,7 +392,7 @@ export const SonioxContextEditor: React.FC<SonioxContextEditorProps> = ({
               rows={6}
               disabled={disabled}
               placeholder={`[\n  { "key": "domain", "value": "Healthcare" },\n  { "key": "topic", "value": "Diabetes consultation" }\n]`}
-              className="mt-2 w-full px-3 py-2 text-sm bg-panel/80 border border-line rounded-md resize-y text-ink placeholder-ink-4"
+              className="mt-2 w-full px-3 py-2 text-sm bg-(--panel,#1e1e1e)/80 border border-(--line,#3c3c3c) rounded-md resize-y text-(--ink,#e8e8e8) placeholder-(--ink-4,#6b6b6b)"
             />
             <TextFileActions
               value={generalDraft}
@@ -506,7 +506,7 @@ export const SonioxContextEditor: React.FC<SonioxContextEditorProps> = ({
                 "settings.transcriptionProfiles.sonioxContext.textPlaceholder",
                 "Background notes, names, prior context, product details, etc.",
               )}
-              className="mt-2 w-full px-3 py-2 text-sm bg-panel/80 border border-line rounded-md resize-y text-ink placeholder-ink-4"
+              className="mt-2 w-full px-3 py-2 text-sm bg-(--panel,#1e1e1e)/80 border border-(--line,#3c3c3c) rounded-md resize-y text-(--ink,#e8e8e8) placeholder-(--ink-4,#6b6b6b)"
             />
             <TextFileActions
               value={textDraft}
@@ -592,7 +592,7 @@ export const SonioxContextEditor: React.FC<SonioxContextEditorProps> = ({
               rows={5}
               disabled={disabled}
               placeholder={`Celebrex\nPrilosec\nAcme Cloud Pro`}
-              className="mt-2 w-full px-3 py-2 text-sm bg-panel/80 border border-line rounded-md resize-y text-ink placeholder-ink-4"
+              className="mt-2 w-full px-3 py-2 text-sm bg-(--panel,#1e1e1e)/80 border border-(--line,#3c3c3c) rounded-md resize-y text-(--ink,#e8e8e8) placeholder-(--ink-4,#6b6b6b)"
             />
             <div className="flex items-start justify-between gap-3">
               <p className="text-xs text-mid-gray">

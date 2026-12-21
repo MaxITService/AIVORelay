@@ -65,7 +65,7 @@ export const MissingModelDialog: React.FC<MissingModelDialogProps> = ({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
-        className="relative z-10 w-full max-w-md mx-4 bg-panel border border-yellow-500/50 rounded-xl shadow-2xl"
+        className="relative z-10 w-full max-w-md mx-4 bg-gradient-to-br multi:bg-(--panel) from-yellow-500/10 to-orange-500/5 border-2 multi:border border-yellow-500/50 rounded-xl shadow-2xl backdrop-blur-md multi:bg-none"
       >
         <div className="p-6">
           <div className="flex items-center gap-3 mb-4">
@@ -92,7 +92,7 @@ export const MissingModelDialog: React.FC<MissingModelDialogProps> = ({
           <label className="flex items-center gap-2 mb-5 text-sm text-text/90 cursor-pointer select-none">
             <input
               type="checkbox"
-              className="w-4 h-4 accent-accent"
+              className="w-4 h-4 accent-(--accent,#9b5de5)"
               checked={alwaysSwitch}
               onChange={(event) => setAlwaysSwitch(event.target.checked)}
             />

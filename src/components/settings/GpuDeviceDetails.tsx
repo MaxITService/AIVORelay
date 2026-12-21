@@ -116,7 +116,7 @@ export const GpuDeviceDetails: FC<GpuDeviceDetailsProps> = ({ device }) => {
         id={buttonId}
         ref={buttonRef}
         type="button"
-        className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-text/55 transition-colors hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+        className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-text/55 transition-colors hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--accent,#ff4d8d)/60"
         aria-label={t("settings.advanced.acceleration.gpuDevice.showDetails")}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -135,7 +135,7 @@ export const GpuDeviceDetails: FC<GpuDeviceDetailsProps> = ({ device }) => {
             aria-labelledby={`${panelId}-title`}
             aria-describedby={`${panelId}-status`}
             onKeyDown={closeFromKeyboard}
-            className="fixed z-[10000] max-h-[min(70vh,24rem)] w-[min(22rem,calc(100vw-16px))] overflow-y-auto rounded-lg border border-line bg-raised/98 p-3 text-text shadow-[0_12px_40px_rgba(0,0,0,0.5)] backdrop-blur-xl"
+            className="fixed z-[10000] max-h-[min(70vh,24rem)] w-[min(22rem,calc(100vw-16px))] overflow-y-auto rounded-lg border border-(--line,#3c3c3c) bg-(--raised,#252525)/98 p-3 text-text shadow-[0_12px_40px_rgba(0,0,0,0.5)] backdrop-blur-xl"
             style={
               position
                 ? { top: position.top, left: position.left }
@@ -148,7 +148,7 @@ export const GpuDeviceDetails: FC<GpuDeviceDetailsProps> = ({ device }) => {
               </h4>
               <button
                 type="button"
-                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-text/65 hover:bg-white/10 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-text/65 hover:bg-white/10 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--accent,#ff4d8d)/60"
                 aria-label={t("settings.advanced.acceleration.gpuDevice.closeDetails")}
                 onClick={() => {
                   setOpen(false);
@@ -171,7 +171,7 @@ export const GpuDeviceDetails: FC<GpuDeviceDetailsProps> = ({ device }) => {
                     </div>
                     <button
                       type="button"
-                      className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-text/65 hover:bg-white/10 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+                      className="mt-0.5 inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-text/65 hover:bg-white/10 hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--accent,#ff4d8d)/60"
                       aria-label={t("settings.advanced.acceleration.gpuDevice.copy", { label: field.label })}
                       onClick={() => void copyValue(field.key, field.value)}
                     >

@@ -5533,6 +5533,14 @@
     "microphonePermissionDeniedTitle": "Доступ к микрофону заблокирован",
     "microphonePermissionDenied": "Настройки конфиденциальности Windows не разрешают AivoRelay использовать микрофон. Разрешите доступ к микрофону для классических приложений и попробуйте снова."
   },
+  "interfaceTheme": {
+    "title": "Тема интерфейса",
+    "description": "Выберите, как выглядит окно AivoRelay. В теме «Мультиколор» у каждой группы разделов свой цвет.",
+    "options": {
+      "classic": "Классическая",
+      "multicolor": "Мультиколор"
+    }
+  },
   "appLanguage": {
     "title": "Язык приложения",
     "description": "Изменить язык интерфейса AivoRelay"

@@ -7,8 +7,8 @@
   align-items: flex-end;
   min-height: 156px;
   overflow: hidden;
-  color: var(--color-slab-ink);
-  background-color: var(--color-slab);
+  color: var(--slab-ink);
+  background-color: var(--slab);
   transition: background-color 700ms var(--motion-ease-out);
 }
 
@@ -19,7 +19,7 @@
   width: 400px;
   height: 400px;
   translate: 0 -50%;
-  color: var(--color-sand);
+  color: var(--sand);
   pointer-events: none;
   mask-image: linear-gradient(to right, transparent 8%, #000 52%);
 }

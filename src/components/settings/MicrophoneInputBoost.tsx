@@ -146,14 +146,14 @@ export const MicrophoneInputBoost: React.FC<MicrophoneInputBoostProps> =
         >
           <div className="w-full space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs text-ink-4 break-all">
+              <span className="text-xs text-(--ink-4,#808080) break-all">
                 {t("settings.sound.microphone.boost.appliesTo", {
                   defaultValue: "Applies to: {{name}}",
                   name: selectedMicrophone,
                 })}
               </span>
               <div className="flex items-center gap-3 ml-auto">
-                <span className="text-sm text-accent font-mono min-w-[52px] text-right">
+                <span className="text-sm text-(--accent,#9b5de5) font-mono min-w-[52px] text-right">
                   {displayValue <= 0
                     ? t("settings.sound.microphone.boost.off", "Off")
                     : `+${displayValue.toFixed(0)} dB`}
@@ -161,7 +161,7 @@ export const MicrophoneInputBoost: React.FC<MicrophoneInputBoostProps> =
                 <button
                   onClick={() => void handleReset()}
                   disabled={isBusy}
-                  className="p-1.5 text-ink-4 hover:text-ink transition-colors rounded-md hover:bg-lifted"
+                  className="p-1.5 text-(--ink-4,#606060) hover:text-(--ink,#f5f5f5) transition-colors rounded-md hover:bg-(--lifted,#333333)"
                   title={t("common.reset", "Reset")}
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
@@ -198,7 +198,7 @@ export const MicrophoneInputBoost: React.FC<MicrophoneInputBoostProps> =
                   void commitValue();
                 }
               }}
-              className="w-full h-2 rounded-full appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent/40 disabled:opacity-40 disabled:cursor-not-allowed"
+              className="w-full h-2 rounded-full appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-(--accent,#9b5de5)/40 disabled:opacity-40 disabled:cursor-not-allowed"
               style={{
                 background: `linear-gradient(to right, #9b5de5 ${
                   (displayValue / MAX_MICROPHONE_INPUT_BOOST_DB) * 100
@@ -209,7 +209,7 @@ export const MicrophoneInputBoost: React.FC<MicrophoneInputBoostProps> =
               disabled={isBusy}
             />
 
-            <div className="flex justify-between text-xs text-ink-4">
+            <div className="flex justify-between text-xs text-(--ink-4,#606060)">
               <span>{t("settings.sound.microphone.boost.off", "Off")}</span>
               <span>{t("settings.sound.microphone.boost.max", "+17 dB")}</span>
             </div>

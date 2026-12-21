@@ -22,7 +22,7 @@ export const TellMeMore: React.FC<TellMeMoreProps> = ({
   if (!collapsible) {
     return (
       <div className="mb-6 rounded-lg border border-mid-gray/30 bg-mid-gray/5 overflow-hidden">
-        <div className="flex w-full items-center gap-2 p-3 text-sm font-medium text-accent border-b border-mid-gray/20">
+        <div className="flex w-full items-center gap-2 p-3 text-sm font-medium multi:text-(--accent) border-b border-mid-gray/20">
           <Info className="h-4 w-4" />
           <span>{title || t("common.tellMeMore", "Tell me more: How to use")}</span>
         </div>
@@ -39,7 +39,7 @@ export const TellMeMore: React.FC<TellMeMoreProps> = ({
         onClick={() => setIsOpen(!isOpen)}
         className="flex w-full items-center justify-between p-3 text-sm font-medium text-text hover:bg-mid-gray/10 transition-colors cursor-pointer"
       >
-        <div className="flex items-center gap-2 text-accent">
+        <div className="flex items-center gap-2 multi:text-(--accent)">
           <Info className="h-4 w-4" />
           <span>{title || t("common.tellMeMore", "Tell me more: How to use")}</span>
         </div>

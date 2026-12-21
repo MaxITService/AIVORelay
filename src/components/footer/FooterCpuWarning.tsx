@@ -213,7 +213,7 @@ const FooterCpuWarning: React.FC = () => {
     <button
       type="button"
       onClick={handleOpenAccelerationSettings}
-      className="cursor-pointer rounded px-1 text-xs font-semibold text-red-400 transition-colors hover:text-red-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-red-400/70"
+      className="cursor-pointer rounded px-1 text-[11px] multi:text-xs font-semibold uppercase tracking-[0.18em] text-red-400 transition-colors hover:text-red-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-red-400/70 multi:normal-case multi:tracking-[inherit]"
       title={tooltipText}
       aria-label={t("footer.cpuWarning.ariaLabel", {
         defaultValue: "CPU acceleration warning. Open Acceleration settings.",

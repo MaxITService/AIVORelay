@@ -112,7 +112,7 @@ function ColumnSortControl({
 
   return (
     <div className="flex min-w-0 flex-1 flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
-      <span className="truncate text-xs font-medium text-ink-3">
+      <span className="truncate text-xs font-medium text-(--ink-3,#a8a8a8)">
         {label}
       </span>
       <SortControl
@@ -825,7 +825,7 @@ export const TextReplacementSettings: React.FC = () => {
             )}
             descriptionMode="inline"
           />
-          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-accent-dim bg-accent/10 px-4 py-3 text-sm">
+          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-primary/30 multi:border-(--accent-dim) bg-primary/10 multi:bg-(--accent)/10 px-4 py-3 text-sm">
             <p className="text-text/85">
               {t(
                 "textReplacement.decapitalizeIndicatorHint",
@@ -835,7 +835,7 @@ export const TextReplacementSettings: React.FC = () => {
             <button
               type="button"
               onClick={openDecapitalizeIndicatorSettings}
-              className="text-base font-semibold text-accent underline underline-offset-4 transition-colors hover:text-accent/80"
+              className="text-base font-semibold text-primary underline underline-offset-4 transition-colors hover:text-primary/80 multi:text-(--accent) multi:hover:text-(--accent)/80"
             >
               {t(
                 "textReplacement.decapitalizeIndicatorLink",
@@ -912,10 +912,10 @@ export const TextReplacementSettings: React.FC = () => {
               className="px-4 py-3 border-t border-white/[0.05]"
             >
               <div className="space-y-2">
-                <div className="text-sm font-medium text-ink">
+                <div className="text-sm font-medium text-(--ink,#f5f5f5)">
                   {t("textReplacement.decapitalizeAfterEditKeyLabel", "Monitored Key")}
                 </div>
-                <div className="text-xs text-ink-3">
+                <div className="text-xs text-(--ink-3,#b8b8b8)">
                   {t(
                     "textReplacement.decapitalizeAfterEditKeyDescription",
                     "Click the field and press any key or key combination. Monitoring is passive, and any combo containing the monitored key also counts."
@@ -988,7 +988,7 @@ export const TextReplacementSettings: React.FC = () => {
                       tabIndex={-1}
                       className="mt-3 space-y-2"
                     >
-                      <div className="text-xs text-ink-3">
+                      <div className="text-xs text-(--ink-3,#b8b8b8)">
                         {t(
                           "textReplacement.decapitalizeAfterEditSecondaryKeyDescription",
                           "Optional second key. Works with OR logic together with the primary key."
@@ -1112,16 +1112,16 @@ export const TextReplacementSettings: React.FC = () => {
                 )}
               >
                 <div className="space-y-2 text-sm">
-                  <p className="text-ink-3">
+                  <p className="text-(--ink-3,#b8b8b8)">
                     {t(
                       "textReplacement.decapitalizeAfterEditDescription",
                       "Passively monitor one key (default: Backspace). After pressing it, the next suitable transcription chunk can start with lowercase to avoid unwanted sentence capitalization."
                     )}
                   </p>
-                  <p className="text-ink font-medium">
+                  <p className="text-(--ink,#f5f5f5) font-medium">
                     {t("textReplacement.decapitalizeAfterEditHowItWorksTitle", "How it works")}
                   </p>
-                  <ul className="list-disc list-inside space-y-1 text-ink-3">
+                  <ul className="list-disc list-inside space-y-1 text-(--ink-3,#b8b8b8)">
                     <li>
                       <strong>{t("textReplacement.decapitalizeAfterEditStandardModeTitle", "Standard STT:")}</strong>{" "}
                       {t(
@@ -1137,16 +1137,16 @@ export const TextReplacementSettings: React.FC = () => {
                       )}
                     </li>
                   </ul>
-                  <p className="text-ink-3">
+                  <p className="text-(--ink-3,#b8b8b8)">
                     {t(
                       "textReplacement.decapitalizeAfterEditLanguageNote",
                       "If the language/script has no uppercase/lowercase distinction, nothing is changed."
                     )}
                   </p>
-                  <p className="text-ink font-medium">
+                  <p className="text-(--ink,#f5f5f5) font-medium">
                     {t("textReplacement.decapitalizeAfterEditExampleTitle", "Example")}
                   </p>
-                  <ol className="list-decimal list-inside space-y-1 text-ink-3">
+                  <ol className="list-decimal list-inside space-y-1 text-(--ink-3,#b8b8b8)">
                     <li>{t("textReplacement.decapitalizeAfterEditExample1", "You dictated: This is knight.")}</li>
                     <li>{t("textReplacement.decapitalizeAfterEditExample2", "You delete the last word with Backspace.")}</li>
                     <li>{t("textReplacement.decapitalizeAfterEditExample3", "You dictate again: night.")}</li>
@@ -1209,7 +1209,7 @@ export const TextReplacementSettings: React.FC = () => {
         <div className="px-4 py-3 border-t border-white/[0.05]">
           <button
             onClick={() => setShowHelp(!showHelp)}
-            className="flex items-center gap-2 text-sm text-accent hover:text-accent-soft transition-colors"
+            className="flex items-center gap-2 text-sm text-(--accent,#9b5de5) hover:text-(--accent-soft,#b47eff) transition-colors"
           >
             <HelpCircle className="w-4 h-4" />
             {t(
@@ -1224,22 +1224,22 @@ export const TextReplacementSettings: React.FC = () => {
           </button>
 
           <Collapse open={showHelp}>
-            <div className="mt-3 p-4 bg-panel rounded-lg border border-line text-sm">
-              <h4 className="font-medium text-ink mb-2">
+            <div className="mt-3 p-4 bg-(--panel,#1a1a1a) rounded-lg border border-(--line,#333333) text-sm">
+              <h4 className="font-medium text-(--ink,#f5f5f5) mb-2">
                 {t(
                   "textReplacement.escapeSequences",
                   "Special characters in replacements",
                 )}
               </h4>
-              <p className="text-ink-3 mb-3">
+              <p className="text-(--ink-3,#b8b8b8) mb-3">
                 {t(
                   "textReplacement.escapeIntro",
                   "The computer cannot tell which characters are instructions for the program and which characters you want to use in your replacement. Put a backslash (\\) before them so the program knows what you mean. This technique is called \"Escapement\". Tip: you can ask your AI for help with it."
                 )}
               </p>
-              <ul className="space-y-2 text-ink-3">
+              <ul className="space-y-2 text-(--ink-3,#b8b8b8)">
                 <li className="flex items-center gap-2">
-                  <code className="px-2 py-0.5 bg-raised rounded text-accent">
+                  <code className="px-2 py-0.5 bg-(--raised,#252525) rounded text-(--accent,#9b5de5)">
                     \n
                   </code>
                   <span>→</span>
@@ -1251,7 +1251,7 @@ export const TextReplacementSettings: React.FC = () => {
                   </span>
                 </li>
                 <li className="flex items-center gap-2">
-                  <code className="px-2 py-0.5 bg-raised rounded text-accent">
+                  <code className="px-2 py-0.5 bg-(--raised,#252525) rounded text-(--accent,#9b5de5)">
                     \r\n
                   </code>
                   <span>→</span>
@@ -1263,7 +1263,7 @@ export const TextReplacementSettings: React.FC = () => {
                   </span>
                 </li>
                 <li className="flex items-center gap-2">
-                  <code className="px-2 py-0.5 bg-raised rounded text-accent">
+                  <code className="px-2 py-0.5 bg-(--raised,#252525) rounded text-(--accent,#9b5de5)">
                     \r
                   </code>
                   <span>→</span>
@@ -1275,14 +1275,14 @@ export const TextReplacementSettings: React.FC = () => {
                   </span>
                 </li>
                 <li className="flex items-center gap-2">
-                  <code className="px-2 py-0.5 bg-raised rounded text-accent">
+                  <code className="px-2 py-0.5 bg-(--raised,#252525) rounded text-(--accent,#9b5de5)">
                     \t
                   </code>
                   <span>→</span>
                   <span>{t("textReplacement.escapeTab", "Tab character")}</span>
                 </li>
                 <li className="flex items-center gap-2">
-                  <code className="px-2 py-0.5 bg-raised rounded text-accent">
+                  <code className="px-2 py-0.5 bg-(--raised,#252525) rounded text-(--accent,#9b5de5)">
                     \\
                   </code>
                   <span>→</span>
@@ -1291,7 +1291,7 @@ export const TextReplacementSettings: React.FC = () => {
                   </span>
                 </li>
                 <li className="flex items-center gap-2">
-                  <code className="px-2 py-0.5 bg-raised rounded text-accent">
+                  <code className="px-2 py-0.5 bg-(--raised,#252525) rounded text-(--accent,#9b5de5)">
                     {"\\u{200D}"}
                   </code>
                   <span>→</span>
@@ -1301,12 +1301,12 @@ export const TextReplacementSettings: React.FC = () => {
                 </li>
               </ul>
 
-              <h4 className="font-medium text-ink mt-4 mb-2">
+              <h4 className="font-medium text-(--ink,#f5f5f5) mt-4 mb-2">
                 {t("textReplacement.optionsTitle", "Options")}
               </h4>
-              <ul className="space-y-2 text-ink-3">
+              <ul className="space-y-2 text-(--ink-3,#b8b8b8)">
                 <li className="flex items-start gap-2">
-                  <CaseSensitive className="w-4 h-4 mt-0.5 text-accent shrink-0" />
+                  <CaseSensitive className="w-4 h-4 mt-0.5 text-(--accent,#9b5de5) shrink-0" />
                   <span>
                     <strong>{t("textReplacement.caseSensitiveTitle", "Case Sensitive")}</strong> — {t("textReplacement.caseSensitiveDesc", "When enabled, 'Hello' and 'hello' are treated as different. When disabled, both will match.")}
                   </span>
@@ -1319,21 +1319,21 @@ export const TextReplacementSettings: React.FC = () => {
                 </li>
               </ul>
 
-              <h4 className="font-medium text-ink mt-4 mb-2">
+              <h4 className="font-medium text-(--ink,#f5f5f5) mt-4 mb-2">
                 {t("textReplacement.examples", "Examples")}
               </h4>
-              <ul className="space-y-2 text-ink-3">
+              <ul className="space-y-2 text-(--ink-3,#b8b8b8)">
                 <li>
-                  <code className="text-ink-4">teh</code> →{" "}
+                  <code className="text-(--ink-4,#808080)">teh</code> →{" "}
                   <code className="text-[#4ade80]">the</code>
-                  <span className="text-ink-4 ml-2">
+                  <span className="text-(--ink-4,#606060) ml-2">
                     {t("textReplacement.exampleTypo", "(fix typo)")}
                   </span>
                 </li>
                 <li>
-                  <code className="text-ink-4">.\n</code> →{" "}
+                  <code className="text-(--ink-4,#808080)">.\n</code> →{" "}
                   <code className="text-[#4ade80]">.\n\n</code>
-                  <span className="text-ink-4 ml-2">
+                  <span className="text-(--ink-4,#606060) ml-2">
                     {t(
                       "textReplacement.exampleParagraph",
                       "(double-space after periods)"
@@ -1343,15 +1343,15 @@ export const TextReplacementSettings: React.FC = () => {
                 <li>
                   <code className="text-[#f97316]">{String.raw`(\d{4})-(\d{2})-(\d{2})`}</code> →{" "}
                   <code className="text-[#4ade80]">$3.$2.$1</code>
-                  <span className="text-ink-4 ml-2">
+                  <span className="text-(--ink-4,#606060) ml-2">
                     {t("textReplacement.exampleRegex", "(reformat a date)")}
                   </span>
                 </li>
               </ul>
 
-              <div className="mt-4 p-3 bg-raised rounded border border-line-strong">
-                <p className="text-ink-3 text-xs">
-                  <strong className="text-ink">
+              <div className="mt-4 p-3 bg-(--raised,#252525) rounded border border-(--line-strong,#444444)">
+                <p className="text-(--ink-3,#b8b8b8) text-xs">
+                  <strong className="text-(--ink,#f5f5f5)">
                     {t("textReplacement.noteTitle", "Note:")}
                   </strong>{" "}
                   {t(
@@ -1366,7 +1366,7 @@ export const TextReplacementSettings: React.FC = () => {
 
         {/* Rule transfer */}
         <div className="border-y border-white/[0.05] px-4 py-3">
-          <h4 className="mb-3 text-sm font-medium text-ink-2">
+          <h4 className="mb-3 text-sm font-medium text-(--ink-2,#d0d0d0)">
             {t(
               "textReplacement.transferRulesTitle",
               "Import or export replacement rules",
@@ -1384,7 +1384,7 @@ export const TextReplacementSettings: React.FC = () => {
                 isUpdating("text_replacements")
               }
               title={t("textReplacement.importJson", "Import JSON")}
-              className="inline-flex min-w-0 items-center justify-center gap-1.5 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+              className="inline-flex min-w-0 items-center justify-center gap-1.5 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--accent,#9b5de5)/60"
             >
               {ruleTransferBusy === "import" ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -1405,7 +1405,7 @@ export const TextReplacementSettings: React.FC = () => {
                 isUpdating("text_replacements")
               }
               title={t("textReplacement.exportJson", "Export JSON")}
-              className="inline-flex min-w-0 items-center justify-center gap-1.5 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+              className="inline-flex min-w-0 items-center justify-center gap-1.5 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--accent,#9b5de5)/60"
             >
               {ruleTransferBusy === "export" ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -1419,7 +1419,7 @@ export const TextReplacementSettings: React.FC = () => {
 
         {/* Add New Rule */}
         <div className="overflow-hidden px-4 py-4">
-          <h4 className="mb-3 text-sm font-medium text-ink-2">
+          <h4 className="mb-3 text-sm font-medium text-(--ink-2,#d0d0d0)">
             {t(
               "textReplacement.addRuleTitle",
               "Add a new replacement rule",
@@ -1438,7 +1438,7 @@ export const TextReplacementSettings: React.FC = () => {
                 disabled={isUpdating("text_replacements")}
               />
             </div>
-            <ArrowRight className="h-4 w-4 shrink-0 text-ink-4" />
+            <ArrowRight className="h-4 w-4 shrink-0 text-(--ink-4,#606060)" />
             <div className="min-w-0 flex-1">
               <Input
                 type="text"
@@ -1463,8 +1463,8 @@ export const TextReplacementSettings: React.FC = () => {
                 disabled={isUpdating("text_replacements")}
                 className={`flex items-center gap-1.5 px-2 py-1 rounded text-xs transition-colors ${
                   newCaseSensitive
-                    ? "bg-accent/20 text-accent border border-accent/30"
-                    : "bg-raised text-ink-4 border border-line"
+                    ? "bg-(--accent,#9b5de5)/20 text-(--accent,#9b5de5) border border-(--accent,#9b5de5)/30"
+                    : "bg-(--raised,#252525) text-(--ink-4,#606060) border border-(--line,#333333)"
                 }`}
                 title={t("textReplacement.caseSensitiveTooltip", "Toggle case sensitivity")}
               >
@@ -1477,7 +1477,7 @@ export const TextReplacementSettings: React.FC = () => {
                 className={`flex items-center gap-1.5 px-2 py-1 rounded text-xs transition-colors ${
                   newIsRegex
                     ? "bg-[#f97316]/20 text-[#f97316] border border-[#f97316]/30"
-                    : "bg-raised text-ink-4 border border-line"
+                    : "bg-(--raised,#252525) text-(--ink-4,#606060) border border-(--line,#333333)"
                 }`}
                 title={t("textReplacement.regexTooltip", "Toggle regex mode")}
               >
@@ -1509,7 +1509,7 @@ export const TextReplacementSettings: React.FC = () => {
         >
           <div className="relative">
             <Search
-              className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-4"
+              className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-(--ink-4,#606060)"
               aria-hidden="true"
             />
             <Input
@@ -1539,7 +1539,7 @@ export const TextReplacementSettings: React.FC = () => {
                   "textReplacement.clearFilter",
                   "Clear rule filter",
                 )}
-                className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-ink-4 transition-colors hover:bg-white/[0.06] hover:text-ink-2"
+                className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-(--ink-4,#606060) transition-colors hover:bg-white/[0.06] hover:text-(--ink-2,#d0d0d0)"
               >
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -1553,16 +1553,16 @@ export const TextReplacementSettings: React.FC = () => {
                 "textReplacement.filterScope",
                 "Rule filter scope",
               )}
-              className="inline-flex overflow-hidden rounded-md border border-line bg-panel"
+              className="inline-flex overflow-hidden rounded-md border border-(--line,#3c3c3c) bg-(--panel,#181818)"
             >
               <button
                 type="button"
                 aria-pressed={ruleSearchScope === "all"}
                 onClick={() => setRuleSearchScope("all")}
-                className={`min-h-7 whitespace-nowrap px-2.5 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 ${
+                className={`min-h-7 whitespace-nowrap px-2.5 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--accent,#9b5de5)/60 ${
                   ruleSearchScope === "all"
-                    ? "bg-accent/20 text-accent-soft"
-                    : "text-ink-4 hover:bg-white/[0.04] hover:text-ink-2"
+                    ? "bg-(--accent,#9b5de5)/20 text-(--accent-soft,#c69cff)"
+                    : "text-(--ink-4,#8a8a8a) hover:bg-white/[0.04] hover:text-(--ink-2,#c8c8c8)"
                 }`}
               >
                 {t("textReplacement.filterAllFields", "All fields")}
@@ -1571,10 +1571,10 @@ export const TextReplacementSettings: React.FC = () => {
                 type="button"
                 aria-pressed={ruleSearchScope === "replacement"}
                 onClick={() => setRuleSearchScope("replacement")}
-                className={`min-h-7 whitespace-nowrap border-l border-line px-2.5 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/60 ${
+                className={`min-h-7 whitespace-nowrap border-l border-(--line,#3c3c3c) px-2.5 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--accent,#9b5de5)/60 ${
                   ruleSearchScope === "replacement"
-                    ? "bg-accent/20 text-accent-soft"
-                    : "text-ink-4 hover:bg-white/[0.04] hover:text-ink-2"
+                    ? "bg-(--accent,#9b5de5)/20 text-(--accent-soft,#c69cff)"
+                    : "text-(--ink-4,#8a8a8a) hover:bg-white/[0.04] hover:text-(--ink-2,#c8c8c8)"
                 }`}
               >
                 {t("textReplacement.filterReplaceWith", "Replace with")}
@@ -1582,7 +1582,7 @@ export const TextReplacementSettings: React.FC = () => {
             </div>
 
             <span
-              className="text-xs tabular-nums text-ink-4"
+              className="text-xs tabular-nums text-(--ink-4,#707070)"
               aria-live="polite"
             >
               {filteredReplacementCount > 0
@@ -1641,8 +1641,8 @@ export const TextReplacementSettings: React.FC = () => {
                   key={rule.id}
                   className={`p-3 rounded-lg border transition-all ${
                     rule.enabled
-                      ? "bg-panel border-line"
-                      : "bg-well border-line-faint opacity-60"
+                      ? "bg-(--panel,#1a1a1a) border-(--line,#333333)"
+                      : "bg-(--well,#0f0f0f) border-(--line-faint,#252525) opacity-60"
                   }`}
                 >
                   {/* Main row */}
@@ -1652,7 +1652,7 @@ export const TextReplacementSettings: React.FC = () => {
                       type="checkbox"
                       checked={rule.enabled}
                       onChange={() => handleToggleRule(rule.id)}
-                      className="accent-accent w-4 h-4 rounded shrink-0"
+                      className="accent-(--accent,#9b5de5) w-4 h-4 rounded shrink-0"
                       disabled={isUpdating("text_replacements")}
                     />
 
@@ -1671,7 +1671,7 @@ export const TextReplacementSettings: React.FC = () => {
                             autoFocus
                           />
                         </div>
-                        <ArrowRight className="w-4 h-4 text-ink-4 shrink-0" />
+                        <ArrowRight className="w-4 h-4 text-(--ink-4,#606060) shrink-0" />
                         <div className="flex-1 min-w-0">
                           <Input
                             type="text"
@@ -1698,7 +1698,7 @@ export const TextReplacementSettings: React.FC = () => {
                           size="sm"
                           onClick={cancelEditing}
                           disabled={isUpdating("text_replacements")}
-                          className="shrink-0 text-ink-4 hover:text-red-400"
+                          className="shrink-0 text-(--ink-4,#808080) hover:text-red-400"
                           title={t("textReplacement.cancel", "Cancel")}
                         >
                           <X className="w-4 h-4" />
@@ -1714,10 +1714,10 @@ export const TextReplacementSettings: React.FC = () => {
                           title={t("textReplacement.clickToEdit", "Click to edit")}
                         >
                           <code
-                            className={`text-sm px-2 py-1 rounded block truncate hover:ring-1 hover:ring-accent/50 ${
+                            className={`text-sm px-2 py-1 rounded block truncate hover:ring-1 hover:ring-(--accent,#9b5de5)/50 ${
                               rule.enabled
-                                ? "bg-raised text-ink"
-                                : "bg-panel text-ink-4"
+                                ? "bg-(--raised,#252525) text-(--ink,#f5f5f5)"
+                                : "bg-(--panel,#1a1a1a) text-(--ink-4,#808080)"
                             } ${rule.is_regex ? "border-l-2 border-[#f97316]" : ""}`}
                           >
                             {formatDisplayText(rule.from)}
@@ -1727,7 +1727,7 @@ export const TextReplacementSettings: React.FC = () => {
                         {/* Arrow */}
                         <ArrowRight
                           className={`w-4 h-4 shrink-0 ${
-                            rule.enabled ? "text-accent" : "text-ink-5"
+                            rule.enabled ? "text-(--accent,#9b5de5)" : "text-(--ink-5,#444444)"
                           }`}
                         />
 
@@ -1738,10 +1738,10 @@ export const TextReplacementSettings: React.FC = () => {
                           title={t("textReplacement.clickToEdit", "Click to edit")}
                         >
                           <code
-                            className={`text-sm px-2 py-1 rounded block truncate hover:ring-1 hover:ring-accent/50 ${
+                            className={`text-sm px-2 py-1 rounded block truncate hover:ring-1 hover:ring-(--accent,#9b5de5)/50 ${
                               rule.enabled
-                                ? "bg-raised text-[#4ade80]"
-                                : "bg-panel text-ink-4"
+                                ? "bg-(--raised,#252525) text-[#4ade80]"
+                                : "bg-(--panel,#1a1a1a) text-(--ink-4,#606060)"
                             }`}
                           >
                             {formatDisplayText(rule.to)}
@@ -1754,7 +1754,7 @@ export const TextReplacementSettings: React.FC = () => {
                           size="sm"
                           onClick={() => handleRemoveRule(rule.id)}
                           disabled={isUpdating("text_replacements")}
-                          className="shrink-0 text-ink-4 hover:text-red-400"
+                          className="shrink-0 text-(--ink-4,#808080) hover:text-red-400"
                           title={t("textReplacement.delete", "Delete rule")}
                         >
                           <Trash2 className="w-4 h-4" />
@@ -1776,8 +1776,8 @@ export const TextReplacementSettings: React.FC = () => {
                         disabled={isUpdating("text_replacements")}
                         className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-xs transition-colors ${
                           rule.case_sensitive
-                            ? "bg-accent/20 text-accent"
-                            : "bg-raised text-ink-4"
+                            ? "bg-(--accent,#9b5de5)/20 text-(--accent,#9b5de5)"
+                            : "bg-(--raised,#252525) text-(--ink-4,#606060)"
                         }`}
                         title={t("textReplacement.caseSensitiveTooltip", "Toggle case sensitivity")}
                       >
@@ -1789,7 +1789,7 @@ export const TextReplacementSettings: React.FC = () => {
                         className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-xs transition-colors ${
                           rule.is_regex
                             ? "bg-[#f97316]/20 text-[#f97316]"
-                            : "bg-raised text-ink-4"
+                            : "bg-(--raised,#252525) text-(--ink-4,#606060)"
                         }`}
                         title={t("textReplacement.regexTooltip", "Toggle regex mode")}
                       >
@@ -1800,7 +1800,7 @@ export const TextReplacementSettings: React.FC = () => {
                 </div>
               ))}
               {visibleReplacements.length === 0 && (
-                <div className="rounded-md border border-dashed border-line px-4 py-6 text-center text-sm text-ink-4">
+                <div className="rounded-md border border-dashed border-(--line,#333333) px-4 py-6 text-center text-sm text-(--ink-4,#707070)">
                   {t(
                     "textReplacement.noFilterResults",
                     "No replacement rules match this filter.",
@@ -1813,7 +1813,7 @@ export const TextReplacementSettings: React.FC = () => {
 
         {/* Empty State */}
         {replacements.length === 0 && (
-          <div className="px-4 py-6 text-center text-ink-4">
+          <div className="px-4 py-6 text-center text-(--ink-4,#606060)">
             <p className="text-sm">
               {t(
                 "textReplacement.empty",
@@ -1863,51 +1863,51 @@ export const TextReplacementSettings: React.FC = () => {
             )}
           >
             <div className="text-sm">
-              <h4 className="font-medium text-ink mb-2">
+              <h4 className="font-medium text-(--ink,#f5f5f5) mb-2">
                 {t("audioProcessing.whatItDoes", "What it does")}
               </h4>
-              <p className="text-ink-3 mb-3">
+              <p className="text-(--ink-3,#b8b8b8) mb-3">
                 {t(
                   "audioProcessing.fillerExplanation",
                   "This feature automatically removes common filler words and speech artifacts from your transcriptions:"
                 )}
               </p>
-              <ul className="space-y-1 text-ink-3 mb-3">
+              <ul className="space-y-1 text-(--ink-3,#b8b8b8) mb-3">
                 <li>• <strong>{t("audioProcessing.fillerWords", "Filler words:")}</strong> {uiText("uiText.uh_um_uhm_umm_ah_e9cb256")}</li>
                 <li>• <strong>{t("audioProcessing.hallucinations", "Hallucinations:")}</strong> [AUDIO], (pause), {"<tag>...</tag>"}</li>
                 <li>• <strong>{t("audioProcessing.stutters", "Stutters:")}</strong> {uiText("uiText.w_wh_wh_wh_why_d77d653")}</li>
               </ul>
 
-              <h4 className="font-medium text-ink mt-4 mb-2">
+              <h4 className="font-medium text-(--ink,#f5f5f5) mt-4 mb-2">
                 {t("audioProcessing.howItWorksTitle", "How it works (technical)")}
               </h4>
-              <p className="text-ink-3 mb-2">
+              <p className="text-(--ink-3,#b8b8b8) mb-2">
                 {t(
                   "audioProcessing.howItWorksIntro",
                   "The filter applies several regex patterns in sequence:"
                 )}
               </p>
-              <ul className="space-y-2 text-ink-3 mb-3">
+              <ul className="space-y-2 text-(--ink-3,#b8b8b8) mb-3">
                 <li className="flex items-start gap-2">
-                  <code className="px-2 py-0.5 bg-raised rounded text-accent text-xs whitespace-nowrap shrink-0">{"<TAG>...</TAG>"}</code>
+                  <code className="px-2 py-0.5 bg-(--raised,#252525) rounded text-(--accent,#9b5de5) text-xs whitespace-nowrap shrink-0">{"<TAG>...</TAG>"}</code>
                   <span>→ {t("audioProcessing.regexTagBlock", "Removes XML-style tag blocks (model hallucinations)")}</span>
                 </li>
                 <li className="flex items-start gap-2">
-                  <code className="px-2 py-0.5 bg-raised rounded text-accent text-xs whitespace-nowrap shrink-0">[...]  (...)  {"{"}"...{"}"}</code>
+                  <code className="px-2 py-0.5 bg-(--raised,#252525) rounded text-(--accent,#9b5de5) text-xs whitespace-nowrap shrink-0">[...]  (...)  {"{"}"...{"}"}</code>
                   <span>→ {t("audioProcessing.regexBrackets", "Removes bracketed content like [AUDIO], (pause), {noise}")}</span>
                 </li>
                 <li className="flex items-start gap-2">
-                  <code className="px-2 py-0.5 bg-raised rounded text-accent text-xs whitespace-nowrap shrink-0">\\b(uh|um|...)\\b</code>
+                  <code className="px-2 py-0.5 bg-(--raised,#252525) rounded text-(--accent,#9b5de5) text-xs whitespace-nowrap shrink-0">\\b(uh|um|...)\\b</code>
                   <span>→ {t("audioProcessing.regexFillers", "Removes filler words with word boundaries")}</span>
                 </li>
                 <li className="flex items-start gap-2">
-                  <code className="px-2 py-0.5 bg-raised rounded text-accent text-xs whitespace-nowrap shrink-0">{t("audioProcessing.regexStutterPattern", "3+ repetitions")}</code>
+                  <code className="px-2 py-0.5 bg-(--raised,#252525) rounded text-(--accent,#9b5de5) text-xs whitespace-nowrap shrink-0">{t("audioProcessing.regexStutterPattern", "3+ repetitions")}</code>
                   <span>→ {t("audioProcessing.regexStutters", "Collapses repeated 1-2 letter words (I I I I → I)")}</span>
                 </li>
               </ul>
 
               <div className="mt-4 p-3 bg-[#2a2010] rounded border border-[#f97316]/30">
-                <p className="text-ink text-xs">
+                <p className="text-(--ink,#f5f5f5) text-xs">
                   <strong className="text-[#f97316]">
                     {t("audioProcessing.languageWarningTitle", "⚠️ Non-English Languages:")}
                   </strong>{" "}
@@ -1947,42 +1947,42 @@ export const TextReplacementSettings: React.FC = () => {
             )}
           >
             <div className="text-sm">
-              <p className="text-ink-3 mb-3">
+              <p className="text-(--ink-3,#b8b8b8) mb-3">
                 {t(
                   "audioProcessing.zeroWidthExplanation",
                   "Some LLM providers (notably Qwen) insert invisible Unicode characters into their responses. These are zero-width characters that you can't see, but they can cause issues when pasted into other applications."
                 )}
               </p>
-              <h4 className="font-medium text-ink mb-2">
+              <h4 className="font-medium text-(--ink,#f5f5f5) mb-2">
                 {t("audioProcessing.zeroWidthWhatRemoved", "Characters removed:")}
               </h4>
-              <ul className="space-y-1 text-ink-3 mb-3">
+              <ul className="space-y-1 text-(--ink-3,#b8b8b8) mb-3">
                 <li className="flex items-start gap-2">
-                  <code className="px-2 py-0.5 bg-raised rounded text-accent text-xs whitespace-nowrap shrink-0">U+200B</code>
+                  <code className="px-2 py-0.5 bg-(--raised,#252525) rounded text-(--accent,#9b5de5) text-xs whitespace-nowrap shrink-0">U+200B</code>
                   <span>{t("audioProcessing.zeroWidthZWS", "Zero-Width Space (U+200B)")}</span>
                 </li>
                 <li className="flex items-start gap-2">
-                  <code className="px-2 py-0.5 bg-raised rounded text-accent text-xs whitespace-nowrap shrink-0">U+200C</code>
+                  <code className="px-2 py-0.5 bg-(--raised,#252525) rounded text-(--accent,#9b5de5) text-xs whitespace-nowrap shrink-0">U+200C</code>
                   <span>{t("audioProcessing.zeroWidthZWNJ", "Zero-Width Non-Joiner (U+200C)")}</span>
                 </li>
                 <li className="flex items-start gap-2">
-                  <code className="px-2 py-0.5 bg-raised rounded text-accent text-xs whitespace-nowrap shrink-0">U+200D</code>
+                  <code className="px-2 py-0.5 bg-(--raised,#252525) rounded text-(--accent,#9b5de5) text-xs whitespace-nowrap shrink-0">U+200D</code>
                   <span>{t("audioProcessing.zeroWidthZWJ", "Zero-Width Joiner (U+200D)")}</span>
                 </li>
                 <li className="flex items-start gap-2">
-                  <code className="px-2 py-0.5 bg-raised rounded text-accent text-xs whitespace-nowrap shrink-0">U+FEFF</code>
+                  <code className="px-2 py-0.5 bg-(--raised,#252525) rounded text-(--accent,#9b5de5) text-xs whitespace-nowrap shrink-0">U+FEFF</code>
                   <span>{t("audioProcessing.zeroWidthBOM", "Byte Order Mark / Zero-Width No-Break Space (U+FEFF)")}</span>
                 </li>
               </ul>
-              <p className="text-ink-3 mb-3">
+              <p className="text-(--ink-3,#b8b8b8) mb-3">
                 {t(
                   "audioProcessing.zeroWidthIssues",
                   "These invisible characters can cause unexpected behavior: broken text searches, incorrect string lengths, copy-paste issues, and invisible formatting problems in documents."
                 )}
               </p>
-              <div className="mt-3 p-3 bg-raised rounded border border-line-strong">
-                <p className="text-ink-3 text-xs">
-                  <strong className="text-ink">
+              <div className="mt-3 p-3 bg-(--raised,#252525) rounded border border-(--line-strong,#444444)">
+                <p className="text-(--ink-3,#b8b8b8) text-xs">
+                  <strong className="text-(--ink,#f5f5f5)">
                     {t("audioProcessing.noteTitle", "Note:")}
                   </strong>{" "}
                   {t(

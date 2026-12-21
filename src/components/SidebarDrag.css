@@ -17,15 +17,17 @@
  */
 .adobe-sidebar [data-reorder-drag] .adobe-sidebar-item[data-drag-state="lifted"] {
   cursor: grabbing;
-  background: var(--color-lifted);
+  background: var(--lifted, #2a2a31);
   box-shadow:
     0 12px 26px rgba(0, 0, 0, 0.6),
     0 3px 8px rgba(0, 0, 0, 0.45),
-    inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 50%, transparent);
+    inset 0 0 0 1px color-mix(in srgb, var(--accent, #ff4d8d) 50%, transparent);
 }
 
 .adobe-sidebar [data-reorder-drag] .adobe-sidebar-item.active[data-drag-state="lifted"] {
-  background: var(--color-slab);
+  background: var(--slab,
+    linear-gradient(90deg, rgba(255, 77, 141, 0.2) 0%, rgba(155, 93, 229, 0.12) 100%),
+    #2a2a31);
 }
 
 /*
@@ -42,5 +44,12 @@
 }
 
 .adobe-sidebar [data-reorder-drag] .adobe-sidebar-item.active:not([data-drag-state="lifted"]) {
-  background: var(--color-slab);
+  background: var(--slab,
+    linear-gradient(90deg,
+      rgba(255, 77, 141, 0.15) 0%,
+      rgba(155, 93, 229, 0.08) 100%));
+}
+
+.adobe-sidebar [data-reorder-drag] .adobe-sidebar-item.active:not([data-drag-state="lifted"])::before {
+  height: 60%;
 }

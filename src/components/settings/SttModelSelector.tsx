@@ -255,7 +255,7 @@ export const SttModelSelector: React.FC<Props> = ({
         </div>
       )}
       <div className="space-y-1.5">
-        <p className="text-xs text-ink-4">
+        <p className="text-[11px] multi:text-xs uppercase tracking-[0.18em] text-(--ink-4,#8a8a8a) multi:normal-case multi:tracking-[inherit]">
           {t("settings.sttModelSelector.provider")}
         </p>
         <NameSortedDropdown
@@ -273,8 +273,8 @@ export const SttModelSelector: React.FC<Props> = ({
       </div>
       <div className="space-y-1.5" title={currentProblem || undefined}>
         <p
-          className={`text-xs ${
-            currentProblem ? "text-red-400" : "text-ink-4"
+          className={`text-[11px] multi:text-xs uppercase tracking-[0.18em] multi:normal-case multi:tracking-[inherit] ${
+            currentProblem ? "text-red-400" : "text-(--ink-4,#8a8a8a)"
           }`}
         >
           {t("settings.sttModelSelector.model")}

@@ -950,7 +950,7 @@ export const TtsHistory: React.FC<TtsHistoryProps> = ({
                 )
               }
             />
-            <span className="text-xs text-ink-4">
+            <span className="text-xs text-(--ink-4,#808080)">
               {t("textToSpeech.units.megabytes")}
             </span>
           </div>
@@ -975,7 +975,7 @@ export const TtsHistory: React.FC<TtsHistoryProps> = ({
             </div>
           </div>
           {!historyEnabled && entries.length > 0 && (
-            <p className="mt-3 text-xs leading-relaxed text-ink-3">
+            <p className="mt-3 text-xs leading-relaxed text-(--ink-3,#a0a0a0)">
               {t("textToSpeech.history.disabledExisting")}
             </p>
           )}
@@ -984,12 +984,12 @@ export const TtsHistory: React.FC<TtsHistoryProps> = ({
         <div className="px-6 py-4">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <History className="h-4 w-4 text-accent-soft" aria-hidden="true" />
-              <h3 className="text-sm font-semibold text-ink">
+              <History className="h-4 w-4 text-(--accent-soft,#ff8ebb)" aria-hidden="true" />
+              <h3 className="text-sm font-semibold text-(--ink,#f5f5f5)">
                 {t("textToSpeech.history.results")}
               </h3>
               {!loading && (
-                <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] text-ink-3">
+                <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] text-(--ink-3,#a0a0a0)">
                   {t("textToSpeech.history.resultCount", {
                     count: entries.length,
                   })}
@@ -1065,7 +1065,7 @@ export const TtsHistory: React.FC<TtsHistoryProps> = ({
           {loading && entries.length === 0 && (
             <div
               role="status"
-              className="flex items-center justify-center gap-2 rounded-lg border border-white/[0.05] bg-black/10 px-4 py-10 text-sm text-ink-3"
+              className="flex items-center justify-center gap-2 rounded-lg border border-white/[0.05] bg-black/10 px-4 py-10 text-sm text-(--ink-3,#a0a0a0)"
             >
               <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
               {t("textToSpeech.history.loading")}
@@ -1075,13 +1075,13 @@ export const TtsHistory: React.FC<TtsHistoryProps> = ({
           {!loading && !loadError && entries.length === 0 && (
             <div className="rounded-lg border border-dashed border-white/10 bg-black/10 px-5 py-10 text-center">
               <Volume2
-                className="mx-auto h-7 w-7 text-ink-4"
+                className="mx-auto h-7 w-7 text-(--ink-4,#707070)"
                 aria-hidden="true"
               />
-              <p className="mt-3 text-sm font-medium text-ink-2">
+              <p className="mt-3 text-sm font-medium text-(--ink-2,#d0d0d0)">
                 {t("textToSpeech.history.empty")}
               </p>
-              <p className="mx-auto mt-1 max-w-lg text-xs leading-relaxed text-ink-4">
+              <p className="mx-auto mt-1 max-w-lg text-xs leading-relaxed text-(--ink-4,#808080)">
                 {historyEnabled
                   ? t(`textToSpeech.history.scopes.${scope}.emptyEnabled`)
                   : t(`textToSpeech.history.scopes.${scope}.emptyDisabled`)}
@@ -1098,16 +1098,16 @@ export const TtsHistory: React.FC<TtsHistoryProps> = ({
                 >
                   <div className="mb-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-xs font-semibold text-accent-soft">
+                      <p className="text-[11px] multi:text-xs font-semibold uppercase tracking-[0.12em] text-(--accent-soft,#ff8ebb) multi:normal-case multi:tracking-[inherit]">
                         {t("textToSpeech.history.source")}
                       </p>
-                      <span className="text-[11px] text-ink-4">
+                      <span className="text-[11px] text-(--ink-4,#808080)">
                         {t("textToSpeech.history.variantCount", {
                           count: group.entries.length,
                         })}
                       </span>
                     </div>
-                    <p className="mt-2 line-clamp-4 whitespace-pre-wrap break-words text-sm leading-relaxed text-ink-2">
+                    <p className="mt-2 line-clamp-4 whitespace-pre-wrap break-words text-sm leading-relaxed text-(--ink-2,#d8d8d8)">
                       {group.sourceText}
                     </p>
                   </div>
@@ -1133,17 +1133,17 @@ export const TtsHistory: React.FC<TtsHistoryProps> = ({
                           key={entry.id}
                           className={`rounded-lg border p-3 transition-colors ${
                             isPlaying
-                              ? "border-accent/70 bg-accent/10 shadow-[0_0_0_1px_color-mix(in_srgb,var(--color-accent)_12%,transparent)]"
+                              ? "border-(--accent,#ff4d8d)/70 bg-(--accent,#ff4d8d)/10 shadow-[0_0_0_1px_rgba(255,77,141,0.12)] multi:shadow-[0_0_0_1px_color-mix(in_srgb,var(--accent)_12%,transparent)]"
                               : "border-white/[0.07] bg-white/[0.025]"
                           }`}
                         >
                           <div className="flex items-start justify-between gap-3">
                             <div className="min-w-0">
-                              <p className="truncate text-sm font-semibold text-ink">
+                              <p className="truncate text-sm font-semibold text-(--ink,#f5f5f5)">
                                 {providerLabel(entry.provider)}
                               </p>
                               <time
-                                className="mt-0.5 block text-[11px] text-ink-4"
+                                className="mt-0.5 block text-[11px] text-(--ink-4,#808080)"
                                 dateTime={
                                   Number.isNaN(timestamp.getTime())
                                     ? undefined
@@ -1154,52 +1154,52 @@ export const TtsHistory: React.FC<TtsHistoryProps> = ({
                               </time>
                             </div>
                             {isPlaying && (
-                              <span className="flex shrink-0 items-center gap-1 rounded-full bg-accent/20 px-2 py-1 text-[10px] font-semibold text-accent-soft">
-                                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent-fill" />
+                              <span className="flex shrink-0 items-center gap-1 rounded-full bg-(--accent,#ff4d8d)/20 px-2 py-1 text-[10px] font-semibold text-(--accent-soft,#ff9bc0)">
+                                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-(--accent-fill,#ff4d8d)" />
                                 {t("textToSpeech.history.playing")}
                               </span>
                             )}
                           </div>
 
                           <dl className="mt-3 grid grid-cols-[auto,minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
-                            <dt className="text-ink-4">
+                            <dt className="text-(--ink-4,#707070)">
                               {t("textToSpeech.history.metadata.model")}
                             </dt>
-                            <dd className="truncate text-right text-ink-2">
+                            <dd className="truncate text-right text-(--ink-2,#c8c8c8)">
                               {entry.model || t("textToSpeech.history.none")}
                             </dd>
-                            <dt className="text-ink-4">
+                            <dt className="text-(--ink-4,#707070)">
                               {t("textToSpeech.history.metadata.voice")}
                             </dt>
-                            <dd className="truncate text-right text-ink-2">
+                            <dd className="truncate text-right text-(--ink-2,#c8c8c8)">
                               {entry.voice ||
                                 (entry.provider === "windows"
                                   ? t("textToSpeech.windows.defaultVoice")
                                   : t("textToSpeech.history.none"))}
                             </dd>
-                            <dt className="text-ink-4">
+                            <dt className="text-(--ink-4,#707070)">
                               {t("textToSpeech.history.metadata.language")}
                             </dt>
-                            <dd className="truncate text-right text-ink-2">
+                            <dd className="truncate text-right text-(--ink-2,#c8c8c8)">
                               {entry.language || t("textToSpeech.history.none")}
                             </dd>
-                            <dt className="text-ink-4">
+                            <dt className="text-(--ink-4,#707070)">
                               {t("textToSpeech.history.metadata.prompt")}
                             </dt>
-                            <dd className="truncate text-right text-ink-2">
+                            <dd className="truncate text-right text-(--ink-2,#c8c8c8)">
                               {entry.prompt_preset_name ||
                                 (entry.resolved_instructions?.trim()
                                   ? t("textToSpeech.history.customInstructions")
                                   : t("textToSpeech.history.none"))}
                             </dd>
-                            <dt className="text-ink-4">
+                            <dt className="text-(--ink-4,#707070)">
                               {t(
                                 "textToSpeech.history.metadata.aiCleanup",
                                 "AI cleanup",
                               )}
                             </dt>
                             <dd
-                              className="truncate text-right text-ink-2"
+                              className="truncate text-right text-(--ink-2,#c8c8c8)"
                               title={llmCleanupSummary(entry) ?? undefined}
                             >
                               {llmCleanupSummary(entry) ||
@@ -1207,13 +1207,13 @@ export const TtsHistory: React.FC<TtsHistoryProps> = ({
                             </dd>
                             {providerControlsSummary(entry) && (
                               <>
-                                <dt className="text-ink-4">
+                                <dt className="text-(--ink-4,#707070)">
                                   {t(
                                     "textToSpeech.history.metadata.providerControls",
                                   )}
                                 </dt>
                                 <dd
-                                  className="truncate text-right text-ink-2"
+                                  className="truncate text-right text-(--ink-2,#c8c8c8)"
                                   title={
                                     providerControlsSummary(entry) ?? undefined
                                   }
@@ -1222,16 +1222,16 @@ export const TtsHistory: React.FC<TtsHistoryProps> = ({
                                 </dd>
                               </>
                             )}
-                            <dt className="text-ink-4">
+                            <dt className="text-(--ink-4,#707070)">
                               {t("textToSpeech.history.metadata.format")}
                             </dt>
-                            <dd className="text-right font-mono uppercase text-ink-2">
+                            <dd className="text-right font-mono uppercase text-(--ink-2,#c8c8c8)">
                               {entry.output_format}
                             </dd>
                           </dl>
 
                           <div className="mt-4 flex items-center gap-2">
-                            <span className="min-w-9 text-right font-mono text-[11px] tabular-nums text-ink-4">
+                            <span className="min-w-9 text-right font-mono text-[11px] tabular-nums text-(--ink-4,#808080)">
                               {formatPlaybackTime(isLoaded ? playbackTime : 0)}
                             </span>
                             <input
@@ -1248,9 +1248,9 @@ export const TtsHistory: React.FC<TtsHistoryProps> = ({
                                 )
                               }
                               aria-label={t("textToSpeech.history.seek")}
-                              className="h-1 min-w-0 flex-1 cursor-pointer appearance-none rounded-lg bg-white/10 accent-accent disabled:cursor-not-allowed disabled:opacity-40"
+                              className="h-1 min-w-0 flex-1 cursor-pointer appearance-none rounded-lg bg-white/10 accent-(--accent,#ff4d8d) disabled:cursor-not-allowed disabled:opacity-40"
                             />
-                            <span className="min-w-9 font-mono text-[11px] tabular-nums text-ink-4">
+                            <span className="min-w-9 font-mono text-[11px] tabular-nums text-(--ink-4,#808080)">
                               {formatPlaybackTime(
                                 isLoaded ? playbackDuration : 0,
                               )}

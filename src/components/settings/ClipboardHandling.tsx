@@ -83,7 +83,7 @@ export const ClipboardHandlingSetting: React.FC<ClipboardHandlingProps> =
           checked={checked}
           disabled={isUpdating("clipboard_handling")}
           onChange={() => updateSetting("clipboard_handling", target)}
-          className="accent-accent"
+          className="accent-(--accent,#9b5de5)"
         />
         <span>{t(labelKey)}</span>
       </label>

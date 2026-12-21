@@ -75,7 +75,7 @@ export const ShowTrayIcon: React.FC<ShowTrayIconProps> = React.memo(
             />
 
             {trayIconBlinkingEnabled && (
-              <div className="pl-4 space-y-3 border-l-2 border-line ml-2">
+              <div className="pl-4 space-y-3 border-l-2 border-primary/20 multi:border-(--line) ml-2">
                 <ToggleSwitch
                   id="settings-tray-blink-processing"
                   checked={trayIconBlinkOnProcessing}

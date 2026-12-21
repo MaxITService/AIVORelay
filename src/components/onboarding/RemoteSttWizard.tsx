@@ -355,7 +355,7 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="remote-wizard-title"
-        className="relative z-10 w-full max-w-lg mx-4 my-auto bg-panel border border-line rounded-2xl shadow-2xl animate-in fade-in zoom-in-95 duration-200"
+        className="relative z-10 w-full max-w-lg mx-4 my-auto bg-gradient-to-br multi:bg-(--panel) from-[#1e1e1e] via-[#222222] to-[#1a1a1a] border border-purple-500/30 multi:border-(--line) rounded-2xl shadow-2xl animate-in fade-in zoom-in-95 duration-200 multi:bg-none"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Close button */}
@@ -594,7 +594,7 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
 
           {/* API Configuration section header */}
           <div className="border-t border-mid-gray/20 pt-4">
-            <h3 className="text-sm font-semibold text-text/70">
+            <h3 className="text-sm font-semibold text-text/70 uppercase tracking-wide multi:normal-case multi:tracking-[inherit]">
               {t("onboarding.remoteSttWizard.apiConfigHeader")}
             </h3>
           </div>

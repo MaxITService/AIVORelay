@@ -74,7 +74,7 @@ const ModelDownloadStatus = ({ modelId }: { modelId: string }) => {
   return (
     <label className="flex w-full max-w-sm flex-col gap-2">
       <span>{t("onboarding.welcome.modelDownloading")}{percent !== undefined && ` ${percent}%`}</span>
-      <progress className="h-2 w-full accent-accent" max={100} value={percent} />
+      <progress className="h-2 w-full accent-(--accent,#ff4d8d)" max={100} value={percent} />
     </label>
   );
 };
@@ -439,24 +439,25 @@ const Onboarding: React.FC<OnboardingProps> = ({
   };
 
   return (
-    <div className="h-screen w-full flex flex-col inset-0 bg-ground">
+    <div className="h-screen w-full flex flex-col inset-0 bg-gradient-to-br multi:bg-(--ground) from-[#121212] via-[#161616] to-[#0f0f0f] multi:bg-none">
       {/* Kept outside the scrolling area so the exit stays reachable on every step */}
       <div className="flex w-full shrink-0 justify-center px-8 pt-8">
         <button
           type="button"
           onClick={() => void handleSkipWizard()}
           disabled={isSkipping || selectingLocal || showRemoteWizard}
-          className="group inline-flex items-center gap-2 rounded-lg border border-line bg-raised px-5 py-2.5 text-sm font-medium text-ink transition-colors hover:border-line-strong hover:bg-lifted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-wait disabled:opacity-60"
+          className="group relative inline-flex items-center gap-2 overflow-hidden rounded-full multi:rounded-lg border border-fuchsia-300/40 multi:border-(--line) bg-gradient-to-r multi:bg-(--raised) from-[#ff4d8d] via-[#b14cff] to-[#6d5dfc] px-6 multi:px-5 py-3 multi:py-2.5 text-sm font-semibold multi:font-medium text-white multi:text-(--ink) shadow-[0_0_30px_rgba(177,76,255,0.35)] transition-all multi:transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 hover:-translate-y-0.5 hover:shadow-[0_0_38px_rgba(255,77,141,0.5)] focus-visible:ring-[#ff8fba] disabled:cursor-wait disabled:opacity-60 multi:focus-visible:ring-(--accent)/60 focus-visible:ring-offset-2 focus-visible:ring-offset-[#121212] multi:hover:border-(--line-strong) multi:hover:bg-(--lifted) multi:bg-none multi:shadow-none multi:hover:translate-y-0 multi:hover:shadow-none"
         >
-          <Sparkles className="h-4 w-4 text-accent" aria-hidden="true" />
-          <span>
+          <span className="absolute inset-0 translate-x-[-120%] bg-gradient-to-r from-transparent via-white/25 to-transparent transition-transform duration-700 group-hover:translate-x-[120%] multi:hidden" />
+          <Sparkles className="relative h-4 w-4 multi:text-(--accent)" aria-hidden="true" />
+          <span className="relative">
             {t(
               "onboarding.skipWizard",
               "Skip wizard and open main menu",
             )}
           </span>
           <ArrowRight
-            className="h-4 w-4 transition-transform group-hover:translate-x-1"
+            className="relative h-4 w-4 transition-transform group-hover:translate-x-1"
             aria-hidden="true"
           />
         </button>
@@ -467,7 +468,7 @@ const Onboarding: React.FC<OnboardingProps> = ({
           <HandyTextLogo size="lg" />
           {mode === "select" && <AppLanguageSelector grouped />}
           {getSubtitle() && (
-            <p className="text-ink-3 max-w-md font-medium mx-auto text-center">
+            <p className="text-(--ink-3,#a0a0a0) max-w-md font-medium mx-auto text-center">
               {getSubtitle()}
             </p>
           )}
@@ -489,12 +490,12 @@ const Onboarding: React.FC<OnboardingProps> = ({
               )
             ) : mode === "welcome" ? (
               <div className="flex flex-col items-center gap-6 mt-4">
-                <h2 className="text-2xl font-bold text-ink">
+                <h2 className="text-2xl font-bold text-(--ink,#f5f5f5)">
                   {t("onboarding.welcome.title")}
                 </h2>
 
                 {/* Status message */}
-                <div className="flex w-full justify-center text-ink-3 text-sm">
+                <div className="flex w-full justify-center text-(--ink-3,#a0a0a0) text-sm">
                   {welcomeVariant === "remote"
                     ? t("onboarding.welcome.providerReady")
                     : downloadingModelId
@@ -508,7 +509,7 @@ const Onboarding: React.FC<OnboardingProps> = ({
 
                 {welcomeVariant === "local" && downloadingModelId && (
                   <button
-                    className="px-5 py-2 rounded-lg border border-line-strong text-ink-2 text-sm hover:border-accent hover:text-white transition-colors"
+                    className="px-5 py-2 rounded-lg border border-(--line-strong,#4a4a4a) text-(--ink-2,#d0d0d0) text-sm hover:border-(--accent,#ff4d8d) hover:text-white transition-colors"
                     onClick={() => void handleCancelDownload()}
                     disabled={cancelRequested}
                     type="button"
@@ -519,7 +520,7 @@ const Onboarding: React.FC<OnboardingProps> = ({
 
                 {/* Shortcut selector */}
                 <div className="w-full text-left space-y-2">
-                  <p className="text-sm text-ink-3">
+                  <p className="text-sm text-(--ink-3,#a0a0a0)">
                     {t("onboarding.welcome.shortcutChoose", "Choose your dictation shortcut:")}
                   </p>
                   <HandyShortcut
@@ -527,7 +528,7 @@ const Onboarding: React.FC<OnboardingProps> = ({
                     descriptionMode="inline"
                   />
                   {shortcutMode && (
-                    <p className="text-sm text-ink-2" aria-live="polite">
+                    <p className="text-sm text-(--ink-2,#d0d0d0)" aria-live="polite">
                       {shortcutMode === "auto"
                         ? t("onboarding.welcome.shortcutAuto", "Tap the shortcut to start and tap again to stop, or hold it while speaking and release to stop.")
                         : shortcutMode === "hold"
@@ -536,15 +537,15 @@ const Onboarding: React.FC<OnboardingProps> = ({
                     </p>
                   )}
                   {settings?.automatic_app_profiles_enabled && (
-                    <p className="text-xs text-ink-3">{t("onboarding.welcome.shortcutProfiles", "Other application profiles may use a different shortcut mode.")}</p>
+                    <p className="text-xs text-(--ink-3,#a0a0a0)">{t("onboarding.welcome.shortcutProfiles", "Other application profiles may use a different shortcut mode.")}</p>
                   )}
                 </div>
 
                 <div className="w-full text-left space-y-2">
-                  <label htmlFor="onboarding-practice" className="text-sm font-medium text-ink">
+                  <label htmlFor="onboarding-practice" className="text-sm font-medium text-(--ink,#f5f5f5)">
                     {t("onboarding.welcome.practiceTitle", "Try dictation here")}
                   </label>
-                  <p className="text-sm text-ink-3">
+                  <p className="text-sm text-(--ink-3,#a0a0a0)">
                     {downloading
                       ? t("onboarding.welcome.practiceDownloading", "Once the model finishes downloading, click the field and try your shortcut. You can also continue now.")
                       : t("onboarding.welcome.practiceHint", "Click the field, use your shortcut, and say a few words. This step is optional.")}
@@ -554,7 +555,7 @@ const Onboarding: React.FC<OnboardingProps> = ({
                     rows={3}
                     onFocus={() => { setSilentMicrophone(false); setSlowLocalModel(false); }}
                     onChange={() => setSilentMicrophone(false)}
-                    className="w-full resize-y rounded-lg border border-line-strong bg-raised p-3 text-sm text-ink focus:border-accent focus:outline-none"
+                    className="w-full resize-y rounded-lg border border-(--line-strong,#4a4a4a) bg-(--raised,#202020) p-3 text-sm text-(--ink,#f5f5f5) focus:border-(--accent,#ff4d8d) focus:outline-none"
                     placeholder={t("onboarding.welcome.practicePlaceholder", "Your words can appear here…")}
                   />
                   {silentMicrophone && (
@@ -570,19 +571,19 @@ const Onboarding: React.FC<OnboardingProps> = ({
                       {t("onboarding.welcome.slowLocalModel", "This local model took a while to transcribe. After setup, consider a faster local model.")}
                     </p>
                   )}
-                  <p className="text-xs text-ink-3">
+                  <p className="text-xs text-(--ink-3,#a0a0a0)">
                     {t("onboarding.welcome.practiceOutput", "The result follows your current output settings; preview-only or clipboard modes may show it elsewhere.")}
                   </p>
                 </div>
 
                 {/* Settings note */}
-                <p className="text-xs text-ink-4 max-w-md">
+                <p className="text-xs text-(--ink-4,#6b6b6b) max-w-md">
                   {t("onboarding.welcome.settingsNote")}
                 </p>
 
                 {/* Get Started button */}
                 <button
-                  className="px-8 py-3 rounded-xl bg-accent-fill hover:bg-accent-fill-hover text-on-fill font-semibold transition-colors"
+                  className="px-8 py-3 rounded-xl bg-(--accent-fill,#ff4d8d) hover:bg-(--accent-fill-hover,#ff3377) text-white font-semibold transition-colors multi:text-(--on-fill)"
                   onClick={handleGetStarted}
                 >
                   {t("onboarding.welcome.getStarted")}
@@ -596,14 +597,14 @@ const Onboarding: React.FC<OnboardingProps> = ({
                   disabled={isSkipping || selectingLocal || showRemoteWizard}
                 >
                   <div>
-                    <h3 className="text-lg font-semibold text-ink group-hover:text-accent transition-colors">
+                    <h3 className="text-lg font-semibold text-(--ink,#f5f5f5) group-hover:text-(--accent,#ff4d8d) transition-colors">
                       {t("onboarding.mode.local.title")}
                     </h3>
-                    <p className="text-ink-3 text-sm mt-1">
+                    <p className="text-(--ink-3,#a0a0a0) text-sm mt-1">
                       {t("onboarding.mode.local.description")}
                     </p>
                   </div>
-                  <div className="w-10 h-10 shrink-0 rounded-full bg-accent-fill flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="w-10 h-10 shrink-0 rounded-full bg-(--accent-fill,#9b5de5) flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
                     <svg
                       className="w-5 h-5 text-white"
                       fill="none"
@@ -625,18 +626,18 @@ const Onboarding: React.FC<OnboardingProps> = ({
                   disabled={isSkipping || selectingLocal || showRemoteWizard}
                 >
                   <div>
-                    <h3 className="text-lg font-semibold text-ink group-hover:text-accent transition-colors">
+                    <h3 className="text-lg font-semibold text-(--ink,#f5f5f5) group-hover:text-(--accent,#ff4d8d) transition-colors">
                       {t("onboarding.mode.remote.title")}
                     </h3>
-                    <p className="text-ink-3 text-sm mt-1">
+                    <p className="text-(--ink-3,#a0a0a0) text-sm mt-1">
                       {t("onboarding.mode.remote.description")}
                     </p>
-                    <p className="text-ink-3 text-sm mt-1">
+                    <p className="text-(--ink-3,#a0a0a0) text-sm mt-1">
                       {t("onboarding.mode.remote.astraRecommendation")}
                     </p>
                   </div>
                   {(
-                    <div className="w-10 h-10 shrink-0 rounded-full bg-accent-fill flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="w-10 h-10 shrink-0 rounded-full bg-(--accent-fill,#9b5de5) flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
                       <svg
                         className="w-5 h-5 text-white"
                         fill="none"
@@ -653,7 +654,7 @@ const Onboarding: React.FC<OnboardingProps> = ({
                     </div>
                   )}
                 </button>
-                <p className="text-xs text-ink-4 mt-2">
+                <p className="text-xs text-(--ink-4,#6b6b6b) mt-2">
                   {t("onboarding.mode.changeProviderLater")}
                 </p>
                 <AiAssistTip className="mt-4 text-left" />
@@ -664,19 +665,19 @@ const Onboarding: React.FC<OnboardingProps> = ({
                   type="button"
                   onClick={handleBackToModeSelect}
                   disabled={downloading || selectingLocal || isSkipping}
-                  className="self-start inline-flex items-center gap-1 text-sm text-ink-3 hover:text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="self-start inline-flex items-center gap-1 text-sm text-(--ink-3,#a0a0a0) hover:text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                   {t("onboarding.mode.back", "Back to Local / Remote choice")}
                 </button>
                 {savedProgress?.step === "local" && (
-                  <p className="text-sm text-ink-3">{t("onboarding.resumeLocal", "Choose a model to continue. An interrupted download can be resumed.")}</p>
+                  <p className="text-sm text-(--ink-3,#b8b8b8)">{t("onboarding.resumeLocal", "Choose a model to continue. An interrupted download can be resumed.")}</p>
                 )}
                 <div className="w-full space-y-2 text-left">
-                  <label htmlFor="onboarding-model-language" className="text-sm font-medium text-ink">
+                  <label htmlFor="onboarding-model-language" className="text-sm font-medium text-(--ink,#f5f5f5)">
                     {t("onboarding.modelLanguages.title", "Languages to compare")}
                   </label>
-                  <p className="text-xs text-ink-3">{t("onboarding.modelLanguages.hint", "Suggestions use your system or interface languages. Add or remove languages to compare models; this does not change your dictation settings.")}</p>
+                  <p className="text-xs text-(--ink-3,#a0a0a0)">{t("onboarding.modelLanguages.hint", "Suggestions use your system or interface languages. Add or remove languages to compare models; this does not change your dictation settings.")}</p>
                   <select
                     id="onboarding-model-language"
                     value=""
@@ -686,7 +687,7 @@ const Onboarding: React.FC<OnboardingProps> = ({
                         changeModelLanguages(modelLanguages.includes(code) ? modelLanguages : [...modelLanguages, code]);
                       }
                     }}
-                    className="w-full rounded-lg border border-line-strong bg-raised p-2 text-sm text-ink"
+                    className="w-full rounded-lg border border-(--line-strong,#4a4a4a) bg-(--raised,#202020) p-2 text-sm text-(--ink,#f5f5f5)"
                   >
                     <option value="">{t("onboarding.modelLanguages.add", "Add a language…")}</option>
                     {MODEL_CAPABILITY_LANGUAGES.filter((language) => !modelLanguages.includes(languageIdentity(language.value))).map((language) => (
@@ -695,16 +696,16 @@ const Onboarding: React.FC<OnboardingProps> = ({
                   </select>
                   <div className="flex flex-wrap gap-2">
                     {modelLanguages.map((code) => (
-                      <button key={code} type="button" onClick={() => changeModelLanguages(modelLanguages.filter((item) => item !== code))} className="rounded-full border border-line-strong px-3 py-1 text-xs text-ink-2 hover:border-accent" aria-label={t("onboarding.modelLanguages.remove", { defaultValue: "Remove {{language}}", language: MODEL_CAPABILITY_LANGUAGES.find((item) => languageIdentity(item.value) === code)?.label ?? code })}>
+                      <button key={code} type="button" onClick={() => changeModelLanguages(modelLanguages.filter((item) => item !== code))} className="rounded-full border border-(--line-strong,#4a4a4a) px-3 py-1 text-xs text-(--ink-2,#d0d0d0) hover:border-(--accent,#ff4d8d)" aria-label={t("onboarding.modelLanguages.remove", { defaultValue: "Remove {{language}}", language: MODEL_CAPABILITY_LANGUAGES.find((item) => languageIdentity(item.value) === code)?.label ?? code })}>
                         {MODEL_CAPABILITY_LANGUAGES.find((item) => languageIdentity(item.value) === code)?.label ?? code} ×
                       </button>
                     ))}
                   </div>
                   {modelLanguages.length > 0 && recommendations.size === 0 && (
-                    <p className="text-xs text-ink-3">{t("onboarding.modelLanguages.noRecommendations", "No measured recommendation is available for all chosen languages. You can still choose from the models below.")}</p>
+                    <p className="text-xs text-(--ink-3,#a0a0a0)">{t("onboarding.modelLanguages.noRecommendations", "No measured recommendation is available for all chosen languages. You can still choose from the models below.")}</p>
                   )}
                   {modelLanguages.length > 0 && (
-                    <p className="text-xs text-ink-3">{t("onboarding.modelLanguages.benchmarkNote", "Grades use FLEURS benchmark data for the catalog's default model files. Real-world accuracy can differ.")}</p>
+                    <p className="text-xs text-(--ink-3,#a0a0a0)">{t("onboarding.modelLanguages.benchmarkNote", "Grades use FLEURS benchmark data for the catalog's default model files. Real-world accuracy can differ.")}</p>
                   )}
                 </div>
                 {availableModels

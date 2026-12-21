@@ -56,7 +56,7 @@ export const SessionNoticeChip: React.FC = () => {
       <AlertTriangle className="h-3 w-3" aria-hidden="true" />{t("notices.active", { count: notices.length })}
     </button>
     {open && createPortal(<div ref={root} id="active-notices-panel" role="region" aria-label={t("notices.title")}
-      className="fixed bottom-14 right-4 z-[80] max-h-[65vh] w-[min(420px,calc(100vw-32px))] overflow-y-auto rounded-lg border border-mid-gray/30 bg-panel p-3 text-sm text-text shadow-xl">
+      className="fixed bottom-14 right-4 z-[80] max-h-[65vh] w-[min(420px,calc(100vw-32px))] overflow-y-auto rounded-lg border border-mid-gray/30 bg-(--panel,#1a1a1a) p-3 text-sm text-text shadow-xl">
       <div className="mb-2 flex items-center justify-between gap-2"><strong>{t("notices.title")}</strong>
         <button ref={close} type="button" onClick={() => { setOpen(false); trigger.current?.focus(); }} aria-label={t("common.close")}><X className="h-4 w-4" /></button></div>
       {!notices.length && <p className="text-mid-gray">{t("notices.empty")}</p>}

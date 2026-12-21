@@ -705,6 +705,14 @@
     "noInputDeviceTitle": "Nie znaleziono mikrofonu",
     "noInputDevice": "Nie wykryto żadnego urządzenia wejściowego audio. Podłącz mikrofon lub słuchawki i spróbuj ponownie."
   },
+  "interfaceTheme": {
+    "title": "Motyw interfejsu",
+    "description": "Wybierz wygląd okna AivoRelay. Motyw wielokolorowy nadaje każdej grupie sekcji własny kolor.",
+    "options": {
+      "classic": "Klasyczny",
+      "multicolor": "Wielokolorowy"
+    }
+  },
   "appLanguage": {
     "title": "Język aplikacji",
     "description": "Zmień język interfejsu AivoRelay"

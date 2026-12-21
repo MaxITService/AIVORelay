@@ -101,19 +101,19 @@ export const Tooltip: React.FC<TooltipProps> = ({
         >
           <div
             data-state={presence.state}
-            className="aivo-tooltip relative px-4 py-2.5 bg-lifted border border-line-strong rounded-lg shadow-[0_8px_24px_rgba(0,0,0,0.5)] max-w-xs min-w-[200px] whitespace-normal"
+            className="aivo-tooltip relative px-4 py-2.5 bg-[#323232]/98 multi:bg-(--lifted) backdrop-blur-xl border border-(--line-strong,#4a4a4a) rounded-lg shadow-[0_8px_24px_rgba(0,0,0,0.5)] max-w-xs min-w-[200px] whitespace-normal"
             style={{
               transformOrigin: getTooltipArrowOrigin(placement, layout?.arrowLeft),
             }}
           >
-            <p className="text-sm text-ink text-center leading-relaxed">
+            <p className="text-sm text-(--ink,#e8e8e8) text-center leading-relaxed">
               {content}
             </p>
             <div
               className={`absolute w-0 h-0 border-l-[6px] border-r-[6px] border-[6px] border-l-transparent border-r-transparent ${
                 placement === "top"
-                  ? "top-full border-t-line-strong border-b-transparent"
-                  : "bottom-full border-b-line-strong border-t-transparent"
+                  ? "top-full border-t-(--line-strong,#4a4a4a) border-b-transparent"
+                  : "bottom-full border-b-(--line-strong,#4a4a4a) border-t-transparent"
               }`}
               style={{
                 left: layout ? layout.arrowLeft : "50%",
