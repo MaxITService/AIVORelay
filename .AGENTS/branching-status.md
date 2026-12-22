@@ -6,9 +6,9 @@ Before starting a new `main` -> branch sync, verify the target branch directly w
 
 ## release/microsoft-store
 
-Last synced commit from `main` is `283dbba4b` — fix(stt): label the ${current_app} prompt variable as "Current application".
+Last synced commit from `main` is `5b2b36213` — fix(stt): show the Antigravity CLI setup in speech-to-text and keep dictated quota phrases.
 
-Current alignment (2026-12-22): main 283dbba4b maps to Store 551d40ed8 (prompt variable label). Shared sources match. No Store-side build or tests.
+Current alignment (2026-12-22): main 5b2b36213 maps to Store 7dac2c711 (Antigravity setup card, quota phrase check). Shared sources match. No Store-side build or tests.
 Current alignment (2026-12-22): main 98846d397 maps to Store 5fa479e1d (Antigravity route, prompt variables, new audio LLM prompt). Shared sources match. No Store-side build or tests.
 Current alignment (2026-12-22): main 906e87078 maps to Store bcb4375c6 (Gemini Neon/Helium STT). Shared sources match. No Store-side build or tests.
 Current alignment (2026-12-22): main b56669b3a maps to Store a4d269b57. Shared sources match. Store packaging retained. Release builds pending.
