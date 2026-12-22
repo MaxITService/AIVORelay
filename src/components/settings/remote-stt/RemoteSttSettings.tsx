@@ -688,6 +688,10 @@ function FallbackRules({ family: familyId }: { family: FallbackFamilyId }) {
     );
   };
 
+  // The hours field sits inside the sentence, where the translation puts {{input}}.
+  const [primaryHoursBefore, primaryHoursAfter] = text(".primaryCooldown", { input: "|" }).split("|");
+  const [stepHoursBefore, stepHoursAfter] = text(".cooldownHours", { input: "|" }).split("|");
+
   return (
     <>
       {renderFallbackStatusBanner()}
@@ -703,11 +707,12 @@ function FallbackRules({ family: familyId }: { family: FallbackFamilyId }) {
           </p>
         )}
         <div className="flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-2">
-            <span>{text(".primaryCooldown")}</span>
+          <label className="flex flex-wrap items-center gap-2">
+            <span>{primaryHoursBefore}</span>
             <Input type="number" min={0} max={720} step={1} className="w-24"
               value={primaryHoursDraft} onChange={event => setPrimaryHoursDraft(event.target.value)}
               onBlur={() => void savePrimaryCooldown()} />
+            <span>{primaryHoursAfter}</span>
           </label>
           <span className="text-xs text-text/70">{statusSummary(primaryStatus)}</span>
           {(primaryStatus?.remaining_ms ?? 0) > 0 && (
@@ -749,12 +754,13 @@ function FallbackRules({ family: familyId }: { family: FallbackFamilyId }) {
                     {text(".tryNow")}
                   </Button>
                 )}
-                <label className="flex items-center gap-1 text-xs">
-                  <span>{text(".cooldownHours")}</span>
+                <label className="flex flex-wrap items-center gap-1 text-xs">
+                  <span>{stepHoursBefore}</span>
                   <Input type="number" min={0} max={720} step={1} className="w-20"
                     disabled={saving || !chainReady} value={hours}
                     onChange={event => setStepHoursDrafts(current => ({ ...current, [routeKey]: event.target.value }))}
                     onBlur={event => updateStepHours(index, step, event.target.value)} />
+                  <span>{stepHoursAfter}</span>
                 </label>
                 <Button size="sm" variant="ghost" disabled={saving || index === 0}
                   aria-label={text(".moveUp")}
