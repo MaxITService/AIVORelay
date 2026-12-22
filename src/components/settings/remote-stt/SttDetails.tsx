@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
-export function SttDetails({ label, children, inline = false, open, onToggle }: {
+export function SttDetails({ id, label, children, inline = false, open, onToggle }: {
+  id?: string;
   label: string;
   children: ReactNode;
   inline?: boolean;
@@ -10,6 +11,7 @@ export function SttDetails({ label, children, inline = false, open, onToggle }: 
   if (inline) return <>{children}</>;
   return (
     <details
+      id={id}
       className="mx-3 my-1 text-text"
       open={open}
       onToggle={onToggle ? event => onToggle(event.currentTarget.open) : undefined}

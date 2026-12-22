@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from "react";
-import { SttDetails } from "./remote-stt/SttDetails";
 import { useTranslation } from "react-i18next";
 import type { LLMPrompt } from "@/bindings";
 
@@ -12,7 +11,6 @@ import { TextFileActions } from "../ui/TextFileActions";
 
 interface PromptEditorProps {
   title: string;
-  collapseInstructions?: boolean;
   description: string;
   descriptionMode?: "inline" | "tooltip";
   grouped?: boolean;
@@ -36,7 +34,6 @@ interface PromptEditorProps {
 /** Prompt picker with edit / create / delete, shared by every prompt list. */
 export const PromptEditor: React.FC<PromptEditorProps> = ({
   title,
-  collapseInstructions = false,
   description,
   descriptionMode = "inline",
   grouped = true,
@@ -139,7 +136,6 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
         />
       </div>
 
-      <SttDetails label={t("settings.advanced.remoteStt.sections.prompt")} inline={!collapseInstructions || isCreating}>
       <div className="space-y-2 flex flex-col">
         <label className="text-sm font-semibold">
           {t("settings.postProcessing.prompts.promptInstructions")}
@@ -156,7 +152,6 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
         />
         <p className="text-xs text-mid-gray/70">{tip}</p>
       </div>
-      </SttDetails>
     </>
   );
 

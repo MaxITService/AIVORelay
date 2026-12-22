@@ -3978,14 +3978,16 @@
         "audioCompression": {
           "title": "Audio compression",
           "description": "How strongly recordings are compressed before they are sent. Smaller files upload faster, most noticeably with long recordings or a slow connection. Applies to Astra, Gemini Neon, Gemini Helium and Gemini 3.5 Transcribe in all profiles.",
+          "codec": "Codec: Opus (Ogg file). Why: it is designed for voice and keeps speech clear at a much smaller size than WAV or MP3, so recordings upload faster.",
+          "codecOriginal": "No codec: plain WAV. Why: nothing is lost, but the files are the largest and upload the slowest.",
           "hint": "If a provider refuses the compressed file, AivoRelay sends the recording again uncompressed.",
           "antigravityHint": "The Antigravity sign-in always gets uncompressed audio. The chosen level applies to its backup API routes.",
           "levels": {
             "original": "Original: uncompressed WAV",
-            "high": "High quality: 96 kbps, practically lossless, about 3x smaller",
-            "balanced": "Balanced (default): 64 kbps, music quality, about 4x smaller",
-            "compact": "Compact: 32 kbps, clear speech, about 8x smaller",
-            "smallest": "Smallest: 16 kbps, about 16x smaller"
+            "high": "High quality: Opus 96 kbps, practically lossless, about 3x smaller",
+            "balanced": "Balanced (default): Opus 64 kbps, music quality, about 4x smaller",
+            "compact": "Compact: Opus 32 kbps, clear speech, about 8x smaller",
+            "smallest": "Smallest: Opus 16 kbps, about 16x smaller"
           }
         },
         "astra": {
@@ -4013,7 +4015,7 @@
             "description": "Minutes without dictation before the Codex process stops (1–240)."
           },
           "codexApiFallback": {
-            "title": "Allow API fallback routes",
+            "title": "If Codex fails for some reason, send audio to API for transcription",
             "description": "Lets AivoRelay use the API routes you add to Fallback routing rules. If Codex fails or is on pause, the recording goes to such a route, and that can cost money. Without an added route, your saved API keys are never used for fallback.",
             "selected": "Saved API key: {{provider}}",
             "missing": "No API key saved. Configured Codex fallback profiles can still be tried.",
@@ -4057,7 +4059,7 @@
             "open_router": "OpenRouter API",
             "available": "Ready",
             "unavailable": "Unavailable",
-            "unavailableApiDisabled": "Disabled — turn on \"Allow API fallback routes\"",
+            "unavailableApiDisabled": "Disabled — turn on sending audio to API above",
             "unavailableMissingApiKey": "Missing API key — add key below",
             "unavailableNotSignedIn": "Not signed in to Codex",
             "unavailableProfileMissing": "Profile folder unavailable",
@@ -4081,8 +4083,8 @@
               "notReadyNeedKeyAndRouteBefore": "Fallback is not ready — if primary Codex hits a limit or fails, requests have nowhere to switch. Save an OpenAI or OpenRouter API key below, then open",
               "notReadyNeedKeyAndRouteAfter": "and add it to the chain (or add another Codex profile).",
               "noneConfiguredBefore": "No fallback configured — requests use only your primary Codex profile and will fail if it hits a limit or errors. Open",
-              "noneConfiguredAfter": "to add another Codex profile, or turn on \"Allow API fallback routes\" and add an API route.",
-              "notActiveToggleOff": "Fallback is off — if primary Codex hits a limit or fails, requests will not switch to {{routes}}. Turn on \"Allow API fallback routes\" above to enable it.",
+              "noneConfiguredAfter": "to add another Codex profile, or turn on sending audio to API above and add an API route.",
+              "notActiveToggleOff": "Fallback is off — if primary Codex hits a limit or fails, requests will not switch to {{routes}}. Turn on sending audio to API above to enable it.",
               "notReadyMissingKey": "Fallback is not ready — if primary Codex hits a limit or fails, requests cannot switch to {{routes}} without an API key. Save a key in API key management below.",
               "notReadyUnavailableBefore": "Fallback is not ready — if primary Codex hits a limit or fails, there is no available backup route. Open",
               "notReadyUnavailableAfter": "to fix or replace unavailable routes."
@@ -4101,6 +4103,7 @@
             "idleDescription": "Minutes without dictation before the Antigravity process stops (1–240)."
           },
           "apiFallback": {
+            "title": "If Antigravity fails for some reason, send audio to API for transcription",
             "description": "Lets AivoRelay use your saved keys for the API routes in Fallback routing rules (by default Google Gemini, Vertex AI, Vercel AI Gateway, then OpenRouter). If Antigravity fails or is on pause, the recording goes to such a route, and that can cost money.",
             "missing": "No API key saved. Without a key there is no backup route."
           },
@@ -4122,8 +4125,8 @@
               "notReadyNeedKeyAndRouteBefore": "Fallback is not ready — if Antigravity hits a limit or fails, requests have nowhere to switch. Save a Google Gemini, Vertex AI, Vercel AI Gateway or OpenRouter API key below, then open",
               "notReadyNeedKeyAndRouteAfter": "and add it to the chain.",
               "noneConfiguredBefore": "No fallback configured — requests use only Antigravity and will fail if it hits a limit or errors. Open",
-              "noneConfiguredAfter": "to add an API route, and turn on \"Allow API fallback routes\".",
-              "notActiveToggleOff": "Fallback is off — if Antigravity hits a limit or fails, requests will not switch to {{routes}}. Turn on \"Allow API fallback routes\" above to enable it.",
+              "noneConfiguredAfter": "to add an API route, and turn on sending audio to API above.",
+              "notActiveToggleOff": "Fallback is off — if Antigravity hits a limit or fails, requests will not switch to {{routes}}. Turn on sending audio to API above to enable it.",
               "notReadyMissingKey": "Fallback is not ready — if Antigravity hits a limit or fails, requests cannot switch to {{routes}} without an API key. Save a key in API key management below.",
               "notReadyUnavailableBefore": "Fallback is not ready — if Antigravity hits a limit or fails, there is no available backup route. Open"
             }
@@ -4181,13 +4184,13 @@
         },
         "sections": {
           "keys": "API key management",
-          "process": "Codex process settings",
-          "processAntigravity": "Antigravity process settings",
+          "process": "Codex process settings (Should the Codex process be constantly running and ready, or relaunched every time?)",
+          "processAntigravity": "Antigravity process settings (Should the Antigravity process be constantly running and ready, or relaunched every time?)",
           "connection": "Connection details",
           "info": "How transcription works",
           "advanced": "Advanced settings",
           "keywords": "Keywords",
-          "prompt": "Edit prompt instructions",
+          "prompt": "Edit system prompts",
           "help": "Help and reset",
           "debug": "Diagnostics and log",
           "recording": "Diagnostics · logging enabled ({{mode}})",

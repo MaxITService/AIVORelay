@@ -3767,13 +3767,13 @@
       "remoteStt": {
         "sections": {
           "keys": "管理 API 密钥",
-          "process": "Codex 进程设置",
-          "processAntigravity": "Antigravity 进程设置",
+          "process": "Codex 进程设置（让 Codex 进程持续运行并随时就绪，还是每次重新启动？）",
+          "processAntigravity": "Antigravity 进程设置（让 Antigravity 进程持续运行并随时就绪，还是每次重新启动？）",
           "connection": "连接详情",
           "info": "语音识别原理",
           "advanced": "高级设置",
           "keywords": "关键词",
-          "prompt": "编辑提示词内容",
+          "prompt": "编辑系统提示词",
           "help": "帮助与重置",
           "debug": "诊断和日志",
           "recording": "诊断 · 已启用日志记录（{{mode}}）",
@@ -3872,14 +3872,16 @@
         "audioCompression": {
           "title": "音频压缩",
           "description": "发送前对录音的压缩程度。文件越小上传越快，录音较长或网络较慢时尤其明显。适用于所有配置方案中的 Astra、Gemini Neon、Gemini Helium 和 Gemini 3.5 Transcribe。",
+          "codec": "编解码器：Opus（Ogg 文件）。原因：它专为语音设计，在体积远小于 WAV 或 MP3 时仍能保持语音清晰，因此录音上传更快。",
+          "codecOriginal": "无编解码器：普通 WAV。原因：没有任何损失，但文件最大，上传最慢。",
           "hint": "如果服务商拒绝压缩文件，AivoRelay 会以未压缩格式重新发送录音。",
           "antigravityHint": "通过 Antigravity 登录时始终发送未压缩的音频。所选级别适用于其备用 API 路由。",
           "levels": {
             "original": "原始：未压缩 WAV",
-            "high": "高质量：96 kbps，几乎无损，体积约为 1/3",
-            "balanced": "均衡（默认）：64 kbps，音乐级音质，体积约为 1/4",
-            "compact": "紧凑：32 kbps，语音清晰，体积约为 1/8",
-            "smallest": "最小：16 kbps，体积约为 1/16"
+            "high": "高质量：Opus 96 kbps，几乎无损，体积约为 1/3",
+            "balanced": "均衡（默认）：Opus 64 kbps，音乐级音质，体积约为 1/4",
+            "compact": "紧凑：Opus 32 kbps，语音清晰，体积约为 1/8",
+            "smallest": "最小：Opus 16 kbps，体积约为 1/16"
           }
         },
         "astra": {
@@ -3913,7 +3915,7 @@
             "add": "添加密钥",
             "shared": "直接使用该服务商进行语音识别时也会使用此密钥。",
             "readonly": "请在默认配置中管理密钥。",
-            "title": "允许 API 备用路由",
+            "title": "如果 Codex 因某种原因失败，将音频发送到 API 进行转录",
             "description": "允许使用您在备用切换规则中添加的 API 路由。如果 Codex 失败或处于暂停状态，录音会发送到这类路由，可能产生费用。未添加路由时，已保存的 API 密钥不会用于备用切换。"
           },
           "fallbackRules": {
@@ -3973,6 +3975,7 @@
             "idleDescription": "没有听写多少分钟后停止 Antigravity 进程（1–240）。"
           },
           "apiFallback": {
+            "title": "如果 Antigravity 因某种原因失败，将音频发送到 API 进行转录",
             "description": "允许备用切换规则中的 API 路由（默认依次为 Google Gemini、Vertex AI、Vercel AI Gateway、OpenRouter）使用已保存的密钥。如果 Antigravity 失败或处于暂停状态，录音会发送到这类路由，可能产生费用。",
             "missing": "未保存 API 密钥。没有密钥就没有备用路由。"
           },
@@ -3984,7 +3987,7 @@
             "google": "Google API",
             "vertex": "Vertex AI API（未经测试）",
             "vercel": "Vercel AI Gateway API",
-            "unavailableApiDisabled": "已停用——请打开“允许 API 备用路由”",
+            "unavailableApiDisabled": "已停用——请在上方打开“发送音频到 API”",
             "unavailableMissingApiKey": "缺少 API 密钥——请在下方添加",
             "unavailableNotSignedIn": "未登录 Antigravity",
             "summary": {
@@ -3999,8 +4002,8 @@
               "notReadyNeedKeyAndRouteBefore": "备用切换未就绪——如果 Antigravity 达到限制或失败，请求无处可切换。请在下方保存 Google Gemini、Vertex AI、Vercel AI Gateway 或 OpenRouter API 密钥，然后打开",
               "notReadyNeedKeyAndRouteAfter": "并将其添加到链中。",
               "noneConfiguredBefore": "未配置备用路由——请求只使用 Antigravity，达到限制或出错时将失败。请打开",
-              "noneConfiguredAfter": "添加 API 路由，并打开“允许 API 备用路由”。",
-              "notActiveToggleOff": "备用切换已关闭——如果 Antigravity 达到限制或失败，请求不会切换到 {{routes}}。请打开上方的“允许 API 备用路由”。",
+              "noneConfiguredAfter": "添加 API 路由，并在上方打开“发送音频到 API”。",
+              "notActiveToggleOff": "备用切换已关闭——如果 Antigravity 达到限制或失败，请求不会切换到 {{routes}}。请在上方打开“发送音频到 API”。",
               "notReadyMissingKey": "备用切换未就绪——如果 Antigravity 达到限制或失败，没有 API 密钥就无法切换到 {{routes}}。请在下方的密钥管理中保存密钥。",
               "notReadyUnavailableBefore": "备用切换未就绪——如果 Antigravity 达到限制或失败，没有可用的备用路由。请打开",
               "notReadyUnavailableAfter": "修复或替换不可用的路由。"

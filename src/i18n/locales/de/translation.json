@@ -3978,14 +3978,16 @@
         "audioCompression": {
           "title": "Audiokomprimierung",
           "description": "Wie stark Aufnahmen vor dem Senden komprimiert werden. Kleinere Dateien werden schneller hochgeladen, vor allem bei langen Aufnahmen oder langsamer Verbindung. Gilt für Astra, Gemini Neon, Gemini Helium und Gemini 3.5 Transcribe in allen Profilen.",
+          "codec": "Codec: Opus (Ogg-Datei). Warum: Er ist für Sprache ausgelegt und hält sie bei viel kleinerer Größe als WAV oder MP3 klar, daher werden Aufnahmen schneller hochgeladen.",
+          "codecOriginal": "Kein Codec: einfaches WAV. Warum: Nichts geht verloren, aber die Dateien sind am größten und brauchen beim Hochladen am längsten.",
           "hint": "Lehnt ein Anbieter die komprimierte Datei ab, sendet AivoRelay die Aufnahme noch einmal unkomprimiert.",
           "antigravityHint": "Über die Antigravity-Anmeldung wird Audio immer unkomprimiert gesendet. Die gewählte Stufe gilt für die Ersatzrouten über API.",
           "levels": {
             "original": "Original: unkomprimiertes WAV",
-            "high": "Hohe Qualität: 96 kbit/s, praktisch verlustfrei, etwa 3x kleiner",
-            "balanced": "Ausgewogen (Standard): 64 kbit/s, Musikqualität, etwa 4x kleiner",
-            "compact": "Kompakt: 32 kbit/s, klare Sprache, etwa 8x kleiner",
-            "smallest": "Am kleinsten: 16 kbit/s, etwa 16x kleiner"
+            "high": "Hohe Qualität: Opus 96 kbit/s, praktisch verlustfrei, etwa 3x kleiner",
+            "balanced": "Ausgewogen (Standard): Opus 64 kbit/s, Musikqualität, etwa 4x kleiner",
+            "compact": "Kompakt: Opus 32 kbit/s, klare Sprache, etwa 8x kleiner",
+            "smallest": "Am kleinsten: Opus 16 kbit/s, etwa 16x kleiner"
           }
         },
         "astra": {
@@ -4013,7 +4015,7 @@
             "description": "Minuten ohne Diktat, bevor der Codex-Prozess aufhört (1–240)."
           },
           "codexApiFallback": {
-            "title": "API-Ausweichrouten erlauben",
+            "title": "Wenn Codex aus irgendeinem Grund ausfällt, Audio zur Transkription an die API senden",
             "description": "Erlaubt die API-Routen, die du zu den Ausweichrouten hinzufügst. Wenn Codex fehlschlägt oder pausiert, geht die Aufnahme an eine solche Route, und das kann Geld kosten. Ohne hinzugefügte Route werden gespeicherte API-Schlüssel dafür nie verwendet.",
             "selected": "Gespeicherter API-Schlüssel: {{provider}}",
             "missing": "Kein API-Schlüssel gespeichert. Eingerichtete Codex-Ersatzprofile können weiterhin verwendet werden.",
@@ -4057,7 +4059,7 @@
             "open_router": "OpenRouter API",
             "available": "Bereit",
             "unavailable": "Nicht verfügbar",
-            "unavailableApiDisabled": "Deaktiviert – „API-Ausweichrouten erlauben“ einschalten",
+            "unavailableApiDisabled": "Deaktiviert – oben das Senden von Audio an die API einschalten",
             "unavailableMissingApiKey": "API-Schlüssel fehlt – unten hinzufügen",
             "unavailableNotSignedIn": "Nicht bei Codex angemeldet",
             "unavailableProfileMissing": "Profilordner nicht verfügbar",
@@ -4081,8 +4083,8 @@
               "notReadyNeedKeyAndRouteBefore": "Bei einem Limit oder Fehler des Hauptprofils ist kein Wechsel möglich. Speichere unten einen OpenAI- oder OpenRouter-Schlüssel und öffne",
               "notReadyNeedKeyAndRouteAfter": "und füge die API oder ein weiteres Codex-Profil hinzu.",
               "noneConfiguredBefore": "Nur das Codex-Hauptprofil wird genutzt. Bei einem Limit oder Fehler schlagen Anfragen fehl. Öffne",
-              "noneConfiguredAfter": "und füge ein Codex-Profil hinzu oder aktiviere „API-Ausweichrouten erlauben“ und füge eine API hinzu.",
-              "notActiveToggleOff": "Bei einem Limit oder Fehler erfolgt kein Wechsel zu {{routes}}. Aktiviere oben „API-Ausweichrouten erlauben“.",
+              "noneConfiguredAfter": "und füge ein Codex-Profil hinzu oder aktiviere oben das Senden von Audio an die API und füge eine API hinzu.",
+              "notActiveToggleOff": "Bei einem Limit oder Fehler erfolgt kein Wechsel zu {{routes}}. Aktiviere oben das Senden von Audio an die API.",
               "notReadyMissingKey": "Für den Wechsel zu {{routes}} bei einem Limit oder Fehler fehlt der API-Schlüssel. Speichere ihn unten in der Schlüsselverwaltung.",
               "notReadyUnavailableBefore": "Bei einem Limit oder Fehler des Hauptprofils ist keine Ausweichroute verfügbar. Öffne",
               "notReadyUnavailableAfter": "und korrigiere oder ersetze nicht verfügbare Routen."
@@ -4101,6 +4103,7 @@
             "idleDescription": "Minuten ohne Diktat, bevor der Antigravity-Prozess beendet wird (1–240)."
           },
           "apiFallback": {
+            "title": "Wenn Antigravity aus irgendeinem Grund ausfällt, Audio zur Transkription an die API senden",
             "description": "Erlaubt gespeicherte Schlüssel für die API-Routen in den Ausweichrouten (standardmäßig Google Gemini, Vertex AI, Vercel AI Gateway, dann OpenRouter). Wenn Antigravity fehlschlägt oder pausiert, geht die Aufnahme an eine solche Route, und das kann Geld kosten.",
             "missing": "Kein API-Schlüssel gespeichert. Ohne Schlüssel gibt es keine Ausweichroute."
           },
@@ -4122,8 +4125,8 @@
               "notReadyNeedKeyAndRouteBefore": "Bei einem Limit oder Fehler von Antigravity ist kein Wechsel möglich. Speichere unten einen Schlüssel für Google Gemini, Vertex AI, Vercel AI Gateway oder OpenRouter und öffne",
               "notReadyNeedKeyAndRouteAfter": "und füge die API hinzu.",
               "noneConfiguredBefore": "Nur Antigravity wird genutzt. Bei einem Limit oder Fehler schlagen Anfragen fehl. Öffne",
-              "noneConfiguredAfter": "und füge eine API-Route hinzu; aktiviere dazu „API-Ausweichrouten erlauben“.",
-              "notActiveToggleOff": "Bei einem Limit oder Fehler erfolgt kein Wechsel zu {{routes}}. Aktiviere oben „API-Ausweichrouten erlauben“.",
+              "noneConfiguredAfter": "und füge eine API-Route hinzu; aktiviere dazu oben das Senden von Audio an die API.",
+              "notActiveToggleOff": "Bei einem Limit oder Fehler erfolgt kein Wechsel zu {{routes}}. Aktiviere oben das Senden von Audio an die API.",
               "notReadyMissingKey": "Für den Wechsel zu {{routes}} bei einem Limit oder Fehler fehlt der API-Schlüssel. Speichere ihn unten in der Schlüsselverwaltung.",
               "notReadyUnavailableBefore": "Bei einem Limit oder Fehler von Antigravity ist keine Ausweichroute verfügbar. Öffne"
             }
@@ -4181,13 +4184,13 @@
         },
         "sections": {
           "keys": "API-Schlüssel verwalten",
-          "process": "Codex-Prozesseinstellungen",
-          "processAntigravity": "Antigravity-Prozesseinstellungen",
+          "process": "Codex-Prozesseinstellungen (Soll der Codex-Prozess ständig laufen und bereit sein oder jedes Mal neu gestartet werden?)",
+          "processAntigravity": "Antigravity-Prozesseinstellungen (Soll der Antigravity-Prozess ständig laufen und bereit sein oder jedes Mal neu gestartet werden?)",
           "connection": "Verbindungsdetails",
           "info": "So funktioniert die Transkription",
           "advanced": "Erweiterte Einstellungen",
           "keywords": "Schlüsselwörter",
-          "prompt": "Anweisungen bearbeiten",
+          "prompt": "System-Prompts bearbeiten",
           "help": "Hilfe und Zurücksetzen",
           "debug": "Diagnose und Protokoll",
           "recording": "Diagnose · Protokollierung aktiv ({{mode}})",
