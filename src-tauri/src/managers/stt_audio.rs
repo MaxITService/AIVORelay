@@ -4,15 +4,22 @@
 use anyhow::{anyhow, Result};
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use base64::Engine;
-use std::sync::OnceLock;
+use std::sync::{mpsc, Mutex, OnceLock};
+use std::time::Duration;
 
-use super::ogg_opus::{encode_ogg_opus, OggOpusSpec};
+use super::ogg_opus::{encode_ogg_opus, OggOpusEncoder, OggOpusSpec};
 use crate::audio_toolkit::encode_wav_bytes;
-use crate::settings::LlmAudioCompression;
+use crate::settings::{AppSettings, LlmAudioCompression, TranscriptionProvider};
+use crate::url_security::{
+    REMOTE_STT_GOOGLE_DEFAULT_MODEL, REMOTE_STT_PRESET_ANTIGRAVITY, REMOTE_STT_PRESET_GOOGLE,
+    REMOTE_STT_PRESET_VERCEL, REMOTE_STT_VERCEL_DEFAULT_MODEL,
+};
 
 const SAMPLE_RATE: u32 = 16_000;
 /// Encodes several times faster than the libopus default of 9 at the same bitrate.
 const COMPLEXITY: u8 = 5;
+/// The encoder is normally done within a millisecond of the end of the recording.
+const LIVE_FINISH_TIMEOUT: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Format {
@@ -94,7 +101,10 @@ impl<'a> RequestAudio<'a> {
     pub(crate) fn best(&self) -> Result<&AudioClip> {
         let compressed = self.compressed.get_or_init(|| {
             let bitrate_kbps = self.compression.bitrate_kbps()?;
-            run_blocking(|| encode_opus(self.samples, bitrate_kbps))
+            run_blocking(|| match take_live_clip(self.samples, bitrate_kbps) {
+                Some(clip) => Ok(clip),
+                None => encode_opus(self.samples, bitrate_kbps),
+            })
                 .inspect_err(|error| log::warn!("Recording is sent as WAV: {error}"))
                 .ok()
         });
@@ -150,11 +160,147 @@ fn encode_opus(samples: &[f32], bitrate_kbps: u16) -> Result<AudioClip> {
     let mut source = samples.iter();
     encode_ogg_opus(&spec, &mut bytes, |block| {
         for (target, sample) in block.iter_mut().zip(source.by_ref()) {
-            *target = (sample * i16::MAX as f32) as i16;
+            *target = pcm16(*sample);
         }
         Ok(())
     })?;
     Ok(AudioClip { bytes, format: Format::OggOpus })
+}
+
+/// The same conversion as in `encode_wav_bytes`.
+fn pcm16(sample: f32) -> i16 {
+    (sample * i16::MAX as f32) as i16
+}
+
+/// The bitrate for compressing a recording while it is made; `None` when these
+/// settings do not upload it to an audio LLM as Ogg Opus.
+pub(crate) fn live_bitrate_kbps(settings: &AppSettings) -> Option<u16> {
+    let remote = &settings.remote_stt;
+    let model = remote.model_id.trim();
+    let compresses = match remote.provider_preset.as_str() {
+        // Antigravity takes only WAV.
+        REMOTE_STT_PRESET_ANTIGRAVITY => false,
+        REMOTE_STT_PRESET_GOOGLE if model == REMOTE_STT_GOOGLE_DEFAULT_MODEL => true,
+        REMOTE_STT_PRESET_VERCEL if model == REMOTE_STT_VERCEL_DEFAULT_MODEL => true,
+        _ => crate::settings::uses_llm_stt(settings),
+    };
+    (compresses && settings.transcription_provider == TranscriptionProvider::RemoteOpenAiCompatible)
+        .then(|| settings.llm_stt_audio_compression.bitrate_kbps())
+        .flatten()
+}
+
+/// Identifies a recording's samples: any single changed sample changes the value.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Fingerprint(u64);
+
+impl Fingerprint {
+    /// FNV-1a over whole samples.
+    const EMPTY: Self = Self(0xcbf2_9ce4_8422_2325);
+
+    fn add(&mut self, sample: i16) {
+        self.0 = (self.0 ^ u64::from(sample as u16)).wrapping_mul(0x0000_0100_0000_01b3);
+    }
+}
+
+type LiveResult = Result<(AudioClip, Fingerprint)>;
+
+/// Compresses a recording on its own thread while it is made. Dropping it ends
+/// the thread and discards the result.
+pub(crate) struct LiveEncoder {
+    blocks: mpsc::Sender<Vec<i16>>,
+    result: mpsc::Receiver<LiveResult>,
+    bitrate_kbps: u16,
+    samples: usize,
+}
+
+/// The compressed recording, or its last milliseconds still being encoded.
+pub(crate) struct LiveClip {
+    result: mpsc::Receiver<LiveResult>,
+    bitrate_kbps: u16,
+    samples: usize,
+}
+
+/// The last finished recording, until its upload takes it.
+static LIVE_CLIP: Mutex<Option<LiveClip>> = Mutex::new(None);
+
+impl LiveEncoder {
+    /// `None` when no thread can be started; the upload then encodes as usual.
+    pub(crate) fn start(bitrate_kbps: u16) -> Option<Self> {
+        let (blocks, input) = mpsc::channel::<Vec<i16>>();
+        let (output, result) = mpsc::sync_channel(1);
+        std::thread::Builder::new()
+            .name("stt-live-opus".into())
+            .spawn(move || {
+                let _ = output.send(encode_live(&input, bitrate_kbps));
+            })
+            .inspect_err(|error| log::warn!("Live audio compression did not start: {error}"))
+            .ok()?;
+        Some(Self { blocks, result, bitrate_kbps, samples: 0 })
+    }
+
+    /// Adds what `recording` gained since the last call. Never waits for the encoder.
+    pub(crate) fn follow(&mut self, recording: &[f32]) {
+        let Some(new) = recording.get(self.samples..).filter(|new| !new.is_empty()) else {
+            return;
+        };
+        self.samples = recording.len();
+        let _ = self.blocks.send(new.iter().copied().map(pcm16).collect());
+    }
+
+    pub(crate) fn finish(self) -> LiveClip {
+        // Dropping `blocks` tells the thread that the recording is complete.
+        LiveClip {
+            result: self.result,
+            bitrate_kbps: self.bitrate_kbps,
+            samples: self.samples,
+        }
+    }
+}
+
+fn encode_live(input: &mpsc::Receiver<Vec<i16>>, bitrate_kbps: u16) -> LiveResult {
+    let mut encoder = OggOpusEncoder::new(SAMPLE_RATE, bitrate_kbps, Some(COMPLEXITY), Vec::new())?;
+    let mut fingerprint = Fingerprint::EMPTY;
+    while let Ok(block) = input.recv() {
+        block.iter().for_each(|sample| fingerprint.add(*sample));
+        encoder.push(&block)?;
+    }
+    let bytes = encoder.finish()?;
+    Ok((AudioClip { bytes, format: Format::OggOpus }, fingerprint))
+}
+
+/// Offers a finished recording to its upload, replacing the previous one.
+pub(crate) fn keep_live_clip(clip: Option<LiveClip>) {
+    *lock_live_clip() = clip;
+}
+
+fn lock_live_clip() -> std::sync::MutexGuard<'static, Option<LiveClip>> {
+    LIVE_CLIP.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// The clip made during the recording, if it holds exactly `samples`.
+fn take_live_clip(samples: &[f32], bitrate_kbps: u16) -> Option<AudioClip> {
+    let live = lock_live_clip()
+        .take_if(|live| live.samples == samples.len() && live.bitrate_kbps == bitrate_kbps)?;
+    live.into_clip(samples)
+}
+
+impl LiveClip {
+    pub(crate) fn into_clip(self, samples: &[f32]) -> Option<AudioClip> {
+        let (clip, fingerprint) = match self.result.recv_timeout(LIVE_FINISH_TIMEOUT) {
+            Ok(Ok(encoded)) => encoded,
+            Ok(Err(error)) => {
+                log::warn!("Live audio compression failed: {error}");
+                return None;
+            }
+            Err(error) => {
+                log::warn!("Live audio compression did not finish: {error}");
+                return None;
+            }
+        };
+        let mut expected = Fingerprint::EMPTY;
+        samples.iter().for_each(|sample| expected.add(pcm16(*sample)));
+        (fingerprint == expected).then_some(clip)
+    }
 }
 
 #[cfg(test)]
@@ -215,6 +361,82 @@ mod tests {
                 .sqrt();
             assert!((rms - 0.5 / 2_f32.sqrt()).abs() < 0.03, "{level:?}: {rms}");
         }
+    }
+
+    /// A recording that grows by uneven blocks, as the capture pipeline delivers it.
+    fn record(samples: &[f32], bitrate_kbps: u16) -> LiveClip {
+        let mut live = LiveEncoder::start(bitrate_kbps).unwrap();
+        let mut end = 0;
+        for step in [0, 1, 159, 480, 481, 7_000].into_iter().cycle() {
+            end = (end + step).min(samples.len());
+            live.follow(&samples[..end]);
+            if end == samples.len() {
+                return live.finish();
+            }
+        }
+        unreachable!()
+    }
+
+    #[test]
+    fn a_clip_made_during_the_recording_equals_one_made_after_it() {
+        // Around the 20 ms frame (320 samples) and the encoder lookahead.
+        for length in [0, 1, 215, 216, 319, 320, 321, 424, 640, 16_000, 33_333] {
+            let samples = &tone(3)[..length];
+            for bitrate_kbps in [96, 64, 32, 16] {
+                let live = record(samples, bitrate_kbps).into_clip(samples).unwrap();
+                let after = encode_opus(samples, bitrate_kbps).unwrap();
+                assert!(live.bytes() == after.bytes(), "{length} samples, {bitrate_kbps} kbps");
+                if length > 0 {
+                    assert_eq!(decode(&live).len(), length * 3);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_clip_of_other_audio_is_not_used() {
+        let samples = tone(1);
+        let mut changed = samples.clone();
+        changed[12_345] += 0.01;
+        assert!(record(&samples, 64).into_clip(&changed).is_none());
+    }
+
+    #[test]
+    fn only_the_upload_of_the_same_recording_takes_the_live_clip() {
+        let samples = tone(1);
+        keep_live_clip(Some(record(&samples, 64)));
+        assert!(take_live_clip(&samples[1..], 64).is_none());
+        assert!(take_live_clip(&samples, 32).is_none());
+        assert!(take_live_clip(&samples, 64).is_some());
+        assert!(take_live_clip(&samples, 64).is_none());
+        keep_live_clip(Some(record(&samples, 64)));
+        keep_live_clip(None);
+        assert!(take_live_clip(&samples, 64).is_none());
+    }
+
+    #[test]
+    fn only_audio_llm_routes_compress_during_the_recording() {
+        let mut settings = crate::settings::get_default_settings();
+        settings.transcription_provider = TranscriptionProvider::RemoteOpenAiCompatible;
+        let mut bitrate = |preset: &str, model: &str| {
+            settings.remote_stt.provider_preset = preset.into();
+            settings.remote_stt.model_id = model.into();
+            live_bitrate_kbps(&settings)
+        };
+        assert_eq!(bitrate("codex", crate::url_security::ASTRA_MODEL), Some(64));
+        assert_eq!(bitrate("google", crate::url_security::GEMINI_NEON_MODEL), Some(64));
+        assert_eq!(bitrate("google", REMOTE_STT_GOOGLE_DEFAULT_MODEL), Some(64));
+        assert_eq!(bitrate("vercel", REMOTE_STT_VERCEL_DEFAULT_MODEL), Some(64));
+        assert_eq!(bitrate("antigravity", crate::url_security::GEMINI_NEON_MODEL), None);
+        assert_eq!(bitrate("groq", "whisper-large-v3"), None);
+
+        settings.remote_stt.provider_preset = "codex".into();
+        settings.llm_stt_audio_compression = LlmAudioCompression::Original;
+        assert_eq!(live_bitrate_kbps(&settings), None);
+        settings.llm_stt_audio_compression = LlmAudioCompression::High;
+        assert_eq!(live_bitrate_kbps(&settings), Some(96));
+        settings.transcription_provider = TranscriptionProvider::Local;
+        assert_eq!(live_bitrate_kbps(&settings), None);
     }
 
     #[test]

@@ -3091,7 +3091,13 @@ fn start_recording_with_feedback_with_settings(
     let mut recording_error: Option<StartRecordingError> = None;
     let mut recording_started_at: Option<Instant> = None;
     let recording_start_time = Instant::now();
-    match rm.try_start_recording_detailed(binding_id, operation_id, gemini_stream_callback, shared) {
+    match rm.try_start_recording_detailed(
+        binding_id,
+        operation_id,
+        gemini_stream_callback,
+        shared,
+        crate::managers::stt_audio::live_bitrate_kbps(&settings),
+    ) {
         Ok(readiness) => {
             recording_started_at = Some(Instant::now());
             let generation = readiness.generation();

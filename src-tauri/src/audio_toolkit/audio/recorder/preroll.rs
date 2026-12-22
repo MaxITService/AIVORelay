@@ -84,7 +84,7 @@ mod tests {
         assert!(live.lock().unwrap().is_empty());
         for _ in 0..480 { tx.push(0.5).unwrap(); }
         let (ready, first) = mpsc::channel();
-        send.send(Cmd::Start(Instant::now(), ready, Some(8))).unwrap();
+        send.send(Cmd::Start(Instant::now(), ready, Some(8), None)).unwrap();
         first.recv_timeout(Duration::from_secs(2)).unwrap();
         delivered.recv_timeout(Duration::from_secs(2)).unwrap();
         let local = flush();
