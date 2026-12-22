@@ -2155,6 +2155,14 @@
         "title": "Remote via GPT-6.3 Astra",
         "description": "Prototype. Completed recordings and files only. Choose the route inside the card: Codex sign-in (no API key), OpenAI API key or OpenRouter API key."
       },
+      "geminiNeon": {
+        "title": "Remote via Gemini 4 Neon",
+        "description": "Completed recordings and files only, up to 7 minutes. Choose the route inside the card: Google Gemini API key or OpenRouter API key. The most accurate Gemini option and robust to heavy noise, about 4-5 s."
+      },
+      "geminiHelium": {
+        "title": "Remote via Gemini Helium",
+        "description": "Completed recordings and files only, up to 7 minutes. Choose the route inside the card: Google Gemini API key or OpenRouter API key. The fastest and cheapest (about 1.7 s), but may add words from background speech in very noisy audio."
+      },
       "custom": {
         "title": "Remote via Custom API",
         "description": "Custom OpenAI-compatible transcription endpoint"
@@ -3084,13 +3092,13 @@
       "systemPromptGlobal": "Voice Model Prompt (Global)",
       "voiceModelPromptGlobalTooltip": "This is the GLOBAL Voice Model Prompt. It is used by all transcription profiles unless they have 'Override Voice Model Prompt' enabled. When a profile's override is OFF, it inherits this prompt. This prompt provides context hints directly to the Speech-to-Text (STT) model to help it recognize specialized terminology, proper nouns, or formatting before the transcript is created. Unlike LLM Post-Processing, this works at the 'hearing' stage to prevent errors. Note that prompts are saved independently for each specific voice model—switching models will switch the active prompt. Because STT engines have small memory windows for context (often 224-448 tokens), if the input exceeds this limit, it will be automatically truncated from the start. Support depends on the specific model provider (e.g., Whisper models generally support this, while Parakeet does not).",
       "astraPrompt": {
-        "title": "Astra System Prompt",
-        "titleGlobal": "Astra System Prompt (Global)",
-        "tooltip": "Override the system instructions sent to GPT-6.3 Astra for this profile (across Codex, OpenAI, and OpenRouter routes). Independent of generic voice model prompts.",
-        "globalTooltip": "Global system instructions sent to GPT-6.3 Astra across Codex, OpenAI, and OpenRouter routes. Profiles set to Inherit global use this prompt.",
-        "globalDescription": "Select which saved Astra prompt is used globally across Codex, OpenAI, and OpenRouter routes. Profiles set to Inherit global follow this choice.",
-        "globalFallbackNotice": "The previously selected global Astra prompt is unavailable or empty. Astra is safely falling back to the built-in Default prompt.",
-        "modeLabel": "Astra system prompt source",
+        "title": "LLM STT System Prompt",
+        "titleGlobal": "LLM STT System Prompt (Global)",
+        "tooltip": "Override the system instructions sent to the audio model (GPT-6.3 Astra or Gemini) for this profile. Independent of generic voice model prompts.",
+        "globalTooltip": "Global system instructions sent to the audio model (GPT-6.3 Astra or Gemini) on every route. Profiles set to Inherit global use this prompt.",
+        "globalDescription": "Select which saved LLM STT prompt is used globally by GPT-6.3 Astra and Gemini audio models. Profiles set to Inherit global follow this choice.",
+        "globalFallbackNotice": "The previously selected global LLM STT prompt is unavailable or empty. Transcription is safely falling back to the built-in Default prompt.",
+        "modeLabel": "LLM STT system prompt source",
         "modes": {
           "inherit": "Inherit global",
           "preset": "Saved prompt",
@@ -3101,19 +3109,19 @@
           "savedPreset": "Saved: {{name}}",
           "customPrompt": "Custom prompt"
         },
-        "inheritDescription": "This profile uses the global Astra system prompt (currently: {{name}}).",
-        "presetDescription": "Use a saved prompt from Astra model settings. Edits or renames made there apply to this profile automatically.",
-        "customDescription": "Use profile-local instructions for GPT-6.3 Astra. Does not change global Astra prompts or generic voice model prompts.",
-        "selectSavedPlaceholder": "Select a saved Astra prompt...",
-        "noSavedPrompts": "No saved Astra prompts available",
-        "missingPresetFallback": "The previously selected saved Astra prompt was deleted or is no longer available. This profile is safely falling back to the global Astra prompt ({{name}}) until you select another prompt or switch mode.",
-        "emptyPresetFallback": "The selected saved Astra prompt ({{preset}}) is empty. This profile is safely falling back to the global Astra prompt ({{name}}).",
-        "blankCustomFallback": "This custom Astra prompt is blank. While empty, this profile safely falls back to the global Astra prompt ({{name}}).",
-        "manageInModels": "Manage Astra prompts in Models settings",
+        "inheritDescription": "This profile uses the global LLM STT system prompt (currently: {{name}}).",
+        "presetDescription": "Use a saved LLM STT prompt from Models settings. Edits or renames made there apply to this profile automatically.",
+        "customDescription": "Use profile-local instructions for the audio model. Does not change global LLM STT prompts or generic voice model prompts.",
+        "selectSavedPlaceholder": "Select a saved LLM STT prompt...",
+        "noSavedPrompts": "No saved LLM STT prompts available",
+        "missingPresetFallback": "The previously selected saved LLM STT prompt was deleted or is no longer available. This profile is safely falling back to the global LLM STT prompt ({{name}}) until you select another prompt or switch mode.",
+        "emptyPresetFallback": "The selected saved LLM STT prompt ({{preset}}) is empty. This profile is safely falling back to the global LLM STT prompt ({{name}}).",
+        "blankCustomFallback": "This custom LLM STT prompt is blank. While empty, this profile safely falls back to the global LLM STT prompt ({{name}}).",
+        "manageInModels": "Manage LLM STT prompts in Models settings",
         "resetToGlobal": "Reset to Global",
         "defaultPromptName": "Default",
         "untitledPrompt": "Untitled prompt",
-        "saveFailed": "Could not save Astra system prompt."
+        "saveFailed": "Could not save LLM STT system prompt."
       },
       "createFailed": "Failed to create profile.",
       "shortcutAssignFailed": "Profile created, but its shortcut couldn't be set: {{error}}. You can set it in the profile card.",
@@ -4000,10 +4008,10 @@
             "readonly": "Manage keys in the Default profile."
           },
           "prompt": {
-            "title": "Astra system prompt",
-            "description": "The instructions GPT-6.3 Astra receives with every recording. The selected prompt is used by the Codex sign-in, OpenAI, and OpenRouter routes. The built-in prompt can be edited but not deleted.",
-            "placeholder": "Write the instructions GPT-6.3 Astra should follow when transcribing audio.",
-            "tip": "Tip: The prompt replaces the default Astra instructions as written; the audio is sent separately. Keep the request to return only the transcript, or the model may add commentary to the text."
+            "title": "LLM STT system prompt",
+            "description": "The instructions the audio model receives with every recording. The selected prompt is shared by GPT-6.3 Astra, Gemini 4 Neon and Gemini Helium on all their routes. The built-in prompt can be edited but not deleted.",
+            "placeholder": "Write the instructions the model should follow when transcribing audio.",
+            "tip": "Tip: The prompt replaces the default instructions as written; the audio is sent separately. Keep the request to return only the transcript, or the model may add commentary to the text."
           },
           "fallbackRules": {
             "title": "Fallback routing rules",
@@ -4050,6 +4058,16 @@
               "notReadyUnavailableBefore": "Fallback is not ready — if primary Codex hits a limit or fails, there is no available backup route. Open",
               "notReadyUnavailableAfter": "to fix or replace unavailable routes."
             }
+          }
+        },
+        "geminiLlm": {
+          "interfaceLabel": "{{provider}} {{model}} · File / post-recording",
+          "neonHint": "Completed recordings and files only, up to 7 minutes. Gemini 4 Neon is the most accurate Gemini option and robust to heavy noise, about 4-5 s.",
+          "heliumHint": "Completed recordings and files only, up to 7 minutes. Gemini Helium is the fastest and cheapest (about 1.7 s), but may add words from background speech in very noisy audio.",
+          "route": {
+            "title": "{{model}} route",
+            "description": "Choose how AivoRelay reaches {{model}}: with your Google Gemini API key or with your OpenRouter API key. Each route keeps its own credentials.",
+            "google": "Google Gemini API key"
           }
         },
         "elevenlabs": {
@@ -6259,9 +6277,9 @@
       "subtitlesUnsupported": "Reson8 Rumble-2 does not support SRT/VTT subtitle timestamps in this integration. Select Text output."
     },
     "astra": {
-      "subtitlesUnsupported": "GPT-6.3 Astra returns plain text without timestamps, so SRT/VTT is unavailable. Select Text output.",
-      "durationLimitWarning": "GPT-6.3 Astra accepts recordings up to 19.5 minutes and files are not split into chunks. Longer files are rejected.",
-      "durationLimitExceeded": "This file is {{duration}} long. The GPT-6.3 Astra limit is {{limit}}. The file will not be sent."
+      "subtitlesUnsupported": "{{model}} returns plain text without timestamps, so SRT/VTT is unavailable. Select Text output.",
+      "durationLimitWarning": "{{model}} accepts recordings up to {{minutes}} minutes and files are not split into chunks. Longer files are rejected.",
+      "durationLimitExceeded": "This file is {{duration}} long. The {{model}} limit is {{limit}}. The file will not be sent."
     },
     "elevenlabs": {
       "outputFormatHint": "ElevenLabs File Transcription uses the scribe_v3 HTTP companion and supports accurate word-level timestamps for SRT and VTT subtitles.",

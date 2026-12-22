@@ -10,6 +10,8 @@ export type RemoteApiRowId =
   | "elevenlabs"
   | "openai_transcribe"
   | "astra"
+  | "gemini_neon"
+  | "gemini_helium"
   | "openai_live_transcribe"
   | "openai_realtime_whisper"
   | "openai_realtime2"
@@ -82,6 +84,22 @@ export const getRemoteApiRows = (t: TFunction): RemoteApiRow[] => [
     preset: "codex",
     modelId: "gpt-6.3-astra",
     iconClassName: "text-teal-300",
+  },
+  {
+    id: "gemini_neon",
+    title: t("modelSelector.remoteApiRows.geminiNeon.title", "Remote via Gemini 4 Neon"),
+    description: t("modelSelector.remoteApiRows.geminiNeon.description", "Completed recordings and files only, up to 7 minutes. Choose the route inside the card: Google Gemini API key or OpenRouter API key. The most accurate Gemini option and robust to heavy noise, about 4-5 s."),
+    preset: "google",
+    modelId: "gemini-4-neon",
+    iconClassName: "text-sky-300",
+  },
+  {
+    id: "gemini_helium",
+    title: t("modelSelector.remoteApiRows.geminiHelium.title", "Remote via Gemini Helium"),
+    description: t("modelSelector.remoteApiRows.geminiHelium.description", "Completed recordings and files only, up to 7 minutes. Choose the route inside the card: Google Gemini API key or OpenRouter API key. The fastest and cheapest (about 1.7 s), but may add words from background speech in very noisy audio."),
+    preset: "google",
+    modelId: "gemini-helium",
+    iconClassName: "text-cyan-300",
   },
   {
     id: "custom",
@@ -160,12 +178,62 @@ export const ASTRA_ROUTES: readonly {
 export const getAstraRoute = (preset?: string | null) =>
   ASTRA_ROUTES.find((route) => route.preset === preset);
 
+export type GeminiLlmRowId = Extract<RemoteApiRowId, "gemini_neon" | "gemini_helium">;
+export type GeminiLlmRouteId = "google" | "openrouter";
+
+type GeminiLlmRoute = {
+  id: GeminiLlmRouteId;
+  preset: RemoteSttPreset;
+  modelId: string;
+};
+
+/** Routes of the Gemini audio LLM rows; the first one is the default. */
+export const GEMINI_LLM_ROUTES: Record<GeminiLlmRowId, readonly GeminiLlmRoute[]> = {
+  gemini_neon: [
+    { id: "google", preset: "google", modelId: "gemini-4-neon" },
+    { id: "openrouter", preset: "openrouter", modelId: "google/gemini-4-neon" },
+  ],
+  gemini_helium: [
+    { id: "google", preset: "google", modelId: "gemini-helium" },
+    { id: "openrouter", preset: "openrouter", modelId: "google/gemini-helium" },
+  ],
+};
+
+export const GEMINI_LLM_MODEL_NAMES: Record<GeminiLlmRowId, string> = {
+  gemini_neon: "Gemini 4 Neon",
+  gemini_helium: "Gemini Helium",
+};
+
+export const isGeminiLlmRowId = (id: string): id is GeminiLlmRowId =>
+  id === "gemini_neon" || id === "gemini_helium";
+
+/** The Gemini audio LLM served by this exact preset and model, if any. */
+export const getGeminiLlmModel = (
+  preset?: string | null,
+  modelId?: string | null,
+): { rowId: GeminiLlmRowId; route: GeminiLlmRouteId; name: string } | undefined => {
+  for (const rowId of ["gemini_neon", "gemini_helium"] as const) {
+    const route = GEMINI_LLM_ROUTES[rowId].find(
+      (entry) => entry.preset === preset && entry.modelId === modelId,
+    );
+    if (route) {
+      return { rowId, route: route.id, name: GEMINI_LLM_MODEL_NAMES[rowId] };
+    }
+  }
+  return undefined;
+};
+
 export const resolveRemoteApiRow = (
   row: RemoteApiRow,
   currentPreset?: string | null,
 ): { preset: RemoteApiRow["preset"]; modelId?: string } => {
   if (row.id === "astra") {
     const route = getAstraRoute(currentPreset) ?? ASTRA_ROUTES[0];
+    return { preset: route.preset, modelId: route.modelId };
+  }
+  if (isGeminiLlmRowId(row.id)) {
+    const routes = GEMINI_LLM_ROUTES[row.id];
+    const route = routes.find((entry) => entry.preset === currentPreset) ?? routes[0];
     return { preset: route.preset, modelId: route.modelId };
   }
   const isGeminiRow =

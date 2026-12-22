@@ -340,7 +340,15 @@ pub fn is_elevenlabs_scribe_model(model_id: &str) -> bool {
 /// - ElevenLabs Scribe v3 / Scribe v3 Live do NOT translate speech
 /// - Unknown models default to false (safe fallback)
 pub fn supports_translation(model_id: &str) -> bool {
-    if matches!(model_id, crate::url_security::ASTRA_MODEL | crate::url_security::ROUTER_ASTRA_MODEL) {
+    if matches!(
+        model_id,
+        crate::url_security::ASTRA_MODEL
+            | crate::url_security::ROUTER_ASTRA_MODEL
+            | crate::url_security::GEMINI_NEON_MODEL
+            | crate::url_security::GEMINI_HELIUM_MODEL
+            | crate::url_security::ROUTER_GEMINI_NEON_MODEL
+            | crate::url_security::ROUTER_GEMINI_HELIUM_MODEL
+    ) {
         return false;
     }
     if is_elevenlabs_scribe_model(model_id) {
@@ -1547,6 +1555,31 @@ impl RemoteSttManager {
             )
                 .await
                 .map(|text| RemoteFileTranscription { text, ..Default::default() });
+        }
+
+        // Must stay ahead of the Gemini 3.5 Transcribe check for the `google` preset.
+        if crate::settings::is_gemini_llm_remote_stt(settings) {
+            if translate_to_english {
+                return Err(anyhow!(
+                    "Gemini Neon/Helium support transcription only. Disable translation to English."
+                ));
+            }
+            let prompt = prompt
+                .filter(|value| !value.trim().is_empty())
+                .unwrap_or_else(|| {
+                    crate::settings::resolve_astra_prompt(&crate::settings::get_settings(
+                        &self.app_handle,
+                    ))
+                });
+            return super::gemini_llm_stt::transcribe(
+                &self.client,
+                &self.app_handle,
+                settings,
+                audio_samples,
+                &prompt,
+            )
+            .await
+            .map(|text| RemoteFileTranscription { text, ..Default::default() });
         }
 
         let gemini_expected_model = match settings.provider_preset.as_str() {

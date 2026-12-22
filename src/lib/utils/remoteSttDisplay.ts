@@ -1,3 +1,5 @@
+import { getGeminiLlmModel } from "../remoteApiModels";
+
 interface RemoteSttDisplaySettings {
   provider_preset?: string | null;
   base_url?: string | null;
@@ -31,7 +33,15 @@ export const getRemoteApiDisplayLabel = (
     return "Codex: GPT-6.3 Astra";
   }
 
+  const geminiLlm = getGeminiLlmModel(preset, modelId);
+  if (geminiLlm) {
+    return `${geminiLlm.route === "google" ? "Google" : "OpenRouter"}: ${geminiLlm.name}`;
+  }
+
   if (preset === "openrouter") {
+    if (modelId && modelId !== "openai/gpt-6.3-astra") {
+      return `OpenRouter: ${modelId}`;
+    }
     return "OpenRouter: GPT-6.3 Astra";
   }
 

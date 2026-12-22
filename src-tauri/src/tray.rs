@@ -8,6 +8,7 @@ use crate::managers::transcription::TranscriptionManager;
 use crate::settings::TranscriptionProvider;
 use crate::tray_i18n::get_tray_translations;
 use crate::url_security::{
+    GEMINI_HELIUM_MODEL, GEMINI_NEON_MODEL, ROUTER_GEMINI_HELIUM_MODEL, ROUTER_GEMINI_NEON_MODEL,
     REMOTE_STT_GOOGLE_DEFAULT_MODEL, REMOTE_STT_GROQ_DEFAULT_MODEL,
     REMOTE_STT_OPENAI_DEFAULT_MODEL, REMOTE_STT_PRESET_CUSTOM, REMOTE_STT_PRESET_GOOGLE,
     REMOTE_STT_PRESET_GROQ, REMOTE_STT_PRESET_OPENAI, REMOTE_STT_PRESET_RESON8,
@@ -1379,6 +1380,26 @@ fn append_remote_openai_model_items(
             REMOTE_STT_PRESET_GOOGLE.to_string(),
             GEMINI_LIVE_GOOGLE_DEFAULT_MODEL.to_string(),
             "Google: Gemini 3.5 Transcribe Live (Realtime)".to_string(),
+        ),
+        (
+            REMOTE_STT_PRESET_GOOGLE.to_string(),
+            GEMINI_NEON_MODEL.to_string(),
+            "Google: Gemini 4 Neon".to_string(),
+        ),
+        (
+            REMOTE_STT_PRESET_GOOGLE.to_string(),
+            GEMINI_HELIUM_MODEL.to_string(),
+            "Google: Gemini Helium".to_string(),
+        ),
+        (
+            "openrouter".to_string(),
+            ROUTER_GEMINI_NEON_MODEL.to_string(),
+            "OpenRouter: Gemini 4 Neon".to_string(),
+        ),
+        (
+            "openrouter".to_string(),
+            ROUTER_GEMINI_HELIUM_MODEL.to_string(),
+            "OpenRouter: Gemini Helium".to_string(),
         ),
         (
             REMOTE_STT_PRESET_RESON8.to_string(),

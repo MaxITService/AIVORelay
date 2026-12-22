@@ -51,6 +51,8 @@ const HELP_SEARCH_RECORDS: readonly HelpSearchRecord[] = [
       "usage cap",
       "unexpected usage",
       "astra",
+      "gemini neon",
+      "gemini helium",
       "fallback",
       "codex",
       "whisper",

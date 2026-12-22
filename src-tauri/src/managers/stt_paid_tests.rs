@@ -17,12 +17,13 @@ use super::soniox_stt::{SonioxAsyncTranscriptionOptions, SonioxSttManager};
 use crate::actions::LIVE_SOUND_TRANSCRIPTION_BINDING_ID;
 use crate::audio_toolkit::audio::{encode_wav_bytes, FrameResampler};
 use crate::gemini_config::{resolve_effective_config, GeminiWorkflow};
-use crate::settings::{get_default_settings, AppSettings, TextReplacement};
+use crate::settings::{get_default_settings, resolve_astra_prompt, AppSettings, TextReplacement};
 use crate::stream_chunk_processor::StreamChunkProcessor;
 use crate::url_security::{
-    remote_stt_base_url_for_preset, REMOTE_STT_GOOGLE_DEFAULT_MODEL, REMOTE_STT_PRESET_GOOGLE,
-    REMOTE_STT_PRESET_RESON8, REMOTE_STT_PRESET_VERCEL, REMOTE_STT_RESON8_DEFAULT_MODEL,
-    REMOTE_STT_VERCEL_DEFAULT_MODEL,
+    remote_stt_base_url_for_preset, GEMINI_HELIUM_MODEL, GEMINI_NEON_MODEL,
+    REMOTE_STT_GOOGLE_DEFAULT_MODEL, REMOTE_STT_PRESET_GOOGLE, REMOTE_STT_PRESET_RESON8,
+    REMOTE_STT_PRESET_VERCEL, REMOTE_STT_RESON8_DEFAULT_MODEL, REMOTE_STT_VERCEL_DEFAULT_MODEL,
+    ROUTER_GEMINI_HELIUM_MODEL, ROUTER_GEMINI_NEON_MODEL,
 };
 use parking_lot::Mutex;
 use std::future::Future;
@@ -836,4 +837,51 @@ async fn stt_paid_gemini() {
     )
     .await;
     report.assert_ok();
+}
+
+/// Gemini audio LLMs (4 Neon, Helium), prerecorded only. The prompt is passed explicitly
+/// because this headless app has no settings store to read the selected one from.
+async fn gemini_llm_check(route: &str, preset: &str, model: &str) {
+    let settings = gemini_settings(preset, model);
+    if gemini_key(&settings).is_none() {
+        println!("SKIP {model} via {route}: no saved key");
+        return;
+    }
+    let samples = speech().await;
+    let prompt = resolve_astra_prompt(&get_default_settings());
+    let manager = RemoteSttManager::new(app()).expect("Gemini manager");
+    let mut report = Report::default();
+    report.record(
+        &format!("{model} via {route}"),
+        timed_text(manager.transcribe_with_operation(
+            manager.start_operation(), &settings.remote_stt, samples,
+            Some(prompt), None, false, None,
+        ))
+        .await,
+    );
+    report.assert_ok();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "paid Gemini 4 Neon request with the saved Google key"]
+async fn stt_paid_gemini_llm_google_neon() {
+    gemini_llm_check("Google", REMOTE_STT_PRESET_GOOGLE, GEMINI_NEON_MODEL).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "paid Gemini Helium request with the saved Google key"]
+async fn stt_paid_gemini_llm_google_helium() {
+    gemini_llm_check("Google", REMOTE_STT_PRESET_GOOGLE, GEMINI_HELIUM_MODEL).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "paid Gemini 4 Neon request with the saved OpenRouter key"]
+async fn stt_paid_gemini_llm_openrouter_neon() {
+    gemini_llm_check("OpenRouter", "openrouter", ROUTER_GEMINI_NEON_MODEL).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "paid Gemini Helium request with the saved OpenRouter key"]
+async fn stt_paid_gemini_llm_openrouter_helium() {
+    gemini_llm_check("OpenRouter", "openrouter", ROUTER_GEMINI_HELIUM_MODEL).await;
 }

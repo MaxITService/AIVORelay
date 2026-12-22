@@ -63,6 +63,13 @@ import { TellMeMore } from "../../ui/TellMeMore";
 import { ToggleSwitch } from "../../ui/ToggleSwitch";
 import { GeminiEarlyFinalizationSettings } from "./GeminiEarlyFinalizationSettings";
 import { getModelPromptInfo } from "../TranscriptionSystemPrompt";
+import {
+  GEMINI_LLM_MODEL_NAMES,
+  GEMINI_LLM_ROUTES,
+  getGeminiLlmModel,
+  type GeminiLlmRouteId,
+  type GeminiLlmRowId,
+} from "@/lib/remoteApiModels";
 import type { ExtendedTranscriptionProfile } from "../ProfileSettingsForm";
 import { profileUpdatePayload } from "../profileSettingsPayload";
 import {
@@ -750,6 +757,7 @@ type RemoteSttInterfaceId =
   | "astra_codex"
   | "astra_openai"
   | "astra_openrouter"
+  | `${GeminiLlmRowId}_${GeminiLlmRouteId}`
   | "openai_transcribe"
   | "openai_live_transcribe"
   | "openai_realtime_whisper"
@@ -1073,8 +1081,11 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
   const showSonioxRealtimeModelUpgrade =
     trimmedSonioxModel === SONIOX_DEPRECATED_REALTIME_MODEL;
   const isSonioxAsyncModel = trimmedSonioxModel.startsWith("stt-async");
+  const geminiLlm = getGeminiLlmModel(remotePreset, effectiveRemoteModelId);
   const currentRemoteInterface: RemoteSttInterfaceId =
-    remotePreset === "groq"
+    geminiLlm
+      ? `${geminiLlm.rowId}_${geminiLlm.route}`
+    : remotePreset === "groq"
       ? "groq"
       : remotePreset === "vercel" || remotePreset === "google"
         ? (effectiveRemoteModelId === "google/gemini-3.5-transcribe-live" ||
@@ -1106,6 +1117,8 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
         : effectiveRemoteModelId === "gpt-realtime-2.1"
           ? "openai_realtime_agent"
           : "openai_other";
+  const isAstraInterface = currentRemoteInterface.startsWith("astra_");
+  const isLlmSttInterface = isAstraInterface || geminiLlm !== undefined;
   const isCodexPreset = isRemoteOpenAiProvider && remotePreset === "codex";
   const geminiModelDisplayName =
     currentRemoteInterface === "gemini_live"
@@ -1123,7 +1136,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
           "settings.advanced.remoteStt.elevenlabs.apiKeyTitle",
           "ElevenLabs STT API Key",
         )
-    : currentRemoteInterface === "astra_openrouter"
+    : remotePreset === "openrouter"
       ? "OpenRouter API Key"
     : currentRemoteInterface === "groq"
       ? "Groq API Key"
@@ -1142,7 +1155,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
           "settings.advanced.remoteStt.elevenlabs.apiKeyDescription",
           "Stored separately for ElevenLabs STT, independently of ElevenLabs TTS keys.",
         )
-    : currentRemoteInterface === "astra_openrouter"
+    : remotePreset === "openrouter"
       ? "Stored separately for OpenRouter speech-to-text in Windows Credential Manager."
     : currentRemoteInterface === "groq"
       ? "Stored separately for Groq in Windows Credential Manager."
@@ -1750,6 +1763,19 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
           value: "astra_openrouter",
           get label() { return uiText("uiText.OpenRouter_GPT63_Astra_File_postrecording_c9bc3ea"); },
         },
+        ...(["gemini_neon", "gemini_helium"] as const).flatMap((rowId) =>
+          GEMINI_LLM_ROUTES[rowId].map((route) => ({
+            value: `${rowId}_${route.id}`,
+            label: t(
+              "settings.advanced.remoteStt.geminiLlm.interfaceLabel",
+              "{{provider}} {{model}} · File / post-recording",
+              {
+                provider: route.id === "google" ? "Google" : "OpenRouter",
+                model: GEMINI_LLM_MODEL_NAMES[rowId],
+              },
+            ),
+          })),
+        ),
         {
           value: "openai_transcribe",
           get label() { return uiText("uiText.OpenAI_gpttranscribe_File_postrecording_92d4f40"); },
@@ -1783,6 +1809,14 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
   );
 
   const remoteInterfaceHint = useMemo(() => {
+    const geminiNeonHint = t(
+      "settings.advanced.remoteStt.geminiLlm.neonHint",
+      "Completed recordings and files only, up to 7 minutes. Gemini 4 Neon is the most accurate Gemini option and robust to heavy noise, about 4-5 s.",
+    );
+    const geminiHeliumHint = t(
+      "settings.advanced.remoteStt.geminiLlm.heliumHint",
+      "Completed recordings and files only, up to 7 minutes. Gemini Helium is the fastest and cheapest (about 1.7 s), but may add words from background speech in very noisy audio.",
+    );
     const hints: Record<RemoteSttInterfaceId, string> = {
       openai_other: t("modelSelector.remoteModeDescription"),
       groq: "Classic OpenAI-compatible /audio/transcriptions endpoint.",
@@ -1802,6 +1836,10 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
         "Prototype. GPT-6.3 Astra through the OpenAI API. Completed recordings and files only.",
       astra_openrouter:
         "Prototype. GPT-6.3 Astra through OpenRouter. Completed recordings and files only.",
+      gemini_neon_google: geminiNeonHint,
+      gemini_neon_openrouter: geminiNeonHint,
+      gemini_helium_google: geminiHeliumHint,
+      gemini_helium_openrouter: geminiHeliumHint,
       openai_transcribe:
         "Recommended for completed recordings, file transcription, and batch workloads.",
       openai_live_transcribe:
@@ -1924,8 +1962,17 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
     if (interfaceId === "openai_other") return;
     const isGeminiInterface =
       interfaceId === "gemini_transcribe" || interfaceId === "gemini_live";
-    const nextPreset: RemoteSttPreset =
-      interfaceId === "groq"
+    const geminiLlmRoute = (["gemini_neon", "gemini_helium"] as const)
+      .flatMap((rowId) =>
+        GEMINI_LLM_ROUTES[rowId].map((route) => ({
+          ...route,
+          interfaceId: `${rowId}_${route.id}`,
+        })),
+      )
+      .find((route) => route.interfaceId === interfaceId);
+    const nextPreset: RemoteSttPreset = geminiLlmRoute
+      ? geminiLlmRoute.preset
+      : interfaceId === "groq"
         ? "groq"
         : isGeminiInterface
           ? remotePreset === "google" || remotePreset === "vercel"
@@ -1942,8 +1989,9 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
         : interfaceId === "custom"
           ? "custom"
           : "openai";
-    const nextModel =
-      interfaceId === "groq"
+    const nextModel = geminiLlmRoute
+      ? geminiLlmRoute.modelId
+      : interfaceId === "groq"
         ? REMOTE_STT_PRESETS.groq.defaultModel
         : interfaceId === "reson8"
           ? REMOTE_STT_PRESETS.reson8.defaultModel
@@ -2773,7 +2821,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
     if (currentRemoteInterface === "openai_realtime_translate") {
       return ["language", "translateToEnglish"];
     }
-    if (currentRemoteInterface.startsWith("astra_")) {
+    if (isLlmSttInterface) {
       return ["systemPrompt"];
     }
     const modelId = effectiveRemoteModelId;
@@ -2796,6 +2844,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
     currentRemoteInterface,
     effectiveRemoteModelId,
     isDeepgramProvider,
+    isLlmSttInterface,
     isRemoteOpenAiProvider,
     isSonioxProvider,
   ]);
@@ -2866,6 +2915,42 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                       {remoteInterfaceHint}
                     </p>
                   </div>
+                </SettingContainer>
+              )}
+
+              {geminiLlm && (
+                <SettingContainer
+                  title={t("settings.advanced.remoteStt.geminiLlm.route.title", "{{model}} route", { model: geminiLlm.name })}
+                  description={t(
+                    "settings.advanced.remoteStt.geminiLlm.route.description",
+                    "Choose how AivoRelay reaches {{model}}: with your Google Gemini API key or with your OpenRouter API key. Each route keeps its own credentials.",
+                    { model: geminiLlm.name },
+                  )}
+                  descriptionMode={descriptionMode}
+                  grouped={grouped}
+                  layout="stacked"
+                >
+                  <Select
+                    value={geminiLlm.route}
+                    options={[
+                      {
+                        value: "google",
+                        label: t("settings.advanced.remoteStt.geminiLlm.route.google", "Google Gemini API key"),
+                      },
+                      {
+                        value: "openrouter",
+                        label: t("settings.advanced.remoteStt.astra.route.openrouter", "OpenRouter API key"),
+                      },
+                    ]}
+                    onChange={(value) =>
+                      value &&
+                      void handleRemoteInterfaceSelect(
+                        `${geminiLlm.rowId}_${value}` as RemoteSttInterfaceId,
+                      )
+                    }
+                    isClearable={false}
+                    className="w-full"
+                  />
                 </SettingContainer>
               )}
 
@@ -3009,14 +3094,14 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                   editable={canEditCredentials && remoteContext.globalRemotePreset === "codex"} />
               )}
 
-              {currentRemoteInterface.startsWith("astra_") && (
+              {isLlmSttInterface && (
                 <div id="settings-astra-prompt" tabIndex={-1}>
                   <PromptEditor
                     collapseInstructions
-                    title={t("settings.advanced.remoteStt.astra.prompt.title", "Astra system prompt")}
+                    title={t("settings.advanced.remoteStt.astra.prompt.title", "LLM STT system prompt")}
                     description={t(
                       "settings.advanced.remoteStt.astra.prompt.description",
-                      "The instructions GPT-6.3 Astra receives with every recording. The selected prompt is used by the Codex sign-in, OpenAI, and OpenRouter routes. The built-in prompt can be edited but not deleted.",
+                      "The instructions the audio model receives with every recording. The selected prompt is shared by GPT-6.3 Astra, Gemini 4 Neon and Gemini Helium on all their routes. The built-in prompt can be edited but not deleted.",
                     )}
                     descriptionMode={descriptionMode}
                     grouped={grouped}
@@ -3027,11 +3112,11 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                     fileName="astra-prompt.txt"
                     instructionsPlaceholder={t(
                       "settings.advanced.remoteStt.astra.prompt.placeholder",
-                      "Write the instructions GPT-6.3 Astra should follow when transcribing audio.",
+                      "Write the instructions the model should follow when transcribing audio.",
                     )}
                     tip={t(
                       "settings.advanced.remoteStt.astra.prompt.tip",
-                      "Tip: The prompt replaces the default Astra instructions as written; the audio is sent separately. Keep the request to return only the transcript, or the model may add commentary to the text.",
+                      "Tip: The prompt replaces the default instructions as written; the audio is sent separately. Keep the request to return only the transcript, or the model may add commentary to the text.",
                     )}
                     createSeedText={
                       astraPrompts.find((p) => p.id === ASTRA_DEFAULT_PROMPT_ID)?.prompt ?? ""

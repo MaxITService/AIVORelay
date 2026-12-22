@@ -3,6 +3,7 @@ import type {
   ModelInfo,
   SttModelSelection as BindingSttModelSelection,
 } from "@/bindings";
+import { getGeminiLlmModel } from "./remoteApiModels";
 
 export type SttWorkflow = "dictation" | "file" | "live";
 
@@ -21,6 +22,10 @@ export const STT_MODEL_IDS = {
   whisperLargeV3Turbo: "whisper-large-v3-turbo",
   astra: "gpt-6.3-astra",
   openRouterAstra: "openai/gpt-6.3-astra",
+  geminiNeon: "gemini-4-neon",
+  openRouterGeminiNeon: "google/gemini-4-neon",
+  geminiHelium: "gemini-helium",
+  openRouterGeminiHelium: "google/gemini-helium",
 } as const;
 
 export const isAstraSelection = (selection: SttModelSelection): boolean =>
@@ -31,6 +36,15 @@ export const isAstraSelection = (selection: SttModelSelection): boolean =>
       selection.model_id?.trim() === STT_MODEL_IDS.astra) ||
     (selection.provider_preset === "openrouter" &&
       selection.model_id?.trim() === STT_MODEL_IDS.openRouterAstra));
+
+/** Gemini 4 Neon / Gemini Helium on their Google or OpenRouter routes. */
+export const isGeminiLlmSelection = (selection: SttModelSelection): boolean =>
+  selection.provider === "remote_openai_compatible" &&
+  getGeminiLlmModel(selection.provider_preset, selection.model_id?.trim()) !== undefined;
+
+/** Audio LLMs that transcribe under the shared LLM STT system prompt. */
+export const isLlmSttSelection = (selection: SttModelSelection): boolean =>
+  isAstraSelection(selection) || isGeminiLlmSelection(selection);
 
 export const isGeminiLiveSelection = (
   selection: SttModelSelection,
@@ -214,7 +228,7 @@ export const sttModelCapabilities = (
   if (selection.provider === "remote_soniox") return SONIOX_CAPABILITIES;
   if (selection.provider === "remote_deepgram") return DEEPGRAM_CAPABILITIES;
 
-  if (isAstraSelection(selection)) {
+  if (isLlmSttSelection(selection)) {
     return ASTRA_CAPABILITIES;
   }
   if (isGeminiLiveSelection(selection)) {
@@ -454,6 +468,10 @@ export const sttCatalog = (
     remoteSelection("codex", "Codex", STT_MODEL_IDS.astra, "GPT-6.3 Astra", ASTRA_CAPABILITIES),
     remoteSelection("openai", "OpenAI", STT_MODEL_IDS.astra, "GPT-6.3 Astra", ASTRA_CAPABILITIES),
     remoteSelection("openrouter", "OpenRouter", STT_MODEL_IDS.openRouterAstra, "GPT-6.3 Astra", ASTRA_CAPABILITIES),
+    remoteSelection("google", "Google", STT_MODEL_IDS.geminiNeon, "Gemini 4 Neon", ASTRA_CAPABILITIES),
+    remoteSelection("openrouter", "OpenRouter", STT_MODEL_IDS.openRouterGeminiNeon, "Gemini 4 Neon", ASTRA_CAPABILITIES),
+    remoteSelection("google", "Google", STT_MODEL_IDS.geminiHelium, "Gemini Helium", ASTRA_CAPABILITIES),
+    remoteSelection("openrouter", "OpenRouter", STT_MODEL_IDS.openRouterGeminiHelium, "Gemini Helium", ASTRA_CAPABILITIES),
     remoteSelection(
       "groq",
       "Groq",

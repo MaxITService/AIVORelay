@@ -2155,6 +2155,14 @@
         "title": "Cloud-Dienst über GPT-6.3 Astra",
         "description": "Prototyp. Nur fertige Aufnahmen und Dateien. Wählen Sie die Route innerhalb der Karte: Codex Anmeldung (keinen API-Schlüssel), OpenAI API-Schlüssel oder OpenRouter API-Schlüssel."
       },
+      "geminiNeon": {
+        "title": "Cloud-Dienst über Gemini 4 Neon",
+        "description": "Nur fertige Aufnahmen und Dateien, bis zu 7 Minuten. Route in der Karte wählen: Google-Gemini- oder OpenRouter-API-Schlüssel. Die genaueste Gemini-Option, robust bei starkem Rauschen, ca. 4–5 s."
+      },
+      "geminiHelium": {
+        "title": "Cloud-Dienst über Gemini Helium",
+        "description": "Nur fertige Aufnahmen und Dateien, bis zu 7 Minuten. Route in der Karte wählen: Google-Gemini- oder OpenRouter-API-Schlüssel. Am schnellsten und günstigsten (ca. 1,7 s), kann aber bei sehr lauter Umgebung Wörter aus Hintergrundgesprächen ergänzen."
+      },
       "custom": {
         "title": "Cloud-Dienst über eigene API",
         "description": "Benutzerdefinierter OpenAI-kompatibler Transkriptionsendpunkt"
@@ -3084,13 +3092,13 @@
       "systemPromptGlobal": "Sprachmodell prompt (Global)",
       "voiceModelPromptGlobalTooltip": "Dies ist die GLOBAL Voice Model Prompt. Es wird von allen Transkriptionsprofilen verwendet, es sei denn, sie haben 'Override Voice Model Prompt' aktiviert. Wenn das Überschreiben eines Profils OFF ist, erbt es diese Prompt. Diese Prompt liefert Kontexthinweise direkt zum Speech-to-Text (STT)-Modell, um es dabei zu unterstützen, Fachterminologie, Eigennamen oder Formatierung vor der Erstellung des Transkripts zu erkennen. Im Gegensatz zu LLM Nachbearbeitung funktioniert dies in der 'Hörphase', um Fehler zu vermeiden. Beachten Sie, dass die Prompt für jedes spezifische Sprachmodell unabhängig gespeichert wird – Schaltmodelle schalten die aktive Prompt um. Da STT Engines kleine Speicherfenster für Kontext (oft 224-448 Token) haben, wird der Input von Anfang an automatisch abgeschnitten. Die Unterstützung hängt vom spezifischen Modellanbieter ab (z.B. Whisper Modelle unterstützen dies in der Regel, Parakeet dagegen nicht).",
       "astraPrompt": {
-        "title": "Astra-Systemprompt",
-        "titleGlobal": "Astra-Systemprompt (global)",
-        "tooltip": "Überschreiben Sie die Systemanweisungen an GPT-6.3 Astra für dieses Profil (Across Codex, OpenAI und OpenRouter Routen). Unabhängig von generischen Sprachmodellaufforderungen.",
-        "globalTooltip": "Globale Systemanweisungen, die an GPT-6.3 Astra über Codex-, OpenAI- und OpenRouter-Routen gesendet werden.",
-        "globalDescription": "Wählen Sie aus, welche gespeicherte Astra-Prompt weltweit über Codex-, OpenAI- und OpenRouter-Routen verwendet wird. Profile, die auf Inherit global eingestellt sind, folgen dieser Wahl.",
-        "globalFallbackNotice": "Die zuvor ausgewählte globale Astra-Prompt ist nicht verfügbar oder leer. Astra fällt sicher auf die eingebaute Standard-Prompt zurück.",
-        "modeLabel": "Astra System-Promptquelle",
+        "title": "LLM-STT-Systemprompt",
+        "titleGlobal": "LLM-STT-Systemprompt (global)",
+        "tooltip": "Überschreibt die Systemanweisungen an das Audiomodell (GPT-6.3 Astra oder Gemini) für dieses Profil. Unabhängig von den allgemeinen Sprachmodell-Prompts.",
+        "globalTooltip": "Globale Systemanweisungen an das Audiomodell (GPT-6.3 Astra oder Gemini) auf allen Routen. Profile mit „Global erben“ verwenden diesen Prompt.",
+        "globalDescription": "Wählen Sie den gespeicherten LLM-STT-Prompt, den GPT-6.3 Astra und die Gemini-Audiomodelle global verwenden. Profile, die global erben, folgen dieser Wahl.",
+        "globalFallbackNotice": "Der zuvor ausgewählte globale LLM-STT-Prompt ist nicht verfügbar oder leer. Die Transkription verwendet sicherheitshalber den integrierten Standard-Prompt.",
+        "modeLabel": "Quelle des LLM-STT-Systemprompts",
         "modes": {
           "inherit": "Ererben weltweit",
           "preset": "Prompt gespeichert",
@@ -3101,19 +3109,19 @@
           "savedPreset": "Gespeichert: {{name}}",
           "customPrompt": "Benutzerdefinierte Aufforderung"
         },
-        "inheritDescription": "Dieses Profil verwendet die globale Astra-Systemaufforderung (derzeit: {{name}}).",
-        "presetDescription": "Verwenden Sie eine gespeicherte Prompt aus den Astra-Modelleinstellungen. Edits oder Umbenennungen dort gelten automatisch für dieses Profil.",
-        "customDescription": "Verwenden Sie profile-local Anweisungen für GPT-6.3 Astra. Ändert nicht globale Astra Aufforderungen oder generische Sprachmodell Aufforderungen.",
-        "selectSavedPlaceholder": "Wählen Sie eine gespeicherte Astra-Prompt...",
-        "noSavedPrompts": "Keine gespeicherten Astra-Anrufe verfügbar",
-        "missingPresetFallback": "Der zuvor ausgewählte gespeicherte Astra-Prompt wurde gelöscht oder ist nicht mehr verfügbar. Dieses Profil fällt sicher auf den globalen Astra-Prompt ({{name}}) zurück, bis Sie einen anderen Prompt- oder Schaltermodus auswählen.",
-        "emptyPresetFallback": "Die ausgewählte gespeicherte Astra-Prompt ({{preset}}) ist leer. Dieses Profil fällt sicher auf die globale Astra-Prompt ({{name}}) zurück.",
-        "blankCustomFallback": "Diese benutzerdefinierte Astra-Prompt ist leer. Während leer, fällt dieses Profil sicher zurück auf die globale Astra-Prompt ({{name}}).",
-        "manageInModels": "Astra-Prompte in Models-Einstellungen verwalten",
+        "inheritDescription": "Dieses Profil verwendet den globalen LLM-STT-Systemprompt (derzeit: {{name}}).",
+        "presetDescription": "Verwendet einen gespeicherten LLM-STT-Prompt aus den Modelleinstellungen. Änderungen oder Umbenennungen dort gelten automatisch für dieses Profil.",
+        "customDescription": "Verwendet profileigene Anweisungen für das Audiomodell. Globale LLM-STT-Prompts und allgemeine Sprachmodell-Prompts bleiben unverändert.",
+        "selectSavedPlaceholder": "Gespeicherten LLM-STT-Prompt auswählen...",
+        "noSavedPrompts": "Keine gespeicherten LLM-STT-Prompts verfügbar",
+        "missingPresetFallback": "Der zuvor ausgewählte gespeicherte LLM-STT-Prompt wurde gelöscht oder ist nicht mehr verfügbar. Dieses Profil verwendet den globalen LLM-STT-Prompt ({{name}}), bis Sie einen anderen Prompt wählen oder den Modus wechseln.",
+        "emptyPresetFallback": "Der ausgewählte gespeicherte LLM-STT-Prompt ({{preset}}) ist leer. Dieses Profil verwendet den globalen LLM-STT-Prompt ({{name}}).",
+        "blankCustomFallback": "Dieser eigene LLM-STT-Prompt ist leer. Solange er leer ist, verwendet dieses Profil den globalen LLM-STT-Prompt ({{name}}).",
+        "manageInModels": "LLM-STT-Prompts in den Modelleinstellungen verwalten",
         "resetToGlobal": "Auf Global zurücksetzen",
         "defaultPromptName": "Standard",
         "untitledPrompt": "Unbenannter Prompt",
-        "saveFailed": "Astra Systemaufforderung kann nicht gespeichert werden."
+        "saveFailed": "LLM-STT-Systemprompt konnte nicht gespeichert werden."
       },
       "createFailed": "Profil kann nicht erstellt werden.",
       "shortcutAssignFailed": "Profil erstellt, aber seine Verknüpfung konnte nicht gesetzt werden: {{error}}. Sie können es in der Profilkarte setzen.",
@@ -4000,10 +4008,10 @@
             "readonly": "Verwalte Schlüssel im Standardprofil."
           },
           "prompt": {
-            "title": "Astra-Systemaufforderung",
-            "description": "Die Anweisungen GPT-6.3 Astra empfängt bei jeder Aufnahme. Die gewählte Prompt wird vom Codex-Anmelder, OpenAI und OpenRouter-Routen verwendet. Die eingebaute Prompt kann bearbeitet, aber nicht gelöscht werden.",
-            "placeholder": "Schreiben Sie die Anweisungen GPT-6.3 Astra sollte beim Transkribieren von Audio folgen.",
-            "tip": "Tipp: Die Prompt ersetzt die standardmäßigen Astra-Anweisungen wie geschrieben; das Audio wird separat gesendet. Behalten Sie die Aufforderung, nur das Transkript zurückzugeben, oder das Modell kann einen Kommentar zum Text hinzufügen."
+            "title": "LLM-STT-Systemprompt",
+            "description": "Die Anweisungen, die das Audiomodell mit jeder Aufnahme erhält. Der gewählte Prompt gilt für GPT-6.3 Astra, Gemini 4 Neon und Gemini Helium auf allen Routen. Der integrierte Prompt kann bearbeitet, aber nicht gelöscht werden.",
+            "placeholder": "Schreiben Sie die Anweisungen, denen das Modell beim Transkribieren folgen soll.",
+            "tip": "Tipp: Der Prompt ersetzt die Standardanweisungen unverändert; das Audio wird separat gesendet. Behalten Sie die Aufforderung bei, nur das Transkript zurückzugeben, sonst kann das Modell Kommentare hinzufügen."
           },
           "fallbackRules": {
             "title": "Ausweichrouten",
@@ -4050,6 +4058,16 @@
               "notReadyUnavailableBefore": "Bei einem Limit oder Fehler des Hauptprofils ist keine Ausweichroute verfügbar. Öffne",
               "notReadyUnavailableAfter": "und korrigiere oder ersetze nicht verfügbare Routen."
             }
+          }
+        },
+        "geminiLlm": {
+          "interfaceLabel": "{{provider}} {{model}} · Datei / nach der Aufnahme",
+          "neonHint": "Nur fertige Aufnahmen und Dateien, bis zu 7 Minuten. Gemini 4 Neon ist die genaueste Gemini-Option und robust bei starkem Rauschen, ca. 4–5 s.",
+          "heliumHint": "Nur fertige Aufnahmen und Dateien, bis zu 7 Minuten. Gemini Helium ist am schnellsten und günstigsten (ca. 1,7 s), kann aber bei sehr lauter Umgebung Wörter aus Hintergrundgesprächen ergänzen.",
+          "route": {
+            "title": "{{model}}-Route",
+            "description": "Wählen Sie, wie AivoRelay {{model}} erreicht: mit Ihrem Google-Gemini- oder Ihrem OpenRouter-API-Schlüssel. Jede Route speichert ihre eigenen Zugangsdaten.",
+            "google": "Google-Gemini-API-Schlüssel"
           }
         },
         "elevenlabs": {
@@ -6259,9 +6277,9 @@
       "subtitlesUnsupported": "Reson8 Rumble-2 unterstützt keine SRT/VTT Untertitel-Zeitstempel in dieser Integration. Wählen Sie Textausgabe."
     },
     "astra": {
-      "subtitlesUnsupported": "GPT-6.3 Astra gibt Klartext ohne Zeitstempel zurück, so dass SRT/VTT nicht verfügbar ist. Wählen Sie Textausgabe.",
-      "durationLimitWarning": "GPT-6.3 Astra akzeptiert Aufnahmen bis zu 19,5 Minuten und Dateien werden nicht in Stücke geteilt. Längere Dateien werden abgelehnt.",
-      "durationLimitExceeded": "Diese Datei ist {{duration}} lang. Das GPT-6.3 Astra Limit ist {{limit}}. Die Datei wird nicht gesendet."
+      "subtitlesUnsupported": "{{model}} liefert Klartext ohne Zeitstempel, daher ist SRT/VTT nicht verfügbar. Wählen Sie die Textausgabe.",
+      "durationLimitWarning": "{{model}} akzeptiert Aufnahmen bis zu {{minutes}} Minuten, und Dateien werden nicht aufgeteilt. Längere Dateien werden abgelehnt.",
+      "durationLimitExceeded": "Diese Datei ist {{duration}} lang. Das Limit von {{model}} ist {{limit}}. Die Datei wird nicht gesendet."
     },
     "elevenlabs": {
       "outputFormatHint": "ElevenLabs File Transkription verwendet den scribe_v3 HTTP Begleiter und unterstützt präzise Word-Level-Zeitstempel für SRT- und VTT-Untertitel.",
