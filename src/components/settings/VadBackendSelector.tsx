@@ -37,10 +37,10 @@ export const VadBackendSelector: React.FC<VadBackendSelectorProps> = ({
   return (
     <SettingContainer
       id="settings-vad-backend"
-      title={t("audioProcessing.vadBackend", "Filter Silence engine")}
+      title={t("audioProcessing.vadBackend", "Silence removal engine")}
       description={t(
         "audioProcessing.vadBackendDescription",
-        "Engine used by Filter Silence. Silero is the recommended default. Earshot is experimental; switch back to Silero if speech is clipped or background noise is retained. This setting has an effect only when Filter Silence is enabled.",
+        "Engine that finds silence in the recording. Silero is the recommended default. Earshot is experimental; switch back to Silero if speech is clipped or background noise is retained. This setting has an effect only when silence removal is on.",
       )}
       descriptionMode={descriptionMode}
       grouped={grouped}

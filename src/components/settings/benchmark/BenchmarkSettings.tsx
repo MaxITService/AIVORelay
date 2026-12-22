@@ -643,7 +643,7 @@ export const BenchmarkSettings: React.FC = () => {
     void runNoiseSweep(settings, {
       denoiser: (method) =>
         t("benchmark.runLabels.denoiser", {
-          defaultValue: "Noise cancellation: {{method}} · Filter Silence Off",
+          defaultValue: "Noise cancellation: {{method}} · Silence removal off",
           method: noiseCancellationLabels[method],
         }),
       vadLevel: (threshold) =>
@@ -1008,7 +1008,7 @@ export const BenchmarkSettings: React.FC = () => {
                     defaultValue: "VAD {{threshold}}",
                     threshold: currentVadThreshold.toFixed(1),
                   })
-                : t("benchmark.run.vadOffChip", "Filter Silence Off")}
+                : t("benchmark.run.vadOffChip", "Silence removal off")}
             </button>
             <span>·</span>
             <button

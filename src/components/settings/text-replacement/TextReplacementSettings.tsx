@@ -2033,7 +2033,7 @@ export const TextReplacementSettings: React.FC = () => {
               <p className="pt-1 text-xs text-text/70 italic">
                 {t(
                   "textReplacement.fuzzyTip",
-                  "Tip: If it corrects words too aggressively, lower the sensitivity slider below."
+                  "Tip: If it corrects words too aggressively, move the similarity slider below to a lower value."
                 )}
               </p>
             </div>
@@ -2078,10 +2078,10 @@ export const TextReplacementSettings: React.FC = () => {
             onChange={(value) => updateSetting("word_correction_threshold", value)}
             min={0.0}
             max={1.0}
-            label={t("textReplacement.correctionSensitivityLabel", "Correction Sensitivity")}
+            label={t("textReplacement.correctionSensitivityLabel", "How similar a word must be to replace it with my custom word")}
             description={t(
               "textReplacement.correctionSensitivityDescription",
-              "Threshold for fuzzy match score (0.0 = exact match only, 1.0 = accept any). Default 0.18 means a word must be ~82% similar to be corrected."
+              "Lower: only almost identical words are replaced. Higher: less similar words are replaced too, so wrong replacements become more likely. Default: 0.18."
             )}
             descriptionMode="inline"
             grouped={true}

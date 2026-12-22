@@ -73,7 +73,7 @@
     "openingKey": "Taste zum Öffnen",
     "startKeyPicker": "Taste bei Aufnahmebeginn",
     "unsupportedKey": "{{key}} wird nicht unterstützt. Wählen Sie einen anderen Schlüssel, wahlweise kombiniert mit Ctrl, Shift, Alt oder Win/Cmd.",
-    "pasteDelay": "Verzögerung beim Einfügen (ms)",
+    "pasteDelay": "Vor dem Einfügen {{input}} ms warten (erhöhen, wenn alter Text aus der Zwischenablage eingefügt wird)",
     "checkActiveWindow": "Zielfenster schützen",
     "checkActiveWindowHelp": "AUS (Standard)\nDas ursprüngliche Fenster wird nicht erfasst. Live-Diktat folgt dem aktiven Fenster und der aktuellen Cursorposition. Umschaltende Anwendungen senden anschließende Wörter an die neue Anwendung. Vorbereitete Einfügung und Tastenaktionen können auch im neuen Fenster fortgesetzt werden.\n\nEIN\nFür die sofortige Live-Einfügung wird das beim Aufnahmestart aktive Fenster zum Ziel. Der Text wird dort eingefügt, während er aktiv bleibt. Wenn Sie wegwechseln, wird die Erkennung fortgesetzt und unvermittelter Text akkumuliert sich im Hintergrund. Es wird nicht automatisch in andere Fenster eingefügt. Zurückkehren und Warten auf die konfigurierte Verzögerung fügt nur den angesammelten Rest, ohne wiederholt gelieferte Wörter. Das spezifische Feld und die Cursorposition innerhalb des Fensters sind nicht gesperrt.\n\nAM ENDE DER AUFNAHME\nWenn Sie sich nicht im ursprünglichen Fenster befinden, wenn die Aufnahme beendet ist, wählen Sie, ob Sie den Rest für die Wiederherstellung durch History verlassen, Vorschau mit nur unzuverlässigem Text öffnen oder auf das ursprüngliche Fenster warten und nach der Verzögerung einfügen. Der Verlauf enthält das vollständige Diktat; das Einfügen kann wieder Wörter wiederholen, die bereits eingefügt wurden. Wenn das Wartefenster geschlossen oder nicht identifiziert werden konnte, öffnet sich der Rest in Preview. Starten einer anderen Diktat zuerst verschiebt ein vorhergehendes Warten Rest in Preview.\n\nTASTENAKTIONEN\nDie Aufnahme-Start-Taste und der Schlüssel vor dem Einfügen sind unabhängig. Mit einem Schlüssel vor dem Einfügen akkumuliert sich der Text bis zur Fertigstellung, dann läuft dieser Schlüssel, seine Pause, das Einfügen und die Nacheingabetaste in Ordnung. Mit nur einer Aufnahme-Start-Taste kann Live-Text nach seiner Pause erscheinen; die Nach-Eingabe-Taste läuft am Ende. Die Überprüfung stoppt die verbleibenden Aktionen, wenn sich das Fenster während der Vorbereitung oder Pausen ändert. Bereits eingefügter Text wird nicht entfernt. Einfügen wird blockiert, wenn Windows das aktive Fenster nicht identifizieren kann.",
     "liveWindowResumeDelay": "Wartezeit nach der Rückkehr ins Fenster (ms)",
@@ -707,7 +707,7 @@
         },
         "speechProcessing": {
           "title": "Stille filtern und Spracherkennung anpassen.",
-          "summary": "Aktiviere unter Sprachverarbeitung den Stillefilter, wähle die Sprachaktivitätserkennung (VAD) und passe die Empfindlichkeit an, um Pausen, Störgeräusche und Stottern zu reduzieren. Mikrofonverstärkung und Rauschunterdrückung findest du unter Sprache / Mikrofon."
+          "summary": "Aktiviere unter Sprachverarbeitung die Stilleentfernung, wähle die Sprachaktivitätserkennung (VAD) und passe die Empfindlichkeit an, um Pausen, Störgeräusche und Stottern zu reduzieren. Mikrofonverstärkung und Rauschunterdrückung findest du unter Sprache / Mikrofon."
         },
         "advanced": {
           "title": "Kontrolle des fortgeschrittenen Anwendungsverhaltens.",
@@ -1712,7 +1712,7 @@
   "audioProcessing": {
     "title": "Sprachverarbeitung",
     "description": "Lege fest, welche Teile der Aufnahme für die Spracherkennung verwendet werden. Stellen Sie die Spracherkennung ein, wenn leise Wörter fehlen oder zu viel Hintergrundton transkribiert wird.",
-    "sonioxRealtimeBypassWarning": "Beim Live-Diktat haben der Stillefilter und die Empfindlichkeit der Sprachaktivitätserkennung keine Wirkung.",
+    "sonioxRealtimeBypassWarning": "Beim Live-Diktat haben die Stilleentfernung und die Empfindlichkeit der Sprachaktivitätserkennung keine Wirkung.",
     "fillerFilter": "Filler-Worte entfernen",
     "fillerFilterDescription": "Entfernen Sie automatisch 'uh', 'um', 'hmm' und ähnliche Füllwörter aus Transkriptionen.",
     "fillerHelpTitle": "Erzählen Sie mir mehr über die Entfernung von Füllstoffworten",
@@ -1747,8 +1747,8 @@
     "microphoneInputBoostWarning": "Erhöht den Mikrofoneingang vor der Verarbeitung. Dies kann ein leises Mikrofon helfen, aber es kann auch Raumgeräusche verstärken, atmen, Keyboard-Sounds und Clipping. Es kann die Erkennung schlimmer machen, als den Auftrieb abzulassen, da die Ergebnisse vom Mikrofon, dem Raumrauschen und dem Transkriptionsmodell abhängen.",
     "boostOff": "Aus",
     "boostMax": "+17 dB",
-    "vadBackend": "Filter-Schweigenmotor",
-    "vadBackendDescription": "Die von Filter Silence verwendete Engine. Silero ist die empfohlene Standardeinstellung. Earshot ist experimentell; schalten Sie zurück auf Silero, wenn die Sprache gekappt wird oder Hintergrundgeräusche beibehalten werden. Diese Einstellung hat nur einen Effekt, wenn Filter Silence aktiviert ist.",
+    "vadBackend": "Engine für die Stilleentfernung",
+    "vadBackendDescription": "Engine, die Stille in der Aufnahme erkennt. Silero ist die empfohlene Standardeinstellung. Earshot ist experimentell; wechseln Sie zurück zu Silero, wenn Sprache abgeschnitten wird oder Hintergrundgeräusche erhalten bleiben. Diese Einstellung wirkt nur, wenn die Stilleentfernung eingeschaltet ist.",
     "vadBackendSilero": "Silero",
     "vadBackendEarshot": "Ohrschuss (Experimentell)",
     "vadThreshold": "Spracherkennungsempfindlichkeit",
@@ -3534,7 +3534,7 @@
         "restartError": "Im Diktat-Only-Modus kann nicht neu gestartet werden"
       },
       "muteWhileRecording": {
-        "label": "Während der Aufnahme stummen",
+        "label": "Computerton stummschalten, während ich diktiere",
         "description": "Stille Systemwiedergabe während der Mikrofonaufnahme, dann den vorherigen Stummzustand wiederherzustellen. Dies stummt das Mikrofon nicht."
       },
       "muteImmediately": {
@@ -3787,7 +3787,7 @@
             "description": "Transkription beenden ohne Eingabe oder Einfügen in die aktive App. Das Ergebnis wird noch verarbeitet und für die spätere Verwendung gespeichert."
           },
           "pasteDelay": {
-            "title": "Verzögerung einfügen:",
+            "title": "Warten vor dem Einfügen:",
             "description": "Die Ziel-App benötigt Zeit, um neu kopierten Text zu sehen, bevor die Paste Verknüpfung kommt. Erhöhen Sie die Verzögerung, wenn alte Zwischenablage Text erscheint; größere Werte machen das Einfügen langsamer."
           },
           "crlfNote": {
@@ -3992,7 +3992,7 @@
         },
         "astra": {
           "route": {
-            "title": "GPT-6,3 Astra-Strecke",
+            "title": "Verbindung zu Astra: ChatGPT-Anmeldung oder API-Schlüssel",
             "description": "Wählen Sie, wie AivoRelay GPT-6.3 Astra erreicht: durch Ihr ChatGPT-Zeichen im Codex CLI (Nr. API), mit Ihrem OpenAI API-Schlüssel oder mit Ihrem OpenRouter API-Schlüssel. Jede Route behält ihre eigenen Anmeldeinformationen.",
             "codex": "Codex Anmeldung (ChatGPT Konto, keinen API-Schlüssel)",
             "openai": "Schlüssel OpenAI API",
@@ -4005,18 +4005,18 @@
           },
           "codexProcessMode": {
             "title": "Codex-Prozess",
-            "description": "Wenn der Codex-Prozess läuft. Drücken Sie die Diktattaste (Standard): Sie beginnt, wenn Sie die Diktattaste drücken und endet nach jedem Diktat. Stoppen Sie im Leerlauf: Es beginnt bei Ihrem ersten Diktat und stoppt nach der gewählten Anzahl von Minuten ohne Diktat. Immer läuft: es beginnt mit AivoRelay. Durch einen laufenden Prozess wird Diktat schneller gestartet. So oder so öffnet jedes Diktat seine eigene Sitzung, und Audio wird gesendet, wenn Sie den Schlüssel freigeben. Gilt für alle Profile und Modelle.",
-            "onPress": "Pressestart",
-            "idleTimeout": "Stoppen Sie, wenn Sie nichts tun.",
-            "always": "Immer läuft"
+            "description": "Wenn der Codex-Prozess bereits läuft, startet das Diktat schneller. Standardmäßig startet er beim Drücken der Diktattaste und endet nach jedem Diktat. In jedem Fall öffnet jedes Diktat eine eigene Sitzung, und das Audio wird beim Loslassen der Taste gesendet. Gilt für alle Profile und Modelle.",
+            "onPress": "Starten, wenn ich die Taste drücke, nach dem Diktat beenden",
+            "idleTimeout": "Weiterlaufen lassen, nach {{minutes}} Minuten ohne Diktat beenden",
+            "always": "Laufen lassen, solange AivoRelay geöffnet ist"
           },
           "codexIdleTimeout": {
-            "title": "Stoppen Sie nach Leerlauf-Minuten",
-            "description": "Minuten ohne Diktat, bevor der Codex-Prozess aufhört (1–240)."
+            "title": "Nach so vielen Minuten ohne Diktat beenden",
+            "description": "Minuten ohne Diktat, bevor der Codex-Prozess beendet wird (1–240)."
           },
           "codexApiFallback": {
             "title": "Wenn Codex aus irgendeinem Grund ausfällt, Audio zur Transkription an die API senden",
-            "description": "Erlaubt die API-Routen, die du zu den Ausweichrouten hinzufügst. Wenn Codex fehlschlägt oder pausiert, geht die Aufnahme an eine solche Route, und das kann Geld kosten. Ohne hinzugefügte Route werden gespeicherte API-Schlüssel dafür nie verwendet.",
+            "description": "Erlaubt die API-Routen, die du zur Liste für den Fall hinzufügst, dass Codex fehlschlägt. Wenn Codex fehlschlägt oder pausiert, geht die Aufnahme an eine solche Route, und das kann Geld kosten. Ohne hinzugefügte Route werden gespeicherte API-Schlüssel dafür nie verwendet.",
             "selected": "Gespeicherter API-Schlüssel: {{provider}}",
             "missing": "Kein API-Schlüssel gespeichert. Eingerichtete Codex-Ersatzprofile können weiterhin verwendet werden.",
             "failed": "Gespeicherte API-Schlüssel konnten nicht geprüft werden.",
@@ -4048,13 +4048,13 @@
             }
           },
           "fallbackRules": {
-            "title": "Ausweichrouten",
+            "title": "Was in welcher Reihenfolge versucht wird, wenn Codex fehlschlägt",
             "description": "AivoRelay versucht zuerst das Codex-Hauptprofil, dann die Routen unten von oben nach unten.\n• Wenn eine Route fehlschlägt, geht dieselbe Aufnahme an die nächste Route.\n• Die fehlgeschlagene Route pausiert dann: AivoRelay überspringt sie für die eingestellte Anzahl Stunden, und neue Aufnahmen gehen direkt an die nächste Route.\n• Wenn der Dienst mitteilt, wann sein Limit zurückgesetzt wird, dauert die Pause bis dahin.\n• Nach der Pause wird die Route wieder verwendet. 0 = keine Pause: Die Route wird jedes Mal versucht.\nWenn eine Aufnahme an eine API-Route geht, kann das Geld kosten.",
             "keyCheckFailed": "API-Schlüssel konnten nicht geprüft werden.",
             "retry": "Wiederholen",
             "primary": "Codex-Hauptprofil",
             "primaryCooldown": "Wenn das Codex-Hauptprofil fehlschlägt, nicht erneut versuchen für {{input}} (Stunden)",
-            "chainTimeoutMinutes": "Gemeinsames Zeitlimit für alle Versuche (Minuten)",
+            "chainTimeoutMinutes": "Aufgeben, wenn innerhalb von {{input}} Minuten nichts funktioniert",
             "chainTimeoutHelp": "Wenn diese Zeit abläuft, stoppt AivoRelay und versucht die übrigen Routen nicht mehr. 0 = kein gemeinsames Limit: Jede Route hat ihr eigenes.",
             "cooldownHours": "Bei Fehler nicht erneut versuchen für {{input}} (Stunden)",
             "codexProfile": "Codex-Profil",
@@ -4090,7 +4090,8 @@
               "notActiveToggleOff": "Bei einem Limit oder Fehler erfolgt kein Wechsel zu {{routes}}. Aktiviere oben das Senden von Audio an die API.",
               "notReadyMissingKey": "Für den Wechsel zu {{routes}} bei einem Limit oder Fehler fehlt der API-Schlüssel. Speichere ihn unten in der Schlüsselverwaltung.",
               "notReadyUnavailableBefore": "Bei einem Limit oder Fehler des Hauptprofils ist keine Ausweichroute verfügbar. Öffne",
-              "notReadyUnavailableAfter": "und korrigiere oder ersetze nicht verfügbare Routen."
+              "notReadyUnavailableAfter": "und korrigiere oder ersetze nicht verfügbare Routen.",
+              "link": "die Routenliste"
             }
           }
         },
@@ -4102,15 +4103,16 @@
         "geminiLlm": {
           "process": {
             "title": "Antigravity-Prozess",
-            "description": "Wann der Antigravity-Prozess für die Gemini-Spracherkennung läuft. Start beim Drücken (Standard): startet beim Drücken der Diktattaste und endet nach jedem Diktat. Im Leerlauf stoppen: läuft weiter, bis die gewählte Anzahl von Minuten ohne Diktat vergangen ist. Läuft immer: startet mit AivoRelay. Das Audio wird beim Loslassen der Taste gesendet.",
+            "description": "Wenn der Antigravity-Prozess bereits läuft, startet das Diktat schneller. Standardmäßig startet er beim Drücken der Diktattaste und endet nach jedem Diktat. Das Audio wird beim Loslassen der Taste gesendet.",
             "idleDescription": "Minuten ohne Diktat, bevor der Antigravity-Prozess beendet wird (1–240)."
           },
           "apiFallback": {
             "title": "Wenn Antigravity aus irgendeinem Grund ausfällt, Audio zur Transkription an die API senden",
-            "description": "Erlaubt gespeicherte Schlüssel für die API-Routen in den Ausweichrouten (standardmäßig Google Gemini, Vertex AI, Vercel AI Gateway, dann OpenRouter). Wenn Antigravity fehlschlägt oder pausiert, geht die Aufnahme an eine solche Route, und das kann Geld kosten.",
+            "description": "Erlaubt gespeicherte Schlüssel für die API-Routen in der Liste für den Fall, dass Antigravity fehlschlägt (standardmäßig Google Gemini, Vertex AI, Vercel AI Gateway, dann OpenRouter). Wenn Antigravity fehlschlägt oder pausiert, geht die Aufnahme an eine solche Route, und das kann Geld kosten.",
             "missing": "Kein API-Schlüssel gespeichert. Ohne Schlüssel gibt es keine Ausweichroute."
           },
           "fallbackRules": {
+            "title": "Was in welcher Reihenfolge versucht wird, wenn Antigravity fehlschlägt",
             "description": "AivoRelay versucht zuerst Antigravity, dann die Routen unten von oben nach unten, mit demselben Gemini-Modell.\n• Wenn eine Route fehlschlägt, geht dieselbe Aufnahme an die nächste Route.\n• Wenn ein Nutzungslimit oder fehlende Kapazität der Grund war, pausiert die Route außerdem: AivoRelay überspringt sie höchstens für die eingestellte Anzahl Stunden, und neue Aufnahmen gehen direkt an die nächste Route.\n• Nach der Pause wird die Route wieder verwendet. 0 = keine Pause: Die Route wird jedes Mal versucht.\nWenn eine Aufnahme an eine API-Route geht, kann das Geld kosten.",
             "primary": "Antigravity-Anmeldung",
             "primaryCooldown": "Wenn Antigravity ein Limit erreicht, nicht erneut versuchen für {{input}} (Stunden)",
@@ -4138,7 +4140,7 @@
           "neonHint": "Nur fertige Aufnahmen und Dateien, bis zu 7 Minuten. Gemini 4 Neon ist die genaueste Gemini-Option und robust bei starkem Rauschen, ca. 4–5 s. Empfohlen für die meisten Diktate. Läuft immer auf der niedrigsten Denkstufe: die beste Wahl für Geschwindigkeit.",
           "heliumHint": "Nur fertige Aufnahmen und Dateien, bis zu 7 Minuten. Gemini Helium ist am schnellsten und günstigsten (ca. 1,7 s), kann aber bei sehr lauter Umgebung Wörter aus Hintergrundgesprächen ergänzen. Empfohlen, wenn Geschwindigkeit oder Preis am wichtigsten sind. Läuft immer auf der niedrigsten Denkstufe: die beste Wahl für Geschwindigkeit.",
           "route": {
-            "title": "{{model}}-Route",
+            "title": "Verbindung zu {{model}}: Antigravity-Anmeldung oder API-Schlüssel",
             "description": "Wählen Sie, wie AivoRelay {{model}} erreicht: über Ihre Antigravity-Anmeldung (ohne API-Schlüssel) oder mit einem API-Schlüssel für Google Gemini, Vertex AI, Vercel AI Gateway oder OpenRouter. Schlüssel werden je Anbieter gespeichert; den Vercel-Schlüssel nutzt auch Gemini 3.5 Transcribe.",
             "google": "Google-Gemini-API-Schlüssel",
             "vertex": "Vertex AI (Google-Cloud-API-Schlüssel, ungetestet)",
@@ -4616,6 +4618,9 @@
         "signIn": "Manuell in einem Terminal anmelden",
         "defaultModel": "CLI-Standard",
         "modeDescription": "Wählen Sie, wann der CLI für die Textverarbeitung läuft. Jede Anfrage startet eine neue Sitzung.",
+        "modeOnPress": "Starten, wenn ich die Taste drücke, nach der Textverarbeitung beenden",
+        "modeIdleTimeout": "Weiterlaufen lassen, nach {{minutes}} Minuten ohne Nutzung beenden",
+        "modeAlways": "Laufen lassen, solange AivoRelay geöffnet ist",
         "idleDescription": "Minuten der Inaktivität vor der Freigabe des Prozesses (1–240).",
         "save": "Speichern",
         "saveFailed": "Kontrollieren Sie den ausführbaren Pfad und alle Fallback-API-Einstellungen.",
@@ -5390,7 +5395,7 @@
         "description": "Halten Sie den Mikrofonstrom offen, während AivoRelay im Leerlauf ist, um die Verzögerung beim Diktieren zu reduzieren. Das Mikrofon bleibt zwischen den Aufnahmen im Einsatz; Diktat muss noch gestartet werden."
       },
       "clamshellMicrophone": {
-        "title": "Clamshell-Mikrofon",
+        "title": "Welches Mikrofon bei geschlossenem Laptopdeckel verwendet wird",
         "description": "Wählen Sie das Mikrofon, wenn der Laptopdeckel als geschlossen erkannt wird. Ein externes Mikrofon kann helfen, wenn das eingebaute Mikrofon durch den Deckel blockiert wird."
       },
       "postProcessingToggle": {
@@ -5407,16 +5412,16 @@
         "description": "Halten Sie die Aufnahme für diese vielen Millisekunden nach Freigabe der Diktat Hotkey bei Verwendung eines lokalen Modells. Erhöhen Sie es, wenn Wort-Endungen abgeschnitten werden; Aufnahme wird auch länger dauern, um zu beenden."
       },
       "dictationQuickTap": {
-        "title": "Kurze Pressenschwelle (ms)",
-        "description": "Kurze Aufnahmen zeigen keinen No-Text-Fehler. Live-Aufnahmen ohne Ausgabe werden abgebrochen, ohne auf die Fertigstellung zu warten. Standardmäßig: 500 ms. Reichweite: 0–5000 ms. 0 deaktiviert diese Ausnahme. Ändert nicht die vorzeitige Fertigstellungsverzögerung von Gemini."
+        "title": "Wenn ich die Taste kürzer als {{input}} ms halte, keinen „Kein Text“-Fehler anzeigen",
+        "description": "Es zählt die Länge der Aufnahme. So kurze Live-Aufnahmen ohne Ausgabe werden abgebrochen, ohne auf die Fertigstellung zu warten. Standard: 500 ms. Bereich: 0–5000 ms; 0 = Fehler immer anzeigen. Die vorzeitige Fertigstellungsverzögerung von Gemini ändert sich nicht."
       },
       "appendTrailingSpace": {
         "label": "[Legacy] Trailing Space anhängen",
         "description": "[Legacy] Deprecated Debug-Option, nicht mehr verwendet."
       },
       "filterSilence": {
-        "label": "Filterstille",
-        "description": "Verwerfen Sie Audio klassifiziert als Stille vor der Transkription. Versuchen Sie, dies auszuschalten, wenn ruhige Worte verschwinden; mehr Stille können einige Modelle produzieren Wörter, die nicht gesprochen wurden.",
+        "label": "Stille vor der Transkription entfernen (ausschalten, wenn leise Wörter verschwinden)",
+        "description": "Als Stille erkanntes Audio wird vor der Transkription verworfen. Wenn dies ausgeschaltet ist, bleibt die Stille erhalten, und manche Modelle können Wörter ausgeben, die nicht gesprochen wurden.",
         "sonioxRealtimeNote": "Gilt nicht für den Echtzeit-Modus Soniox."
       },
       "paths": {
@@ -6693,11 +6698,11 @@
     "fuzzySoundsLikeDescription": "Es erkennt, dass \"Edge\" und \"Etch\" ähnlich klingen.",
     "fuzzyLooksLikeTitle": "Sieht aus wie (Levenshtein):",
     "fuzzyLooksLikeDescription": "Es fängt Typos wie \"srart\" statt \"start\".",
-    "fuzzyTip": "Tipp: Wenn es Worte zu aggressiv korrigiert, senken Sie den Empfindlichkeitsregler unten.",
+    "fuzzyTip": "Tipp: Wenn zu viele Wörter korrigiert werden, stelle den Ähnlichkeitsregler unten auf einen niedrigeren Wert.",
     "multiWordMatchingLabel": "Multi-Wort-Matching aktivieren (N-Gramm)",
     "multiWordMatchingDescription": "Versuchen Sie, bis zu drei angrenzende gesprochene Wörter als einen gespeicherten Term, wie 'Chat G P T' 'ChatGPT'. Schalten Sie dies aus, wenn separate Wörter falsch kombiniert werden.",
-    "correctionSensitivityLabel": "Korrekturempfindlichkeit",
-    "correctionSensitivityDescription": "Schwellenwert für die Fuzzy-Match-Score (0.0 = genaues Match nur, 1.0 = irgendwelche akzeptieren). Standard 0.18 bedeutet, dass ein Wort ~82% ähnlich wie korrigiert werden muss.",
+    "correctionSensitivityLabel": "Wie ähnlich ein Wort sein muss, um durch mein eigenes Wort ersetzt zu werden",
+    "correctionSensitivityDescription": "Niedriger: Nur fast identische Wörter werden ersetzt. Höher: Auch weniger ähnliche Wörter werden ersetzt, falsche Ersetzungen werden also wahrscheinlicher. Standard: 0.18.",
     "sonioxRealtimeChunkTitle": "Soniox Echtzeit-Chunks",
     "sonioxRealtimeChunkDescription": "Kontrolliert, wie Soniox Live-Chunk-Text vor dem Einfügen korrigiert wird. Standard: Beide Optionen sind OFF.",
     "sonioxRealtimeChunkFuzzyLabel": "Fuzzy Word Correction für Soniox Live-Chunks aktivieren",
@@ -6772,7 +6777,7 @@
       "skipHistoryNoiseCancellation": "Denoisieren überspringen (History Recording)",
       "noiseCancellationChip": "Geräuschunterdrückung: {{method}}",
       "vadOnChip": "VAD {{threshold}}",
-      "vadOffChip": "Ausfiltern der Stille",
+      "vadOffChip": "Stilleentfernung aus",
       "llmOnChip": "LLM Nachbearbeitung",
       "llmOffChip": "LLM Nachbearbeitung aus",
       "runCurrent": "Aktuelle Einstellungen des Benchmarks",
@@ -6790,7 +6795,7 @@
       "custom": "Benutzerdefinierter Anbieter",
       "boostOff": "Boost: Aus (0 dB)",
       "boostDb": "Boost: +{{db}} dB",
-      "denoiser": "Geräuschunterdrückung: {{method}} · Filter Silence Off",
+      "denoiser": "Geräuschunterdrückung: {{method}} · Stilleentfernung aus",
       "vadLevel": "Lärm: VAD {{threshold}}"
     },
     "results": {

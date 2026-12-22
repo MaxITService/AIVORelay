@@ -670,7 +670,7 @@ function FallbackRules({ family: familyId }: { family: FallbackFamilyId }) {
         className="font-medium underline decoration-current/60 underline-offset-2 hover:decoration-current"
         onClick={() => setRulesOpen(true)}
       >
-        {text(".title")}
+        {text(".summary.link")}
       </button>
     );
 
@@ -800,8 +800,9 @@ function FallbackRules({ family: familyId }: { family: FallbackFamilyId }) {
     );
   };
 
-  // The hours field sits inside the sentence, where the translation puts {{input}}.
+  // The number field sits inside the sentence, where the translation puts {{input}}.
   const [primaryHoursBefore, primaryHoursAfter] = text(".primaryCooldown", { input: "|" }).split("|");
+  const [chainTimeoutBefore, chainTimeoutAfter] = text(".chainTimeoutMinutes", { input: "|" }).split("|");
   const [stepHoursBefore, stepHoursAfter] = text(".cooldownHours", { input: "|" }).split("|");
 
   return (
@@ -836,11 +837,12 @@ function FallbackRules({ family: familyId }: { family: FallbackFamilyId }) {
 
         <div className="space-y-1">
           <label className="flex flex-wrap items-center gap-2">
-            <span>{text(".chainTimeoutMinutes")}</span>
+            <span>{chainTimeoutBefore}</span>
             <Input type="number" min={0} max={720} step={1} className="w-24"
               disabled={!settings} value={chainTimeoutDraft}
               onChange={event => setChainTimeoutDraft(event.target.value)}
               onBlur={() => void saveChainTimeout()} />
+            <span>{chainTimeoutAfter}</span>
           </label>
           <p className="text-xs text-text/70">{text(".chainTimeoutHelp")}</p>
         </div>
@@ -3147,7 +3149,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
 
               {geminiLlm && (
                 <SettingContainer
-                  title={t("settings.advanced.remoteStt.geminiLlm.route.title", "{{model}} route", { model: geminiLlm.name })}
+                  title={t("settings.advanced.remoteStt.geminiLlm.route.title", "How to connect to {{model}}: Antigravity sign-in or API key", { model: geminiLlm.name })}
                   description={t(
                     "settings.advanced.remoteStt.geminiLlm.route.description",
                     "Choose how AivoRelay reaches {{model}}: through your Antigravity sign-in (no API key), or with a Google Gemini, Vertex AI, Vercel AI Gateway or OpenRouter API key. Keys are stored per provider; the Vercel key is the one Gemini 3.5 Transcribe uses.",
@@ -3195,7 +3197,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
 
               {currentRemoteInterface.startsWith("astra_") && (
                 <SettingContainer
-                  title={t("settings.advanced.remoteStt.astra.route.title", "GPT-6.3 Astra route")}
+                  title={t("settings.advanced.remoteStt.astra.route.title", "How to connect to Astra: ChatGPT sign-in or API key")}
                   description={t(
                     "settings.advanced.remoteStt.astra.route.description",
                     "Choose how AivoRelay reaches GPT-6.3 Astra: through your ChatGPT sign-in in the Codex CLI (no API key), with your OpenAI API key, or with your OpenRouter API key. Each route keeps its own credentials.",
@@ -3403,7 +3405,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                   )}
                   description={t(
                     "settings.advanced.remoteStt.astra.codexApiFallback.description",
-                    "Enables explicitly selected API routes in Fallback routing rules. A selected API route may process recordings while Codex is paused, which can incur API charges.",
+                    "Lets AivoRelay use the API routes you add to the list of what to try if Codex fails. If Codex fails or is on pause, the recording goes to such a route, and that can cost money. Without an added route, your saved API keys are never used for this.",
                   )}
                   checked={astraCodexApiFallback}
                   onChange={(enabled) =>

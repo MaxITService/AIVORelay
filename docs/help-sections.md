@@ -100,7 +100,7 @@ Console commands: no direct command is documented for changing this setting.
 
 ### Filter silence and tune voice detection.
 
-In **Speech Processing**, enable **Filter Silence**, choose the Voice Activity
+In **Speech Processing**, turn on **Remove silence**, choose the Voice Activity
 Detection (VAD) engine, and tune **Voice Detection Sensitivity** to trim silence
 or reduce background noise and stuttering artifacts. Microphone input boost and
 noise cancellation live in **Speech / Mic**.
