@@ -6,8 +6,9 @@ Before starting a new `main` -> branch sync, verify the target branch directly w
 
 ## release/microsoft-store
 
-Last synced commit from `main` is `efedb9eab` — fix(ui): explain fallback pauses in plain words.
+Last synced commit from `main` is `c56c69d9e` — fix(ui): put the fallback pause hours inside the sentence.
 
+Current alignment (2026-12-22): main c56c69d9e maps to Store ec9ef44ac (fallback pause hours inside the sentence). Shared sources match. No Store-side build or tests.
 Current alignment (2026-12-22): main efedb9eab maps to Store fd6ad871c (plain-language fallback pauses). Shared sources match. No Store-side build or tests.
 Current alignment (2026-12-22): main d0ebac534 maps to Store b8e87ce78 (recordings compressed while they are made). Shared sources match. No Store-side build or tests.
 Current alignment (2026-12-22): main 2b9354955 maps to Store 2f3308287 (Ogg Opus compression for the audio LLMs). Shared sources match. No Store-side build or tests.
