@@ -779,13 +779,13 @@
       }
     },
     "whatsNew": {
-      "since": "Seit Version 1.0.64",
+      "since": "Seit Version 1.0.65",
       "title": "Was ist neu?",
       "description": "Highlights seit der vorherigen Veröffentlichung hinzugefügt:",
       "items": {
-        "interfaceThemes": "Wähle, wie das App-Fenster aussieht. „Mehrfarbig“ gibt jeder Gruppe von Bereichen eine eigene Farbe, „Arbeitsbereich“ bietet einen hellen und dunklen Modus. „Klassisch“ bleibt der Standard.",
-        "workspaceZoom": "Im Design „Arbeitsbereich“ vergrößerst oder verkleinerst du alles mit Strg und + oder −. Bei den Transkriptionsprofilen siehst du oben das aktive Profil und seine Kürzel.",
-        "cinematicOverlays": "Zehn neue Stile für das Aufnahmefenster, vom Nordlicht bis zum Neonregen. Du findest sie in den Voreinstellungspaketen unter „Kino“."
+        "geminiSpeechModels": "Zwei neue Cloud-Modelle für Spracherkennung. Gemini 4 Neon ist genauer und kommt gut mit Lärm zurecht, Gemini Helium ist schneller und günstiger. Mit deiner Antigravity-Anmeldung brauchst du keinen API-Schlüssel.",
+        "severalApiKeys": "Speichere mehrere API-Schlüssel für einen Anbieter, zum Beispiel privat und beruflich. Jeder kann einspringen, wenn die Hauptverbindung ausfällt.",
+        "smallerUploads": "Aufnahmen für Cloud-Modelle wie Astra und Gemini sind jetzt kleiner und werden schneller hochgeladen. Wie stark sie komprimiert werden, kannst du wählen."
       }
     },
     "aboutLinkPrefix": "Version, Updates, Lizenzen und Projektinformationen:"

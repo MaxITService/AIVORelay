@@ -779,13 +779,13 @@
       }
     },
     "whatsNew": {
-      "since": "Since version 1.0.64",
+      "since": "Since version 1.0.65",
       "title": "What's New",
       "description": "Highlights added since the previous release:",
       "items": {
-        "interfaceThemes": "Choose how the app window looks. Multicolor gives each group of sections its own color, Workspace has light and dark modes, and Classic stays the default.",
-        "workspaceZoom": "In the Workspace theme, make everything larger or smaller with Ctrl and + or −. Transcription Profiles also shows your active profile and its shortcuts at the top.",
-        "cinematicOverlays": "Ten new recording overlay styles, from Northern Lights to Neon Rain. Find them under Cinematic in Preset Packs."
+        "geminiSpeechModels": "Two new cloud speech models. Gemini 4 Neon is more accurate and handles noise well; Gemini Helium is faster and cheaper. You can use them with your Antigravity sign-in, without an API key.",
+        "severalApiKeys": "Save several API keys for one provider, for example personal and work, and use each one as a backup if the main connection fails.",
+        "smallerUploads": "Recordings for cloud models such as Astra and Gemini are now smaller, so they upload faster. You can choose how strongly to compress them."
       }
     },
     "aboutLinkPrefix": "Version, updates, licenses, and project information:"

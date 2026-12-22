@@ -73,9 +73,9 @@ const SMART_HELP_ACTIONS = [
 
 // A settings search entry opens the exact setting the same way settings search does.
 const WHATS_NEW_ITEMS = [
-  { key: "help.whatsNew.items.interfaceThemes", destination: "userInterface", searchEntryId: "interface-theme" },
-  { key: "help.whatsNew.items.workspaceZoom", destination: "userInterface", searchEntryId: "appearance" },
-  { key: "help.whatsNew.items.cinematicOverlays", destination: "userInterface", searchEntryId: "overlay-presets" },
+  { key: "help.whatsNew.items.geminiSpeechModels", destination: "models", searchEntryId: "gemini-neon-stt" },
+  { key: "help.whatsNew.items.severalApiKeys", destination: "models", searchEntryId: "astra-stt" },
+  { key: "help.whatsNew.items.smallerUploads", destination: "models", searchEntryId: "astra-stt" },
 ] as const;
 
 export const HelpSettings: React.FC = () => {
