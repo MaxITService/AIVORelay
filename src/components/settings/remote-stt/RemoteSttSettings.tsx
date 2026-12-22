@@ -6,7 +6,7 @@ import { LlmSttPromptUpdate } from "./LlmSttPromptUpdate";
 import { useTranslation } from "react-i18next";
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
-import { RefreshCw } from "lucide-react";
+import { KeyRound, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { sessionToast as toast } from "@/lib/sessionToast";
 import {
   commands,
@@ -193,8 +193,10 @@ function FallbackKeys({ editable, family: familyId }: { editable: boolean; famil
     String(t([family.keysPrefix + key, ASTRA_FALLBACK_KEYS_PREFIX + key], options as any));
   const { keys, failed } = useFallbackKeys(familyId);
   // `replace` is the key being replaced; without it a key is added: the main
-  // one if the provider has none, an additional one otherwise.
-  const [editing, setEditing] = useState<{ preset: FallbackPreset; replace?: FallbackKey }>();
+  // one if the provider has none, an additional one otherwise. A new key has
+  // no `preset` until the user picks its provider.
+  const [editing, setEditing] = useState<{ preset?: FallbackPreset; replace?: FallbackKey }>();
+  const keyInputId = `fallback-key-${familyId}`;
   const [draft, setDraft] = useState("");
   const [nameDraft, setNameDraft] = useState("");
   const [saving, setSaving] = useState(false);
@@ -204,10 +206,12 @@ function FallbackKeys({ editable, family: familyId }: { editable: boolean; famil
     keys?.filter(key => key.target === family.keyTarget + preset) ?? [];
   const mainKeyOf = (preset: FallbackPreset) => keysOf(preset).find(key => key.slot === null);
 
-  const startEditing = (preset: FallbackPreset, replace?: FallbackKey) => {
+  const focusKeyInput = () => window.requestAnimationFrame(() => document.getElementById(keyInputId)?.focus());
+  const startReplacing = (preset: FallbackPreset, replace: FallbackKey) => {
     setEditing({ preset, replace });
     setDraft("");
-    setNameDraft(replace?.label.name ?? "");
+    setNameDraft(replace.label.name);
+    focusKeyInput();
   };
   const reset = () => { setEditing(undefined); setDraft(""); setNameDraft(""); };
   const run = async (action: () => Promise<unknown>) => {
@@ -226,7 +230,7 @@ function FallbackKeys({ editable, family: familyId }: { editable: boolean; famil
   };
 
   const save = async () => {
-    if (!editing || !keys || !draft.trim()) return;
+    if (!editing?.preset || !keys || !draft.trim()) return;
     const { preset, replace } = editing;
     const target = family.keyTarget + preset;
     const isMain = replace ? replace.slot === null : !mainKeyOf(preset);
@@ -263,68 +267,93 @@ function FallbackKeys({ editable, family: familyId }: { editable: boolean; famil
         aria-label={t("settings.advanced.remoteStt.apiKey.name")}
         placeholder={t("settings.advanced.remoteStt.apiKey.name")}
         autoComplete="off" maxLength={64} disabled={saving} className="w-full" />
-      <ApiKeyEditor value={draft} onChange={setDraft} loading={saving}
+      <ApiKeyEditor inputId={keyInputId} value={draft} onChange={setDraft} loading={saving}
         placeholder={t(placeholderKey)} onSave={() => void save()} onCancel={reset} showCancel
         hint={text(editing?.replace ? (editing.replace.slot === null ? ".shared" : ".extraHint")
           : mainKeyOf(preset) ? ".extraHint" : ".shared")} />
     </div>
   );
 
-  const selected = family.api.find(entry => mainKeyOf(entry.preset))?.preset;
+  const adding = editing !== undefined && !editing.replace;
+  const addingTo = adding ? family.api.find(entry => entry.preset === editing.preset) : undefined;
+  const rows = family.api.flatMap(entry => keysOf(entry.preset).map(key => ({ ...entry, key })));
   return (
-    <div className="mx-4 mb-3 space-y-2 rounded-lg border border-mid-gray/30 p-3 text-sm">
-      <p className={selected ? "font-medium" : "text-amber-500"}>
-        {failed ? text(".failed") : !keys ? "…" : selected
-          ? text(".selected", { provider: REMOTE_STT_PRESETS[selected].label })
-          : text(".missing")}
-      </p>
-      <SttDetails label={t("settings.advanced.remoteStt.sections.keys")}>
-      {keys && family.api.map(({ preset, placeholderKey }) => {
-        const label = REMOTE_STT_PRESETS[preset].label;
-        const hasMain = Boolean(mainKeyOf(preset));
-        const adding = editing?.preset === preset && !editing.replace;
+    <div className="mx-4 mb-3 rounded-lg border border-mid-gray/30 text-sm divide-y divide-mid-gray/20">
+      <div className="flex items-center gap-3 px-3 py-2">
+        <KeyRound className="h-4 w-4 shrink-0 text-text/60" aria-hidden="true" />
+        <div className="min-w-0 flex-1">
+          <p className="font-medium">{text(".keysTitle")}</p>
+          {(failed || (keys && rows.length === 0)) && (
+            <p className="text-xs text-amber-500">{text(failed ? ".failed" : ".missing")}</p>
+          )}
+          {!editable && <p className="text-xs text-text/70">{text(".readonly")}</p>}
+        </div>
+        {editable && !editing && (
+          <Button size="sm" variant="secondary" disabled={saving || !keys} onClick={() => setEditing({})}
+            className="inline-flex shrink-0 items-center gap-1.5">
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            {text(".add")}
+          </Button>
+        )}
+        {editable && adding && !addingTo && (
+          <Button size="sm" variant="ghost" className="shrink-0" onClick={reset}>{t("common.cancel")}</Button>
+        )}
+      </div>
+      {editable && adding && (
+        <div className="space-y-3 p-3">
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label={text(".chooseProvider")}>
+            <span className="text-text/70">{text(".chooseProvider")}</span>
+            {family.api.map(({ preset }) => (
+              <button key={preset} type="button" disabled={saving} aria-pressed={editing.preset === preset}
+                onClick={() => { setEditing({ preset }); focusKeyInput(); }}
+                className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                  editing.preset === preset
+                    ? "border-(--accent,#9b5de5) bg-(--accent,#9b5de5)/20 text-text"
+                    : "border-mid-gray/40 text-text/70 hover:border-mid-gray hover:text-text"
+                }`}>
+                {REMOTE_STT_PRESETS[preset].label}
+              </button>
+            ))}
+          </div>
+          {addingTo && editor(addingTo.preset, addingTo.placeholderKey)}
+        </div>
+      )}
+      {rows.map(({ preset, placeholderKey, key }) => {
+        const badge = (
+          <span className="mr-2 inline-block rounded-full bg-mid-gray/20 px-2 py-0.5 text-xs text-text/70">
+            {REMOTE_STT_PRESETS[preset].label}
+          </span>
+        );
+        const replacing = editing?.replace?.target === key.target && editing.replace.slot === key.slot;
         return (
-          <div key={preset} className="space-y-2">
-            {!hasMain && (
-              <p>{label} · {t("settings.advanced.remoteStt.apiKey.statusMissing")}</p>
-            )}
-            {keysOf(preset).map(key => editable && editing?.replace
-              && editing.replace.target === key.target && editing.replace.slot === key.slot ? (
-              <React.Fragment key={String(key.slot)}>{editor(preset, placeholderKey)}</React.Fragment>
-            ) : !editable ? (
-              <p key={String(key.slot)}>{label} · {keyLabelName(key.label)}</p>
+          <div key={`${key.target}:${key.slot}:${key.label.number}:${key.label.name}`} className="px-3 py-1.5">
+            {!editable ? <p>{badge}{keyLabelName(key.label)}</p> : replacing ? (
+              <div className="space-y-2 py-1.5">
+                <p>{badge}{keyLabelName(key.label)}</p>
+                {editor(preset, placeholderKey)}
+              </div>
             ) : (
               <KeyNameLine
-                key={`${key.slot}:${key.label.number}:${key.label.name}`}
-                prefix={`${label} · `}
+                prefix={badge}
                 label={key.label}
-                busy={saving}
+                busy={saving || editing !== undefined}
+                iconOnly
                 onRename={name => rename(key, name)}
-                actions={!editing && (
+                actions={(
                   <>
-                    <Button size="sm" variant="ghost" disabled={saving} onClick={() => startEditing(preset, key)}>
-                      {t("settings.advanced.remoteStt.apiKey.replace")}
-                    </Button>
-                    {key.slot !== null && (
-                      <Button size="sm" variant="ghost" disabled={saving} onClick={() => setRemoving(key)}>
-                        {t("settings.advanced.remoteStt.apiKey.delete")}
-                      </Button>
-                    )}
+                    <KeyIconButton label={t("settings.advanced.remoteStt.apiKey.replace")} icon={RefreshCw}
+                      disabled={saving || editing !== undefined} onClick={() => startReplacing(preset, key)} />
+                    {key.slot !== null ? (
+                      <KeyIconButton label={t("settings.advanced.remoteStt.apiKey.delete")} icon={Trash2}
+                        disabled={saving || editing !== undefined} onClick={() => setRemoving(key)} />
+                    ) : <span className="w-6.5" aria-hidden="true" />}
                   </>
                 )}
               />
-            ))}
-            {editable && adding && editor(preset, placeholderKey)}
-            {editable && !editing && (
-              <Button size="sm" variant="secondary" disabled={saving} onClick={() => startEditing(preset)}>
-                {text(hasMain ? ".addAnother" : ".add")}
-              </Button>
             )}
           </div>
         );
       })}
-      </SttDetails>
-      {!editable && <p className="text-xs text-text/70">{text(".readonly")}</p>}
       <ConfirmationModal
         isOpen={removing !== null}
         variant="danger"
@@ -994,17 +1023,27 @@ const PersistentHintInput: React.FC<PersistentHintInputProps> = ({
   </div>
 );
 
+const KeyIconButton: React.FC<{
+  label: string; icon: typeof Pencil; disabled: boolean; onClick: () => void;
+}> = ({ label, icon: Icon, disabled, onClick }) => (
+  <button type="button" title={label} aria-label={label} disabled={disabled} onClick={onClick}
+    className="cursor-pointer rounded-md p-1.5 text-text/60 transition-colors hover:bg-mid-gray/20 hover:text-text disabled:cursor-not-allowed disabled:opacity-40">
+    <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+  </button>
+);
+
 /**
  * One saved key: its name as plain text with a Rename button. Rename swaps the
  * text for an input (Enter saves, Escape cancels). `actions` are extra buttons.
  */
 const KeyNameLine: React.FC<{
-  prefix: string;
+  prefix: React.ReactNode;
   label: KeyLabel;
   busy: boolean;
   onRename: (name: string) => Promise<boolean>;
   actions?: React.ReactNode;
-}> = ({ prefix, label, busy, onRename, actions }) => {
+  iconOnly?: boolean;
+}> = ({ prefix, label, busy, onRename, actions, iconOnly }) => {
   const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(label.name);
@@ -1054,10 +1093,16 @@ const KeyNameLine: React.FC<{
             {prefix}
             {shownName}
           </span>
-          {actions}
-          <Button variant="ghost" size="sm" disabled={busy} onClick={() => setEditing(true)}>
-            {t("settings.advanced.remoteStt.apiKey.rename")}
-          </Button>
+          {!iconOnly && actions}
+          {iconOnly ? (
+            <KeyIconButton label={t("settings.advanced.remoteStt.apiKey.rename")} icon={Pencil}
+              disabled={busy} onClick={() => setEditing(true)} />
+          ) : (
+            <Button variant="ghost" size="sm" disabled={busy} onClick={() => setEditing(true)}>
+              {t("settings.advanced.remoteStt.apiKey.rename")}
+            </Button>
+          )}
+          {iconOnly && actions}
         </>
       )}
     </div>

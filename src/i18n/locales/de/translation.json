@@ -4017,11 +4017,11 @@
           "codexApiFallback": {
             "title": "Wenn Codex aus irgendeinem Grund ausfällt, Audio zur Transkription an die API senden",
             "description": "Erlaubt die API-Routen, die du zur Liste für den Fall hinzufügst, dass Codex fehlschlägt. Wenn Codex fehlschlägt oder pausiert, geht die Aufnahme an eine solche Route, und das kann Geld kosten. Ohne hinzugefügte Route werden gespeicherte API-Schlüssel dafür nie verwendet.",
-            "selected": "Gespeicherter API-Schlüssel: {{provider}}",
+            "keysTitle": "API-Schlüssel",
             "missing": "Kein API-Schlüssel gespeichert. Eingerichtete Codex-Ersatzprofile können weiterhin verwendet werden.",
             "failed": "Gespeicherte API-Schlüssel konnten nicht geprüft werden.",
             "add": "Schlüssel hinzufügen",
-            "addAnother": "Weiteren Schlüssel hinzufügen",
+            "chooseProvider": "Für welchen Dienst ist der Schlüssel?",
             "extraHint": "Jeder Schlüssel ist eine eigene Ausweichroute mit eigener Pause: Fügen Sie ihn oben zur Routenliste hinzu. Schlüssel eines Kontos teilen sich meist dieselben Limits.",
             "removeExtraMessage": "„{{name}}“ entfernen? Ausweichrouten mit diesem Schlüssel werden ebenfalls entfernt.",
             "shared": "Dieser Schlüssel dient auch zur direkten Transkription mit diesem Anbieter.",
