@@ -6,8 +6,9 @@ Before starting a new `main` -> branch sync, verify the target branch directly w
 
 ## release/microsoft-store
 
-Last synced commit from `main` is `8e241c712` — feat(stt): give Astra, Neon and Helium their own system prompts.
+Last synced commit from `main` is `258bf7c75` — fix(stt): name AivoRelay at the start of the built-in audio LLM prompt.
 
+Current alignment (2026-12-22): main 258bf7c75 maps to Store 81db1085c (AivoRelay named in the built-in audio LLM prompt). Shared sources match. No Store-side build or tests.
 Current alignment (2026-12-22): main 8e241c712 maps to Store 391a2a51a (separate system prompts for Astra, Neon and Helium). Shared sources match. No Store-side build.
 Current alignment (2026-12-22): main 98107b184 maps to Store 1306f7da6 (model and thinking-level recommendations, UI label fixes). Shared sources match. No Store-side build.
 Current alignment (2026-12-22): main 881279380 maps to Store 334bebc63 (Vertex AI and Vercel routes for Gemini Neon/Helium). Shared sources match. No Store-side build or tests.
