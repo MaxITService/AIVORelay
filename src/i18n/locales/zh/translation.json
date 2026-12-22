@@ -3909,11 +3909,11 @@
             "description": "没有听写多少分钟后停止 Codex 进程（1–240）。"
           },
           "codexApiFallback": {
-            "selected": "已保存 API 密钥：{{provider}}",
+            "keysTitle": "API 密钥",
             "missing": "未保存 API 密钥。仍可尝试已添加的 Codex 配置。",
             "failed": "无法检查已保存的 API 密钥。",
             "add": "添加密钥",
-            "addAnother": "再添加一个密钥",
+            "chooseProvider": "密钥用于哪个服务？",
             "extraHint": "每个密钥都是一条独立的备用路线，有自己的暂停时间：请将它添加到上方的路线列表。同一账户的密钥通常共用额度。",
             "removeExtraMessage": "要移除“{{name}}”吗？使用此密钥的备用路线也会一并移除。",
             "shared": "直接使用该服务商进行语音识别时也会使用此密钥。",

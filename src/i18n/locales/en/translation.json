@@ -4017,11 +4017,11 @@
           "codexApiFallback": {
             "title": "If Codex fails for some reason, send audio to API for transcription",
             "description": "Lets AivoRelay use the API routes you add to the list of what to try if Codex fails. If Codex fails or is on pause, the recording goes to such a route, and that can cost money. Without an added route, your saved API keys are never used for this.",
-            "selected": "Saved API key: {{provider}}",
+            "keysTitle": "API keys",
             "missing": "No API key saved. Configured Codex fallback profiles can still be tried.",
             "failed": "Couldn’t check the saved API keys.",
             "add": "Add key",
-            "addAnother": "Add another key",
+            "chooseProvider": "Which service is the key for?",
             "extraHint": "Each key is its own fallback route with its own pause: add it to the route list above. Keys of one account usually share the same limits.",
             "removeExtraMessage": "Remove “{{name}}”? Fallback routes that use this key will be removed too.",
             "shared": "This key is also used for direct speech-to-text requests to this provider.",
