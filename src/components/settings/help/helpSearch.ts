@@ -65,7 +65,7 @@ const HELP_SEARCH_RECORDS: readonly HelpSearchRecord[] = [
     anchor: "help-speech-processing",
     title: "Filter silence and tune voice detection.",
     summary:
-      "In Speech Processing, enable Filter Silence, choose the Voice Activity Detection (VAD) engine, and tune Voice Detection Sensitivity to trim silence or reduce background noise and stuttering artifacts. Microphone input boost and noise cancellation are in Speech / Mic.",
+      "In Speech Processing, turn on silence removal, choose the Voice Activity Detection (VAD) engine, and tune Voice Detection Sensitivity to trim silence or reduce background noise and stuttering artifacts. Microphone input boost and noise cancellation are in Speech / Mic.",
     destination: "Speech Processing",
     keywords: ["audio", "speech processing", "VAD", "voice activity", "silence", "filter silence", "sensitivity", "stuttering", "noise", "boost", "microphone"],
   },

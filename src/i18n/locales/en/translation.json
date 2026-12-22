@@ -73,7 +73,7 @@
     "openingKey": "Opening key",
     "startKeyPicker": "Recording-start key",
     "unsupportedKey": "{{key}} is not supported. Choose another key, optionally combined with Ctrl, Shift, Alt, or Win/Cmd.",
-    "pasteDelay": "Clipboard paste delay (ms)",
+    "pasteDelay": "Wait {{input}} ms before pasting (increase if old clipboard text gets pasted)",
     "checkActiveWindow": "Protect the target window",
     "checkActiveWindowHelp": "OFF (default)\nThe original window is not captured. Live dictation follows the active window and current cursor position. Switching applications sends subsequent words to the new application. Prepared insertion and key actions may also continue in the new window.\n\nON\nFor immediate live insertion, the window active at recording startup becomes the target. Text is inserted there while it stays active. When you switch away, recognition continues and undelivered text accumulates in the background. It is not automatically inserted into other windows. Returning and waiting for the configured delay inserts only the accumulated remainder, without repeating delivered words. The specific field and cursor position inside the window are not locked.\n\nAT THE END OF RECORDING\nIf you are not in the original window when recording ends, choose whether to leave the remainder for recovery through History, open Preview with only undelivered text, or wait for the original window and paste after the delay. History contains the full dictation; pasting it again can repeat words already inserted. If the waiting window closes or could not be identified, the remainder opens in Preview. Starting another dictation first moves a previous waiting remainder to Preview.\n\nKEY ACTIONS\nThe recording-start key and the key before insertion are independent. With a key before insertion, text accumulates until completion, then that key, its pause, insertion and the after-insertion key run in order. With only a recording-start key, live text can appear after its pause; the after-insertion key runs at the end. The check stops remaining actions if the window changes during preparation or pauses. Already inserted text is not removed. Insertion is blocked when Windows cannot identify the active window.",
     "liveWindowResumeDelay": "Wait after returning to the window (ms)",
@@ -707,7 +707,7 @@
         },
         "speechProcessing": {
           "title": "Filter silence and tune voice detection.",
-          "summary": "In Speech Processing, enable Filter Silence, choose the Voice Activity Detection (VAD) engine, and tune Voice Detection Sensitivity to trim silence or reduce background noise and stuttering artifacts. Microphone input boost and noise cancellation are in Speech / Mic."
+          "summary": "In Speech Processing, turn on silence removal, choose the Voice Activity Detection (VAD) engine, and tune Voice Detection Sensitivity to trim silence or reduce background noise and stuttering artifacts. Microphone input boost and noise cancellation are in Speech / Mic."
         },
         "advanced": {
           "title": "Control advanced application behaviour.",
@@ -1712,7 +1712,7 @@
   "audioProcessing": {
     "title": "Speech Processing",
     "description": "Choose which captured audio is kept for speech recognition. Adjust voice detection if quiet words are missing or too much background sound is being transcribed.",
-    "sonioxRealtimeBypassWarning": "Realtime dictation modes ignore Filter Silence and Voice Detection Sensitivity.",
+    "sonioxRealtimeBypassWarning": "Realtime dictation modes ignore silence removal and Voice Detection Sensitivity.",
     "fillerFilter": "Remove Filler Words",
     "fillerFilterDescription": "Automatically remove 'uh', 'um', 'hmm' and similar filler words from transcriptions.",
     "fillerHelpTitle": "Tell me more about filler word removal",
@@ -1747,8 +1747,8 @@
     "microphoneInputBoostWarning": "Boosts microphone input before processing. This can help a quiet mic, but it can also amplify room noise, breathing, keyboard sounds, and clipping. It may make recognition worse than leaving boost off, because results depend on the microphone, room noise, and transcription model.",
     "boostOff": "Off",
     "boostMax": "+17 dB",
-    "vadBackend": "Filter Silence engine",
-    "vadBackendDescription": "Engine used by Filter Silence. Silero is the recommended default. Earshot is experimental; switch back to Silero if speech is clipped or background noise is retained. This setting has an effect only when Filter Silence is enabled.",
+    "vadBackend": "Silence removal engine",
+    "vadBackendDescription": "Engine that finds silence in the recording. Silero is the recommended default. Earshot is experimental; switch back to Silero if speech is clipped or background noise is retained. This setting has an effect only when silence removal is on.",
     "vadBackendSilero": "Silero",
     "vadBackendEarshot": "Earshot (Experimental)",
     "vadThreshold": "Voice Detection Sensitivity",
@@ -3534,7 +3534,7 @@
         "restartError": "Could not restart in dictation-only mode"
       },
       "muteWhileRecording": {
-        "label": "Mute While Recording",
+        "label": "Mute computer sound while I dictate",
         "description": "Silence system playback during microphone recording, then restore the previous mute state. This does not mute the microphone."
       },
       "muteImmediately": {
@@ -3787,7 +3787,7 @@
             "description": "Finish transcription without typing or pasting into the active app. The result is still processed and saved for later use."
           },
           "pasteDelay": {
-            "title": "Paste Delay:",
+            "title": "Wait before pasting:",
             "description": "The target app needs time to see newly copied text before the paste shortcut arrives. Increase the delay if old clipboard text appears; larger values make insertion slower."
           },
           "crlfNote": {
@@ -3992,7 +3992,7 @@
         },
         "astra": {
           "route": {
-            "title": "GPT-6.3 Astra route",
+            "title": "How to connect to Astra: ChatGPT sign-in or API key",
             "description": "Choose how AivoRelay reaches GPT-6.3 Astra: through your ChatGPT sign-in in the Codex CLI (no API key), with your OpenAI API key, or with your OpenRouter API key. Each route keeps its own credentials.",
             "codex": "Codex sign-in (ChatGPT account, no API key)",
             "openai": "OpenAI API key",
@@ -4005,10 +4005,10 @@
           },
           "codexProcessMode": {
             "title": "Codex process",
-            "description": "When the Codex process runs. Start on press (default): it starts when you press the dictation key and stops after each dictation. Stop when idle: it starts at your first dictation and stops after the chosen number of minutes without dictation. Always running: it starts with AivoRelay. A running process makes dictation start faster. Either way each dictation opens its own session, and audio is sent when you release the key. Applies to all profiles and models.",
-            "onPress": "Start on press",
-            "idleTimeout": "Stop when idle",
-            "always": "Always running"
+            "description": "A running Codex process makes dictation start faster. By default it starts when you press the dictation key and stops after each dictation. Either way each dictation opens its own session, and audio is sent when you release the key. Applies to all profiles and models.",
+            "onPress": "Start when I press the key, stop after dictation",
+            "idleTimeout": "Keep running, stop after {{minutes}} minutes without dictation",
+            "always": "Keep running while AivoRelay is open"
           },
           "codexIdleTimeout": {
             "title": "Stop after idle minutes",
@@ -4016,7 +4016,7 @@
           },
           "codexApiFallback": {
             "title": "If Codex fails for some reason, send audio to API for transcription",
-            "description": "Lets AivoRelay use the API routes you add to Fallback routing rules. If Codex fails or is on pause, the recording goes to such a route, and that can cost money. Without an added route, your saved API keys are never used for fallback.",
+            "description": "Lets AivoRelay use the API routes you add to the list of what to try if Codex fails. If Codex fails or is on pause, the recording goes to such a route, and that can cost money. Without an added route, your saved API keys are never used for this.",
             "selected": "Saved API key: {{provider}}",
             "missing": "No API key saved. Configured Codex fallback profiles can still be tried.",
             "failed": "Couldn’t check the saved API keys.",
@@ -4048,13 +4048,13 @@
             }
           },
           "fallbackRules": {
-            "title": "Fallback routing rules",
+            "title": "What to try, and in what order, if Codex fails",
             "description": "AivoRelay tries the primary Codex profile first, then the routes below from top to bottom.\n• If a route fails, the same recording goes to the next route.\n• The failed route is then put on pause: AivoRelay skips it for the number of hours you set, and new recordings go straight to the next route.\n• If the service says when its limit resets, the pause lasts until that time instead.\n• When the pause ends, the route is used again. 0 = no pause: the route is tried every time.\nIf a recording goes to an API route, it can cost money.",
             "keyCheckFailed": "Couldn’t check API key availability.",
             "retry": "Retry",
             "primary": "Primary Codex profile",
             "primaryCooldown": "If primary Codex fails, do not try it again for {{input}} (hours)",
-            "chainTimeoutMinutes": "Time limit for all attempts together (minutes)",
+            "chainTimeoutMinutes": "Give up if nothing works within {{input}} minutes",
             "chainTimeoutHelp": "If this time runs out, AivoRelay stops and does not try the remaining routes. 0 = no shared limit: each route has its own.",
             "cooldownHours": "If it fails, do not try it again for {{input}} (hours)",
             "codexProfile": "Codex profile",
@@ -4090,7 +4090,8 @@
               "notActiveToggleOff": "Fallback is off — if primary Codex hits a limit or fails, requests will not switch to {{routes}}. Turn on sending audio to API above to enable it.",
               "notReadyMissingKey": "Fallback is not ready — if primary Codex hits a limit or fails, requests cannot switch to {{routes}} without an API key. Save a key in API key management below.",
               "notReadyUnavailableBefore": "Fallback is not ready — if primary Codex hits a limit or fails, there is no available backup route. Open",
-              "notReadyUnavailableAfter": "to fix or replace unavailable routes."
+              "notReadyUnavailableAfter": "to fix or replace unavailable routes.",
+              "link": "the list of routes"
             }
           }
         },
@@ -4102,15 +4103,16 @@
         "geminiLlm": {
           "process": {
             "title": "Antigravity process",
-            "description": "When the Antigravity process for Gemini speech-to-text runs. Start on press (default): it starts when you press the dictation key and stops after each dictation. Stop when idle: it stays running until the chosen number of minutes pass without dictation. Always running: it starts with AivoRelay. Audio is sent when you release the key.",
+            "description": "A running Antigravity process makes dictation start faster. By default it starts when you press the dictation key and stops after each dictation. Audio is sent when you release the key.",
             "idleDescription": "Minutes without dictation before the Antigravity process stops (1–240)."
           },
           "apiFallback": {
             "title": "If Antigravity fails for some reason, send audio to API for transcription",
-            "description": "Lets AivoRelay use your saved keys for the API routes in Fallback routing rules (by default Google Gemini, Vertex AI, Vercel AI Gateway, then OpenRouter). If Antigravity fails or is on pause, the recording goes to such a route, and that can cost money.",
+            "description": "Lets AivoRelay use your saved keys for the API routes in the list of what to try if Antigravity fails (by default Google Gemini, Vertex AI, Vercel AI Gateway, then OpenRouter). If Antigravity fails or is on pause, the recording goes to such a route, and that can cost money.",
             "missing": "No API key saved. Without a key there is no backup route."
           },
           "fallbackRules": {
+            "title": "What to try, and in what order, if Antigravity fails",
             "description": "AivoRelay tries Antigravity first, then the routes below from top to bottom, with the same Gemini model.\n• If a route fails, the same recording goes to the next route.\n• If it failed because of a usage limit or no free capacity, it is also put on pause: AivoRelay skips it for up to the number of hours you set, and new recordings go straight to the next route.\n• When the pause ends, the route is used again. 0 = no pause: the route is tried every time.\nIf a recording goes to an API route, it can cost money.",
             "primary": "Antigravity sign-in",
             "primaryCooldown": "If Antigravity hits a limit, do not try it again for {{input}} (hours)",
@@ -4138,7 +4140,7 @@
           "neonHint": "Completed recordings and files only, up to 7 minutes. Gemini 4 Neon is the most accurate Gemini option and robust to heavy noise, about 4-5 s. Recommended for most dictation. Always runs at the lowest thinking level: the best choice for speed.",
           "heliumHint": "Completed recordings and files only, up to 7 minutes. Gemini Helium is the fastest and cheapest (about 1.7 s), but may add words from background speech in very noisy audio. Recommended when speed or price matters most. Always runs at the lowest thinking level: the best choice for speed.",
           "route": {
-            "title": "{{model}} route",
+            "title": "How to connect to {{model}}: Antigravity sign-in or API key",
             "description": "Choose how AivoRelay reaches {{model}}: through your Antigravity sign-in (no API key), or with a Google Gemini, Vertex AI, Vercel AI Gateway or OpenRouter API key. Keys are stored per provider; the Vercel key is the one Gemini 3.5 Transcribe uses.",
             "google": "Google Gemini API key",
             "vertex": "Vertex AI (Google Cloud API key, untested)",
@@ -4616,6 +4618,9 @@
         "signIn": "Sign in manually in a terminal",
         "defaultModel": "CLI default",
         "modeDescription": "Choose when to keep the CLI running for text processing. Each request starts a new session.",
+        "modeOnPress": "Start when I press the key, stop after the text is processed",
+        "modeIdleTimeout": "Keep running, stop after {{minutes}} minutes without use",
+        "modeAlways": "Keep running while AivoRelay is open",
         "idleDescription": "Minutes of inactivity before releasing the process (1–240).",
         "save": "Save",
         "saveFailed": "Could not save. Check the executable path and any fallback API settings.",
@@ -5390,7 +5395,7 @@
         "description": "Keep the microphone stream open while AivoRelay is idle to reduce the delay when dictation starts. The microphone stays in use between recordings; dictation still needs to be started."
       },
       "clamshellMicrophone": {
-        "title": "Clamshell Microphone",
+        "title": "Which microphone to use when the laptop lid is closed",
         "description": "Choose the microphone used when the laptop lid is detected as closed. An external microphone can help when the built-in microphone is blocked by the lid."
       },
       "postProcessingToggle": {
@@ -5407,16 +5412,16 @@
         "description": "Keep capturing for this many milliseconds after releasing the dictation hotkey when using a local model. Increase it if word endings are cut off; recording will also take longer to finish."
       },
       "dictationQuickTap": {
-        "title": "Short press threshold (ms)",
-        "description": "Recordings shorter than this do not show a no-text error. Live recordings with no output are cancelled without waiting for finalization. Default: 500 ms. Range: 0–5000 ms; 0 disables this exception. Does not change Gemini's early finalization delay."
+        "title": "If I hold the key for less than {{input}} ms, do not show a “no text” error",
+        "description": "The length of the recording counts. Live recordings this short with no output are cancelled without waiting for finalization. Default: 500 ms. Range: 0–5000 ms; 0 = always show the error. Does not change Gemini's early finalization delay."
       },
       "appendTrailingSpace": {
         "label": "[Legacy] Append Trailing Space",
         "description": "[Legacy] Deprecated debug option, no longer used."
       },
       "filterSilence": {
-        "label": "Filter Silence",
-        "description": "Discard audio classified as silence before transcription. Try turning this off if quiet words disappear; keeping more silence can make some models produce words that were not spoken.",
+        "label": "Remove silence before transcription (turn off if quiet words disappear)",
+        "description": "Audio classified as silence is discarded before transcription. Turning this off keeps the silence, which can make some models produce words that were not spoken.",
         "sonioxRealtimeNote": "Does not apply to Soniox realtime mode."
       },
       "paths": {
@@ -6693,11 +6698,11 @@
     "fuzzySoundsLikeDescription": "It recognizes that \"edge\" and \"etch\" sound similar.",
     "fuzzyLooksLikeTitle": "Looks Like (Levenshtein):",
     "fuzzyLooksLikeDescription": "It catches typos like \"srart\" instead of \"start\".",
-    "fuzzyTip": "Tip: If it corrects words too aggressively, lower the sensitivity slider below.",
+    "fuzzyTip": "Tip: If it corrects words too aggressively, move the similarity slider below to a lower value.",
     "multiWordMatchingLabel": "Enable Multi-word Matching (N-grams)",
     "multiWordMatchingDescription": "Try matching up to three adjacent spoken words as one saved term, such as 'Chat G P T' becoming 'ChatGPT'. Turn this off if separate words are being combined incorrectly.",
-    "correctionSensitivityLabel": "Correction Sensitivity",
-    "correctionSensitivityDescription": "Threshold for fuzzy match score (0.0 = exact match only, 1.0 = accept any). Default 0.18 means a word must be ~82% similar to be corrected.",
+    "correctionSensitivityLabel": "How similar a word must be to replace it with my custom word",
+    "correctionSensitivityDescription": "Lower: only almost identical words are replaced. Higher: less similar words are replaced too, so wrong replacements become more likely. Default: 0.18.",
     "sonioxRealtimeChunkTitle": "Soniox Realtime Chunks",
     "sonioxRealtimeChunkDescription": "Controls how Soniox Live chunk text is corrected before insertion. Default: both options are OFF.",
     "sonioxRealtimeChunkFuzzyLabel": "Enable Fuzzy Word Correction for Soniox Live Chunks",
@@ -6772,7 +6777,7 @@
       "skipHistoryNoiseCancellation": "Skip denoising (History recording)",
       "noiseCancellationChip": "Noise cancellation: {{method}}",
       "vadOnChip": "VAD {{threshold}}",
-      "vadOffChip": "Filter Silence Off",
+      "vadOffChip": "Silence removal off",
       "llmOnChip": "LLM Post-Processing On",
       "llmOffChip": "LLM Post-Processing Off",
       "runCurrent": "Benchmark Current Settings",
@@ -6790,7 +6795,7 @@
       "custom": "Custom provider",
       "boostOff": "Boost: Off (0 dB)",
       "boostDb": "Boost: +{{db}} dB",
-      "denoiser": "Noise cancellation: {{method}} · Filter Silence Off",
+      "denoiser": "Noise cancellation: {{method}} · Silence removal off",
       "vadLevel": "Noise: VAD {{threshold}}"
     },
     "results": {

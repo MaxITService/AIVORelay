@@ -8,6 +8,7 @@ import { HotkeyCapture } from "../ui/HotkeyCapture";
 import { Input } from "../ui/Input";
 import { ToggleSwitch } from "../ui/ToggleSwitch";
 import { SettingContainer } from "../ui/SettingContainer";
+import { SentenceField } from "../ui/SentenceField";
 import { InfoTooltip } from "../ui/InfoTooltip";
 import { TellMeMore } from "../ui/TellMeMore";
 import { useSettings } from "../../hooks/useSettings";
@@ -269,15 +270,15 @@ const ProfileOutputSettingsFieldsContent: React.FC<ProfileOutputSettingsFieldsPr
     { value: "true", label: t("profileOutput.enabled") },
     { value: "false", label: t("profileOutput.disabled") },
   ];
-  const delay = (key: DelayKey, label: string, description = "") => (
-    <SettingContainer id={`profile-output-${scopeKey}-${key}`} title={label} description={description} descriptionMode={description ? "tooltip" : "none"} tooltipWide={key === "live_window_resume_delay_ms"} grouped={true} compact={true}>
-      <div className="flex min-w-0 max-w-full flex-col items-end gap-1">
+  // With sentenceKey the field sits inside that translated sentence instead of at the right edge.
+  const delay = (key: DelayKey, label: string, description = "", sentenceKey?: string) => {
+    const input = (
       <Input
         type="number"
         min={0}
         max={5000}
         step={10}
-        className="w-32 max-w-full"
+        className={sentenceKey ? "w-24 max-w-full" : "w-32 max-w-full"}
         value={delayDirtyRef.current.has(key) ? delayDrafts[key]?.raw ?? "" : values[key] ?? ""}
         placeholder={String(defaults[key])}
         disabled={busy}
@@ -310,12 +311,18 @@ const ProfileOutputSettingsFieldsContent: React.FC<ProfileOutputSettingsFieldsPr
           } else updateDelayDraft(key);
         }}
       />
+    );
+    return (
+    <SettingContainer id={`profile-output-${scopeKey}-${key}`} title={sentenceKey ? <SentenceField textKey={sentenceKey}>{input}</SentenceField> : label} description={description} descriptionMode={description ? "tooltip" : "none"} tooltipWide={key === "live_window_resume_delay_ms"} grouped={true} compact={true}>
+      <div className="flex min-w-0 max-w-full flex-col items-end gap-1">
+      {!sentenceKey && input}
       {delayInvalid(key) && <p id={`profile-output-${scopeKey}-${key}-error`} className="text-xs text-red-400" role="alert">
         {t("profileOutput.delayInvalid", "Enter a number from 0 to 5000 ms.")}
       </p>}
       </div>
     </SettingContainer>
-  );
+    );
+  };
   const submitValue = submitEnabled ? effective("auto_submit_key") ?? "enter" : "off";
   const openingValue = customKeyRequested ? "custom"
     : openingKey === "" ? "off" : openingKey === "enter" ? "enter" : "custom";
@@ -548,7 +555,7 @@ const ProfileOutputSettingsFieldsContent: React.FC<ProfileOutputSettingsFieldsPr
                   <Dropdown className="w-full max-w-full md:w-[200px] [&>button]:min-w-0" options={booleanChoices} selectedValue={selected("clipboard_history_allowed")} disabled={busy} onSelect={value => void save({ clipboard_history_allowed: value === "true" })} />
                 </SettingContainer>}
         </OutputDependencies>}
-        {delay("paste_delay_ms", t("profileOutput.pasteDelay"))}
+        {delay("paste_delay_ms", t("profileOutput.pasteDelay", { input: "…" }), "", "profileOutput.pasteDelay")}
           </div>}
           {method !== "none" && osType === "windows" && <>
             <SectionHeading hint={t("profileOutput.sectionHints.window")}>{t("profileOutput.sections.window")}</SectionHeading>

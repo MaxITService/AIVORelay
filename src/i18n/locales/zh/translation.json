@@ -99,7 +99,7 @@
     "openingKey": "打开按键",
     "startKeyPicker": "录音开始按键",
     "unsupportedKey": "不支持 {{key}}。请选择其他按键，可选择组合 Ctrl、Shift、Alt 或 Win/Cmd。",
-    "pasteDelay": "剪贴板粘贴延迟（毫秒）",
+    "pasteDelay": "粘贴前等待 {{input}} 毫秒（如果粘贴出旧的剪贴板文本，请调大）",
     "checkActiveWindow": "保护目标窗口",
     "checkActiveWindowHelp": "关闭（默认）\n不锁定原始窗口。实时听写会跟随当前活动窗口和光标位置。切换应用后，后续文字会输入到新应用中。准备好的插入和按键操作也可能在新窗口中继续执行。\n\n开启\n对于即时实时插入，开始录音时的活动窗口将成为目标窗口。只要该窗口保持活动，文本就会插入其中。当您切换到其他窗口时，识别会继续进行，未送达的文本会在后台累积，不会自动插入其他窗口。切回原窗口并等待设定的延迟后，只会插入累积的剩余文本，不会重复已插入的内容。窗口内的具体输入框和光标位置不会被锁定。\n\n录音结束时\n如果录音结束时您不在原始窗口中，可选择将剩余文本留待通过历史记录恢复、仅用未送达的文本打开预览，或等待返回原始窗口并在延迟后粘贴。历史记录中包含完整听写文本；再次粘贴可能会重复已插入的文字。如果等待的窗口已关闭或无法识别，剩余文本会在预览中打开。开始新的听写前，先前等待中的剩余文本会先移至预览。\n\n按键操作\n录音开始按键与插入前按键相互独立。若设置了插入前按键，文本会累积至完成，随后按顺序执行该按键、其停顿时间、文本插入和插入后按键。若仅设置了录音开始按键，实时文本可在其停顿时间结束后出现；插入后按键在最后执行。如果在准备或停顿期间窗口发生变化，窗口检查会中止剩余操作。已插入的文本不会被移除。当 Windows 无法识别活动窗口时，将阻止插入。",
     "liveWindowResumeDelay": "返回窗口后的等待时间（毫秒）",
@@ -721,7 +721,7 @@
         },
         "speechProcessing": {
           "title": "过滤静音并调整语音检测。",
-          "summary": "在“语音处理”中启用静音过滤、选择语音活动检测（VAD）引擎，并调整语音检测灵敏度，以去除静音或减少背景噪声与口吃伪影。麦克风输入增益和降噪位于“语音 / 麦克风”页面。"
+          "summary": "在“语音处理”中启用静音去除、选择语音活动检测（VAD）引擎，并调整语音检测灵敏度，以去除静音或减少背景噪声与口吃伪影。麦克风输入增益和降噪位于“语音 / 麦克风”页面。"
         },
         "advanced": {
           "title": "控制高级应用行为。",
@@ -1687,7 +1687,7 @@
   "audioProcessing": {
     "title": "语音处理",
     "description": "选择保留哪些采集到的音频用于语音识别。如果轻声词句被漏掉，或背景噪音被过度转录，请调整语音检测灵敏度。",
-    "sonioxRealtimeBypassWarning": "实时听写模式会忽略“过滤静音”和“语音检测灵敏度”设置。",
+    "sonioxRealtimeBypassWarning": "实时听写模式会忽略静音去除和“语音检测灵敏度”设置。",
     "fillerFilter": "移除语气词",
     "fillerFilterDescription": "自动从转录结果中移除“uh”、“um”、“hmm”等语气词。",
     "fillerHelpTitle": "了解更多关于语气词移除",
@@ -1722,8 +1722,8 @@
     "microphoneInputBoostWarning": "在处理前增强麦克风输入音量。这有助于改善音量偏低的麦克风，但同时也可能放大环境噪音、呼吸声、键盘声并导致削波失真。由于效果取决于麦克风、环境噪音和转录模型，开启增益有时反而会降低识别准确率。",
     "boostOff": "关闭",
     "boostMax": "+17 dB",
-    "vadBackend": "过滤静音引擎",
-    "vadBackendDescription": "“过滤静音”所使用的引擎。推荐使用默认的 Silero。Earshot 为实验性引擎；如果出现语音被截断或保留过多背景噪音，请切换回 Silero。此设置仅在启用“过滤静音”时生效。",
+    "vadBackend": "静音去除引擎",
+    "vadBackendDescription": "用于识别录音中静音的引擎。推荐使用默认的 Silero。Earshot 为实验性引擎；如果出现语音被截断或保留过多背景噪音，请切换回 Silero。此设置仅在启用静音去除时生效。",
     "vadBackendSilero": "Silero",
     "vadBackendEarshot": "Earshot（实验性）",
     "vadThreshold": "语音检测灵敏度",
@@ -3418,7 +3418,7 @@
         "restartError": "无法重启至仅听写模式"
       },
       "muteWhileRecording": {
-        "label": "录音时静音",
+        "label": "我听写时将电脑静音",
         "description": "在麦克风录音期间将系统播放静音，录音结束后恢复之前的静音状态。此选项不会将麦克风静音。"
       },
       "muteImmediately": {
@@ -3670,7 +3670,7 @@
             "description": "完成转录但不在当前活动应用中输入或粘贴。结果仍会正常处理并保存以供后续使用。"
           },
           "pasteDelay": {
-            "title": "粘贴延迟：",
+            "title": "粘贴前等待：",
             "description": "目标应用需要一点时间才能读取新复制的文本，然后再响应粘贴快捷键。如果粘贴出了旧的剪贴板文本，请调大延迟；数值越大，插入速度越慢。"
           },
           "crlfNote": {
@@ -3886,7 +3886,7 @@
         },
         "astra": {
           "route": {
-            "title": "GPT-6.3 Astra 访问途径",
+            "title": "如何连接 Astra：ChatGPT 登录或 API 密钥",
             "description": "选择 AivoRelay 访问 GPT-6.3 Astra 的方式：通过 Codex CLI 中的 ChatGPT 登录（无需 API 密钥）、使用您的 OpenAI API 密钥，或使用您的 OpenRouter API 密钥。每种途径均独立保存凭据。",
             "codex": "Codex 登录（ChatGPT 账号，无需 API 密钥）",
             "openai": "OpenAI API 密钥",
@@ -3899,10 +3899,10 @@
           },
           "codexProcessMode": {
             "title": "Codex 进程",
-            "description": "Codex 进程何时运行。按键时启动（默认）：按下听写键时启动，每次听写后停止。空闲时停止：首次听写时启动，在设定的分钟数内没有听写后停止。始终运行：随 AivoRelay 一起启动。保持运行的进程可加快听写启动速度。无论哪种方式，每次听写都会开启独立会话，并在松开按键时发送音频。此设置适用于所有配置方案和模型。",
-            "onPress": "按键时启动",
-            "idleTimeout": "空闲时停止",
-            "always": "始终运行"
+            "description": "Codex 进程已在运行时，听写启动更快。默认在按下听写键时启动，每次听写后停止。无论哪种方式，每次听写都会开启独立会话，并在松开按键时发送音频。此设置适用于所有配置方案和模型。",
+            "onPress": "按下按键时启动，听写后停止",
+            "idleTimeout": "保持运行，{{minutes}} 分钟没有听写后停止",
+            "always": "AivoRelay 打开期间一直运行"
           },
           "codexIdleTimeout": {
             "title": "空闲多少分钟后停止",
@@ -3919,16 +3919,16 @@
             "shared": "直接使用该服务商进行语音识别时也会使用此密钥。",
             "readonly": "请在默认配置中管理密钥。",
             "title": "如果 Codex 因某种原因失败，将音频发送到 API 进行转录",
-            "description": "允许使用您在备用切换规则中添加的 API 路由。如果 Codex 失败或处于暂停状态，录音会发送到这类路由，可能产生费用。未添加路由时，已保存的 API 密钥不会用于备用切换。"
+            "description": "允许使用您添加到“Codex 失败时依次尝试”列表中的 API 路由。如果 Codex 失败或处于暂停状态，录音会发送到这类路由，可能产生费用。未添加路由时，已保存的 API 密钥不会用于此用途。"
           },
           "fallbackRules": {
-            "title": "备用切换规则",
+            "title": "Codex 失败时依次尝试哪些途径",
             "description": "AivoRelay 先尝试主要 Codex 配置，再从上到下尝试下面的路由。\n• 如果某个路由失败，同一段录音会转到下一个路由。\n• 失败的路由随后会被暂停：在您设置的小时数内，AivoRelay 会跳过它，新的录音直接发送到下一个路由。\n• 如果服务告知了限额重置时间，则暂停到该时间为止。\n• 暂停结束后，该路由会重新使用。0 = 不暂停，每次都会尝试该路由。\n如果录音发送到 API 路由，可能产生费用。",
             "keyCheckFailed": "无法检查 API 密钥是否可用。",
             "retry": "重试",
             "primary": "主要 Codex 配置",
             "primaryCooldown": "如果主要 Codex 失败，在 {{input}}（小时）内不再尝试",
-            "chainTimeoutMinutes": "所有尝试的总时限（分钟）",
+            "chainTimeoutMinutes": "如果 {{input}} 分钟内都没有成功，则放弃",
             "chainTimeoutHelp": "如果时间用完，AivoRelay 会停止，不再尝试剩余路由。0 = 没有总时限，每个路由使用各自的时限。",
             "cooldownHours": "如果失败，在 {{input}}（小时）内不再尝试",
             "codexProfile": "Codex 配置",
@@ -3943,7 +3943,30 @@
             "limitReached": "已达到 12 条备用路由上限",
             "moveUp": "上移路由",
             "moveDown": "下移路由",
-            "remove": "移除路由"
+            "remove": "移除路由",
+            "summary": {
+              "checking": "正在检查备用切换状态…",
+              "primaryPausedDirect": "主 Codex 配置 已暂停（还剩 {{time}}）。目前请求直接发送到 {{firstRoute}}。",
+              "primaryPausedDirectChain": "主 Codex 配置 已暂停（还剩 {{time}}）。目前请求直接发送到 {{firstRoute}}（如失败再发送到 {{nextRoutes}}）。",
+              "ready": "请求先发送到 主 Codex 配置。如果达到用量限制或失败，AivoRelay 会自动将请求发送到 {{routes}}。",
+              "allPausedBefore": "目前请求只发送到 主 Codex 配置——所有备用路由都已暂停（{{time}} 后恢复下一个）。在此之前，如果 主 Codex 配置 达到限制或失败，请求将失败；或者打开",
+              "allPausedAfter": "并点击“现在尝试”。",
+              "notActiveAddSavedKeyBefore": "备用切换尚未生效——如果 主 Codex 配置 达到限制或失败，请求将停止，而不会使用 {{routes}}。请打开",
+              "notActiveAddSavedKeyAfter": "并将 {{routes}} 添加到链中。",
+              "notReadyNeedKeyAndRouteBefore": "备用切换未就绪——如果 主 Codex 配置 达到限制或失败，请求无处可切换。请在下方保存 OpenAI 或 OpenRouter API 密钥，然后打开",
+              "notReadyNeedKeyAndRouteAfter": "并将其添加到链中（或添加另一个 Codex 配置）。",
+              "noneConfiguredBefore": "未配置备用路由——请求只使用 主 Codex 配置，达到限制或出错时将失败。请打开",
+              "noneConfiguredAfter": "添加另一个 Codex 配置，或在上方打开“发送音频到 API”并添加 API 路由。",
+              "notActiveToggleOff": "备用切换已关闭——如果 主 Codex 配置 达到限制或失败，请求不会切换到 {{routes}}。请在上方打开“发送音频到 API”。",
+              "notReadyMissingKey": "备用切换未就绪——如果 主 Codex 配置 达到限制或失败，没有 API 密钥就无法切换到 {{routes}}。请在下方的密钥管理中保存密钥。",
+              "notReadyUnavailableBefore": "备用切换未就绪——如果 主 Codex 配置 达到限制或失败，没有可用的备用路由。请打开",
+              "notReadyUnavailableAfter": "修复或替换不可用的路由。",
+              "link": "路由列表"
+            },
+            "unavailableApiDisabled": "已停用——请在上方打开“发送音频到 API”",
+            "unavailableMissingApiKey": "缺少 API 密钥——请在下方添加",
+            "unavailableNotSignedIn": "未登录 Codex",
+            "unavailableProfileMissing": "配置文件夹不可用"
           },
           "prompt": {
             "title": "LLM 语音识别系统提示词",
@@ -3974,15 +3997,16 @@
         "geminiLlm": {
           "process": {
             "title": "Antigravity 进程",
-            "description": "用于 Gemini 语音识别的 Antigravity 进程何时运行。按键时启动（默认）：按下听写键时启动，每次听写后停止。空闲时停止：持续运行，直到在设定的分钟数内没有听写。始终运行：随 AivoRelay 一起启动。松开按键时发送音频。",
+            "description": "Antigravity 进程已在运行时，听写启动更快。默认在按下听写键时启动，每次听写后停止。松开按键时发送音频。",
             "idleDescription": "没有听写多少分钟后停止 Antigravity 进程（1–240）。"
           },
           "apiFallback": {
             "title": "如果 Antigravity 因某种原因失败，将音频发送到 API 进行转录",
-            "description": "允许备用切换规则中的 API 路由（默认依次为 Google Gemini、Vertex AI、Vercel AI Gateway、OpenRouter）使用已保存的密钥。如果 Antigravity 失败或处于暂停状态，录音会发送到这类路由，可能产生费用。",
+            "description": "允许“Antigravity 失败时依次尝试”列表中的 API 路由（默认依次为 Google Gemini、Vertex AI、Vercel AI Gateway、OpenRouter）使用已保存的密钥。如果 Antigravity 失败或处于暂停状态，录音会发送到这类路由，可能产生费用。",
             "missing": "未保存 API 密钥。没有密钥就没有备用路由。"
           },
           "fallbackRules": {
+            "title": "Antigravity 失败时依次尝试哪些途径",
             "description": "AivoRelay 先尝试 Antigravity，再用同一个 Gemini 模型从上到下尝试下面的路由。\n• 如果某个路由失败，同一段录音会转到下一个路由。\n• 如果失败原因是用量限制或没有可用容量，该路由还会被暂停：AivoRelay 会跳过它，最长不超过您设置的小时数，新的录音直接发送到下一个路由。\n• 暂停结束后，该路由会重新使用。0 = 不暂停，每次都会尝试该路由。\n如果录音发送到 API 路由，可能产生费用。",
             "primary": "Antigravity 登录",
             "primaryCooldown": "如果 Antigravity 达到限制，在 {{input}}（小时）内不再尝试",
@@ -4016,7 +4040,7 @@
           "neonHint": "仅支持已完成的录音和文件，最长 7 分钟。Gemini 4 Neon 是 Gemini 中最准确的选项，抗强噪声，约 4–5 秒。推荐用于大多数听写。始终使用最低思考级别，速度最佳。",
           "heliumHint": "仅支持已完成的录音和文件，最长 7 分钟。Gemini Helium 速度最快、费用最低（约 1.7 秒），但在嘈杂音频中可能加入背景人声的词语。最看重速度或价格时推荐。始终使用最低思考级别，速度最佳。",
           "route": {
-            "title": "{{model}} 访问途径",
+            "title": "如何连接 {{model}}：Antigravity 登录或 API 密钥",
             "description": "选择 AivoRelay 访问 {{model}} 的方式：通过 Antigravity 登录（无需 API 密钥），或使用您的 Google Gemini、Vertex AI、Vercel AI Gateway 或 OpenRouter API 密钥。密钥按提供商分别保存；Vercel 密钥与 Gemini 3.5 Transcribe 共用。",
             "google": "Google Gemini API 密钥",
             "vertex": "Vertex AI（Google Cloud API 密钥，未经测试）",
@@ -4479,6 +4503,9 @@
         "signIn": "在终端中手动登录",
         "defaultModel": "CLI 默认模型",
         "modeDescription": "选择何时保持 CLI 运行以处理文本。每次请求都会启动新会话。",
+        "modeOnPress": "按下按键时启动，文本处理完成后停止",
+        "modeIdleTimeout": "保持运行，闲置 {{minutes}} 分钟后停止",
+        "modeAlways": "AivoRelay 打开期间一直运行",
         "idleDescription": "空闲多少分钟后释放进程（1–240）。",
         "save": "保存",
         "saveFailed": "无法保存。请检查 CLI 路径、配置目录和备用 API 设置。",
@@ -5170,7 +5197,7 @@
         "description": "在 AivoRelay 空闲时保持麦克风音频流开启，以减少开始听写时的延迟。两次录音之间麦克风仍处于占用状态，且仍需手动触发开始听写。"
       },
       "clamshellMicrophone": {
-        "title": "合盖麦克风",
+        "title": "笔记本电脑合盖时使用哪个麦克风",
         "description": "选择检测到笔记本电脑合盖时使用的麦克风。当内置麦克风被屏幕盖遮挡时，使用外接麦克风会更有帮助。"
       },
       "postProcessingToggle": {
@@ -5187,16 +5214,16 @@
         "description": "使用本地模型时，松开听写快捷键后继续录制的毫秒数。如果句尾词语被截断，可适当调大此值；同时录音结束所需时间也会相应增加。"
       },
       "dictationQuickTap": {
-        "title": "短按阈值（毫秒）",
-        "description": "短于此时长的录音不会显示“无文本”错误；没有输出的实时录音也会直接取消，无需等待最终定稿。默认值：500 毫秒。范围：0–5000 毫秒；设为 0 可禁用此例外。不影响 Gemini 的提前定稿延迟。"
+        "title": "如果按住按键不到 {{input}} 毫秒，则不显示“无文本”错误",
+        "description": "按录音时长计算。没有输出的这类短实时录音会直接取消，无需等待最终定稿。默认值：500 毫秒。范围：0–5000 毫秒；0 = 始终显示错误。不影响 Gemini 的提前定稿延迟。"
       },
       "appendTrailingSpace": {
         "label": "[旧版] 追加尾部空格",
         "description": "[旧版] 已弃用的调试选项，不再使用。"
       },
       "filterSilence": {
-        "label": "过滤静音",
-        "description": "在转录前丢弃被判定为静音的音频片段。如果轻声说出的词语丢失，请尝试关闭此项；但保留更多静音可能会导致部分模型生成未说出的多余文字。",
+        "label": "转录前去除静音（如果轻声说的词丢失，请关闭）",
+        "description": "被判定为静音的音频会在转录前丢弃。关闭后会保留静音，部分模型可能会生成没有说过的词。",
         "sonioxRealtimeNote": "不适用于 Soniox 实时模式。"
       },
       "paths": {
@@ -6411,11 +6438,11 @@
     "fuzzySoundsLikeDescription": "能够识别 \"edge\" 和 \"etch\" 读音相近。",
     "fuzzyLooksLikeTitle": "拼写相似（Levenshtein 距离）：",
     "fuzzyLooksLikeDescription": "能够捕获类似将 \"start\" 误拼为 \"srart\" 的错误。",
-    "fuzzyTip": "提示：如果修正过于激进，请调低下方的灵敏度滑块。",
+    "fuzzyTip": "提示：如果修正过于激进，请将下方的相似度滑块调低。",
     "multiWordMatchingLabel": "启用多词匹配（N-grams）",
     "multiWordMatchingDescription": "尝试将最多三个相邻的口述词匹配为一个已保存术语，例如将 'Chat G P T' 修正为 'ChatGPT'。如果独立的词被错误合并，请关闭此选项。",
-    "correctionSensitivityLabel": "修正灵敏度",
-    "correctionSensitivityDescription": "模糊匹配分数的阈值（0.0 = 仅精确匹配，1.0 = 接受任意匹配）。默认值 0.18 表示词语相似度需达到约 82% 才会被修正。",
+    "correctionSensitivityLabel": "词语要多相似才会替换为我的自定义词",
+    "correctionSensitivityDescription": "数值越低：只替换几乎相同的词。数值越高：相似度较低的词也会被替换，因此更容易出现错误替换。默认值：0.18。",
     "sonioxRealtimeChunkTitle": "Soniox 实时分段",
     "sonioxRealtimeChunkDescription": "控制 Soniox Live 分段文本在插入前的修正方式。默认情况下两个选项均为关闭。",
     "sonioxRealtimeChunkFuzzyLabel": "为 Soniox Live 分段启用模糊词修正",
@@ -6490,7 +6517,7 @@
       "skipHistoryNoiseCancellation": "跳过降噪（历史录音）",
       "noiseCancellationChip": "降噪：{{method}}",
       "vadOnChip": "VAD {{threshold}}",
-      "vadOffChip": "静音过滤关闭",
+      "vadOffChip": "静音去除关闭",
       "llmOnChip": "LLM 后处理开启",
       "llmOffChip": "LLM 后处理关闭",
       "runCurrent": "测试当前设置",
@@ -6508,7 +6535,7 @@
       "custom": "自定义服务提供商",
       "boostOff": "增益：关闭（0 dB）",
       "boostDb": "增益：+{{db}} dB",
-      "denoiser": "降噪：{{method}} · 静音过滤关闭",
+      "denoiser": "降噪：{{method}} · 静音去除关闭",
       "vadLevel": "降噪：VAD {{threshold}}"
     },
     "results": {

@@ -11,6 +11,7 @@ export const CliProcessMode = ({ astra, gemini, grouped = true, descriptionMode 
   onMode: (mode: Mode) => void; onMinutes: (minutes: string) => void; onBlur?: () => void;
 }) => {
   const { t } = useTranslation();
+  const dictation = astra || gemini;
   const prefix = "settings.advanced.remoteStt.astra";
   const geminiPrefix = "settings.advanced.remoteStt.geminiLlm.process";
   return <>
@@ -19,9 +20,9 @@ export const CliProcessMode = ({ astra, gemini, grouped = true, descriptionMode 
       description={t(astra ? prefix + ".codexProcessMode.description" : gemini ? geminiPrefix + ".description" : "settings.postProcessing.cli.modeDescription")}
       descriptionMode={descriptionMode} grouped={grouped} layout="stacked">
       <Select value={mode} options={[
-        { value: "on_press", label: t(prefix + ".codexProcessMode.onPress") },
-        { value: "idle_timeout", label: t(prefix + ".codexProcessMode.idleTimeout") },
-        { value: "always", label: t(prefix + ".codexProcessMode.always") },
+        { value: "on_press", label: t(dictation ? prefix + ".codexProcessMode.onPress" : "settings.postProcessing.cli.modeOnPress") },
+        { value: "idle_timeout", label: t(dictation ? prefix + ".codexProcessMode.idleTimeout" : "settings.postProcessing.cli.modeIdleTimeout", { minutes: minutes || "10" }) },
+        { value: "always", label: t(dictation ? prefix + ".codexProcessMode.always" : "settings.postProcessing.cli.modeAlways") },
       ]} onChange={value => value && onMode(value as Mode)} disabled={disabled} isClearable={false} className="w-full" />
     </SettingContainer>
     {mode === "idle_timeout" && <SettingContainer
