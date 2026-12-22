@@ -170,27 +170,33 @@ const NewKeyForm: React.FC<{
 };
 
 const DeleteKeyModal: React.FC<{
-  provider: string;
+  provider: SharedKeyProvider | undefined;
   target: SharedApiKey | null;
   onClose: () => void;
-  onConfirm: (key: SharedApiKey) => void;
+  onConfirm: (key: SharedApiKey, withoutFallback: boolean) => void;
 }> = ({ provider, target, onClose, onConfirm }) => {
   const { t } = useTranslation();
   const useNames = useUseNames();
+  const used = Boolean(target?.uses.length);
+  const hasOthers = (provider?.keys.length ?? 0) > 1;
+  const message = !used ? "deleteUnused" : hasOthers ? "deleteUsed" : "deleteLast";
   return (
     <ConfirmationModal
       isOpen={target !== null}
       variant="danger"
       title={t("settings.advanced.remoteStt.apiKey.removeTitle")}
       message={target
-        ? t(target.uses.length > 0 ? "settings.apiKeys.deleteUsed" : "settings.apiKeys.deleteUnused", {
-            provider, name: keyLabelName(target), uses: useNames(target.uses),
+        ? t(`settings.apiKeys.${message}`, {
+            provider: provider?.title, name: keyLabelName(target), uses: useNames(target.uses),
           })
         : ""}
       confirmText={t("settings.advanced.remoteStt.apiKey.delete")}
       cancelText={t("common.cancel")}
       onClose={onClose}
-      onConfirm={() => { if (target) onConfirm(target); }}
+      onConfirm={() => { if (target) onConfirm(target, false); }}
+      alternative={target && used && hasOthers
+        ? { text: t("settings.apiKeys.deleteWithoutFallback"), onConfirm: () => onConfirm(target, true) }
+        : undefined}
     />
   );
 };
@@ -278,7 +284,7 @@ export const ApiKeyPicker: React.FC<{
             ariaLabel={t("settings.apiKeys.choose", { provider: provider.title })}
             options={provider.keys.map((key) => ({ value: String(key.number), label: keyLabelName(key) }))}
             selectedValue={current ? String(current.number) : null}
-            placeholder={t("settings.apiKeys.choose", { provider: provider.title })}
+            placeholder={t("settings.apiKeys.noneChosen")}
             disabled={locked || mode !== null}
             dropUp={false}
             onSelect={(value) => {
@@ -323,9 +329,9 @@ export const ApiKeyPicker: React.FC<{
         {otherUses.length > 0 && <span>{t("settings.apiKeys.alsoUsed", { uses: useNames(otherUses) })}</span>}
         <SavedApiKeysLink />
       </div>
-      <DeleteKeyModal provider={provider.title} target={removing} onClose={() => setRemoving(null)}
-        onConfirm={(key) => void change(async () =>
-          unwrap(await commands.sharedApiKeyDelete(providerId, key.number)))} />
+      <DeleteKeyModal provider={provider} target={removing} onClose={() => setRemoving(null)}
+        onConfirm={(key, withoutFallback) => void change(async () =>
+          unwrap(await commands.sharedApiKeyDelete(providerId, key.number, withoutFallback)))} />
     </div>
   );
 };
@@ -456,11 +462,11 @@ export const SavedApiKeysCard: React.FC = () => {
       {providers && rows.length === 0 && !adding && (
         <p className="px-4 py-3 text-xs text-(--ink-3,#a0a0a0)">{t("settings.apiKeys.empty")}</p>
       )}
-      <DeleteKeyModal provider={removing?.provider.title ?? ""} target={removing?.key ?? null}
+      <DeleteKeyModal provider={removing?.provider} target={removing?.key ?? null}
         onClose={() => setRemoving(null)}
-        onConfirm={(key) => {
+        onConfirm={(key, withoutFallback) => {
           const providerId = removing!.provider.id;
-          void run(async () => unwrap(await commands.sharedApiKeyDelete(providerId, key.number)));
+          void run(async () => unwrap(await commands.sharedApiKeyDelete(providerId, key.number, withoutFallback)));
         }} />
     </div>
   );

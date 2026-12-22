@@ -10,6 +10,8 @@ interface ConfirmationModalProps {
   title: string;
   message: React.ReactNode;
   confirmText: string;
+  /** A second way to confirm, shown before the main one. */
+  alternative?: { text: string; onConfirm: () => void };
   cancelText?: string;
   variant?: "warning" | "danger";
 }
@@ -21,6 +23,7 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   title,
   message,
   confirmText,
+  alternative,
   cancelText: cancelLabel,
   variant = "warning",
 }) => {
@@ -42,8 +45,7 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
         ? document.activeElement
         : null;
     const focusTimer = window.setTimeout(() => {
-      const buttons = dialogRef.current?.querySelectorAll("button");
-      buttons?.item(Math.max(0, buttons.length - 2)).focus();
+      dialogRef.current?.querySelector<HTMLButtonElement>("[data-cancel]")?.focus();
     }, 0);
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -145,10 +147,21 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
           </p>
 
           {/* Actions */}
-          <div className="flex gap-3 justify-end">
-            <Button variant="ghost" onClick={onClose}>
+          <div className="flex flex-wrap gap-3 justify-end">
+            <Button data-cancel variant="ghost" onClick={onClose}>
               {cancelText}
             </Button>
+            {alternative && (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  alternative.onConfirm();
+                  onClose();
+                }}
+              >
+                {alternative.text}
+              </Button>
+            )}
             <Button
               variant={confirmVariant}
               onClick={() => {

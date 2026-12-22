@@ -4,7 +4,8 @@
 //! slot, and that slot holds the key chosen for it. The shared list is the union
 //! of a provider's slots and its additional keys, so it needs no copy of its own:
 //! - a use without a chosen key takes the provider's default key, which is the
-//!   first saved one until a change would silently switch it;
+//!   first saved one until a change would silently switch it. A key deleted
+//!   without a replacement leaves its uses empty instead;
 //! - choosing another key for a use keeps the previous one as an additional key;
 //! - replacing or deleting a key applies to every slot that holds it.
 //!
@@ -177,7 +178,7 @@ fn default_index<'a>(meta: &KeyMeta, provider: &str, keys: impl Iterator<Item = 
 }
 
 /// The key for one use: the chosen one, otherwise the provider's default key.
-/// Empty when the provider has no key at all.
+/// Empty when the provider has no key at all or this use may not take the default.
 pub(super) fn resolve_in(
     store: &dyn RemoteSttKeyStore, provider: &str, key_use: KeyUse,
 ) -> Result<String> {
@@ -185,6 +186,7 @@ pub(super) fn resolve_in(
     let own = store.read(&user)?.trim().to_string();
     if !own.is_empty() { return Ok(own); }
     let meta = store.read_meta().unwrap_or_default();
+    if meta.no_default_slots.contains(&user) { return Ok(String::new()); }
     let mut keys = Vec::new();
     for (_, other) in places(&meta, provider) {
         match store.read(&other) {
@@ -264,6 +266,7 @@ pub(super) fn keep_displaced(
     store: &dyn RemoteSttKeyStore, meta: &mut KeyMeta, provider: &str, user: &str, new_key: &str,
 ) -> Result<Option<u32>> {
     if !is_shared(provider) { return Ok(None); }
+    meta.no_default_slots.remove(user);
     let old = store.read(user)?.trim().to_string();
     let saved = saved_keys(store, meta, provider)?;
     let default = default_index(meta, provider, saved.iter().map(|key| key.value.as_str()));
@@ -358,6 +361,17 @@ pub struct SharedKeyProvider {
     pub keys: Vec<SharedApiKey>,
 }
 
+/// Position of the key that `key_use` takes, if it takes any.
+fn index_in_use(
+    meta: &KeyMeta, provider: &str, saved: &[SavedKey], key_use: KeyUse, alias: KeyAliases,
+) -> Option<usize> {
+    let target = alias(key_use, provider);
+    let own = saved.iter().position(|key| key.places.iter().any(|(place, _)| *place == Place::Use(target)));
+    if own.is_some() { return own; }
+    if saved.is_empty() || meta.no_default_slots.contains(&target.slot(provider)?) { return None; }
+    Some(default_index(meta, provider, saved.iter().map(|key| key.value.as_str())))
+}
+
 pub(super) fn list_in(
     store: &dyn RemoteSttKeyStore, alias: KeyAliases,
 ) -> Result<Vec<SharedKeyProvider>> {
@@ -368,18 +382,16 @@ pub(super) fn list_in(
     for (provider, title, ..) in PROVIDERS {
         let saved = saved_keys(store, &meta, provider)?;
         let uses: Vec<_> = USES.into_iter().filter(|key_use| key_use.slot(provider).is_some()).collect();
-        let default = default_index(&meta, provider, saved.iter().map(|key| key.value.as_str()));
-        let chosen = |key_use: KeyUse| {
-            let place = Place::Use(alias(key_use, provider));
-            saved.iter().position(|key| key.places.iter().any(|(p, _)| *p == place)).unwrap_or(default)
-        };
+        let in_use: Vec<_> = uses.iter()
+            .map(|key_use| (*key_use, index_in_use(&meta, provider, &saved, *key_use, alias)))
+            .collect();
         let mut keys = Vec::new();
         for (index, key) in saved.iter().enumerate() {
             let label = label_key(&mut meta, &key.value, None, title)?;
             keys.push(SharedApiKey {
                 number: label.number,
                 name: label.name,
-                uses: uses.iter().copied().filter(|key_use| chosen(*key_use) == index).collect(),
+                uses: in_use.iter().filter(|(_, used)| *used == Some(index)).map(|(key_use, _)| *key_use).collect(),
             });
         }
         providers.push(SharedKeyProvider { id: provider.into(), title: title.into(), uses, keys });
@@ -483,14 +495,31 @@ pub(super) fn replace_in(
     Ok(())
 }
 
-/// Deletes a key from every use of this provider. Returns the additional slots
-/// that are gone, for fallback steps that named them.
+/// Deletes a key from every use of this provider. Its uses then take the default
+/// key or, with `without_fallback`, stay without a key until one is chosen.
+/// Returns the additional slots that are gone, for fallback steps that named them.
 pub(super) fn delete_in(
-    store: &dyn RemoteSttKeyStore, provider: &str, number: u32,
+    store: &dyn RemoteSttKeyStore, provider: &str, number: u32, without_fallback: bool, alias: KeyAliases,
 ) -> Result<Vec<u32>> {
     let _guard = lock_credential_mutations();
     let mut meta = read_meta_or_refuse(store)?;
     let key = find_key(store, &meta, provider, number)?;
+    let saved = saved_keys(store, &meta, provider)?;
+    let previous_slots = meta.no_default_slots.clone();
+    if saved.len() == 1 {
+        // Nothing is left to fall back to, so the next key added works everywhere.
+        let slots: Vec<_> = USES.iter().filter_map(|key_use| key_use.slot(provider)).collect();
+        meta.no_default_slots.retain(|slot| !slots.contains(slot));
+    } else if without_fallback {
+        let index = saved.iter().position(|other| other.value == key.value);
+        for key_use in USES.into_iter().filter(|key_use| key_use.slot(provider).is_some()) {
+            if index_in_use(&meta, provider, &saved, key_use, alias) == index {
+                meta.no_default_slots.extend(alias(key_use, provider).slot(provider));
+            }
+        }
+        // Saved before the key goes, so no use can switch if this fails.
+        store.write_meta(&meta)?;
+    }
     let mut removed = Vec::new();
     let mut failure = None;
     let mut last_user = None;
@@ -508,6 +537,7 @@ pub(super) fn delete_in(
     if let (None, Some(user)) = (&failure, last_user) {
         forget_last_copy(store, &mut meta, user, &key.value);
     }
+    if failure.is_some() { meta.no_default_slots = previous_slots; }
     store.write_meta(&meta)
         .context("The key was removed, but the list of key names could not be updated")?;
     match failure {
@@ -576,8 +606,8 @@ pub fn replace(provider: &str, number: u32, key: &str) -> Result<()> {
     replace_in(&OsKeyStore, provider, number, key)
 }
 
-pub fn delete(provider: &str, number: u32) -> Result<Vec<u32>> {
-    delete_in(&OsKeyStore, provider, number)
+pub fn delete(provider: &str, number: u32, without_fallback: bool, alias: KeyAliases) -> Result<Vec<u32>> {
+    delete_in(&OsKeyStore, provider, number, without_fallback, alias)
 }
 
 #[cfg(test)]
@@ -688,7 +718,7 @@ mod tests {
 
         replace_in(&store, "openai", used.number, "sk-stt-new").unwrap();
         assert_eq!(post(&store), "sk-stt-new");
-        delete_in(&store, "openai", used.number).unwrap();
+        delete_in(&store, "openai", used.number, false, &own).unwrap();
         assert_eq!(post(&store), "sk-stt2");
     }
 
@@ -702,13 +732,51 @@ mod tests {
         assert_eq!(number(&store, "openrouter", "Main"), main);
         assert!(replace_in(&store, "openrouter", main, "sk-b").is_err());
 
-        assert!(delete_in(&store, "openrouter", main).unwrap().is_empty());
+        assert!(delete_in(&store, "openrouter", main, false, &own).unwrap().is_empty());
         assert_eq!(key(&store, KeyUse::Stt), "sk-b");
-        assert!(delete_in(&store, "openrouter", main).is_err());
+        assert!(delete_in(&store, "openrouter", main, false, &own).is_err());
 
         let extra = add_in(&store, "openrouter", "sk-d", None, None).unwrap();
-        assert_eq!(delete_in(&store, "openrouter", extra).unwrap().len(), 1);
+        assert_eq!(delete_in(&store, "openrouter", extra, false, &own).unwrap().len(), 1);
         assert_eq!(keys(&store, "openrouter").len(), 1);
+    }
+
+    #[test]
+    fn a_key_deleted_without_fallback_leaves_its_uses_empty_until_one_is_chosen() {
+        let store = MemoryStore::with(&[(POST, "sk-post"), (REPLACE, "sk-replace")]);
+        let post = keys(&store, "openrouter")[0].number;
+        // Voice commands follow post-processing; the rest take the default key.
+        let follow = |key_use, _: &str| match key_use {
+            KeyUse::VoiceCommand => KeyUse::PostProcessing,
+            other => other,
+        };
+        delete_in(&store, "openrouter", post, true, &follow).unwrap();
+        for key_use in [KeyUse::Stt, KeyUse::PostProcessing, KeyUse::TtsCleanup] {
+            assert_eq!(key(&store, key_use), "");
+        }
+        assert_eq!(key(&store, KeyUse::AiReplace), "sk-replace");
+        let listed = list_in(&store, &follow).unwrap();
+        let left = &listed.iter().find(|entry| entry.id == "openrouter").unwrap().keys;
+        assert_eq!((left.len(), &left[0].uses), (1, &vec![KeyUse::AiReplace]));
+
+        // Choosing a key for one use affects that use only and ends its empty state.
+        select_in(&store, "openrouter", left[0].number, KeyUse::Stt).unwrap();
+        assert_eq!((key(&store, KeyUse::Stt), key(&store, KeyUse::PostProcessing)), ("sk-replace".into(), String::new()));
+
+        // Without any key left, the next one works everywhere again.
+        delete_in(&store, "openrouter", left[0].number, true, &follow).unwrap();
+        add_in(&store, "openrouter", "sk-next", None, None).unwrap();
+        assert_eq!(key(&store, KeyUse::PostProcessing), "sk-next");
+    }
+
+    #[test]
+    fn a_failed_delete_without_fallback_changes_no_use() {
+        let store = MemoryStore::with(&[(POST, "sk-post"), (REPLACE, "sk-replace")]);
+        let post = keys(&store, "openrouter")[0].number;
+        *store.fail_meta_writes.lock().unwrap() = true;
+        assert!(delete_in(&store, "openrouter", post, true, &own).is_err());
+        *store.fail_meta_writes.lock().unwrap() = false;
+        assert_eq!((key(&store, KeyUse::Stt), key(&store, KeyUse::PostProcessing)), ("sk-post".into(), "sk-post".into()));
     }
 
     #[test]

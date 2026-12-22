@@ -3514,9 +3514,9 @@ async sharedApiKeyReplace(provider: string, number: number, apiKey: string) : Pr
 /**
  * Deletes a saved key everywhere, together with the fallback steps that use it.
  */
-async sharedApiKeyDelete(provider: string, number: number) : Promise<Result<null, string>> {
+async sharedApiKeyDelete(provider: string, number: number, withoutFallback: boolean) : Promise<Result<null, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("shared_api_key_delete", { provider, number }) };
+    return { status: "ok", data: await TAURI_INVOKE("shared_api_key_delete", { provider, number, withoutFallback }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
