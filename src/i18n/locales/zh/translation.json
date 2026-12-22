@@ -798,7 +798,7 @@
       "description": "自上一版本以来新增的主要功能：",
       "items": {
         "geminiSpeechModels": "新增两个云端语音识别模型。Gemini 4 Neon 更准确，抗噪能力强；Gemini Helium 更快、更便宜。使用 Antigravity 登录即可，无需 API 密钥。",
-        "severalApiKeys": "可为同一服务保存多个 API 密钥，例如个人和工作密钥。主连接失败时，每个密钥都可作为备用。",
+        "severalApiKeys": "整个应用共用一个 API 密钥列表：输入一次并命名，即可用于听写、后处理、AI Replace 或朗读。您已保存的密钥都在其中。",
         "smallerUploads": "发送给 Astra、Gemini 等云端模型的录音现在更小，上传更快。您可以选择压缩程度。"
       }
     },
@@ -917,12 +917,9 @@
       "retriesDescription": "临时性故障将以递增延迟进行重试。身份验证错误或配额不足无法通过额外重试解决。",
       "pauses": "停顿",
       "pausesDescription": "可在分段之间和段落之间插入本地静音停顿，而不改变服务提供商的合成语速。",
-      "apiSummary": "{{provider}} 需要 API 密钥。AivoRelay 可以复用已有的安全凭据，也可以单独存储专用的 TTS 密钥。",
-      "apiSeparateOnlySummary": "{{provider}} 需要使用独立的 API 密钥。AivoRelay 会将该专用 TTS 凭据安全存储在 Windows 凭据管理器中。",
-      "keySource": "密钥来源",
-      "keySourceDescription": "共享密钥可避免重复配置凭据；独立密钥则能将文字转语音的计费与密钥轮换与其他功能隔离。",
+      "apiSummary": "{{provider}} 需要 API 密钥。请选择已保存的密钥或添加新密钥。",
       "secureStorage": "安全存储",
-      "secureStorageDescription": "独立密钥存储在 Windows 凭据管理器中，绝不会写入设置 JSON 文件。",
+      "secureStorageDescription": "密钥存储在 Windows 凭据管理器中，绝不会写入设置 JSON 文件。",
       "aiCleanupSummary": "在生成语音前，{{provider}} 可先改写文本以优化发音与流畅度。此可选步骤与本地确定性规则相互独立。",
       "aiProviderDescription": "使用所选 LLM 服务及其安全凭据。服务可用性、定价及数据处理政策均由该服务提供商决定。",
       "aiModelDescription": "搜索已发现的模型或输入精确的模型 ID。空白或已停用的模型 ID 将在请求时失败。",
@@ -988,16 +985,14 @@
       "missing": "所选的合成预设已不存在。"
     },
     "api": {
-      "title": "文字转语音 API 设置",
-      "description": "独立的 TTS 密钥安全存储在 Windows 凭据管理器中。",
+      "title": "文字转语音的 API 密钥",
+      "description": "此服务的任何已保存密钥都可以在这里使用，包括在其他部分添加的密钥。",
       "sourceTitle": "API 密钥来源",
-      "sourceDescription": "复用已有的服务提供商密钥，或为语音合成单独保存一个密钥。",
-      "separateOnlyDescription": "此服务提供商使用专用的 TTS 凭据，不支持共享语音转文字或后处理密钥。",
+      "sourceDescription": "使用后处理的 OpenAI 密钥，或为此服务器单独保存一个密钥。",
       "sameAsOpenAi": "与 OpenAI 后处理相同",
-      "sameAsStt": "与 {{provider}} 语音转文字相同",
       "separateKey": "独立 TTS API 密钥",
-      "providerKeyTitle": "{{provider}} TTS API 密钥",
-      "keyStorageDescription": "密钥绝不会写入设置 JSON 文件。",
+      "providerKeyTitle": "{{provider}} API 密钥",
+      "keyStorageDescription": "选择已保存的密钥或添加新密钥。密钥会安全存储，不会写入设置文件。",
       "keyPlaceholder": "粘贴 API 密钥",
       "replaceKeyHint": "输入新密钥以替换当前密钥。",
       "noKeyHint": "尚未存储独立的 TTS 密钥。",
@@ -1276,7 +1271,9 @@
       "resultsDescription": "在此文字转语音范围的安全设置存储上限内，最多保留最新的 100 条结果。",
       "benchmarkResult": "{{provider}} / {{model}} / {{duration}} ms / {{input}} 至 {{output}} 字符",
       "modelNotSet": "未设置模型",
-      "noResults": "尚无测试记录。"
+      "noResults": "尚无测试记录。",
+      "collapsedWarningKeyMissing": "AI 清理已启用，但尚未保存 {{provider}} 的 API 密钥。添加密钥后才会运行清理。",
+      "keyTitle": "{{provider}} API 密钥"
     },
     "preprocessing": {
       "title": "文字转语音预处理：在将文字转为语音之前，您可以移除广告、页码或其他不需要的内容。",
@@ -3911,15 +3908,6 @@
             "description": "没有听写多少分钟后停止 Codex 进程（1–240）。"
           },
           "codexApiFallback": {
-            "keysTitle": "API 密钥",
-            "missing": "未保存 API 密钥。仍可尝试已添加的 Codex 配置。",
-            "failed": "无法检查已保存的 API 密钥。",
-            "add": "添加密钥",
-            "chooseProvider": "密钥用于哪个服务？",
-            "extraHint": "每个密钥都是一条独立的备用路线，有自己的暂停时间：请将它添加到上方的路线列表。同一账户的密钥通常共用额度。",
-            "removeExtraMessage": "要移除“{{name}}”吗？使用此密钥的备用路线也会一并移除。",
-            "shared": "直接使用该服务商进行语音识别时也会使用此密钥。",
-            "readonly": "请在默认配置中管理密钥。",
             "title": "如果 Codex 因某种原因失败，将音频发送到 API 进行转录",
             "description": "允许使用您添加到“Codex 失败时依次尝试”列表中的 API 路由。如果 Codex 失败或处于暂停状态，录音会发送到这类路由，可能产生费用。未添加路由时，已保存的 API 密钥不会用于此用途。"
           },
@@ -4004,8 +3992,7 @@
           },
           "apiFallback": {
             "title": "如果 Antigravity 因某种原因失败，将音频发送到 API 进行转录",
-            "description": "允许“Antigravity 失败时依次尝试”列表中的 API 路由（默认依次为 Google Gemini、Vertex AI、Vercel AI Gateway、OpenRouter）使用已保存的密钥。如果 Antigravity 失败或处于暂停状态，录音会发送到这类路由，可能产生费用。",
-            "missing": "未保存 API 密钥。没有密钥就没有备用路由。"
+            "description": "允许“Antigravity 失败时依次尝试”列表中的 API 路由（默认依次为 Google Gemini、Vertex AI、Vercel AI Gateway、OpenRouter）使用已保存的密钥。如果 Antigravity 失败或处于暂停状态，录音会发送到这类路由，可能产生费用。"
           },
           "fallbackRules": {
             "title": "Antigravity 失败时依次尝试哪些途径",
@@ -5722,6 +5709,36 @@
       "learned": "服务提供商拒绝禁用推理，已记住此选择。",
       "providerDefault": "由服务提供商自动控制推理。",
       "reset": "重置"
+    },
+    "apiKeys": {
+      "title": "API 密钥",
+      "description": "密钥只需保存一次，即可用于听写、文本处理和朗读。",
+      "add": "添加密钥",
+      "chooseProvider": "这是哪个服务的密钥？",
+      "choose": "选择 {{provider}} 密钥",
+      "keyOf": "{{provider}} API 密钥",
+      "addHint": "只需保存一次：应用中所有使用 {{provider}} 的功能都可以使用此密钥。",
+      "usableFor": "可用于：{{uses}}",
+      "usedFor": "用于：{{uses}}",
+      "unused": "尚未使用",
+      "alsoUsed": "同时用于：{{uses}}",
+      "replaceHint": "新密钥将在所有使用处替换此密钥。",
+      "replaceUsedHint": "新密钥将用于：{{uses}}",
+      "deleteUsed": "删除 {{provider}} 密钥“{{name}}”？它正用于：{{uses}}。这些功能将改用其他已保存的 {{provider}} 密钥；如果没有，则会停止工作。",
+      "deleteUnused": "删除 {{provider}} 密钥“{{name}}”？如果某个备用步骤使用它，该步骤也会被移除。",
+      "empty": "还没有保存密钥。请在此处或需要密钥的功能设置中添加。",
+      "failed": "无法读取已保存的 API 密钥。",
+      "retry": "重试",
+      "openList": "所有已保存的密钥",
+      "fallbackHint": "上面的备用步骤使用您保存的 API 密钥。要用另一个密钥再添加一个步骤，请先将该密钥添加到列表。",
+      "uses": {
+        "stt": "语音转文字",
+        "post_processing": "后处理",
+        "ai_replace": "AI Replace",
+        "voice_command": "语音命令",
+        "tts": "文字转语音",
+        "tts_cleanup": "朗读前的文本清理"
+      }
     }
   },
   "footer": {

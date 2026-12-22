@@ -1,19 +1,17 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
-import { type } from "@tauri-apps/plugin-os";
 
 import { ApiKeyEditor, StoredApiKeyDisplay } from "../ApiKeyControls";
 
 type LlmApiKeyFeature = "post_processing" | "ai_replace" | "voice_command";
 
 interface ApiKeyFieldProps {
-  value: string;
   onBlur: (value: string) => void | Promise<void>;
   disabled: boolean;
   placeholder?: string;
   className?: string;
-  secureStorage?: {
+  secureStorage: {
     feature: LlmApiKeyFeature;
     providerId: string;
   };
@@ -21,7 +19,6 @@ interface ApiKeyFieldProps {
 
 export const ApiKeyField: React.FC<ApiKeyFieldProps> = React.memo(
   ({
-    value,
     onBlur,
     disabled,
     placeholder,
@@ -29,35 +26,17 @@ export const ApiKeyField: React.FC<ApiKeyFieldProps> = React.memo(
     secureStorage,
   }) => {
     const { t } = useTranslation();
-    const isWindows = type() === "windows";
-    const [localValue, setLocalValue] = useState(value);
+    const [localValue, setLocalValue] = useState("");
     const [hasSecureKey, setHasSecureKey] = useState(false);
     const [hasSecureStatusLoaded, setHasSecureStatusLoaded] = useState(false);
     const [isEditingSecureKey, setIsEditingSecureKey] = useState(false);
     const [isCheckingSecureStatus, setIsCheckingSecureStatus] = useState(false);
 
-    const secureFeature = secureStorage?.feature;
-    const secureProviderId = secureStorage?.providerId?.trim() ?? "";
-    const shouldCheckSecureStorage =
-      isWindows &&
-      !!secureFeature &&
-      secureProviderId.length > 0 &&
-      value.trim().length === 0;
-
+    const secureFeature = secureStorage.feature;
+    const secureProviderId = secureStorage.providerId.trim();
     const containerClassName = `flex-1 min-w-[320px] ${className}`.trim();
 
-    // Sync with prop changes
-    useEffect(() => {
-      setLocalValue(value);
-    }, [value]);
-
     const loadSecureStatus = useCallback(async () => {
-      if (!shouldCheckSecureStorage || !secureFeature || !secureProviderId) {
-        setHasSecureKey(false);
-        setHasSecureStatusLoaded(true);
-        return;
-      }
-
       setIsCheckingSecureStatus(true);
       try {
         const hasStoredKey = await invoke<boolean>("llm_has_stored_api_key", {
@@ -72,20 +51,20 @@ export const ApiKeyField: React.FC<ApiKeyFieldProps> = React.memo(
         setIsCheckingSecureStatus(false);
         setHasSecureStatusLoaded(true);
       }
-    }, [secureFeature, secureProviderId, shouldCheckSecureStorage]);
+    }, [secureFeature, secureProviderId]);
 
     useEffect(() => {
       void loadSecureStatus();
     }, [loadSecureStatus]);
 
     useEffect(() => {
-      if (!hasSecureStatusLoaded || !shouldCheckSecureStorage) {
+      if (!hasSecureStatusLoaded) {
         return;
       }
       if (!hasSecureKey) {
         setIsEditingSecureKey(false);
       }
-    }, [hasSecureKey, hasSecureStatusLoaded, shouldCheckSecureStorage]);
+    }, [hasSecureKey, hasSecureStatusLoaded]);
 
     const handleStartReplace = () => {
       setLocalValue("");
@@ -117,17 +96,14 @@ export const ApiKeyField: React.FC<ApiKeyFieldProps> = React.memo(
     };
 
     const handleSaveLocalValue = async () => {
-      if (disabled || localValue === value) return;
+      if (disabled || !localValue.trim()) return;
 
       await Promise.resolve(onBlur(localValue));
-      if (shouldCheckSecureStorage) {
-        setLocalValue("");
-        await loadSecureStatus();
-      }
+      setLocalValue("");
+      await loadSecureStatus();
     };
 
     const showStoredKeyState =
-      shouldCheckSecureStorage &&
       hasSecureStatusLoaded &&
       hasSecureKey &&
       !isEditingSecureKey;
@@ -146,7 +122,7 @@ export const ApiKeyField: React.FC<ApiKeyFieldProps> = React.memo(
     }
 
     const showReplaceEditor =
-      shouldCheckSecureStorage && hasSecureKey && isEditingSecureKey;
+      hasSecureKey && isEditingSecureKey;
 
     if (showReplaceEditor) {
       return (
@@ -178,9 +154,9 @@ export const ApiKeyField: React.FC<ApiKeyFieldProps> = React.memo(
           onChange={setLocalValue}
           onSave={handleSaveLocalValue}
           placeholder={placeholder}
-          saveDisabled={localValue === value}
+          saveDisabled={!localValue.trim()}
           hint={
-            shouldCheckSecureStorage && hasSecureStatusLoaded && !hasSecureKey
+            hasSecureStatusLoaded && !hasSecureKey
               ? t("settings.advanced.remoteStt.apiKey.statusMissing")
               : undefined
           }

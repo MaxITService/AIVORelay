@@ -9,6 +9,7 @@ import { ConfirmationModal } from "../ui/ConfirmationModal";
 import { HoldToConfirmButton } from "../ui/HoldToConfirmButton";
 import { ToggleSwitch } from "../ui/ToggleSwitch";
 import Badge from "../ui/Badge";
+import { useSharedApiKeysStore } from "@/stores/sharedApiKeysStore";
 
 interface PlaintextKeyStorageStatus {
   available: boolean;
@@ -67,6 +68,7 @@ export const PlaintextKeyStorageSettings: React.FC = () => {
       setError(String(reason));
     } finally {
       await load();
+      void useSharedApiKeysStore.getState().refresh();
       if (mountedRef.current) setBusy(false);
     }
   };

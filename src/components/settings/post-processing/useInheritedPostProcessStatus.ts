@@ -1,3 +1,4 @@
+import { useSharedApiKeys } from "../SharedApiKeys";
 import {
   checkCli,
   cliKind,
@@ -131,15 +132,15 @@ const runSharedCliProbe = (kind: CliKind, key: string): Promise<Report> => {
 const useStoredLlmApiKeyStatus = (
   feature: SecureKeyFeature,
   providerId: string,
-  localApiKey: string,
   skip: boolean,
   isApiKeyUpdating: boolean,
 ): { hasStoredKey: boolean; isChecking: boolean } => {
+  const { version } = useSharedApiKeys();
   const [status, setStatus] = useState<SecureKeyStatus | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
   const [wasUpdating, setWasUpdating] = useState(isApiKeyUpdating);
 
-  // Re-check Windows secure storage once a save/clear finishes.
+  // Re-check the stored key once a save/clear finishes.
   useEffect(() => {
     if (wasUpdating && !isApiKeyUpdating) {
       setRefreshTick((tick) => tick + 1);
@@ -150,7 +151,7 @@ const useStoredLlmApiKeyStatus = (
   useEffect(() => {
     let cancelled = false;
 
-    if (skip || !providerId || Boolean(localApiKey)) {
+    if (skip || !providerId) {
       setStatus(null);
       return () => {
         cancelled = true;
@@ -189,9 +190,9 @@ const useStoredLlmApiKeyStatus = (
     return () => {
       cancelled = true;
     };
-  }, [feature, isApiKeyUpdating, localApiKey, providerId, refreshTick, skip]);
+  }, [feature, isApiKeyUpdating, providerId, refreshTick, skip, version]);
 
-  if (skip || !providerId || Boolean(localApiKey)) {
+  if (skip || !providerId) {
     return { hasStoredKey: false, isChecking: false };
   }
 
@@ -407,8 +408,6 @@ export const useInheritedPostProcessStatus =
     );
     const model =
       settings?.post_process_models?.[providerId]?.trim() ?? "";
-    const localApiKey =
-      settings?.post_process_api_keys?.[providerId]?.trim() ?? "";
     const isAppleProvider = providerId === APPLE_PROVIDER_ID;
     const isCustomProvider = providerId === CUSTOM_PROVIDER_ID;
     const isCliId = providerId.startsWith("cli_");
@@ -476,7 +475,6 @@ export const useInheritedPostProcessStatus =
       useStoredLlmApiKeyStatus(
         "post_processing",
         providerId,
-        localApiKey,
         !settings || !provider || isCliId || isAppleProvider || isCustomProvider,
         isPostProcessApiKeyUpdating,
       );
@@ -492,7 +490,6 @@ export const useInheritedPostProcessStatus =
     const hasApiKey =
       isAppleProvider ||
       isCustomProvider ||
-      Boolean(localApiKey) ||
       hasStoredKey;
     const hasBaseUrl = !isCustomProvider || Boolean(provider?.base_url?.trim());
     const hasModel = isAppleProvider || Boolean(model);
@@ -711,7 +708,6 @@ export const useLlmFeatureReadiness = ({
   useSameAsPostProcess,
   inheritedStatus,
   selectedProvider,
-  apiKey,
   baseUrl,
   model,
   isApiKeyUpdating,
@@ -722,7 +718,6 @@ export const useLlmFeatureReadiness = ({
   useSameAsPostProcess: boolean;
   inheritedStatus: InheritedPostProcessStatus;
   selectedProvider: PostProcessProvider | undefined;
-  apiKey: string;
   baseUrl: string;
   model: string;
   isApiKeyUpdating: boolean;
@@ -731,7 +726,6 @@ export const useLlmFeatureReadiness = ({
   const providerId = selectedProvider?.id ?? "";
   const isAppleProvider = providerId === APPLE_PROVIDER_ID;
   const isCustomProvider = providerId === CUSTOM_PROVIDER_ID;
-  const trimmedApiKey = apiKey.trim();
   const trimmedBaseUrl = baseUrl.trim();
   const trimmedModel = model.trim();
 
@@ -739,7 +733,6 @@ export const useLlmFeatureReadiness = ({
     useStoredLlmApiKeyStatus(
       feature,
       providerId,
-      trimmedApiKey,
       !enabled ||
         useSameAsPostProcess ||
         !selectedProvider ||
@@ -832,7 +825,7 @@ export const useLlmFeatureReadiness = ({
     };
   }
 
-  const hasApiKey = Boolean(trimmedApiKey) || hasStoredKey;
+  const hasApiKey = hasStoredKey;
   if (isCheckingStoredKey) {
     return {
       isReady: false,

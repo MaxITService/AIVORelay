@@ -2332,6 +2332,12 @@ pub fn update_tts_settings(
     let app_settings = get_settings(&app);
     let previous = app_settings.tts.clone();
     let watcher_configuration_changed = watcher_configuration_changed(&previous, &settings);
+    let key_sources = |tts: &TtsSettings| {
+        let cleanup = &tts.llm_preprocessing;
+        let own_keys = (cleanup.key_source, cleanup.own_key_providers.clone());
+        (tts.soniox_key_source, tts.deepgram_key_source, tts.openai_key_source, own_keys)
+    };
+    let key_sources_changed = key_sources(&previous) != key_sources(&settings);
     let interactive_retention_changed = previous.interactive_history_max_entries
         != settings.interactive_history_max_entries
         || previous.interactive_history_max_storage_mb
@@ -2341,6 +2347,7 @@ pub fn update_tts_settings(
         || previous.file_history_max_storage_mb != settings.file_history_max_storage_mb;
     crate::shortcut::commit_tts_settings(&app, &app_settings, &settings)?;
     drop(guard);
+    if key_sources_changed { crate::commands::api_keys::notify(&app); }
     let listen_queue_changed = previous.listen_queue_enabled != settings.listen_queue_enabled;
     let queue_operation_to_cancel = listen_queue_changed
         .then(|| set_listen_queue_runtime_enabled(&app, settings.listen_queue_enabled).0)
@@ -2435,10 +2442,21 @@ pub fn update_tts_settings(
 
 #[tauri::command]
 #[specta::specta]
-pub fn tts_has_api_key(provider: String) -> Result<bool, String> {
+pub fn tts_has_api_key(provider: String, shared: Option<bool>) -> Result<bool, String> {
     let provider = parse_provider(&provider)?;
     if !provider.requires_api_key() {
         return Ok(false);
+    }
+    if shared == Some(true) && provider == TtsProvider::OpenAiCompatible {
+        // A custom server only gets the key saved for post-processing itself,
+        // never another key of the shared list.
+        return Ok(!crate::secure_keys::get_api_key(
+            crate::secure_keys::KeyType::PostProcess,
+            Some("openai"),
+        )
+        .unwrap_or_default()
+        .trim()
+        .is_empty());
     }
     Ok(crate::secure_keys::has_tts_api_key(provider.as_str()))
 }

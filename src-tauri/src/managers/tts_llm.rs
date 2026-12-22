@@ -10,7 +10,7 @@ use crate::managers::tts::{
     TtsBoundary, TtsChunk, MAX_TTS_PROCESSED_TEXT_BYTES,
 };
 use crate::settings::{
-    AppSettings, LLMPrompt, PostProcessProvider, TtsKeySource, TtsLlmScope,
+    AppSettings, LLMPrompt, PostProcessProvider, TtsLlmScope,
     APPLE_INTELLIGENCE_PROVIDER_ID,
 };
 use anyhow::{anyhow, Result};
@@ -115,19 +115,13 @@ pub fn resolve_provider_and_key(settings: &AppSettings) -> Result<(PostProcessPr
     crate::url_security::canonical_llm_provider_base_url(&provider)
         .map_err(|error| anyhow!(error))?;
 
-    let api_key = match llm.key_source {
-        TtsKeySource::Shared => crate::secure_keys::get_post_process_api_key(&provider.id),
-        TtsKeySource::Separate => crate::secure_keys::get_tts_llm_api_key(&provider.id),
+    let api_key = if llm.uses_own_key(&provider.id) {
+        crate::secure_keys::get_tts_llm_api_key(&provider.id)
+    } else {
+        crate::secure_keys::get_post_process_api_key(&provider.id)
     };
     if provider.id != "custom" && api_key.trim().is_empty() {
-        let source = match llm.key_source {
-            TtsKeySource::Shared => "shared LLM Post Processing",
-            TtsKeySource::Separate => "separate TTS AI cleanup",
-        };
-        return Err(anyhow!(
-            "No {source} API key is configured for {}",
-            provider.label
-        ));
+        return Err(anyhow!("No API key is saved for {}", provider.label));
     }
 
     Ok((provider, api_key))

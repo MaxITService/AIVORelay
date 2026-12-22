@@ -19,7 +19,6 @@ type PostProcessProviderState = {
   baseUrl: string;
   handleBaseUrlChange: (value: string) => Promise<void>;
   isBaseUrlUpdating: boolean;
-  apiKey: string;
   handleApiKeyChange: (value: string) => void;
   isApiKeyUpdating: boolean;
   model: string;
@@ -70,7 +69,6 @@ export const usePostProcessProviderState = (): PostProcessProviderState => {
 
   // Use settings directly as single source of truth
   const baseUrl = selectedProvider?.base_url ?? "";
-  const apiKey = settings?.post_process_api_keys?.[selectedProviderId] ?? "";
   const model = settings?.post_process_models?.[selectedProviderId] ?? "";
 
   const providerOptions = useMemo<DropdownOption[]>(() => {
@@ -106,11 +104,10 @@ export const usePostProcessProviderState = (): PostProcessProviderState => {
       // to avoid unnecessary backend errors.
       if (providerId !== APPLE_PROVIDER_ID && !providerId.startsWith("cli_")) {
         const provider = providers.find((p) => p.id === providerId);
-        const apiKey = settings?.post_process_api_keys?.[providerId] ?? "";
         const hasBaseUrl = (provider?.base_url ?? "").trim() !== "";
-        let hasApiKey = apiKey.trim() !== "";
+        let hasApiKey = false;
 
-        if (!hasApiKey && provider?.id !== "custom") {
+        if (provider?.id !== "custom") {
           const storedKeyResult = await commands.llmHasStoredApiKey(
             "post_processing",
             providerId,
@@ -242,7 +239,6 @@ export const usePostProcessProviderState = (): PostProcessProviderState => {
     baseUrl,
     handleBaseUrlChange,
     isBaseUrlUpdating,
-    apiKey,
     handleApiKeyChange,
     isApiKeyUpdating,
     model,

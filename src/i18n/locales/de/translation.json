@@ -784,7 +784,7 @@
       "description": "Highlights seit der vorherigen Veröffentlichung hinzugefügt:",
       "items": {
         "geminiSpeechModels": "Zwei neue Cloud-Modelle für Spracherkennung. Gemini 4 Neon ist genauer und kommt gut mit Lärm zurecht, Gemini Helium ist schneller und günstiger. Mit deiner Antigravity-Anmeldung brauchst du keinen API-Schlüssel.",
-        "severalApiKeys": "Speichere mehrere API-Schlüssel für einen Anbieter, zum Beispiel privat und beruflich. Jeder kann einspringen, wenn die Hauptverbindung ausfällt.",
+        "severalApiKeys": "Eine Liste mit API-Schlüsseln für die ganze App: Schlüssel einmal eingeben, benennen und für Diktat, Nachbearbeitung, AI Replace oder Vorlesen auswählen. Deine gespeicherten Schlüssel sind schon da.",
         "smallerUploads": "Aufnahmen für Cloud-Modelle wie Astra und Gemini sind jetzt kleiner und werden schneller hochgeladen. Wie stark sie komprimiert werden, kannst du wählen."
       }
     },
@@ -903,12 +903,9 @@
       "retriesDescription": "Vorübergehende Fehler werden mit zunehmender Verzögerung nachgeprobt. Authentifizierungs- und Quotenfehler werden durch zusätzliche Wiederholungen nicht erfolgreich gemacht.",
       "pauses": "Pausen",
       "pausesDescription": "Lokale Stille kann zwischen Brocken und Absätzen eingefügt werden, ohne die Sprachgeschwindigkeit des Anbieters zu ändern.",
-      "apiSummary": "{{provider}} benötigt einen API-Schlüssel. AivoRelay kann ein vorhandenes sicheres Zertifikat wiederverwenden oder einen separaten TTS-Schlüssel speichern.",
-      "apiSeparateOnlySummary": "{{provider}} benötigt einen eigenen API-Schlüssel. AivoRelay speichert das separate TTS Credential sicher in Windows Credential Manager.",
-      "keySource": "Schlüsselquelle",
-      "keySourceDescription": "Shared vermeidet doppelte Anmeldeinformationen; isoliert TTS Abrechnung und Schlüsseldrehung von anderen Funktionen.",
+      "apiSummary": "{{provider}} benötigt einen API-Schlüssel. Wähle einen bereits gespeicherten oder füge einen neuen hinzu.",
       "secureStorage": "Sichere Speicherung",
-      "secureStorageDescription": "Separate Schlüssel werden im Windows Credential Manager gespeichert und nie in die Einstellungen JSON geschrieben.",
+      "secureStorageDescription": "Schlüssel werden im Windows Credential Manager gespeichert und nie in die JSON-Einstellungsdatei geschrieben.",
       "aiCleanupSummary": "Vor der Sprachgenerierung kann {{provider}} Text für Aussprache und Fluss umschreiben. Dieser optionale Schritt ist von deterministischen lokalen Regeln getrennt.",
       "aiProviderDescription": "Verwendet den ausgewählten LLM-Service und dessen sicheres Anmelderecht. Anbieterverfügbarkeit, Preise und Datenhandling werden von diesem Service gesteuert.",
       "aiModelDescription": "Suchen Sie nach entdeckten Modellen oder geben Sie eine genaue Modell-ID. Leere oder pensionierte IDs scheitern auf Anfrage Zeit.",
@@ -974,16 +971,14 @@
       "missing": "Die ausgewählte Synthesevoreinstellung existiert nicht mehr."
     },
     "api": {
-      "title": "API Einstellungen für TTS",
-      "description": "Separate TTS Schlüssel werden sicher im Windows Credential Manager gespeichert.",
+      "title": "API-Schlüssel für die Sprachausgabe",
+      "description": "Jeder gespeicherte Schlüssel dieses Dienstes funktioniert hier, auch wenn er in einem anderen Bereich hinzugefügt wurde.",
       "sourceTitle": "API-Schlüsselquelle",
-      "sourceDescription": "Nutzen Sie den vorhandenen Provider-Schlüssel oder behalten Sie einen separaten Schlüssel für die Sprachsynthese.",
-      "separateOnlyDescription": "Dieser Anbieter verwendet ein dediziertes TTS-Zertifikat; ein gemeinsam genutzter STT- oder Nachbearbeitung-Schlüssel ist nicht verfügbar.",
+      "sourceDescription": "Nutze den OpenAI-Schlüssel der Nachbearbeitung oder speichere einen eigenen Schlüssel für diesen Server.",
       "sameAsOpenAi": "Wie OpenAI nach der Verarbeitung",
-      "sameAsStt": "Wie {{provider}} STT",
       "separateKey": "Separate TTS API-Schlüssel",
-      "providerKeyTitle": "Schlüssel {{provider}} TTS API",
-      "keyStorageDescription": "Der Schlüssel wird nie in die Einstellungen JSON geschrieben.",
+      "providerKeyTitle": "{{provider}}-API-Schlüssel",
+      "keyStorageDescription": "Wähle einen gespeicherten Schlüssel oder füge einen neuen hinzu. Schlüssel werden sicher gespeichert, nicht in der Einstellungsdatei.",
       "keyPlaceholder": "Einfügen API-Schlüssel",
       "replaceKeyHint": "Gib einen Ersatzschlüssel ein.",
       "noKeyHint": "Kein separater TTS Schlüssel gespeichert.",
@@ -1266,11 +1261,10 @@
       "noResults": "Noch keine Testläufe.",
       "collapsedWarningBadge": "Einrichtung unvollständig",
       "collapsedWarningKeyAndModel": "Für die KI-Bereinigung mit {{provider}} fehlen API-Schlüssel und Modell. Richte beides ein, um die Bereinigung zu starten.",
-      "collapsedWarningSharedKeyMissing": "Die KI-Bereinigung ist aktiv, benötigt aber einen gemeinsamen API-Schlüssel für {{provider}}.",
-      "collapsedWarningSeparateKeyMissing": "Die KI-Bereinigung ist aktiv, benötigt aber einen separaten API-Schlüssel für {{provider}}.",
       "collapsedWarningModelMissing": "Die KI-Bereinigung ist aktiv, benötigt aber ein Modell für {{provider}}.",
       "collapsedWarningExpandAction": "Zum Einrichten aufklappen",
-      "openPostProcessingAction": "LLM-Nachbearbeitung öffnen"
+      "collapsedWarningKeyMissing": "Die KI-Bereinigung ist aktiv, aber für {{provider}} ist kein API-Schlüssel gespeichert. Sie startet erst, wenn du einen hinzufügst.",
+      "keyTitle": "{{provider}}-API-Schlüssel"
     },
     "preprocessing": {
       "title": "TTS Vorverarbeitung: Bevor Text in Sprache konvertiert wird, möchten Sie möglicherweise Werbung, Seitennummern oder andere unerwünschte Inhalte entfernen.",
@@ -4021,16 +4015,7 @@
           },
           "codexApiFallback": {
             "title": "Wenn Codex aus irgendeinem Grund ausfällt, Audio zur Transkription an die API senden",
-            "description": "Erlaubt die API-Routen, die du zur Liste für den Fall hinzufügst, dass Codex fehlschlägt. Wenn Codex fehlschlägt oder pausiert, geht die Aufnahme an eine solche Route, und das kann Geld kosten. Ohne hinzugefügte Route werden gespeicherte API-Schlüssel dafür nie verwendet.",
-            "keysTitle": "API-Schlüssel",
-            "missing": "Kein API-Schlüssel gespeichert. Eingerichtete Codex-Ersatzprofile können weiterhin verwendet werden.",
-            "failed": "Gespeicherte API-Schlüssel konnten nicht geprüft werden.",
-            "add": "Schlüssel hinzufügen",
-            "chooseProvider": "Für welchen Dienst ist der Schlüssel?",
-            "extraHint": "Jeder Schlüssel ist eine eigene Ausweichroute mit eigener Pause: Fügen Sie ihn oben zur Routenliste hinzu. Schlüssel eines Kontos teilen sich meist dieselben Limits.",
-            "removeExtraMessage": "„{{name}}“ entfernen? Ausweichrouten mit diesem Schlüssel werden ebenfalls entfernt.",
-            "shared": "Dieser Schlüssel dient auch zur direkten Transkription mit diesem Anbieter.",
-            "readonly": "Verwalte Schlüssel im Standardprofil."
+            "description": "Erlaubt die API-Routen, die du zur Liste für den Fall hinzufügst, dass Codex fehlschlägt. Wenn Codex fehlschlägt oder pausiert, geht die Aufnahme an eine solche Route, und das kann Geld kosten. Ohne hinzugefügte Route werden gespeicherte API-Schlüssel dafür nie verwendet."
           },
           "prompt": {
             "title": "LLM-STT-Systemprompt",
@@ -4113,8 +4098,7 @@
           },
           "apiFallback": {
             "title": "Wenn Antigravity aus irgendeinem Grund ausfällt, Audio zur Transkription an die API senden",
-            "description": "Erlaubt gespeicherte Schlüssel für die API-Routen in der Liste für den Fall, dass Antigravity fehlschlägt (standardmäßig Google Gemini, Vertex AI, Vercel AI Gateway, dann OpenRouter). Wenn Antigravity fehlschlägt oder pausiert, geht die Aufnahme an eine solche Route, und das kann Geld kosten.",
-            "missing": "Kein API-Schlüssel gespeichert. Ohne Schlüssel gibt es keine Ausweichroute."
+            "description": "Erlaubt gespeicherte Schlüssel für die API-Routen in der Liste für den Fall, dass Antigravity fehlschlägt (standardmäßig Google Gemini, Vertex AI, Vercel AI Gateway, dann OpenRouter). Wenn Antigravity fehlschlägt oder pausiert, geht die Aufnahme an eine solche Route, und das kann Geld kosten."
           },
           "fallbackRules": {
             "title": "Was in welcher Reihenfolge versucht wird, wenn Antigravity fehlschlägt",
@@ -5952,6 +5936,36 @@
       "learned": "Der Anbieter lehnte die Deaktivierung der Argumentation ab. Diese Wahl wurde in Erinnerung gerufen.",
       "providerDefault": "Der Anbieter kontrolliert die Argumentation automatisch.",
       "reset": "Zurücksetzen"
+    },
+    "apiKeys": {
+      "title": "API-Schlüssel",
+      "description": "Einmal speichern, überall nutzen: für Diktat, Textverarbeitung und Vorlesen.",
+      "add": "Schlüssel hinzufügen",
+      "chooseProvider": "Für welchen Dienst ist der Schlüssel?",
+      "choose": "{{provider}}-Schlüssel wählen",
+      "keyOf": "{{provider}}-API-Schlüssel",
+      "addHint": "Einmal gespeichert, steht der Schlüssel überall bereit, wo die App mit {{provider}} arbeitet.",
+      "usableFor": "Verwendbar für: {{uses}}",
+      "usedFor": "Verwendet für: {{uses}}",
+      "unused": "Noch nicht verwendet",
+      "alsoUsed": "Auch verwendet für: {{uses}}",
+      "replaceHint": "Der neue Schlüssel ersetzt diesen überall, wo er verwendet wird.",
+      "replaceUsedHint": "Der neue Schlüssel wird verwendet für: {{uses}}",
+      "deleteUsed": "{{provider}}-Schlüssel „{{name}}“ löschen? Er wird verwendet für: {{uses}}. Diese Funktionen wechseln zu einem anderen gespeicherten {{provider}}-Schlüssel oder funktionieren nicht mehr, wenn keiner vorhanden ist.",
+      "deleteUnused": "{{provider}}-Schlüssel „{{name}}“ löschen? Falls ein Ersatzweg ihn nutzt, wird dieser ebenfalls entfernt.",
+      "empty": "Noch keine Schlüssel gespeichert. Füge hier oder in den Einstellungen der jeweiligen Funktion einen hinzu.",
+      "failed": "Die gespeicherten API-Schlüssel konnten nicht gelesen werden.",
+      "retry": "Erneut versuchen",
+      "openList": "Alle gespeicherten Schlüssel",
+      "fallbackHint": "Die Ersatzwege oben nutzen deine gespeicherten API-Schlüssel. Für einen weiteren Ersatzweg mit einem anderen Schlüssel füge diesen zuerst zur Liste hinzu.",
+      "uses": {
+        "stt": "Spracherkennung",
+        "post_processing": "Nachbearbeitung",
+        "ai_replace": "AI Replace",
+        "voice_command": "Sprachbefehle",
+        "tts": "Sprachausgabe",
+        "tts_cleanup": "Textbereinigung vor dem Vorlesen"
+      }
     }
   },
   "footer": {

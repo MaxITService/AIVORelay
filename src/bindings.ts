@@ -3420,40 +3420,6 @@ async fallbackKeysList(targets: string[]) : Promise<Result<FallbackKey[], string
 }
 },
 /**
- * Saves an additional key of a fallback provider. With `slot` and `expected`
- * (the key number the user saw) it replaces that key.
- */
-async fallbackKeySaveExtra(target: string, slot: number | null, expected: number | null, apiKey: string, name: string | null) : Promise<Result<FallbackKey, string>> {
-    try {
-    return { status: "ok", data: await TAURI_INVOKE("fallback_key_save_extra", { target, slot, expected, apiKey, name }) };
-} catch (e) {
-    if(e instanceof Error) throw e;
-    else return { status: "error", error: e  as any };
-}
-},
-/**
- * Renames the main (`slot` is null) or an additional key of a fallback provider.
- */
-async fallbackKeyRename(target: string, slot: number | null, expected: number, name: string) : Promise<Result<null, string>> {
-    try {
-    return { status: "ok", data: await TAURI_INVOKE("fallback_key_rename", { target, slot, expected, name }) };
-} catch (e) {
-    if(e instanceof Error) throw e;
-    else return { status: "error", error: e  as any };
-}
-},
-/**
- * Removes an additional key together with the fallback steps that use it.
- */
-async fallbackKeyRemoveExtra(target: string, slot: number, expected: number) : Promise<Result<null, string>> {
-    try {
-    return { status: "ok", data: await TAURI_INVOKE("fallback_key_remove_extra", { target, slot, expected }) };
-} catch (e) {
-    if(e instanceof Error) throw e;
-    else return { status: "error", error: e  as any };
-}
-},
-/**
  * When the current provider or Custom server has no key but a saved key could
  * be used for it (another Custom server's key, or an old shared key), returns
  * all available choices. Never returns the key itself.
@@ -3487,6 +3453,70 @@ async remoteSttReuseSavedApiKey(sourceId: string, keyNumber: number, providerPre
 async remoteSttClearApiKey(providerPreset: string, baseUrl: string, expected: number) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("remote_stt_clear_api_key", { providerPreset, baseUrl, expected }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Saved keys of every built-in provider and what each key is used for. Never
+ * returns the keys themselves.
+ */
+async sharedApiKeysList() : Promise<Result<SharedKeyProvider[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("shared_api_keys_list") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Saves a key once for all kinds of work and, with `key_use`, chooses it there.
+ */
+async sharedApiKeyAdd(provider: string, apiKey: string, name: string | null, keyUse: KeyUse | null) : Promise<Result<number, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("shared_api_key_add", { provider, apiKey, name, keyUse }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Chooses a saved key for one kind of work.
+ */
+async sharedApiKeySelect(provider: string, number: number, keyUse: KeyUse) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("shared_api_key_select", { provider, number, keyUse }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async sharedApiKeyRename(provider: string, number: number, name: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("shared_api_key_rename", { provider, number, name }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Puts a new key in place of a saved one, everywhere it is used.
+ */
+async sharedApiKeyReplace(provider: string, number: number, apiKey: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("shared_api_key_replace", { provider, number, apiKey }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Deletes a saved key everywhere, together with the fallback steps that use it.
+ */
+async sharedApiKeyDelete(provider: string, number: number) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("shared_api_key_delete", { provider, number }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -3663,9 +3693,9 @@ async updateTtsSettings(settings: TtsSettings, scope: TtsOperationScope | null, 
     else return { status: "error", error: e  as any };
 }
 },
-async ttsHasApiKey(provider: string) : Promise<Result<boolean, string>> {
+async ttsHasApiKey(provider: string, shared: boolean | null) : Promise<Result<boolean, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("tts_has_api_key", { provider }) };
+    return { status: "ok", data: await TAURI_INVOKE("tts_has_api_key", { provider, shared }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -6257,6 +6287,10 @@ ai_response: string | null; language: string | null; language_source: string | n
  */
 post_process_status: PostProcessHistoryStatus | null; post_process_route?: RequestRoute | null; astra_route?: RequestRoute | null }
 export type KeyLabel = { number: number; name: string }
+/**
+ * Kinds of work that can use a saved provider key, in lookup order.
+ */
+export type KeyUse = "stt" | "post_processing" | "ai_replace" | "voice_command" | "tts" | "tts_cleanup"
 export type LLMPrompt = { id: string; name: string; prompt: string }
 export type LanguageDetectionConfig = { spoken_languages: string[]; mode: LanguageDetectionMode; window_secs: number }
 export type LanguageDetectionMode = "when_needed" | "always"
@@ -6635,6 +6669,19 @@ export type SendSelectedTextOversizeBehavior = "reject" | "truncate"
 export type SendSelectedTextPreset = { id: string; name: string; enabled?: boolean; format?: SendSelectedTextFormat; write_mode?: SendSelectedTextWriteMode; capture_mode?: SendSelectedTextCaptureMode; destination_directory?: string; filename_template?: string; content_template?: string; max_chars?: number; oversize_behavior?: SendSelectedTextOversizeBehavior; json_keep_last?: number; command_enabled?: boolean; command?: string; allow_text_variable?: boolean; command_silent?: boolean; command_no_profile?: boolean; command_use_pwsh?: boolean; command_execution_policy?: ExecutionPolicy; command_working_directory?: string }
 export type SendSelectedTextSettings = { presets?: SendSelectedTextPreset[]; history_limit?: number; error_overlay_auto_hide_ms?: number }
 export type SendSelectedTextWriteMode = "create_new" | "append_last" | "append_file" | "overwrite_file"
+/**
+ * A saved key of a provider, without its value.
+ */
+export type SharedApiKey = { number: number; name: string;
+/**
+ * The uses that currently take this key.
+ */
+uses: KeyUse[] }
+export type SharedKeyProvider = { id: string; title: string;
+/**
+ * Everything this provider's key can be used for.
+ */
+uses: KeyUse[]; keys: SharedApiKey[] }
 export type ShortcutBinding = { id: string; name: string; description: string; default_binding: string; current_binding: string }
 /**
  * Shortcut engine selection for Windows.
@@ -6912,7 +6959,15 @@ export type TtsHistoryManagedAudioDeleteStatus = "deleted" | "missing" | "failed
 export type TtsHistoryScope = "interactive" | "file"
 export type TtsHistorySourceKind = "text" | "markdown"
 export type TtsKeySource = "shared" | "separate"
-export type TtsLlmPreprocessingSettings = { interactive_enabled?: boolean; file_enabled?: boolean; provider_id?: string; model?: string; key_source?: TtsKeySource; custom_base_url?: string; custom_allow_insecure_http?: boolean; reasoning_enabled?: boolean; reasoning_budget?: number; chunk_target_chars?: number; retry_count?: number; retry_base_delay_ms?: number; request_timeout_seconds?: number; interactive_prompts?: LLMPrompt[]; interactive_selected_prompt_id?: string; file_prompts?: LLMPrompt[]; file_selected_prompt_id?: string; section_collapsed?: boolean; benchmark_collapsed?: boolean; interactive_benchmark_text?: string; file_benchmark_text?: string; interactive_benchmark_log?: LlmPostProcessBenchmarkResult[]; file_benchmark_log?: LlmPostProcessBenchmarkResult[] }
+export type TtsLlmPreprocessingSettings = { interactive_enabled?: boolean; file_enabled?: boolean; provider_id?: string; model?: string; key_source?: TtsKeySource;
+/**
+ * Providers with a key chosen for the cleanup itself while `key_source` is shared.
+ */
+own_key_providers?: string[];
+/**
+ * Key source of the custom server. `None` follows `key_source`.
+ */
+custom_key_source?: TtsKeySource | null; custom_base_url?: string; custom_allow_insecure_http?: boolean; reasoning_enabled?: boolean; reasoning_budget?: number; chunk_target_chars?: number; retry_count?: number; retry_base_delay_ms?: number; request_timeout_seconds?: number; interactive_prompts?: LLMPrompt[]; interactive_selected_prompt_id?: string; file_prompts?: LLMPrompt[]; file_selected_prompt_id?: string; section_collapsed?: boolean; benchmark_collapsed?: boolean; interactive_benchmark_text?: string; file_benchmark_text?: string; interactive_benchmark_log?: LlmPostProcessBenchmarkResult[]; file_benchmark_log?: LlmPostProcessBenchmarkResult[] }
 export type TtsLlmScope = "interactive" | "file"
 export type TtsModelSynthesisSettings = { model_key: string; config: TtsSynthesisConfig }
 export type TtsOperationScope = "interactive" | "file"

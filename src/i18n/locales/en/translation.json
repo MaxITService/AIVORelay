@@ -784,7 +784,7 @@
       "description": "Highlights added since the previous release:",
       "items": {
         "geminiSpeechModels": "Two new cloud speech models. Gemini 4 Neon is more accurate and handles noise well; Gemini Helium is faster and cheaper. You can use them with your Antigravity sign-in, without an API key.",
-        "severalApiKeys": "Save several API keys for one provider, for example personal and work, and use each one as a backup if the main connection fails.",
+        "severalApiKeys": "One list of API keys for the whole app: enter a key once, name it, and pick it for dictation, post-processing, AI Replace or reading aloud. Your saved keys are already there.",
         "smallerUploads": "Recordings for cloud models such as Astra and Gemini are now smaller, so they upload faster. You can choose how strongly to compress them."
       }
     },
@@ -903,12 +903,9 @@
       "retriesDescription": "Transient failures are retried with increasing delay. Authentication and quota errors are not made successful by extra retries.",
       "pauses": "Pauses",
       "pausesDescription": "Local silence can be inserted between chunks and paragraphs without changing provider speech speed.",
-      "apiSummary": "{{provider}} requires an API key. AivoRelay can reuse an existing secure credential or store a separate TTS key.",
-      "apiSeparateOnlySummary": "{{provider}} requires its own API key. AivoRelay stores the separate TTS credential securely in Windows Credential Manager.",
-      "keySource": "Key source",
-      "keySourceDescription": "Shared avoids duplicate credentials; separate isolates TTS billing and key rotation from other features.",
+      "apiSummary": "{{provider}} requires an API key. Pick one you have already saved or add a new one.",
       "secureStorage": "Secure storage",
-      "secureStorageDescription": "Separate keys are stored in Windows Credential Manager and are never written to the settings JSON.",
+      "secureStorageDescription": "Keys are stored in Windows Credential Manager and are never written to the settings JSON.",
       "aiCleanupSummary": "Before speech generation, {{provider}} can rewrite text for pronunciation and flow. This optional step is separate from deterministic local rules.",
       "aiProviderDescription": "Uses the selected LLM service and its secure credential. Provider availability, prices, and data handling are controlled by that service.",
       "aiModelDescription": "Search discovered models or enter an exact model ID. Empty or retired IDs will fail at request time.",
@@ -974,16 +971,14 @@
       "missing": "The selected synthesis preset no longer exists."
     },
     "api": {
-      "title": "API settings for TTS",
-      "description": "Separate TTS keys are stored securely in Windows Credential Manager.",
+      "title": "API key for text-to-speech",
+      "description": "Any saved key of this service works here, including keys added in other sections.",
       "sourceTitle": "API key source",
-      "sourceDescription": "Reuse the existing provider key or keep a separate key for speech synthesis.",
-      "separateOnlyDescription": "This provider uses a dedicated TTS credential; a shared STT or post-processing key is not available.",
+      "sourceDescription": "Use the OpenAI key from post-processing or save a separate key for this server.",
       "sameAsOpenAi": "Same as OpenAI post-processing",
-      "sameAsStt": "Same as {{provider}} STT",
       "separateKey": "Separate TTS API key",
-      "providerKeyTitle": "{{provider}} TTS API key",
-      "keyStorageDescription": "The key is never written to the settings JSON.",
+      "providerKeyTitle": "{{provider}} API key",
+      "keyStorageDescription": "Pick a saved key or add a new one. Keys are stored securely, not in the settings file.",
       "keyPlaceholder": "Paste API key",
       "replaceKeyHint": "Enter a replacement key.",
       "noKeyHint": "No separate TTS key stored.",
@@ -1266,11 +1261,10 @@
       "noResults": "No test runs yet.",
       "collapsedWarningBadge": "Setup incomplete",
       "collapsedWarningKeyAndModel": "AI cleanup is enabled, but {{provider}} is missing an API key and no model is selected. Cleanup will not run until both are configured.",
-      "collapsedWarningSharedKeyMissing": "AI cleanup is enabled, but no shared API key is saved for {{provider}}. Cleanup will not run until a key is configured.",
-      "collapsedWarningSeparateKeyMissing": "AI cleanup is enabled, but no separate API key is saved for {{provider}}. Cleanup will not run until a key is saved.",
       "collapsedWarningModelMissing": "AI cleanup is enabled, but no model is selected for {{provider}}. Cleanup will not run until a model is set.",
       "collapsedWarningExpandAction": "Expand to configure",
-      "openPostProcessingAction": "Open LLM Post Processing"
+      "collapsedWarningKeyMissing": "AI cleanup is enabled, but no API key is saved for {{provider}}. Cleanup will not run until you add one.",
+      "keyTitle": "{{provider}} API key"
     },
     "preprocessing": {
       "title": "TTS preprocessing: Before text is converted to speech, you may want to remove advertisements, page numbers, or other unwanted content.",
@@ -4021,16 +4015,7 @@
           },
           "codexApiFallback": {
             "title": "If Codex fails for some reason, send audio to API for transcription",
-            "description": "Lets AivoRelay use the API routes you add to the list of what to try if Codex fails. If Codex fails or is on pause, the recording goes to such a route, and that can cost money. Without an added route, your saved API keys are never used for this.",
-            "keysTitle": "API keys",
-            "missing": "No API key saved. Configured Codex fallback profiles can still be tried.",
-            "failed": "Couldn’t check the saved API keys.",
-            "add": "Add key",
-            "chooseProvider": "Which service is the key for?",
-            "extraHint": "Each key is its own fallback route with its own pause: add it to the route list above. Keys of one account usually share the same limits.",
-            "removeExtraMessage": "Remove “{{name}}”? Fallback routes that use this key will be removed too.",
-            "shared": "This key is also used for direct speech-to-text requests to this provider.",
-            "readonly": "Manage keys in the Default profile."
+            "description": "Lets AivoRelay use the API routes you add to the list of what to try if Codex fails. If Codex fails or is on pause, the recording goes to such a route, and that can cost money. Without an added route, your saved API keys are never used for this."
           },
           "prompt": {
             "title": "LLM STT system prompt",
@@ -4113,8 +4098,7 @@
           },
           "apiFallback": {
             "title": "If Antigravity fails for some reason, send audio to API for transcription",
-            "description": "Lets AivoRelay use your saved keys for the API routes in the list of what to try if Antigravity fails (by default Google Gemini, Vertex AI, Vercel AI Gateway, then OpenRouter). If Antigravity fails or is on pause, the recording goes to such a route, and that can cost money.",
-            "missing": "No API key saved. Without a key there is no backup route."
+            "description": "Lets AivoRelay use your saved keys for the API routes in the list of what to try if Antigravity fails (by default Google Gemini, Vertex AI, Vercel AI Gateway, then OpenRouter). If Antigravity fails or is on pause, the recording goes to such a route, and that can cost money."
           },
           "fallbackRules": {
             "title": "What to try, and in what order, if Antigravity fails",
@@ -5952,6 +5936,36 @@
       "learned": "The provider rejected disabling reasoning. This choice was remembered.",
       "providerDefault": "The provider controls reasoning automatically.",
       "reset": "Reset"
+    },
+    "apiKeys": {
+      "title": "API keys",
+      "description": "Save a key once and use it everywhere: for dictation, text processing and reading aloud.",
+      "add": "Add key",
+      "chooseProvider": "Which service is the key for?",
+      "choose": "{{provider}} key",
+      "keyOf": "{{provider}} API key",
+      "addHint": "Saved once: every part of the app that works with {{provider}} can use this key.",
+      "usableFor": "Can be used for: {{uses}}",
+      "usedFor": "Used for: {{uses}}",
+      "unused": "Not used yet",
+      "alsoUsed": "Also used for: {{uses}}",
+      "replaceHint": "The new key replaces this one everywhere it is used.",
+      "replaceUsedHint": "The new key will be used for: {{uses}}",
+      "deleteUsed": "Delete the {{provider}} key “{{name}}”? It is used for: {{uses}}. These will switch to another saved {{provider}} key, or stop working if there is none.",
+      "deleteUnused": "Delete the {{provider}} key “{{name}}”? If a backup step uses it, the step is removed too.",
+      "empty": "No keys saved yet. Add one here or in the settings of any feature that needs it.",
+      "failed": "Couldn’t read the saved API keys.",
+      "retry": "Try again",
+      "openList": "All saved keys",
+      "fallbackHint": "The backup steps above use your saved API keys. To have one more step with another key, add that key to the list.",
+      "uses": {
+        "stt": "speech-to-text",
+        "post_processing": "post-processing",
+        "ai_replace": "AI Replace",
+        "voice_command": "voice commands",
+        "tts": "text-to-speech",
+        "tts_cleanup": "text cleanup before reading aloud"
+      }
     }
   },
   "footer": {

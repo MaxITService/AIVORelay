@@ -1,3 +1,4 @@
+pub mod api_keys;
 pub mod asset_preview;
 pub mod audio;
 pub mod benchmark;
@@ -181,14 +182,11 @@ pub async fn get_app_settings(app: AppHandle) -> Result<AppSettings, String> {
     let mut settings = get_settings(&app);
     catalog::inject_allowed(&mut settings);
 
-    // Windows stores these keys in Credential Manager. Legacy plaintext values
-    // must never be returned to the webview, including when migration failed.
-    #[cfg(target_os = "windows")]
-    {
-        settings.post_process_api_keys.clear();
-        settings.ai_replace_api_keys.clear();
-        settings.voice_command_api_keys.clear();
-    }
+    // These keys live in the key storage. Legacy plaintext values must never be
+    // returned to the webview, including when migration failed.
+    settings.post_process_api_keys.clear();
+    settings.ai_replace_api_keys.clear();
+    settings.voice_command_api_keys.clear();
 
     // The pending connector secret is internal two-phase-rotation state and is
     // never consumed by the frontend.

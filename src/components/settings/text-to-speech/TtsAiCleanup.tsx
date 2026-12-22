@@ -11,6 +11,9 @@ import { useTranslation } from "react-i18next";
 import { commands } from "@/bindings";
 import { navigateToSettingsAnchor } from "@/lib/anchorNavigation";
 import { useNavigationStore } from "@/stores/navigationStore";
+import { ApiKeyPicker, useSharedApiKeys } from "../SharedApiKeys";
+import { findKeyInUse, findSharedKeyProvider } from "@/stores/sharedApiKeysStore";
+import { useSettings } from "@/hooks/useSettings";
 import { ApiKeyEditor, StoredApiKeyDisplay } from "../ApiKeyControls";
 import { ModelSelect } from "../PostProcessingSettingsApi/ModelSelect";
 import { TtsHelpDisclosure } from "./TtsHelpDisclosure";
@@ -54,6 +57,7 @@ export type TtsLlmPreprocessingSettings = {
   provider_id: string;
   model: string;
   key_source: "shared" | "separate";
+  custom_key_source?: "shared" | "separate" | null;
   custom_base_url: string;
   custom_allow_insecure_http: boolean;
   reasoning_enabled: boolean;
@@ -187,8 +191,8 @@ export const TtsAiCleanup: React.FC<TtsAiCleanupProps> = ({
   const [benchmarkBusy, setBenchmarkBusy] = useState(false);
   const [hasSeparateKey, setHasSeparateKey] = useState(false);
   const [hasSharedKey, setHasSharedKey] = useState(false);
-  const [keyStatusLoaded, setKeyStatusLoaded] = useState(false);
-  const [keyBusy, setKeyBusy] = useState(false);
+  const [ownKeyStatusLoaded, setKeyStatusLoaded] = useState(false);
+  const [ownKeyBusy, setKeyBusy] = useState(false);
   const [keyDraft, setKeyDraft] = useState("");
   const [editingKey, setEditingKey] = useState(false);
   const [confirmDeletePrompt, setConfirmDeletePrompt] = useState(false);
@@ -218,9 +222,18 @@ export const TtsAiCleanup: React.FC<TtsAiCleanupProps> = ({
         .map((model) => ({ value: model, label: model })),
     [models, value.model],
   );
+  // The custom endpoint is the user's own host, so its key stays apart from the shared list.
+  const isCustom = value.provider_id === "custom";
+  const { providers: savedKeyProviders, failed: savedKeysFailed } = useSharedApiKeys();
+  const { refreshSettings } = useSettings();
+  const keyStatusLoaded = isCustom ? ownKeyStatusLoaded : savedKeyProviders !== null;
+  const keyBusy = isCustom ? ownKeyBusy : !savedKeyProviders && !savedKeysFailed;
   const effectiveKeyAvailable =
-    value.provider_id === "custom" ||
-    (value.key_source === "shared" ? hasSharedKey : hasSeparateKey);
+    isCustom ||
+    Boolean(findKeyInUse(findSharedKeyProvider(savedKeyProviders, value.provider_id), "tts_cleanup"));
+  // The optional key of the custom endpoint.
+  const customKeySource = value.custom_key_source ?? value.key_source;
+  const customKeyAvailable = customKeySource === "shared" ? hasSharedKey : hasSeparateKey;
   const providerLabel =
     providerOptions.find((provider) => provider.value === value.provider_id)
       ?.label ?? value.provider_id;
@@ -253,17 +266,9 @@ export const TtsAiCleanup: React.FC<TtsAiCleanupProps> = ({
               "AI cleanup is enabled, but {{provider}} is missing an API key and no model is selected. Cleanup will not run until both are configured.",
           })
         : missingRequiredKey
-          ? value.key_source === "shared"
-            ? t("textToSpeech.aiCleanup.collapsedWarningSharedKeyMissing", {
-                provider: providerLabel,
-                defaultValue:
-                  "AI cleanup is enabled, but no shared API key is saved for {{provider}}. Cleanup will not run until a key is configured.",
-              })
-            : t("textToSpeech.aiCleanup.collapsedWarningSeparateKeyMissing", {
-                provider: providerLabel,
-                defaultValue:
-                  "AI cleanup is enabled, but no separate API key is saved for {{provider}}. Cleanup will not run until a key is saved.",
-              })
+          ? t("textToSpeech.aiCleanup.collapsedWarningKeyMissing", {
+              provider: providerLabel,
+            })
           : t("textToSpeech.aiCleanup.collapsedWarningModelMissing", {
               provider: providerLabel,
               defaultValue:
@@ -278,7 +283,7 @@ export const TtsAiCleanup: React.FC<TtsAiCleanupProps> = ({
   );
 
   const refreshKeyStatus = useCallback(async () => {
-    if (!value.provider_id) return;
+    if (value.provider_id !== "custom") return;
     const generation = ++keyStatusGenerationRef.current;
     const providerId = value.provider_id;
     setKeyBusy(true);
@@ -593,113 +598,136 @@ export const TtsAiCleanup: React.FC<TtsAiCleanupProps> = ({
         />
       </SettingContainer>
 
-      <SettingContainer
-        grouped
-        title={t("textToSpeech.aiCleanup.keySource", "API key source")}
-        description={t(
-          "textToSpeech.aiCleanup.keySourceDescription",
-          "Reuse the secure key for this provider from LLM Post Processing, or store a separate TTS cleanup key.",
-        )}
-      >
-        <Select
-          className="min-w-64"
-          options={[
-            {
-              value: "shared",
-              label: t(
-                "textToSpeech.aiCleanup.sharedKey",
-                "Same as LLM Post Processing",
-              ),
-            },
-            {
-              value: "separate",
-              label: t(
-                "textToSpeech.aiCleanup.separateKey",
-                "Separate TTS cleanup key",
-              ),
-            },
-          ]}
-          value={value.key_source}
-          isClearable={false}
-          onChange={(keySource) => {
-            if (keySource) {
-              void patch(
-                { key_source: keySource as "shared" | "separate" },
-                "llm_preprocessing.key_source",
-              );
-            }
-          }}
-        />
-      </SettingContainer>
-
-      {value.key_source === "shared" ? (
-        <SettingContainer
-          grouped
-          title={t("textToSpeech.aiCleanup.sharedKeyStatus", "Shared key")}
-          description={
-            <button
-              type="button"
-              onClick={openPostProcessingApiSettings}
-              className="rounded text-left text-(--accent-soft,#d7b9ff) underline decoration-(--accent-soft,#d7b9ff)/60 underline-offset-2 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--accent,#ff4d8d)/60"
-            >
-              {t("textToSpeech.aiCleanup.sharedKeyStatusDescription", {
-                defaultValue:
-                  "Manage this credential on the LLM Post Processing page.",
-              })}
-            </button>
-          }
-        >
-          <span
-            className={`text-sm ${
-              effectiveKeyAvailable ? "text-emerald-300" : "text-amber-300"
-            }`}
+      {isCustom ? (
+        <>
+          <SettingContainer
+            grouped
+            title={t("textToSpeech.aiCleanup.keySource", "API key source")}
+            description={t(
+              "textToSpeech.aiCleanup.keySourceDescription",
+              "Reuse the secure key for this provider from LLM Post Processing, or store a separate TTS cleanup key.",
+            )}
           >
-            {keyBusy
-              ? t("common.loading", "Loading…")
-              : effectiveKeyAvailable
-                ? t("textToSpeech.aiCleanup.keyAvailable", "Key available")
-                : t(
-                    "textToSpeech.aiCleanup.keyMissing",
-                    "No shared key for this provider",
+            <Select
+              className="min-w-64"
+              options={[
+                {
+                  value: "shared",
+                  label: t(
+                    "textToSpeech.aiCleanup.sharedKey",
+                    "Same as LLM Post Processing",
+                  ),
+                },
+                {
+                  value: "separate",
+                  label: t(
+                    "textToSpeech.aiCleanup.separateKey",
+                    "Separate TTS cleanup key",
+                  ),
+                },
+              ]}
+              value={customKeySource}
+              isClearable={false}
+              onChange={(keySource) => {
+                if (keySource) {
+                  void patch(
+                    { custom_key_source: keySource as "shared" | "separate" },
+                    "llm_preprocessing.custom_key_source",
+                  );
+                }
+              }}
+            />
+          </SettingContainer>
+
+          {customKeySource === "shared" ? (
+            <SettingContainer
+              grouped
+              title={t("textToSpeech.aiCleanup.sharedKeyStatus", "Shared key")}
+              description={
+                <button
+                  type="button"
+                  onClick={openPostProcessingApiSettings}
+                  className="rounded text-left text-(--accent-soft,#d7b9ff) underline decoration-(--accent-soft,#d7b9ff)/60 underline-offset-2 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--accent,#ff4d8d)/60"
+                >
+                  {t("textToSpeech.aiCleanup.sharedKeyStatusDescription", {
+                    defaultValue:
+                      "Manage this credential on the LLM Post Processing page.",
+                  })}
+                </button>
+              }
+            >
+              <span
+                className={`text-sm ${
+                  customKeyAvailable ? "text-emerald-300" : "text-amber-300"
+                }`}
+              >
+                {keyBusy
+                  ? t("common.loading", "Loading…")
+                  : customKeyAvailable
+                    ? t("textToSpeech.aiCleanup.keyAvailable", "Key available")
+                    : t(
+                        "textToSpeech.aiCleanup.keyMissing",
+                        "No shared key for this provider",
+                      )}
+              </span>
+            </SettingContainer>
+          ) : (
+            <SettingContainer
+              grouped
+              layout="stacked"
+              title={t(
+                "textToSpeech.aiCleanup.separateKeyTitle",
+                "Separate TTS cleanup API key",
+              )}
+              description={t(
+                "textToSpeech.aiCleanup.separateKeyDescription",
+                "Stored securely in Windows Credential Manager and never written to settings JSON.",
+              )}
+            >
+              {hasSeparateKey && !editingKey ? (
+                <StoredApiKeyDisplay
+                  loading={keyBusy}
+                  onReplace={() => setEditingKey(true)}
+                  onDelete={() => void clearKey()}
+                />
+              ) : (
+                <ApiKeyEditor
+                  value={keyDraft}
+                  loading={keyBusy}
+                  onChange={setKeyDraft}
+                  onSave={() => void saveKey()}
+                  onCancel={() => {
+                    setEditingKey(false);
+                    setKeyDraft("");
+                  }}
+                  showCancel={hasSeparateKey}
+                  placeholder={t(
+                    "textToSpeech.aiCleanup.apiKeyPlaceholder",
+                    "Paste API key",
                   )}
-          </span>
-        </SettingContainer>
+                />
+              )}
+            </SettingContainer>
+          )}
+        </>
       ) : (
         <SettingContainer
           grouped
           layout="stacked"
-          title={t(
-            "textToSpeech.aiCleanup.separateKeyTitle",
-            "Separate TTS cleanup API key",
-          )}
-          description={t(
-            "textToSpeech.aiCleanup.separateKeyDescription",
-            "Stored securely in Windows Credential Manager and never written to settings JSON.",
-          )}
+          title={t("textToSpeech.aiCleanup.keyTitle", { provider: providerLabel })}
+          description={t("textToSpeech.api.keyStorageDescription")}
         >
-          {hasSeparateKey && !editingKey ? (
-            <StoredApiKeyDisplay
-              loading={keyBusy}
-              onReplace={() => setEditingKey(true)}
-              onDelete={() => void clearKey()}
-            />
-          ) : (
-            <ApiKeyEditor
-              value={keyDraft}
-              loading={keyBusy}
-              onChange={setKeyDraft}
-              onSave={() => void saveKey()}
-              onCancel={() => {
-                setEditingKey(false);
-                setKeyDraft("");
-              }}
-              showCancel={hasSeparateKey}
-              placeholder={t(
-                "textToSpeech.aiCleanup.apiKeyPlaceholder",
-                "Paste API key",
-              )}
-            />
-          )}
+          <ApiKeyPicker
+            providerId={value.provider_id}
+            keyUse="tts_cleanup"
+            placeholder={t("textToSpeech.aiCleanup.apiKeyPlaceholder", "Paste API key")}
+            className="w-full max-w-xl"
+            wrapChange={async (change) => {
+              await flushPendingSettingsWrites();
+              await change();
+              await refreshSettings();
+            }}
+          />
         </SettingContainer>
       )}
 
@@ -1199,17 +1227,6 @@ export const TtsAiCleanup: React.FC<TtsAiCleanupProps> = ({
             </div>
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">
-            {missingRequiredKey && value.key_source === "shared" && (
-              <button
-                type="button"
-                onClick={openPostProcessingApiSettings}
-                className="rounded-md border border-amber-300/40 bg-amber-300/15 px-2.5 py-1 text-xs font-semibold text-amber-100 transition-colors hover:bg-amber-300/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/60"
-              >
-                {t("textToSpeech.aiCleanup.openPostProcessingAction", {
-                  defaultValue: "Open LLM Post Processing",
-                })}
-              </button>
-            )}
             <button
               type="button"
               onClick={() =>

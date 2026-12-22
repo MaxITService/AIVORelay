@@ -1504,6 +1504,8 @@ fn apply_tts_llm_overrides(
             nonempty_cli_value("--tts-llm-model", model)?.to_string();
     }
     if let Some(source) = args.tts_llm_key_source {
+        settings.llm_preprocessing.own_key_providers.clear();
+        settings.llm_preprocessing.custom_key_source = None;
         settings.llm_preprocessing.key_source = match source {
             CliTtsKeySource::Shared => TtsKeySource::Shared,
             CliTtsKeySource::Separate => TtsKeySource::Separate,

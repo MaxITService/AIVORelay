@@ -28,7 +28,6 @@ type AiReplaceProviderState = {
   baseUrl: string;
   handleBaseUrlChange: (value: string) => Promise<void>;
   isBaseUrlUpdating: boolean;
-  apiKey: string;
   handleApiKeyChange: (value: string) => void;
   isApiKeyUpdating: boolean;
   model: string;
@@ -87,19 +86,7 @@ export const useAiReplaceProviderState = (): AiReplaceProviderState => {
   const isAppleProvider = selectedProvider?.id === APPLE_PROVIDER_ID;
   const isCustomProvider = selectedProvider?.id === "custom";
 
-  // Use post-processing key only when "Same as Post-Processing" is selected.
   const baseUrl = selectedProvider?.base_url ?? "";
-  const apiKey = useMemo(() => {
-    if (useSameAsPostProcess) {
-      return settings?.post_process_api_keys?.[effectiveProviderId] ?? "";
-    }
-    return settings?.ai_replace_api_keys?.[effectiveProviderId] ?? "";
-  }, [
-    useSameAsPostProcess,
-    settings?.ai_replace_api_keys,
-    settings?.post_process_api_keys,
-    effectiveProviderId,
-  ]);
 
   const handleBaseUrlChange = useCallback(
     async (value: string) => {
@@ -262,7 +249,6 @@ export const useAiReplaceProviderState = (): AiReplaceProviderState => {
     baseUrl,
     handleBaseUrlChange,
     isBaseUrlUpdating,
-    apiKey,
     handleApiKeyChange,
     isApiKeyUpdating,
     model,

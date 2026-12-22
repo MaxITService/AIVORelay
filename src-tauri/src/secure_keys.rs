@@ -7,7 +7,7 @@
 //! Handy's plain settings-file storage.
 
 use anyhow::{anyhow, Result};
-#[cfg(target_os = "windows")]
+use crate::managers::remote_stt_keys::shared::{self, KeyUse};
 use log::{debug, warn};
 
 const SERVICE_NAME: &str = "fi.maxits.aivorelay";
@@ -741,79 +741,68 @@ pub fn get_named_key(credential_name: &str) -> Result<String> {
 // Convenience functions for specific key types
 // ============================================================================
 
+/// The key for one kind of work. Built-in providers share one list of saved
+/// keys; custom servers only ever get the key saved for them.
+fn key_for(key_type: KeyType, key_use: KeyUse, provider_id: &str) -> String {
+    if shared::is_shared(provider_id) {
+        return shared::key_for(key_use, provider_id);
+    }
+    get_api_key(key_type, Some(provider_id)).unwrap_or_default()
+}
+
+fn save_key_for(key_type: KeyType, key_use: KeyUse, provider_id: &str, key: &str) -> Result<()> {
+    if shared::is_shared(provider_id) {
+        return shared::save_for_use(key_use, provider_id, key);
+    }
+    set_api_key(key_type, Some(provider_id), key)
+}
+
 /// Get a post-processing API key for a specific provider
 pub fn get_post_process_api_key(provider_id: &str) -> String {
     if crate::managers::subscription_cli::catalog::reserved(provider_id) {
         return String::new();
     }
-    // Outside Windows these keys live in the settings JSON, as before.
-    #[cfg(not(target_os = "windows"))]
-    if let Some(app) = APP_HANDLE.get() {
-        return crate::settings::get_settings(app)
-            .post_process_api_keys
-            .get(provider_id)
-            .cloned()
-            .unwrap_or_default();
-    }
-    get_api_key(KeyType::PostProcess, Some(provider_id)).unwrap_or_default()
+    key_for(KeyType::PostProcess, KeyUse::PostProcessing, provider_id)
 }
 
 /// Set a post-processing API key for a specific provider
 pub fn set_post_process_api_key(provider_id: &str, key: &str) -> Result<()> {
-    set_api_key(KeyType::PostProcess, Some(provider_id), key)
+    save_key_for(KeyType::PostProcess, KeyUse::PostProcessing, provider_id, key)
 }
 
 /// Get an AI Replace API key for a specific provider
 pub fn get_ai_replace_api_key(provider_id: &str) -> String {
-    #[cfg(not(target_os = "windows"))]
-    if let Some(app) = APP_HANDLE.get() {
-        return crate::settings::get_settings(app)
-            .ai_replace_api_keys
-            .get(provider_id)
-            .cloned()
-            .unwrap_or_default();
-    }
-    get_api_key(KeyType::AiReplace, Some(provider_id)).unwrap_or_default()
+    key_for(KeyType::AiReplace, KeyUse::AiReplace, provider_id)
 }
 
 /// Set an AI Replace API key for a specific provider
 pub fn set_ai_replace_api_key(provider_id: &str, key: &str) -> Result<()> {
-    set_api_key(KeyType::AiReplace, Some(provider_id), key)
+    save_key_for(KeyType::AiReplace, KeyUse::AiReplace, provider_id, key)
 }
 
 /// Get a Voice Command API key for a specific provider (returns Option for fallback logic)
 pub fn get_voice_command_api_key(provider_id: &str) -> Option<String> {
-    #[cfg(not(target_os = "windows"))]
-    if let Some(app) = APP_HANDLE.get() {
-        return crate::settings::get_settings(app)
-            .voice_command_api_keys
-            .get(provider_id)
-            .cloned()
-            .filter(|key| !key.is_empty());
-    }
-    get_api_key(KeyType::VoiceCommand, Some(provider_id))
-        .ok()
-        .filter(|k| !k.is_empty())
+    Some(key_for(KeyType::VoiceCommand, KeyUse::VoiceCommand, provider_id)).filter(|k| !k.is_empty())
 }
 
 /// Set a Voice Command API key for a specific provider
 pub fn set_voice_command_api_key(provider_id: &str, key: &str) -> Result<()> {
-    set_api_key(KeyType::VoiceCommand, Some(provider_id), key)
+    save_key_for(KeyType::VoiceCommand, KeyUse::VoiceCommand, provider_id, key)
 }
 
 /// Get Soniox STT API key
 pub fn get_soniox_api_key() -> String {
-    get_api_key(KeyType::SonioxStt, None).unwrap_or_default()
+    shared::key_for(KeyUse::Stt, "soniox")
 }
 
 /// Set Soniox STT API key
 pub fn set_soniox_api_key(key: &str) -> Result<()> {
-    set_api_key(KeyType::SonioxStt, None, key)
+    shared::save_for_use(KeyUse::Stt, "soniox", key)
 }
 
 /// Clear Soniox STT API key
 pub fn clear_soniox_api_key() -> Result<()> {
-    set_api_key(KeyType::SonioxStt, None, "")
+    shared::save_for_use(KeyUse::Stt, "soniox", "")
 }
 
 /// Returns whether Soniox STT API key is present
@@ -823,17 +812,17 @@ pub fn has_soniox_api_key() -> bool {
 
 /// Get Deepgram STT API key
 pub fn get_deepgram_api_key() -> String {
-    get_api_key(KeyType::DeepgramStt, None).unwrap_or_default()
+    shared::key_for(KeyUse::Stt, "deepgram")
 }
 
 /// Set Deepgram STT API key
 pub fn set_deepgram_api_key(key: &str) -> Result<()> {
-    set_api_key(KeyType::DeepgramStt, None, key)
+    shared::save_for_use(KeyUse::Stt, "deepgram", key)
 }
 
 /// Clear Deepgram STT API key
 pub fn clear_deepgram_api_key() -> Result<()> {
-    set_api_key(KeyType::DeepgramStt, None, "")
+    shared::save_for_use(KeyUse::Stt, "deepgram", "")
 }
 
 /// Returns whether Deepgram STT API key is present
@@ -843,17 +832,17 @@ pub fn has_deepgram_api_key() -> bool {
 
 /// Get a provider-specific Text-to-Speech API key.
 pub fn get_tts_api_key(provider_id: &str) -> String {
-    get_api_key(KeyType::Tts, Some(provider_id)).unwrap_or_default()
+    key_for(KeyType::Tts, KeyUse::Tts, provider_id)
 }
 
 /// Store a provider-specific Text-to-Speech API key.
 pub fn set_tts_api_key(provider_id: &str, key: &str) -> Result<()> {
-    set_api_key(KeyType::Tts, Some(provider_id), key)
+    save_key_for(KeyType::Tts, KeyUse::Tts, provider_id, key)
 }
 
 /// Clear a provider-specific Text-to-Speech API key.
 pub fn clear_tts_api_key(provider_id: &str) -> Result<()> {
-    set_api_key(KeyType::Tts, Some(provider_id), "")
+    save_key_for(KeyType::Tts, KeyUse::Tts, provider_id, "")
 }
 
 /// Returns whether a provider-specific Text-to-Speech API key is present.
@@ -863,17 +852,17 @@ pub fn has_tts_api_key(provider_id: &str) -> bool {
 
 /// Get a provider-specific key used only by TTS LLM preprocessing.
 pub fn get_tts_llm_api_key(provider_id: &str) -> String {
-    get_api_key(KeyType::TtsLlm, Some(provider_id)).unwrap_or_default()
+    key_for(KeyType::TtsLlm, KeyUse::TtsCleanup, provider_id)
 }
 
 /// Store a provider-specific key used only by TTS LLM preprocessing.
 pub fn set_tts_llm_api_key(provider_id: &str, key: &str) -> Result<()> {
-    set_api_key(KeyType::TtsLlm, Some(provider_id), key)
+    save_key_for(KeyType::TtsLlm, KeyUse::TtsCleanup, provider_id, key)
 }
 
 /// Clear a provider-specific TTS LLM preprocessing key.
 pub fn clear_tts_llm_api_key(provider_id: &str) -> Result<()> {
-    set_api_key(KeyType::TtsLlm, Some(provider_id), "")
+    save_key_for(KeyType::TtsLlm, KeyUse::TtsCleanup, provider_id, "")
 }
 
 /// Returns whether a provider-specific TTS LLM preprocessing key is present.
@@ -885,9 +874,8 @@ pub fn has_tts_llm_api_key(provider_id: &str) -> bool {
 // Migration from JSON settings to secure storage
 // ============================================================================
 
-/// Migrate API keys from JSON settings to Windows Credential Manager.
+/// Migrate API keys from JSON settings to the key storage of this platform.
 /// Returns true if any keys were migrated.
-#[cfg(target_os = "windows")]
 pub fn migrate_keys_from_settings(
     post_process_keys: &std::collections::HashMap<String, String>,
     ai_replace_keys: &std::collections::HashMap<String, String>,
@@ -901,7 +889,7 @@ pub fn migrate_keys_from_settings(
     // Migrate post-processing keys
     for (provider_id, key) in post_process_keys {
         if !key.trim().is_empty() {
-            match set_post_process_api_key(provider_id, key) {
+            match set_api_key(KeyType::PostProcess, Some(provider_id), key) {
                 Ok(()) => {
                     debug!(
                         "Migrated post-processing API key for provider: {}",
@@ -923,7 +911,7 @@ pub fn migrate_keys_from_settings(
     // Migrate AI Replace keys
     for (provider_id, key) in ai_replace_keys {
         if !key.trim().is_empty() {
-            match set_ai_replace_api_key(provider_id, key) {
+            match set_api_key(KeyType::AiReplace, Some(provider_id), key) {
                 Ok(()) => {
                     debug!("Migrated AI Replace API key for provider: {}", provider_id);
                     migrated_ai_replace.push(provider_id.clone());
@@ -942,7 +930,7 @@ pub fn migrate_keys_from_settings(
     // Migrate Voice Command keys
     for (provider_id, key) in voice_command_keys {
         if !key.trim().is_empty() {
-            match set_voice_command_api_key(provider_id, key) {
+            match set_api_key(KeyType::VoiceCommand, Some(provider_id), key) {
                 Ok(()) => {
                     debug!(
                         "Migrated Voice Command API key for provider: {}",
@@ -967,16 +955,6 @@ pub fn migrate_keys_from_settings(
         migrated_ai_replace,
         migrated_voice_command,
     )
-}
-
-#[cfg(not(target_os = "windows"))]
-pub fn migrate_keys_from_settings(
-    _post_process_keys: &std::collections::HashMap<String, String>,
-    _ai_replace_keys: &std::collections::HashMap<String, String>,
-    _voice_command_keys: &std::collections::HashMap<String, String>,
-) -> (bool, Vec<String>, Vec<String>, Vec<String>) {
-    // No migration on non-Windows platforms
-    (false, Vec::new(), Vec::new(), Vec::new())
 }
 
 #[cfg(test)]

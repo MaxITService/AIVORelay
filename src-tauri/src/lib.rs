@@ -1789,12 +1789,15 @@ pub fn run(cli_args: CliArgs) {
         commands::remote_stt::remote_stt_save_wizard,
         commands::remote_stt::remote_stt_key_label,
         commands::remote_stt::fallback_keys_list,
-        commands::remote_stt::fallback_key_save_extra,
-        commands::remote_stt::fallback_key_rename,
-        commands::remote_stt::fallback_key_remove_extra,
         commands::remote_stt::remote_stt_key_reuse_offer,
         commands::remote_stt::remote_stt_reuse_saved_api_key,
         commands::remote_stt::remote_stt_clear_api_key,
+        commands::api_keys::shared_api_keys_list,
+        commands::api_keys::shared_api_key_add,
+        commands::api_keys::shared_api_key_select,
+        commands::api_keys::shared_api_key_rename,
+        commands::api_keys::shared_api_key_replace,
+        commands::api_keys::shared_api_key_delete,
         commands::remote_stt::soniox_has_api_key,
         commands::remote_stt::soniox_set_api_key,
         commands::remote_stt::soniox_clear_api_key,
@@ -2180,12 +2183,14 @@ pub fn run(cli_args: CliArgs) {
             background_activity::init(app.handle());
             output_dispatch::set_main_thread();
             secure_keys::init(app.handle());
+            settings::move_api_keys_out_of_settings(app.handle());
             let startup_settings = settings::get_settings(app.handle());
             managers::subscription_cli::configure(&startup_settings);
             managers::remote_stt_keys::init(app.handle());
             managers::remote_stt_keys::migrate_previous_release_keys(
                 &startup_settings.remote_stt,
             );
+            managers::remote_stt_keys::shared::name_saved_keys();
             // A None backend must not even construct the X11 hotkey manager.
             // Store is initialized by this point, so read the persisted choice
             // before dynamically installing the Linux shortcut plugin.

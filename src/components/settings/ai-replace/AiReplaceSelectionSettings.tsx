@@ -210,7 +210,6 @@ export const AiReplaceSelectionSettings: React.FC = () => {
     useSameAsPostProcess: aiReplaceState.useSameAsPostProcess,
     inheritedStatus: aiReplaceState.inheritedPostProcessStatus,
     selectedProvider: aiReplaceState.selectedProvider,
-    apiKey: aiReplaceState.apiKey,
     baseUrl: aiReplaceState.baseUrl,
     model: aiReplaceState.model,
     isApiKeyUpdating: aiReplaceState.isApiKeyUpdating,

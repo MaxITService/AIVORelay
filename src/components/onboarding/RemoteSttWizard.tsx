@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { X, Cloud, ExternalLink, ArrowRight } from "lucide-react";
 import { sessionToast as toast } from "@/lib/sessionToast";
 import { commands } from "@/bindings";
+import { useSharedApiKeysStore } from "@/stores/sharedApiKeysStore";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
 import { Select, type SelectOption } from "../ui/Select";
@@ -227,11 +228,11 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
     }
   };
 
-  const saveWizardDraft = () => {
+  const saveWizardDraft = async () => {
     const keyContext = isSoniox || isDeepgram
       ? { providerPreset: isSoniox ? "soniox" : "deepgram", baseUrl: "" }
       : apiKeySaveArgsOrError();
-    return invoke("remote_stt_save_wizard", {
+    await invoke("remote_stt_save_wizard", {
       providerPreset: keyContext.providerPreset,
       baseUrl: keyContext.baseUrl,
       modelId: modelId.trim(),
@@ -239,6 +240,7 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
       apiKey: apiKey.trim(),
       keyName: keyName.trim() || null,
     });
+    void useSharedApiKeysStore.getState().refresh();
   };
 
   const handleSaveAndTest = async () => {

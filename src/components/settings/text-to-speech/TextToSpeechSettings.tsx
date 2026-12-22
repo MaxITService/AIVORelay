@@ -1,3 +1,5 @@
+import { ApiKeyPicker, useSharedApiKeys } from "../SharedApiKeys";
+import { findKeyInUse, findSharedKeyProvider } from "@/stores/sharedApiKeysStore";
 import { t as uiText } from "i18next";
 import React, {
   useCallback,
@@ -506,7 +508,6 @@ const PROVIDER_CAPABILITIES: Record<
   TtsProvider,
   {
     requiresApiKey: boolean;
-    supportsSharedKey: boolean;
     localOrSystem: boolean;
     downloadableRuntime: boolean;
     supportsInstructions: boolean;
@@ -515,7 +516,6 @@ const PROVIDER_CAPABILITIES: Record<
 > = {
   soniox: {
     requiresApiKey: true,
-    supportsSharedKey: true,
     localOrSystem: false,
     downloadableRuntime: false,
     supportsInstructions: false,
@@ -523,7 +523,6 @@ const PROVIDER_CAPABILITIES: Record<
   },
   deepgram: {
     requiresApiKey: true,
-    supportsSharedKey: true,
     localOrSystem: false,
     downloadableRuntime: false,
     supportsInstructions: false,
@@ -531,7 +530,6 @@ const PROVIDER_CAPABILITIES: Record<
   },
   openai: {
     requiresApiKey: true,
-    supportsSharedKey: true,
     localOrSystem: false,
     downloadableRuntime: false,
     supportsInstructions: true,
@@ -539,7 +537,6 @@ const PROVIDER_CAPABILITIES: Record<
   },
   openai_compatible: {
     requiresApiKey: true,
-    supportsSharedKey: true,
     localOrSystem: false,
     downloadableRuntime: false,
     supportsInstructions: false,
@@ -547,7 +544,6 @@ const PROVIDER_CAPABILITIES: Record<
   },
   murf: {
     requiresApiKey: true,
-    supportsSharedKey: false,
     localOrSystem: false,
     downloadableRuntime: false,
     supportsInstructions: false,
@@ -555,7 +551,6 @@ const PROVIDER_CAPABILITIES: Record<
   },
   elevenlabs: {
     requiresApiKey: true,
-    supportsSharedKey: false,
     localOrSystem: false,
     downloadableRuntime: false,
     supportsInstructions: false,
@@ -563,7 +558,6 @@ const PROVIDER_CAPABILITIES: Record<
   },
   cartesia: {
     requiresApiKey: true,
-    supportsSharedKey: false,
     localOrSystem: false,
     downloadableRuntime: false,
     supportsInstructions: false,
@@ -571,7 +565,6 @@ const PROVIDER_CAPABILITIES: Record<
   },
   edge: {
     requiresApiKey: false,
-    supportsSharedKey: false,
     localOrSystem: false,
     downloadableRuntime: false,
     supportsInstructions: false,
@@ -579,7 +572,6 @@ const PROVIDER_CAPABILITIES: Record<
   },
   local_qwen: {
     requiresApiKey: false,
-    supportsSharedKey: false,
     localOrSystem: true,
     downloadableRuntime: true,
     supportsInstructions: false,
@@ -587,7 +579,6 @@ const PROVIDER_CAPABILITIES: Record<
   },
   local_kokoro: {
     requiresApiKey: false,
-    supportsSharedKey: false,
     localOrSystem: true,
     downloadableRuntime: true,
     supportsInstructions: false,
@@ -595,7 +586,6 @@ const PROVIDER_CAPABILITIES: Record<
   },
   windows: {
     requiresApiKey: false,
-    supportsSharedKey: false,
     localOrSystem: true,
     downloadableRuntime: false,
     supportsInstructions: false,
@@ -1784,11 +1774,11 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
   }, [mode]);
 
   const [hasSeparateKey, setHasSeparateKey] = useState(false);
-  const [hasEffectiveKey, setHasEffectiveKey] = useState(false);
-  const [keyStatusLoaded, setKeyStatusLoaded] = useState(false);
+  const [hasOwnEffectiveKey, setHasEffectiveKey] = useState(false);
+  const [ownKeyStatusLoaded, setKeyStatusLoaded] = useState(false);
   const [keyDraft, setKeyDraft] = useState("");
   const [editingKey, setEditingKey] = useState(false);
-  const [keyBusy, setKeyBusy] = useState(false);
+  const [ownKeyBusy, setKeyBusy] = useState(false);
   const [localTtsStatus, setLocalTtsStatus] = useState<LocalTtsStatus | null>(
     null,
   );
@@ -1885,6 +1875,22 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
     [settings],
   );
   const providerCapabilities = PROVIDER_CAPABILITIES[tts.provider];
+  // A compatible endpoint is the user's own host, so its key stays apart from the shared list.
+  const usesSavedKeys =
+    providerCapabilities.requiresApiKey && tts.provider !== "openai_compatible";
+  const {
+    providers: savedKeyProviders,
+    failed: savedKeysFailed,
+    version: sharedKeysVersion,
+  } = useSharedApiKeys();
+  const savedKey = usesSavedKeys
+    ? findKeyInUse(findSharedKeyProvider(savedKeyProviders, tts.provider), "tts")
+    : undefined;
+  const hasEffectiveKey = usesSavedKeys ? Boolean(savedKey) : hasOwnEffectiveKey;
+  const keyStatusLoaded = usesSavedKeys ? savedKeyProviders !== null : ownKeyStatusLoaded;
+  const keyBusy = usesSavedKeys ? !savedKeyProviders && !savedKeysFailed : ownKeyBusy;
+  // Changes when another key is chosen or a key gets a new value.
+  const [savedKeyRevision, setSavedKeyRevision] = useState(0);
   const activeLocalKind: LocalTtsKind =
     tts.provider === "local_kokoro" ? "kokoro" : "qwen";
   const activeLocalKindRef = useRef(activeLocalKind);
@@ -2313,6 +2319,8 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
     keyStatusLoaded,
     providerUnavailable,
     refreshVoiceCatalog,
+    savedKey?.number,
+    savedKeyRevision,
     tts.murf_model,
     tts.openai_model,
     tts.provider,
@@ -2564,7 +2572,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
 
   const refreshKeyStatus = useCallback(async () => {
     const generation = ++keyStatusGenerationRef.current;
-    if (!providerCapabilities.requiresApiKey) {
+    if (!providerCapabilities.requiresApiKey || usesSavedKeys) {
       setHasSeparateKey(false);
       setHasEffectiveKey(true);
       setKeyStatusLoaded(true);
@@ -2579,16 +2587,11 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
       });
 
       let effectiveKeyExists = separateKeyExists;
-      if (providerCapabilities.supportsSharedKey && keySource === "shared") {
-        effectiveKeyExists =
-          tts.provider === "soniox"
-            ? await invoke<boolean>("soniox_has_api_key")
-            : tts.provider === "deepgram"
-              ? await invoke<boolean>("deepgram_has_api_key")
-              : await invoke<boolean>("llm_has_stored_api_key", {
-                  feature: "post_processing",
-                  providerId: "openai",
-                });
+      if (keySource === "shared") {
+        effectiveKeyExists = await invoke<boolean>("tts_has_api_key", {
+          provider: tts.provider,
+          shared: true,
+        });
       }
       if (generation !== keyStatusGenerationRef.current) return;
       setHasSeparateKey(separateKeyExists);
@@ -2606,8 +2609,9 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
   }, [
     keySource,
     providerCapabilities.requiresApiKey,
-    providerCapabilities.supportsSharedKey,
+    sharedKeysVersion,
     tts.provider,
+    usesSavedKeys,
   ]);
 
   useEffect(() => {
@@ -2808,7 +2812,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
   };
 
   const saveKey = async () => {
-    if (!keyDraft.trim() || !providerCapabilities.requiresApiKey) return;
+    if (!keyDraft.trim() || tts.provider !== "openai_compatible") return;
     setKeyBusy(true);
     setSettingsError(null);
     try {
@@ -2843,6 +2847,15 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
     } finally {
       setKeyBusy(false);
     }
+  };
+
+  const changeSavedKey = async (change: () => Promise<void>) => {
+    await flushPendingSettingsWrites();
+    await change();
+    setVoiceCatalog(null);
+    setVoiceCatalogError(null);
+    setSavedKeyRevision((revision) => revision + 1);
+    await refreshSettings();
   };
 
   const testProviderKey = async () => {
@@ -3388,19 +3401,8 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
           completed: completedChunks,
           total: totalChunks,
         });
-  const keySourceLabel =
-    tts.provider === "openai" || tts.provider === "openai_compatible"
-      ? t("textToSpeech.api.sameAsOpenAi")
-      : t("textToSpeech.api.sameAsStt", {
-          provider: tts.provider === "soniox" ? "Soniox" : "Deepgram",
-        });
   const selectedApiKeyMissing =
-    providerCapabilities.requiresApiKey &&
-    tts.provider !== "openai_compatible" &&
-    !keyBusy &&
-    (keySource === "separate"
-      ? !hasSeparateKey
-      : keyStatusLoaded && !hasEffectiveKey);
+    usesSavedKeys && keyStatusLoaded && !hasEffectiveKey;
   const isLocalRuntimeProvider =
     tts.provider === "local_qwen" || tts.provider === "local_kokoro";
   const localRuntimeInstalling =
@@ -6552,17 +6554,10 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
           description={t("textToSpeech.api.description")}
           help={
             <TtsHelpDisclosure
-              summary={t(
-                providerCapabilities.supportsSharedKey
-                  ? "textToSpeech.help.apiSummary"
-                  : "textToSpeech.help.apiSeparateOnlySummary",
-                { provider: providerLabel },
-              )}
+              summary={t("textToSpeech.help.apiSummary", {
+                provider: providerLabel,
+              })}
               items={[
-                {
-                  term: t("textToSpeech.help.keySource"),
-                  description: t("textToSpeech.help.keySourceDescription"),
-                },
                 {
                   term: t("textToSpeech.help.secureStorage"),
                   description: t("textToSpeech.help.secureStorageDescription"),
@@ -6582,50 +6577,73 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
             />
           }
         >
-          <SettingContainer
-            grouped
-            layout="stacked"
-            title={t("textToSpeech.api.sourceTitle")}
-            description={
-              providerCapabilities.supportsSharedKey
-                ? t("textToSpeech.api.sourceDescription")
-                : t("textToSpeech.api.separateOnlyDescription")
-            }
-            descriptionMode="inline"
-          >
-            <Select
-              className="max-w-md"
-              value={keySource}
-              options={
-                providerCapabilities.supportsSharedKey
-                  ? [
-                      { value: "shared", label: keySourceLabel },
-                      {
-                        value: "separate",
-                        label: t("textToSpeech.api.separateKey"),
-                      },
-                    ]
-                  : [
-                      {
-                        value: "separate",
-                        label: t("textToSpeech.api.separateKey"),
-                      },
-                    ]
-              }
-              onChange={(value) => {
-                if (keySourceField && value) {
-                  void updateTts(
-                    { [keySourceField]: value as TtsKeySource },
-                    keySourceField,
-                  );
+          {usesSavedKeys && (
+            <SettingContainer
+              grouped
+              layout="stacked"
+              title={t("textToSpeech.api.providerKeyTitle", {
+                provider: providerLabel,
+              })}
+              description={t("textToSpeech.api.keyStorageDescription")}
+              descriptionMode="inline"
+            >
+              <ApiKeyPicker
+                providerId={tts.provider}
+                keyUse="tts"
+                placeholder={t("textToSpeech.api.keyPlaceholder")}
+                maxLength={
+                  tts.provider === "soniox"
+                    ? SONIOX_TTS_API_KEY_MAX_LENGTH
+                    : undefined
                 }
-              }}
-              isClearable={false}
-              disabled={
-                savingField !== null || !providerCapabilities.supportsSharedKey
-              }
-            />
-          </SettingContainer>
+                disabled={savingField !== null}
+                className="w-full max-w-xl"
+                wrapChange={changeSavedKey}
+              />
+              {hasEffectiveKey && (
+                <Button
+                  variant="secondary"
+                  disabled={voiceCatalogBusy}
+                  onClick={() => void testProviderKey()}
+                >
+                  {voiceCatalogBusy
+                    ? t("textToSpeech.api.testingKey")
+                    : t("textToSpeech.api.testKey")}
+                </Button>
+              )}
+            </SettingContainer>
+          )}
+          {tts.provider === "openai_compatible" && (
+            <SettingContainer
+              grouped
+              layout="stacked"
+              title={t("textToSpeech.api.sourceTitle")}
+              description={t("textToSpeech.api.sourceDescription")}
+              descriptionMode="inline"
+            >
+              <Select
+                className="max-w-md"
+                value={keySource}
+                options={[
+                  { value: "shared", label: t("textToSpeech.api.sameAsOpenAi") },
+                  {
+                    value: "separate",
+                    label: t("textToSpeech.api.separateKey"),
+                  },
+                ]}
+                onChange={(value) => {
+                  if (keySourceField && value) {
+                    void updateTts(
+                      { [keySourceField]: value as TtsKeySource },
+                      keySourceField,
+                    );
+                  }
+                }}
+                isClearable={false}
+                disabled={savingField !== null}
+              />
+            </SettingContainer>
+          )}
           {tts.provider === "openai_compatible" && (
             <>
               <SettingContainer
@@ -6674,7 +6692,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
               </SettingContainer>
             </>
           )}
-          {keySource === "separate" && (
+          {tts.provider === "openai_compatible" && keySource === "separate" && (
             <SettingContainer
               grouped
               layout="stacked"
@@ -6696,11 +6714,6 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
                 <ApiKeyEditor
                   loading={keyBusy}
                   value={keyDraft}
-                  maxLength={
-                    tts.provider === "soniox"
-                      ? SONIOX_TTS_API_KEY_MAX_LENGTH
-                      : undefined
-                  }
                   onChange={setKeyDraft}
                   onSave={() => void saveKey()}
                   onCancel={() => {
@@ -6716,19 +6729,6 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
                   }
                 />
               )}
-              {hasSeparateKey &&
-                !editingKey &&
-                !providerCapabilities.supportsSharedKey && (
-                  <Button
-                    variant="secondary"
-                    disabled={voiceCatalogBusy}
-                    onClick={() => void testProviderKey()}
-                  >
-                    {voiceCatalogBusy
-                      ? t("textToSpeech.api.testingKey")
-                      : t("textToSpeech.api.testKey")}
-                  </Button>
-                )}
             </SettingContainer>
           )}
         </SettingsGroup>
