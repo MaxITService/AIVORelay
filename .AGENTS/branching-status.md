@@ -6,8 +6,9 @@ Before starting a new `main` -> branch sync, verify the target branch directly w
 
 ## release/microsoft-store
 
-Last synced commit from `main` is `906e87078` — feat(stt): add Gemini 4 Neon and Gemini Helium cloud transcription.
+Last synced commit from `main` is `98846d397` — feat(stt): add the Antigravity route, prompt variables and a stronger prompt for audio LLMs.
 
+Current alignment (2026-12-22): main 98846d397 maps to Store 5fa479e1d (Antigravity route, prompt variables, new audio LLM prompt). Shared sources match. No Store-side build or tests.
 Current alignment (2026-12-22): main 906e87078 maps to Store bcb4375c6 (Gemini Neon/Helium STT). Shared sources match. No Store-side build or tests.
 Current alignment (2026-12-22): main b56669b3a maps to Store a4d269b57. Shared sources match. Store packaging retained. Release builds pending.
 Current alignment (2026-12-20): main 556441ac1 maps to Store 4ece21850. Shared sources match. Store packaging retained. Release builds pending.
