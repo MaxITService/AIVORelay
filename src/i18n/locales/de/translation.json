@@ -2157,11 +2157,11 @@
       },
       "geminiNeon": {
         "title": "Cloud-Dienst über Gemini 4 Neon",
-        "description": "Nur fertige Aufnahmen und Dateien, bis zu 7 Minuten. Route in der Karte wählen: Antigravity-Anmeldung (ohne API-Schlüssel) oder API-Schlüssel für Google Gemini, Vertex AI (ungetestet), Vercel AI Gateway oder OpenRouter. Die genaueste Gemini-Option, robust bei starkem Rauschen, ca. 4–5 s."
+        "description": "Nur fertige Aufnahmen und Dateien, bis zu 7 Minuten. Route in der Karte wählen: Antigravity-Anmeldung (ohne API-Schlüssel) oder API-Schlüssel für Google Gemini, Vertex AI (ungetestet), Vercel AI Gateway oder OpenRouter. Die genaueste Gemini-Option, robust bei starkem Rauschen, ca. 4–5 s. Empfohlen für die meisten Diktate. Läuft immer auf der niedrigsten Denkstufe: die beste Wahl für Geschwindigkeit."
       },
       "geminiHelium": {
         "title": "Cloud-Dienst über Gemini Helium",
-        "description": "Nur fertige Aufnahmen und Dateien, bis zu 7 Minuten. Route in der Karte wählen: Antigravity-Anmeldung (ohne API-Schlüssel) oder API-Schlüssel für Google Gemini, Vertex AI (ungetestet), Vercel AI Gateway oder OpenRouter. Am schnellsten und günstigsten (ca. 1,7 s), kann aber bei sehr lauter Umgebung Wörter aus Hintergrundgesprächen ergänzen."
+        "description": "Nur fertige Aufnahmen und Dateien, bis zu 7 Minuten. Route in der Karte wählen: Antigravity-Anmeldung (ohne API-Schlüssel) oder API-Schlüssel für Google Gemini, Vertex AI (ungetestet), Vercel AI Gateway oder OpenRouter. Am schnellsten und günstigsten (ca. 1,7 s), kann aber bei sehr lauter Umgebung Wörter aus Hintergrundgesprächen ergänzen. Empfohlen, wenn Geschwindigkeit oder Preis am wichtigsten sind. Läuft immer auf der niedrigsten Denkstufe: die beste Wahl für Geschwindigkeit."
       },
       "custom": {
         "title": "Cloud-Dienst über eigene API",
@@ -3983,6 +3983,8 @@
             "openai": "Schlüssel OpenAI API",
             "openrouter": "OpenRouter API-Schlüssel"
           },
+          "thinkingHint": "Empfohlen: Niedrig. Diese Stufe ist am schnellsten und reicht für normales Diktieren. Höhere Stufen sind langsamer und helfen vor allem bei sehr lauten Aufnahmen.",
+          "sharedPromptHint": "Ein gemeinsamer Prompt: Änderungen hier gelten für GPT-6.3 Astra, Gemini 4 Neon und Gemini Helium. Ein Profil kann einen eigenen verwenden.",
           "fastMode": {
             "title": "Schnellmodus",
             "description": "Etwa 2x schnellere Antworten. Verwendet mehr Ihrer ChatGPT Limits (Codex) oder kostet mehr pro Anfrage (API)."
@@ -4114,8 +4116,8 @@
             }
           },
           "interfaceLabel": "{{provider}} {{model}} · Datei / nach der Aufnahme",
-          "neonHint": "Nur fertige Aufnahmen und Dateien, bis zu 7 Minuten. Gemini 4 Neon ist die genaueste Gemini-Option und robust bei starkem Rauschen, ca. 4–5 s.",
-          "heliumHint": "Nur fertige Aufnahmen und Dateien, bis zu 7 Minuten. Gemini Helium ist am schnellsten und günstigsten (ca. 1,7 s), kann aber bei sehr lauter Umgebung Wörter aus Hintergrundgesprächen ergänzen.",
+          "neonHint": "Nur fertige Aufnahmen und Dateien, bis zu 7 Minuten. Gemini 4 Neon ist die genaueste Gemini-Option und robust bei starkem Rauschen, ca. 4–5 s. Empfohlen für die meisten Diktate. Läuft immer auf der niedrigsten Denkstufe: die beste Wahl für Geschwindigkeit.",
+          "heliumHint": "Nur fertige Aufnahmen und Dateien, bis zu 7 Minuten. Gemini Helium ist am schnellsten und günstigsten (ca. 1,7 s), kann aber bei sehr lauter Umgebung Wörter aus Hintergrundgesprächen ergänzen. Empfohlen, wenn Geschwindigkeit oder Preis am wichtigsten sind. Läuft immer auf der niedrigsten Denkstufe: die beste Wahl für Geschwindigkeit.",
           "route": {
             "title": "{{model}}-Route",
             "description": "Wählen Sie, wie AivoRelay {{model}} erreicht: über Ihre Antigravity-Anmeldung (ohne API-Schlüssel) oder mit einem API-Schlüssel für Google Gemini, Vertex AI, Vercel AI Gateway oder OpenRouter. Schlüssel werden je Anbieter gespeichert; den Vercel-Schlüssel nutzt auch Gemini 3.5 Transcribe.",

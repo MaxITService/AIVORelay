@@ -2073,11 +2073,11 @@
       },
       "geminiNeon": {
         "title": "通过 Gemini 4 Neon 远程转录",
-        "description": "仅支持已完成的录音和文件，最长 7 分钟。请在卡片内选择途径：Antigravity 登录（无需 API 密钥），或 Google Gemini、Vertex AI（未经测试）、Vercel AI Gateway 或 OpenRouter 的 API 密钥。Gemini 中最准确的选项，抗强噪声，约 4–5 秒。"
+        "description": "仅支持已完成的录音和文件，最长 7 分钟。请在卡片内选择途径：Antigravity 登录（无需 API 密钥），或 Google Gemini、Vertex AI（未经测试）、Vercel AI Gateway 或 OpenRouter 的 API 密钥。Gemini 中最准确的选项，抗强噪声，约 4–5 秒。推荐用于大多数听写。始终使用最低思考级别，速度最佳。"
       },
       "geminiHelium": {
         "title": "通过 Gemini Helium 远程转录",
-        "description": "仅支持已完成的录音和文件，最长 7 分钟。请在卡片内选择途径：Antigravity 登录（无需 API 密钥），或 Google Gemini、Vertex AI（未经测试）、Vercel AI Gateway 或 OpenRouter 的 API 密钥。速度最快、费用最低（约 1.7 秒），但在嘈杂音频中可能加入背景人声的词语。"
+        "description": "仅支持已完成的录音和文件，最长 7 分钟。请在卡片内选择途径：Antigravity 登录（无需 API 密钥），或 Google Gemini、Vertex AI（未经测试）、Vercel AI Gateway 或 OpenRouter 的 API 密钥。速度最快、费用最低（约 1.7 秒），但在嘈杂音频中可能加入背景人声的词语。最看重速度或价格时推荐。始终使用最低思考级别，速度最佳。"
       },
       "custom": {
         "title": "通过自定义 API 远程转录",
@@ -3877,6 +3877,8 @@
             "openai": "OpenAI API 密钥",
             "openrouter": "OpenRouter API 密钥"
           },
+          "thinkingHint": "推荐使用低级别（Low）：速度最快，足以满足日常听写。更高级别速度较慢，主要对噪声很大的录音有帮助。",
+          "sharedPromptHint": "这是共用的提示词：此处的更改同时适用于 GPT-6.3 Astra、Gemini 4 Neon 和 Gemini Helium。配置方案可以使用自己的提示词。",
           "fastMode": {
             "title": "快速模式",
             "description": "响应速度提升约 2 倍。会消耗更多 ChatGPT 额度（Codex）或增加单次请求费用（API）。"
@@ -3992,8 +3994,8 @@
             }
           },
           "interfaceLabel": "{{provider}} {{model}} · 文件 / 录音后",
-          "neonHint": "仅支持已完成的录音和文件，最长 7 分钟。Gemini 4 Neon 是 Gemini 中最准确的选项，抗强噪声，约 4–5 秒。",
-          "heliumHint": "仅支持已完成的录音和文件，最长 7 分钟。Gemini Helium 速度最快、费用最低（约 1.7 秒），但在嘈杂音频中可能加入背景人声的词语。",
+          "neonHint": "仅支持已完成的录音和文件，最长 7 分钟。Gemini 4 Neon 是 Gemini 中最准确的选项，抗强噪声，约 4–5 秒。推荐用于大多数听写。始终使用最低思考级别，速度最佳。",
+          "heliumHint": "仅支持已完成的录音和文件，最长 7 分钟。Gemini Helium 速度最快、费用最低（约 1.7 秒），但在嘈杂音频中可能加入背景人声的词语。最看重速度或价格时推荐。始终使用最低思考级别，速度最佳。",
           "route": {
             "title": "{{model}} 访问途径",
             "description": "选择 AivoRelay 访问 {{model}} 的方式：通过 Antigravity 登录（无需 API 密钥），或使用您的 Google Gemini、Vertex AI、Vercel AI Gateway 或 OpenRouter API 密钥。密钥按提供商分别保存；Vercel 密钥与 Gemini 3.5 Transcribe 共用。",

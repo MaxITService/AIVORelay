@@ -88,7 +88,7 @@ export const getRemoteApiRows = (t: TFunction): RemoteApiRow[] => [
   {
     id: "gemini_neon",
     title: t("modelSelector.remoteApiRows.geminiNeon.title", "Remote via Gemini 4 Neon"),
-    description: t("modelSelector.remoteApiRows.geminiNeon.description", "Completed recordings and files only, up to 7 minutes. Choose the route inside the card: Antigravity sign-in (no API key), Google Gemini API key or OpenRouter API key. The most accurate Gemini option and robust to heavy noise, about 4-5 s."),
+    description: t("modelSelector.remoteApiRows.geminiNeon.description", "Completed recordings and files only, up to 7 minutes. Choose the route inside the card: Antigravity sign-in (no API key), or a Google Gemini, Vertex AI (untested), Vercel AI Gateway or OpenRouter API key. The most accurate Gemini option and robust to heavy noise, about 4-5 s. Recommended for most dictation. Always runs at the lowest thinking level: the best choice for speed."),
     preset: "antigravity",
     modelId: "gemini-4-neon",
     iconClassName: "text-sky-300",
@@ -96,7 +96,7 @@ export const getRemoteApiRows = (t: TFunction): RemoteApiRow[] => [
   {
     id: "gemini_helium",
     title: t("modelSelector.remoteApiRows.geminiHelium.title", "Remote via Gemini Helium"),
-    description: t("modelSelector.remoteApiRows.geminiHelium.description", "Completed recordings and files only, up to 7 minutes. Choose the route inside the card: Antigravity sign-in (no API key), Google Gemini API key or OpenRouter API key. The fastest and cheapest (about 1.7 s), but may add words from background speech in very noisy audio."),
+    description: t("modelSelector.remoteApiRows.geminiHelium.description", "Completed recordings and files only, up to 7 minutes. Choose the route inside the card: Antigravity sign-in (no API key), or a Google Gemini, Vertex AI (untested), Vercel AI Gateway or OpenRouter API key. The fastest and cheapest (about 1.7 s), but may add words from background speech in very noisy audio. Recommended when speed or price matters most. Always runs at the lowest thinking level: the best choice for speed."),
     preset: "antigravity",
     modelId: "gemini-helium",
     iconClassName: "text-cyan-300",
