@@ -6,8 +6,9 @@ Before starting a new `main` -> branch sync, verify the target branch directly w
 
 ## release/microsoft-store
 
-Last synced commit from `main` is `5b2b36213` — fix(stt): show the Antigravity CLI setup in speech-to-text and keep dictated quota phrases.
+Last synced commit from `main` is `881279380` — feat(stt): add Vertex AI and Vercel AI Gateway routes for Gemini Neon and Helium.
 
+Current alignment (2026-12-22): main 881279380 maps to Store 334bebc63 (Vertex AI and Vercel routes for Gemini Neon/Helium). Shared sources match. No Store-side build or tests.
 Current alignment (2026-12-22): main 5b2b36213 maps to Store 7dac2c711 (Antigravity setup card, quota phrase check). Shared sources match. No Store-side build or tests.
 Current alignment (2026-12-22): main 98846d397 maps to Store 5fa479e1d (Antigravity route, prompt variables, new audio LLM prompt). Shared sources match. No Store-side build or tests.
 Current alignment (2026-12-22): main 906e87078 maps to Store bcb4375c6 (Gemini Neon/Helium STT). Shared sources match. No Store-side build or tests.

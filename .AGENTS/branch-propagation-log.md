@@ -13,6 +13,7 @@ Rules:
 
 | Propagation Date | Target Branch | Main SHA | Main Message | Branch SHA | Branch Message | Issues |
 | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-22 | `release/microsoft-store` | `881279380` | feat(stt): add Vertex AI and Vercel AI Gateway routes for Gemini Neon and Helium | `334bebc63` | feat(stt): add Vertex AI and Vercel AI Gateway routes for Gemini Neon and Helium | README, zh README and code-notes hunks excluded. Source identical to main. No Store-side build/tests. |
 | 2026-12-22 | `release/microsoft-store` | `5b2b36213` | fix(stt): show the Antigravity CLI setup in speech-to-text and keep dictated quota phrases | `7dac2c711` | fix(stt): show the Antigravity CLI setup in speech-to-text and keep dictated quota phrases | Clean pick. Source identical to main. No Store-side build/tests. |
 | 2026-12-22 | `release/microsoft-store` | `283dbba4b` | fix(stt): label the ${current_app} prompt variable as "Current application" | `551d40ed8` | fix(stt): label the ${current_app} prompt variable as "Current application" | Clean pick. Source identical to main. No Store-side build/tests. |
 | 2026-12-22 | `release/microsoft-store` | `98846d397` | feat(stt): add the Antigravity route, prompt variables and a stronger prompt for audio LLMs | `5fa479e1d` | feat(stt): add the Antigravity route, prompt variables and a stronger prompt for audio LLMs | README, zh README and code-notes hunks excluded; CLI-SPEECH-TO-TEXT.md hunk included. Source identical to main. No Store-side build/tests. |
@@ -22,7 +23,6 @@ Rules:
 | 2026-12-18 | `release/microsoft-store` | `48cfd3cd2` | chore: bump version to 1.0.63 | `b44b53647` | chore: bump version to 1.0.63 | Astra/history already through 92d2c2c8b. CLI and activity 02e9d1e55..9af13cc87 to cb94d86cd..785cb2f46. Store lock updated independently. Main release notes excluded. |
 | 2026-12-16 | `release/microsoft-store` | `d9464a932` | chore: bump version to 1.0.62 | `f181e8e80` | chore: bump version to 1.0.62 | a452f34f7 -> b208e917b (CLI doc conflict skipped, then CLI-SPEECH-TO-TEXT.md synced to main in f2de8a5b0 by user approval); bump with release-notes/main.md excluded. Source identical to main. No Store-side build/tests. |
 | 2026-12-16 | `release/microsoft-store` | `b1231ac8b` | docs: restore the Chinese README under docs/zh-CN and link it from README | `3868f2f08` | i18n(zh): use the polite 您 form consistently | 9 ordered picks f3adcdf25..289550aef -> fa59b6ba2..3868f2f08; CI 469a074ef, README/zh README docs and CLI doc hunk excluded. Clean picks; source identical to main. No Store-side build/tests. |
-| 2026-12-15 | `release/microsoft-store` | `e8cde474b` | feat(notes): add experimental voice Notes, off by default | `fde12b535` | feat(notes): add experimental voice Notes, off by default | 15 ordered picks 58c196eb4..e8cde474b -> 4649099cf..fde12b535; docs 3ec9e481e and code-notes.md hunk excluded. Clean picks otherwise; source identical to main; Cargo.lock untouched. No Store-side build/tests. |
 
 Entry template:
 
