@@ -59,11 +59,12 @@ import {
 } from "@/lib/gemini/vocabulary";
 import {
   globalSttSelection,
-  isAstraSelection,
+  isLlmSttSelection,
   sttSupports,
   sttSelectionKey,
   type SttModelSelection,
 } from "@/lib/sttModelSelection";
+import { getGeminiLlmModel } from "@/lib/remoteApiModels";
 import { navigateToSettingsAnchor } from "@/lib/anchorNavigation";
 import { FileDropZone } from "./FileDropZone";
 import { TranscribeFileBatchQueue } from "./TranscribeFileBatchQueue";
@@ -72,6 +73,7 @@ import { isSupportedAudioPath, shouldQueueIncomingAudio, supportedExtensions, ta
 const DEEPGRAM_MAX_FILE_DURATION_SECONDS = 10 * 60;
 const SONIOX_MAX_FILE_DURATION_SECONDS = 300 * 60;
 const ASTRA_MAX_FILE_DURATION_SECONDS = 19 * 60 + 30;
+const GEMINI_LLM_MAX_FILE_DURATION_SECONDS = 7 * 60;
 const GOOGLE_INLINE_REQUEST_LIMIT_BYTES = 20_000_000;
 const GOOGLE_INLINE_REQUEST_OPTIONS_RESERVE_BYTES = 64 * 1024;
 const PREPARED_AUDIO_BYTES_PER_SECOND = 16_000 * 2;
@@ -415,10 +417,17 @@ export const TranscribeFileSettings: React.FC = () => {
   const isElevenLabsFile =
     transcriptionProvider === "remote_openai_compatible" &&
     remotePreset === "elevenlabs";
-  const isAstraFile = isAstraSelection(fileSelection);
-  const astraSubtitlesUnsupportedMessage = t(
+  // Audio LLMs (Astra, Gemini): plain text only, with a per-model file limit.
+  const geminiLlmFile = getGeminiLlmModel(remotePreset, remoteModelId);
+  const isLlmSttFile = isLlmSttSelection(fileSelection);
+  const llmSttModelName = geminiLlmFile?.name ?? "GPT-6.3 Astra";
+  const llmSttMaxFileSeconds = geminiLlmFile
+    ? GEMINI_LLM_MAX_FILE_DURATION_SECONDS
+    : ASTRA_MAX_FILE_DURATION_SECONDS;
+  const llmSttSubtitlesUnsupportedMessage = t(
     "transcribeFile.astra.subtitlesUnsupported",
-    "GPT-6.3 Astra returns plain text without timestamps, so SRT/VTT is unavailable. Select Text output.",
+    "{{model}} returns plain text without timestamps, so SRT/VTT is unavailable. Select Text output.",
+    { model: llmSttModelName },
   );
   const reson8SubtitleUnsupportedError =
     isReson8File && (outputFormat === "srt" || outputFormat === "vtt")
@@ -426,8 +435,8 @@ export const TranscribeFileSettings: React.FC = () => {
           "transcribeFile.reson8.subtitlesUnsupported",
           "Reson8 Rumble-2 does not support SRT/VTT subtitle timestamps in this integration. Select Text output.",
         )
-      : isAstraFile && (outputFormat === "srt" || outputFormat === "vtt")
-        ? astraSubtitlesUnsupportedMessage
+      : isLlmSttFile && (outputFormat === "srt" || outputFormat === "vtt")
+        ? llmSttSubtitlesUnsupportedMessage
         : null;
   const isGeminiLiveFileUnsupported =
     transcriptionProvider === "remote_openai_compatible" &&
@@ -916,10 +925,10 @@ export const TranscribeFileSettings: React.FC = () => {
     !isGoogleDirectGeminiFile &&
     selectedFileDurationSeconds != null &&
     selectedFileDurationSeconds > geminiDurationLimitSeconds;
-  const selectedFileExceedsAstraLimit =
-    isAstraFile &&
+  const selectedFileExceedsLlmSttLimit =
+    isLlmSttFile &&
     selectedFileDurationSeconds != null &&
-    selectedFileDurationSeconds > ASTRA_MAX_FILE_DURATION_SECONDS;
+    selectedFileDurationSeconds > llmSttMaxFileSeconds;
   const selectedGoogleInlineRequestBytes =
     isGoogleDirectGeminiFile && selectedFileDurationSeconds != null
       ? estimateGoogleInlineRequestBytes(selectedFileDurationSeconds)
@@ -944,10 +953,11 @@ export const TranscribeFileSettings: React.FC = () => {
     selectedFileDurationSeconds == null;
   const selectedFileDurationWarning = selectedFileHasUnknownRemoteDuration
     ? t("transcribeFile.durationUnknownWarning")
-    : selectedFileExceedsAstraLimit
-      ? t("transcribeFile.astra.durationLimitExceeded", "This file is {{duration}} long. The GPT-6.3 Astra limit is {{limit}}. The file will not be sent.", {
+    : selectedFileExceedsLlmSttLimit
+      ? t("transcribeFile.astra.durationLimitExceeded", "This file is {{duration}} long. The {{model}} limit is {{limit}}. The file will not be sent.", {
+          model: llmSttModelName,
           duration: formatAudioDurationWithUnits(selectedFileDurationSeconds, i18n.language),
-          limit: formatAudioDurationWithUnits(ASTRA_MAX_FILE_DURATION_SECONDS, i18n.language),
+          limit: formatAudioDurationWithUnits(llmSttMaxFileSeconds, i18n.language),
         })
     : selectedFileExceedsGeminiLimit
       ? t("transcribeFile.gemini.durationLimitExceeded", "The selected audio is {{duration}}, exceeding the {{limit}} Gemini limit for {{reason}}. The file will not be sent.", {
@@ -1000,7 +1010,7 @@ export const TranscribeFileSettings: React.FC = () => {
     !isGeminiLiveFileUnsupported &&
     !reson8SubtitleUnsupportedError &&
     !selectedFileExceedsGeminiLimit &&
-    !selectedFileExceedsAstraLimit &&
+    !selectedFileExceedsLlmSttLimit &&
     !selectedFileExceedsGoogleInlineLimit &&
     !geminiCompatibilityError &&
     !(isGeminiFile && !parsedGeminiVocabulary.safeToPersist);
@@ -1727,7 +1737,7 @@ export const TranscribeFileSettings: React.FC = () => {
               <div className="flex gap-2">
                 {(["text", "srt", "vtt"] as const).map((fmt) => {
                   const unsupportedForReson8 =
-                    (isReson8File || isAstraFile) &&
+                    (isReson8File || isLlmSttFile) &&
                     (fmt === "srt" || fmt === "vtt");
                   return (
                     <button
@@ -1738,8 +1748,8 @@ export const TranscribeFileSettings: React.FC = () => {
                       disabled={unsupportedForReson8}
                       title={
                         unsupportedForReson8
-                          ? isAstraFile
-                            ? astraSubtitlesUnsupportedMessage
+                          ? isLlmSttFile
+                            ? llmSttSubtitlesUnsupportedMessage
                             : t(
                                 "transcribeFile.reson8.subtitlesUnsupported",
                                 "Reson8 Rumble-2 does not support SRT/VTT subtitle timestamps in this integration. Select Text output.",
@@ -1776,8 +1786,8 @@ export const TranscribeFileSettings: React.FC = () => {
                       "transcribeFile.gemini.outputFormatHint",
                       "Gemini Text output does not request timestamps. SRT/VTT automatically requests word timestamps and requires Verbatim mode.",
                     )
-                : isAstraFile
-                  ? astraSubtitlesUnsupportedMessage
+                : isLlmSttFile
+                  ? llmSttSubtitlesUnsupportedMessage
                 : isReson8File
                   ? t(
                       "transcribeFile.reson8.subtitlesUnsupported",
@@ -1798,13 +1808,17 @@ export const TranscribeFileSettings: React.FC = () => {
                       "Accurate timestamps (SRT/VTT) require a local model. Remote STT returns text-only output in this version.",
                     )}
             </p>
-            {isAstraFile && (
+            {isLlmSttFile && (
               <Alert variant="warning" contained className="mt-3">
                 {t(
                   "transcribeFile.astra.durationLimitWarning",
-                  "GPT-6.3 Astra accepts recordings up to 19.5 minutes and files are not split into chunks. Longer files are rejected.",
+                  "{{model}} accepts recordings up to {{minutes}} minutes and files are not split into chunks. Longer files are rejected.",
+                  {
+                    model: llmSttModelName,
+                    minutes: (llmSttMaxFileSeconds / 60).toLocaleString(i18n.language),
+                  },
                 )}
-                {selectedFileExceedsAstraLimit && selectedFileDurationWarning
+                {selectedFileExceedsLlmSttLimit && selectedFileDurationWarning
                   ? ` ${selectedFileDurationWarning}`
                   : ""}
               </Alert>

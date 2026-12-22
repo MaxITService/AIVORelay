@@ -3423,7 +3423,9 @@ async fn perform_transcription_for_profile_with_retry_action(
         let operation_id = remote_manager.start_operation();
 
         let prompt = crate::settings::resolve_remote_stt_prompt(settings, profile);
-        let gemini_config = if GeminiRealtimeManager::is_realtime_model(&settings.remote_stt.model_id) {
+        let gemini_config = if GeminiRealtimeManager::is_realtime_model(&settings.remote_stt.model_id)
+            || crate::settings::is_gemini_llm_remote_stt(&settings.remote_stt)
+        {
             None
         } else if matches!(
             settings.remote_stt.provider_preset.as_str(),

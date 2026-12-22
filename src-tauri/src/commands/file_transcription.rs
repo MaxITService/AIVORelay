@@ -259,7 +259,11 @@ fn seed_file_model_config(
         }
     };
     if selection.provider == TranscriptionProvider::RemoteOpenAiCompatible
-        && selection.provider_preset != crate::url_security::REMOTE_STT_PRESET_GOOGLE
+        && (selection.provider_preset != crate::url_security::REMOTE_STT_PRESET_GOOGLE
+            || crate::url_security::is_gemini_llm_stt(
+                &selection.provider_preset,
+                &selection.model_id,
+            ))
     {
         config.gemini_diarization = false;
     }
@@ -859,7 +863,8 @@ async fn transcribe_audio_file_inner(
             settings.remote_stt.provider_preset.as_str(),
             crate::url_security::REMOTE_STT_PRESET_GOOGLE
                 | crate::url_security::REMOTE_STT_PRESET_VERCEL
-        );
+        )
+        && !crate::settings::is_gemini_llm_remote_stt(&settings.remote_stt);
     if use_remote
         && needs_segments
         && !crate::managers::remote_stt::supports_subtitle_timestamps(&settings.remote_stt.model_id)
@@ -964,6 +969,15 @@ async fn transcribe_audio_file_inner(
             return Err(format!(
                 "Astra accepts recordings up to {}. This file is longer; split it or use another model.",
                 crate::managers::astra_stt::MAX_AUDIO_LABEL
+            ));
+        }
+    }
+    if use_remote && crate::settings::is_gemini_llm_remote_stt(&settings.remote_stt) {
+        let limit = crate::managers::gemini_llm_stt::MAX_AUDIO_SECS as f64;
+        if probe_audio_duration(&path).is_ok_and(|duration| duration > limit) {
+            return Err(format!(
+                "Gemini Neon/Helium accept recordings up to {}. This file is longer; split it or use another model.",
+                crate::managers::gemini_llm_stt::MAX_AUDIO_LABEL
             ));
         }
     }

@@ -31,6 +31,8 @@ const NO_PROMPT_PATTERNS = [
   "gemini-3.5-transcribe",
   "rumble-2",
   "gpt-6.3-astra",
+  "gemini-4-neon",
+  "gemini-helium",
 ];
 
 export interface ModelPromptInfo {

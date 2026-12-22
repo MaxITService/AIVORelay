@@ -25,7 +25,7 @@ Then there are some additional features that you might want to use or not: like 
 
 ### 🎙️ GPT-6.3 Astra Speech-to-Text
 
-Dictate with OpenAI's GPT-6.3 Astra, which takes audio natively: it catches even the slightest whisper and handles accents well. Use it with your ChatGPT sign-in through the Codex app, an OpenAI key or OpenRouter; optional Fast mode and per-profile prompts.
+Dictate with OpenAI's GPT-6.3 Astra, which takes audio natively: it catches even the slightest whisper and handles accents well. Use it with your ChatGPT sign-in through the Codex app, an OpenAI key or OpenRouter; optional Fast mode and per-profile prompts. Gemini 4 Neon and Gemini Helium are audio models too, sharing that system prompt: use a Google or OpenRouter key for finished recordings and files up to 7 minutes (no live text, translation, timestamps or speaker labels).
 
 **Setup:** Models
 
@@ -293,7 +293,7 @@ AivoRelay passively monitors your "edit" key (default: **Backspace**). If you pr
 
 ### ☁️ Cloud STT Option
 
-Use GPT-6.3 Astra, Gemini 3.5 Transcribe, Gemini Live (via Google Direct or Vercel), Soniox, Deepgram, ElevenLabs Scribe v3 Live, Reson8 (Rumble-2), Groq, or other OpenAI-compatible APIs — or keep using local Whisper. Your choice!
+Use GPT-6.3 Astra, Gemini 4 Neon, Gemini Helium, Gemini 3.5 Transcribe, Gemini Live (via Google Direct or Vercel), Soniox, Deepgram, ElevenLabs Scribe v3 Live, Reson8 (Rumble-2), Groq, or other OpenAI-compatible APIs — or keep using local Whisper. Your choice!
 
 - Fast cloud streaming with Gemini Live, Soniox, Deepgram, ElevenLabs, and Reson8
 - No GPU? Use fast cloud APIs

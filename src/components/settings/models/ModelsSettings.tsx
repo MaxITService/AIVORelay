@@ -38,7 +38,9 @@ import { readModelLanguagePreference, saveModelLanguagePreference } from "@/comp
 import { modelLanguageGrades } from "@/components/onboarding/modelGrades";
 import { resolveRemoteSttProfileContext } from "@/lib/remoteSttProfileContext";
 import {
+  getGeminiLlmModel,
   getRemoteApiRows,
+  isGeminiLlmRowId,
   resolveRemoteApiRow,
   resolveRemoteApiSelection,
   type RemoteApiRow,
@@ -231,9 +233,12 @@ export const ModelsSettings: React.FC = () => {
     effectiveTranscriptionProvider === "remote_openai_compatible" ||
     effectiveTranscriptionProvider === "remote_soniox" ||
     effectiveTranscriptionProvider === "remote_deepgram";
+  const activeGeminiLlm = getGeminiLlmModel(remotePreset, remoteModelId);
   const activeRemoteApiId: RemoteApiRowId | null =
     effectiveTranscriptionProvider !== "remote_openai_compatible"
       ? null
+      : activeGeminiLlm
+        ? activeGeminiLlm.rowId
       : remotePreset === "groq"
         ? "groq"
         : remotePreset === "vercel" || remotePreset === "google"
@@ -544,10 +549,16 @@ export const ModelsSettings: React.FC = () => {
                 ? "settings-elevenlabs-stt"
                 : row.id === "astra"
                   ? "settings-astra-stt"
-                  : undefined
+                  : row.id === "gemini_neon"
+                    ? "settings-gemini-neon-stt"
+                    : row.id === "gemini_helium"
+                      ? "settings-gemini-helium-stt"
+                      : undefined
             }
             tabIndex={
-              row.id === "elevenlabs" || row.id === "astra" ? -1 : undefined
+              row.id === "elevenlabs" || row.id === "astra" || isGeminiLlmRowId(row.id)
+                ? -1
+                : undefined
             }
             className={`px-6 py-4 flex flex-col gap-3 first:rounded-t-xl last:rounded-b-xl transition-colors ${
               isActive ? "bg-green-500/5" : ""
@@ -575,6 +586,7 @@ export const ModelsSettings: React.FC = () => {
                   row.notRecommended ||
                   row.id === "reson8" ||
                   row.id === "astra" ||
+                  isGeminiLlmRowId(row.id) ||
                   row.id === "elevenlabs") && (
                   <p className="text-xs text-(--ink-3,#a0a0a0) mt-1">
                     {row.notRecommended && (

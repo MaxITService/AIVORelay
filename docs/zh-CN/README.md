@@ -27,7 +27,7 @@ AI Voice Relay
 
 ### 🎙️ GPT-6.3 Astra 语音转文字
 
-使用 OpenAI 的 GPT-6.3 Astra 进行语音听写。该模型原生处理音频输入，即便极轻的低语也能准确捕捉，对各类口音同样表现出色。可通过 Codex 应用登录 ChatGPT 账号使用，或使用 OpenAI API 密钥、OpenRouter 接入；支持可选的快速模式（Fast mode）以及按配置方案独立设置提示词。
+使用 OpenAI 的 GPT-6.3 Astra 进行语音听写。该模型原生处理音频输入，即便极轻的低语也能准确捕捉，对各类口音同样表现出色。可通过 Codex 应用登录 ChatGPT 账号使用，或使用 OpenAI API 密钥、OpenRouter 接入；支持可选的快速模式（Fast mode）以及按配置方案独立设置提示词。Gemini 4 Neon 和 Gemini Helium 同样是音频模型，并共用该系统提示词：使用 Google 或 OpenRouter 密钥即可转录已完成的录音和不超过 7 分钟的文件（不支持实时文字、翻译、时间戳和说话人标注）。
 
 **设置入口：** 模型（Models）
 
@@ -288,7 +288,7 @@ AivoRelay 会被动监听你的“编辑键”（默认为 **Backspace**）。�
 
 ### ☁️ 云端语音转文字选项
 
-可选用 GPT-6.3 Astra、Gemini 3.5 Transcribe、Gemini Live（通过 Google Direct 或 Vercel）、Soniox、Deepgram、ElevenLabs Scribe v3 Live、Reson8（Rumble-2）、Groq 或其他 OpenAI 兼容 API——也可以继续使用本地 Whisper，完全由你决定！
+可选用 GPT-6.3 Astra、Gemini 4 Neon、Gemini Helium、Gemini 3.5 Transcribe、Gemini Live（通过 Google Direct 或 Vercel）、Soniox、Deepgram、ElevenLabs Scribe v3 Live、Reson8（Rumble-2）、Groq 或其他 OpenAI 兼容 API——也可以继续使用本地 Whisper，完全由你决定！
 
 - 借助 Gemini Live、Soniox、Deepgram、ElevenLabs 和 Reson8 实现高速云端流式转录
 - 没有独立显卡？使用高速云端 API

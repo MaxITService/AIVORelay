@@ -665,7 +665,9 @@ fn format_settings_snapshot(args: &SettingsSnapshotArgs<'_>) -> String {
         }
         TranscriptionProvider::RemoteOpenAiCompatible => {
             let preset = settings.remote_stt.provider_preset.trim();
-            if preset == "google" || preset == "vercel" {
+            if (preset == "google" || preset == "vercel")
+                && !crate::settings::is_gemini_llm_remote_stt(&settings.remote_stt)
+            {
                 // Live Benchmark runs replay through the dictation workflow too.
                 let mode = crate::gemini_config::workflow_mode(
                     settings,

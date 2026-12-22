@@ -5,6 +5,7 @@ pub mod deepgram_stt;
 pub mod edge_tts;
 pub mod elevenlabs_realtime;
 pub mod gemini_realtime;
+pub(crate) mod gemini_llm_stt;
 pub(crate) mod gemini_output_window;
 pub mod gguf_meta;
 pub mod history;

@@ -10,6 +10,10 @@ pub const REMOTE_STT_PRESET_RESON8: &str = "reson8";
 pub const REMOTE_STT_PRESET_ELEVENLABS: &str = "elevenlabs";
 pub const ASTRA_MODEL: &str = "gpt-6.3-astra";
 pub const ROUTER_ASTRA_MODEL: &str = "openai/gpt-6.3-astra";
+pub const GEMINI_NEON_MODEL: &str = "gemini-4-neon";
+pub const GEMINI_HELIUM_MODEL: &str = "gemini-helium";
+pub const ROUTER_GEMINI_NEON_MODEL: &str = "google/gemini-4-neon";
+pub const ROUTER_GEMINI_HELIUM_MODEL: &str = "google/gemini-helium";
 const CODEX_STT_URL: &str = "codex://app-server";
 pub const REMOTE_STT_PRESET_CUSTOM: &str = "custom";
 
@@ -179,6 +183,16 @@ pub fn is_plain_http_url(input: &str) -> bool {
     parse_network_url(input, "URL")
         .map(|url| url.scheme() == "http")
         .unwrap_or(false)
+}
+
+/// True for the Gemini audio LLM routes (Neon and Helium), which transcribe
+/// completed recordings from a prompt. Only exact preset/model pairs count.
+pub fn is_gemini_llm_stt(preset: &str, model_id: &str) -> bool {
+    matches!(
+        (preset, model_id.trim()),
+        (REMOTE_STT_PRESET_GOOGLE, GEMINI_NEON_MODEL | GEMINI_HELIUM_MODEL)
+            | ("openrouter", ROUTER_GEMINI_NEON_MODEL | ROUTER_GEMINI_HELIUM_MODEL)
+    )
 }
 
 pub fn validate_remote_stt_base_url(

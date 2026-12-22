@@ -2,6 +2,8 @@ import { describe, expect, it } from "bun:test";
 import type { TFunction } from "i18next";
 import {
   ASTRA_ROUTES,
+  GEMINI_LLM_ROUTES,
+  getGeminiLlmModel,
   getAstraRoute,
   getConfiguredCustomRemoteSttModelId,
   getRemoteApiRows,
@@ -351,6 +353,56 @@ describe("Astra remote API row", () => {
           model_id: modelId,
         },
       });
+    }
+  });
+});
+
+describe("Gemini audio LLM remote API rows", () => {
+  const rows = [
+    ["gemini_neon", "gemini-4-neon", "google/gemini-4-neon"],
+    ["gemini_helium", "gemini-helium", "google/gemini-helium"],
+  ] as const;
+
+  it("places one merged row per model right after Astra", () => {
+    const ids = getRemoteApiRows(t).map((row) => row.id as string);
+    const astraIndex = ids.indexOf("astra");
+    expect(ids.slice(astraIndex + 1, astraIndex + 3)).toEqual([
+      "gemini_neon",
+      "gemini_helium",
+    ]);
+  });
+
+  it("keeps the routes identical to the backend preset/model pairs", () => {
+    for (const [rowId, googleModel, openRouterModel] of rows) {
+      expect(
+        GEMINI_LLM_ROUTES[rowId].map((route) => [route.preset, route.modelId]),
+      ).toEqual([
+        ["google", googleModel],
+        ["openrouter", openRouterModel],
+      ]);
+      expect(getGeminiLlmModel("google", googleModel)?.rowId).toBe(rowId);
+      expect(getGeminiLlmModel("openrouter", openRouterModel)?.rowId).toBe(rowId);
+      expect(getGeminiLlmModel("openrouter", googleModel)).toBeUndefined();
+      expect(getGeminiLlmModel("google", openRouterModel)).toBeUndefined();
+    }
+    expect(getGeminiLlmModel("google", "gemini-3.5-transcribe")).toBeUndefined();
+    expect(getGeminiLlmModel("openrouter", "openai/gpt-6.3-astra")).toBeUndefined();
+    expect(getGeminiLlmModel(undefined, undefined)).toBeUndefined();
+  });
+
+  it("keeps the current route and defaults to Google", () => {
+    for (const [rowId, googleModel, openRouterModel] of rows) {
+      const row = getRow(rowId);
+      expect(resolveRemoteApiRow(row, "openrouter")).toEqual({
+        preset: "openrouter",
+        modelId: openRouterModel,
+      });
+      for (const other of ["google", "codex", "openai", "", null, undefined]) {
+        expect(resolveRemoteApiRow(row, other)).toEqual({
+          preset: "google",
+          modelId: googleModel,
+        });
+      }
     }
   });
 });

@@ -5733,9 +5733,17 @@ fn default_astra_prompts() -> Vec<LLMPrompt> {
 /// Returns true when `remote_stt` targets one of the three GPT-6.3 Astra routes
 /// (Codex, OpenAI Astra, or OpenRouter Astra).
 pub fn is_astra_remote_stt(remote_stt: &RemoteSttSettings) -> bool {
-    matches!(remote_stt.provider_preset.as_str(), "codex" | "openrouter")
+    remote_stt.provider_preset == "codex"
+        || (remote_stt.provider_preset == "openrouter"
+            && remote_stt.model_id.trim() == crate::url_security::ROUTER_ASTRA_MODEL)
         || (remote_stt.provider_preset == crate::url_security::REMOTE_STT_PRESET_OPENAI
             && remote_stt.model_id.trim() == crate::url_security::ASTRA_MODEL)
+}
+
+/// Returns true for the Gemini 4 Neon / Gemini Helium routes (Google or OpenRouter).
+/// They share the Astra ("LLM STT") prompt.
+pub fn is_gemini_llm_remote_stt(remote_stt: &RemoteSttSettings) -> bool {
+    crate::url_security::is_gemini_llm_stt(&remote_stt.provider_preset, &remote_stt.model_id)
 }
 
 /// System prompt sent on every Astra route: the selected prompt, else the
@@ -5798,7 +5806,7 @@ pub fn resolve_remote_stt_prompt(
     settings: &AppSettings,
     profile: Option<&TranscriptionProfile>,
 ) -> Option<String> {
-    if is_astra_remote_stt(&settings.remote_stt) {
+    if is_astra_remote_stt(&settings.remote_stt) || is_gemini_llm_remote_stt(&settings.remote_stt) {
         Some(resolve_astra_prompt_for_profile(settings, profile))
     } else {
         resolve_stt_prompt(
@@ -9156,6 +9164,23 @@ mod tests {
             assert_eq!(
                 resolve_remote_stt_prompt(&settings, None).as_deref(),
                 Some("Global Astra prompt")
+            );
+        }
+
+        // Gemini audio LLMs share the Astra prompt but are not Astra routes.
+        for (preset, model) in [
+            ("google", crate::url_security::GEMINI_NEON_MODEL),
+            ("google", crate::url_security::GEMINI_HELIUM_MODEL),
+            ("openrouter", crate::url_security::ROUTER_GEMINI_NEON_MODEL),
+            ("openrouter", crate::url_security::ROUTER_GEMINI_HELIUM_MODEL),
+        ] {
+            settings.remote_stt.provider_preset = preset.to_string();
+            settings.remote_stt.model_id = model.to_string();
+            assert!(!is_astra_remote_stt(&settings.remote_stt), "{preset}/{model}");
+            assert!(is_gemini_llm_remote_stt(&settings.remote_stt), "{preset}/{model}");
+            assert_eq!(
+                resolve_remote_stt_prompt(&settings, Some(&profile)).as_deref(),
+                Some("Custom Astra instructions")
             );
         }
 

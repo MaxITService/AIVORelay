@@ -4904,12 +4904,18 @@ pub fn change_gemini_file_diarization_setting(
     if enabled && settings.gemini_file_mode == settings::GeminiTranscriptionMode::Smart {
         return Err("Gemini speaker diarization requires Verbatim file mode.".to_string());
     }
-    let file_preset = settings
+    let (file_preset, file_model) = settings
         .file_transcription_model_selection
         .as_ref()
-        .map(|selection| selection.provider_preset.as_str())
-        .unwrap_or(settings.remote_stt.provider_preset.as_str());
-    if enabled && file_preset != "google" {
+        .map(|selection| (selection.provider_preset.as_str(), selection.model_id.as_str()))
+        .unwrap_or((
+            settings.remote_stt.provider_preset.as_str(),
+            settings.remote_stt.model_id.as_str(),
+        ));
+    if enabled
+        && (file_preset != "google"
+            || crate::url_security::is_gemini_llm_stt(file_preset, file_model))
+    {
         return Err("Gemini speaker diarization is currently available only through Google Direct.".to_string());
     }
     settings.gemini_file_diarization = enabled;

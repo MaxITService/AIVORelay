@@ -7,6 +7,7 @@ import {
   isElevenLabsFileSelection,
   isElevenLabsLiveSelection,
   isElevenLabsSelection,
+  isGeminiLlmSelection,
   legacyLiveSttSelection,
   STT_MODEL_IDS,
   sttCatalog,
@@ -387,6 +388,55 @@ describe("Astra STT catalog and selection", () => {
         provider: "local",
         provider_preset: "",
         model_id: "gpt-6.3-astra",
+      }),
+    ).toBe(false);
+  });
+});
+
+describe("Gemini audio LLM STT catalog and selection", () => {
+  const geminiSelections = [
+    { provider: "remote_openai_compatible", provider_preset: "google", model_id: "gemini-4-neon" },
+    { provider: "remote_openai_compatible", provider_preset: "openrouter", model_id: "google/gemini-4-neon" },
+    { provider: "remote_openai_compatible", provider_preset: "google", model_id: "gemini-helium" },
+    { provider: "remote_openai_compatible", provider_preset: "openrouter", model_id: "google/gemini-helium" },
+  ] as const satisfies readonly SttModelSelection[];
+
+  it("lists the four exact pairs for dictation and file but not live", () => {
+    for (const selection of geminiSelections) {
+      const key = sttSelectionKey(selection);
+      for (const workflow of ["dictation", "file"] as const) {
+        const keys = sttCatalog(workflow, []).map(option => sttSelectionKey(option.selection));
+        expect(keys.filter(candidate => candidate === key)).toHaveLength(1);
+      }
+      expect(sttCatalog("live", []).map(option => sttSelectionKey(option.selection))).not.toContain(key);
+      expect(sttModelCapabilities(selection)).toEqual({
+        workflows: ["dictation", "file"],
+        diarization: [],
+        languageHints: [],
+        vocabulary: [],
+        chunking: [],
+        timestamps: [],
+      });
+    }
+  });
+
+  it("is not mistaken for Astra or Gemini Transcribe", () => {
+    for (const selection of geminiSelections) {
+      expect(isGeminiLlmSelection(selection)).toBe(true);
+      expect(isAstraSelection(selection)).toBe(false);
+    }
+    expect(
+      isGeminiLlmSelection({
+        provider: "remote_openai_compatible",
+        provider_preset: "google",
+        model_id: "gemini-3.5-transcribe",
+      }),
+    ).toBe(false);
+    expect(
+      isGeminiLlmSelection({
+        provider: "remote_openai_compatible",
+        provider_preset: "openrouter",
+        model_id: "openai/gpt-6.3-astra",
       }),
     ).toBe(false);
   });

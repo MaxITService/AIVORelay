@@ -2070,6 +2070,14 @@
         "title": "通过 GPT-6.3 Astra 远程转录",
         "description": "原型版本。仅支持已完成的录音和文件。请在卡片内选择路由：Codex 登录（无需 API 密钥）、OpenAI API 密钥或 OpenRouter API 密钥。"
       },
+      "geminiNeon": {
+        "title": "通过 Gemini 4 Neon 远程转录",
+        "description": "仅支持已完成的录音和文件，最长 7 分钟。请在卡片内选择途径：Google Gemini API 密钥或 OpenRouter API 密钥。Gemini 中最准确的选项，抗强噪声，约 4–5 秒。"
+      },
+      "geminiHelium": {
+        "title": "通过 Gemini Helium 远程转录",
+        "description": "仅支持已完成的录音和文件，最长 7 分钟。请在卡片内选择途径：Google Gemini API 密钥或 OpenRouter API 密钥。速度最快、费用最低（约 1.7 秒），但在嘈杂音频中可能加入背景人声的词语。"
+      },
       "custom": {
         "title": "通过自定义 API 远程转录",
         "description": "自定义 OpenAI 兼容转录端点"
@@ -2976,13 +2984,13 @@
       "systemPromptGlobal": "语音模型提示词（全局）",
       "voiceModelPromptGlobalTooltip": "这是全局语音模型提示词。除非配置方案启用了“覆盖语音模型提示词”，否则所有转录配置方案都会继承此提示词。此提示词会直接向语音转文字（STT）模型提供上下文提示，帮助它在生成转录结果前更准确地识别专业术语、专有名词或特定格式。与 LLM 后处理不同，它在“听辨”阶段就起作用，从而预防识别错误。注意：提示词按具体语音模型独立保存，切换模型会同步切换当前提示词。由于 STT 引擎的上下文窗口较小（通常为 224–448 tokens），超出限制时会自动从开头截断。是否支持取决于具体模型服务提供商（例如 Whisper 模型通常支持，而 Parakeet 不支持）。",
       "astraPrompt": {
-        "title": "Astra 系统提示词",
-        "titleGlobal": "Astra 系统提示词（全局）",
-        "tooltip": "为此配置方案覆盖发送给 GPT-6.3 Astra 的系统指令（适用于 Codex、OpenAI 和 OpenRouter 路由），与通用语音模型提示词相互独立。",
-        "globalTooltip": "通过 Codex、OpenAI 和 OpenRouter 路由发送给 GPT-6.3 Astra 的全局系统指令。设为“继承全局”的配置方案将使用此提示词。",
-        "globalDescription": "选择在 Codex、OpenAI 和 OpenRouter 路由下全局使用的已保存 Astra 提示词。设为“继承全局”的配置方案将遵循此选择。",
-        "globalFallbackNotice": "先前选择的全局 Astra 提示词不可用或为空。Astra 已安全回退到内置默认提示词。",
-        "modeLabel": "Astra 系统提示词来源",
+        "title": "LLM 语音识别系统提示词",
+        "titleGlobal": "LLM 语音识别系统提示词（全局）",
+        "tooltip": "为此配置方案覆盖发送给音频模型（GPT-6.3 Astra 或 Gemini）的系统指令，与通用语音模型提示词相互独立。",
+        "globalTooltip": "通过所有途径发送给音频模型（GPT-6.3 Astra 或 Gemini）的全局系统指令。设为“继承全局”的配置方案将使用此提示词。",
+        "globalDescription": "选择 GPT-6.3 Astra 和 Gemini 音频模型全局使用的已保存 LLM 语音识别提示词。设为“继承全局”的配置方案将遵循此选择。",
+        "globalFallbackNotice": "先前选择的全局 LLM 语音识别提示词不可用或为空。转录已安全回退到内置默认提示词。",
+        "modeLabel": "LLM 语音识别系统提示词来源",
         "modes": {
           "inherit": "继承全局",
           "preset": "已保存的提示词",
@@ -2993,19 +3001,19 @@
           "savedPreset": "已保存：{{name}}",
           "customPrompt": "自定义提示词"
         },
-        "inheritDescription": "此配置方案使用全局 Astra 系统提示词（当前：{{name}}）。",
-        "presetDescription": "使用 Astra 模型设置中已保存的提示词。在那里进行的修改或重命名会自动同步到此配置方案。",
-        "customDescription": "为 GPT-6.3 Astra 使用此配置方案专属的指令。不会更改全局 Astra 提示词或通用语音模型提示词。",
-        "selectSavedPlaceholder": "选择已保存的 Astra 提示词...",
-        "noSavedPrompts": "暂无已保存的 Astra 提示词",
-        "missingPresetFallback": "先前选择的已保存 Astra 提示词已被删除或不再可用。在您选择其他提示词或切换模式前，此配置方案已安全回退到全局 Astra 提示词（{{name}}）。",
-        "emptyPresetFallback": "所选的已保存 Astra 提示词（{{preset}}）为空。此配置方案已安全回退到全局 Astra 提示词（{{name}}）。",
-        "blankCustomFallback": "此自定义 Astra 提示词为空。在为空期间，此配置方案将安全回退到全局 Astra 提示词（{{name}}）。",
-        "manageInModels": "在模型设置中管理 Astra 提示词",
+        "inheritDescription": "此配置方案使用全局 LLM 语音识别系统提示词（当前：{{name}}）。",
+        "presetDescription": "使用模型设置中已保存的 LLM 语音识别提示词。在那里进行的修改或重命名会自动同步到此配置方案。",
+        "customDescription": "为音频模型使用此配置方案专属的指令。不会更改全局 LLM 语音识别提示词或通用语音模型提示词。",
+        "selectSavedPlaceholder": "选择已保存的 LLM 语音识别提示词...",
+        "noSavedPrompts": "暂无已保存的 LLM 语音识别提示词",
+        "missingPresetFallback": "先前选择的已保存 LLM 语音识别提示词已被删除或不再可用。在您选择其他提示词或切换模式前，此配置方案已安全回退到全局 LLM 语音识别提示词（{{name}}）。",
+        "emptyPresetFallback": "所选的已保存 LLM 语音识别提示词（{{preset}}）为空。此配置方案已安全回退到全局 LLM 语音识别提示词（{{name}}）。",
+        "blankCustomFallback": "此自定义 LLM 语音识别提示词为空。在为空期间，此配置方案将安全回退到全局 LLM 语音识别提示词（{{name}}）。",
+        "manageInModels": "在模型设置中管理 LLM 语音识别提示词",
         "resetToGlobal": "重置为全局",
         "defaultPromptName": "默认",
         "untitledPrompt": "未命名提示词",
-        "saveFailed": "无法保存 Astra 系统提示词。"
+        "saveFailed": "无法保存 LLM 语音识别系统提示词。"
       },
       "createFailed": "创建配置方案失败。",
       "shortcutAssignFailed": "配置方案已创建，但无法设置其快捷键：{{error}}。您可以在配置方案卡片中重新设置。",
@@ -3917,10 +3925,20 @@
             "remove": "移除路由"
           },
           "prompt": {
-            "title": "Astra 系统提示词",
-            "description": "每次录音时发送给 GPT-6.3 Astra 的指令。所选提示词会用于 Codex 登录、OpenAI 和 OpenRouter 途径。内置提示词可编辑但不可删除。",
-            "placeholder": "输入 GPT-6.3 Astra 在转录音频时应遵循的指令。",
-            "tip": "提示：该提示词将原样替换默认的 Astra 指令，音频会单独发送。请保留“仅返回转录文本”的要求，否则模型可能会在文本中加入额外评论。"
+            "title": "LLM 语音识别系统提示词",
+            "description": "每次录音时发送给音频模型的指令。所选提示词由 GPT-6.3 Astra、Gemini 4 Neon 和 Gemini Helium 的所有途径共用。内置提示词可编辑但不可删除。",
+            "placeholder": "输入模型在转录音频时应遵循的指令。",
+            "tip": "提示：该提示词将原样替换默认指令，音频会单独发送。请保留“仅返回转录文本”的要求，否则模型可能会在文本中加入额外评论。"
+          }
+        },
+        "geminiLlm": {
+          "interfaceLabel": "{{provider}} {{model}} · 文件 / 录音后",
+          "neonHint": "仅支持已完成的录音和文件，最长 7 分钟。Gemini 4 Neon 是 Gemini 中最准确的选项，抗强噪声，约 4–5 秒。",
+          "heliumHint": "仅支持已完成的录音和文件，最长 7 分钟。Gemini Helium 速度最快、费用最低（约 1.7 秒），但在嘈杂音频中可能加入背景人声的词语。",
+          "route": {
+            "title": "{{model}} 访问途径",
+            "description": "选择 AivoRelay 访问 {{model}} 的方式：使用您的 Google Gemini API 密钥或 OpenRouter API 密钥。每种途径均独立保存凭据。",
+            "google": "Google Gemini API 密钥"
           }
         },
         "elevenlabs": {
@@ -6106,7 +6124,12 @@
     "unsupportedFormat": "不支持的格式：.{{format}}。支持格式：{{supported}}",
     "usePicker": "不支持拖放操作，请点击选择文件。",
     "recordingInProgress": "正在录音中，请等待录音结束。",
-    "recordingLocalConflict": "当前有本地录音正在使用本地模型。仅在两个本地任务同时运行时才会阻止文件转录。"
+    "recordingLocalConflict": "当前有本地录音正在使用本地模型。仅在两个本地任务同时运行时才会阻止文件转录。",
+    "astra": {
+      "subtitlesUnsupported": "{{model}} 返回不带时间戳的纯文本，因此无法生成 SRT/VTT。请选择 Text 输出。",
+      "durationLimitWarning": "{{model}} 最长接受 {{minutes}} 分钟的录音，且文件不会分段处理。更长的文件会被拒绝。",
+      "durationLimitExceeded": "此文件时长为 {{duration}}。{{model}} 的上限为 {{limit}}。文件不会发送。"
+    }
   },
   "textReplacement": {
     "playgroundTitle": "测试您的规则",

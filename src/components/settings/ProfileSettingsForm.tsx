@@ -36,7 +36,7 @@ import { SttModelSelector } from "./SttModelSelector";
 import { KeyActionsBadge, ProfileOutputSettingsFields, getGlobalProfileOutputDefaults, profileKeyActionsEnabled, profileOutputDefaults } from "./ProfileOutputSettings";
 import type { ProfileOutputSettings as OutputSettings } from "@/lib/profileOutputSettings";
 import {
-  isAstraSelection,
+  isLlmSttSelection,
   isElevenLabsSelection,
   isReson8Selection,
   type SttModelSelection,
@@ -135,7 +135,7 @@ export const profileSttPresentation = (
   const isSonioxProvider = provider === "remote_soniox";
   const isReson8Provider = isReson8Selection(selection);
   const isElevenLabsProvider = isElevenLabsSelection(selection);
-  const isAstraProvider = isAstraSelection(selection);
+  const isLlmSttProvider = isLlmSttSelection(selection);
   const isGeminiProvider =
     provider === "remote_openai_compatible" &&
     modelId.toLowerCase().includes("gemini-3.5-transcribe");
@@ -147,7 +147,7 @@ export const profileSttPresentation = (
     provider === "remote_soniox" ||
     provider === "remote_deepgram" ||
     isElevenLabsProvider ||
-    isAstraProvider
+    isLlmSttProvider
       ? { supportsPrompt: false, charLimit: 0 }
       : provider === "remote_openai_compatible"
         ? getModelPromptInfo(modelId, undefined, false)
@@ -155,7 +155,7 @@ export const profileSttPresentation = (
   const languageOptions = sttLanguageOptions(selection, localModels);
 
   return {
-    isAstraProvider,
+    isLlmSttProvider,
     isElevenLabsProvider,
     isGeminiProvider,
     isSonioxProvider,
@@ -331,7 +331,7 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
     languageOptions,
     supportsSttPrompt,
     promptLimit,
-    isAstraProvider,
+    isLlmSttProvider,
     isElevenLabsProvider,
     isSonioxProvider,
     isReson8Provider,
@@ -825,7 +825,7 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
       toast.error(
         t(
           "settings.transcriptionProfiles.astraPrompt.saveFailed",
-          "Could not save Astra system prompt.",
+          "Could not save LLM STT system prompt.",
         ),
         {
           description: error instanceof Error ? error.message : String(error),
@@ -849,7 +849,7 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
       toast.error(
         t(
           "settings.transcriptionProfiles.astraPrompt.saveFailed",
-          "Could not save Astra system prompt.",
+          "Could not save LLM STT system prompt.",
         ),
         {
           description: error instanceof Error ? error.message : String(error),
@@ -878,7 +878,7 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
       toast.error(
         t(
           "settings.transcriptionProfiles.astraPrompt.saveFailed",
-          "Could not save Astra system prompt.",
+          "Could not save LLM STT system prompt.",
         ),
         {
           description: error instanceof Error ? error.message : String(error),
@@ -906,7 +906,7 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
       toast.error(
         t(
           "settings.transcriptionProfiles.astraPrompt.saveFailed",
-          "Could not save Astra system prompt.",
+          "Could not save LLM STT system prompt.",
         ),
         {
           description: error instanceof Error ? error.message : String(error),
@@ -1719,8 +1719,8 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
             </WindowDetails>
           )}
 
-          {/* Astra System Prompt Override — collapsible */}
-          {isAstraProvider && (
+          {/* LLM STT System Prompt Override (Astra, Gemini audio LLMs) — collapsible */}
+          {isLlmSttProvider && (
             <WindowDetails
               id={
                 isDefault
@@ -1742,8 +1742,8 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                         ? "settings.transcriptionProfiles.astraPrompt.titleGlobal"
                         : "settings.transcriptionProfiles.astraPrompt.title",
                       isDefault
-                        ? "Astra System Prompt (Global)"
-                        : "Astra System Prompt",
+                        ? "LLM STT System Prompt (Global)"
+                        : "LLM STT System Prompt",
                     )}
                   </span>
                   <InfoTooltip
@@ -1752,8 +1752,8 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                         ? "settings.transcriptionProfiles.astraPrompt.globalTooltip"
                         : "settings.transcriptionProfiles.astraPrompt.tooltip",
                       isDefault
-                        ? "Global system instructions sent to GPT-6.3 Astra across Codex, OpenAI, and OpenRouter routes. Profiles set to Inherit global use this prompt."
-                        : "Override the system instructions sent to GPT-6.3 Astra for this profile (across Codex, OpenAI, and OpenRouter routes). Independent of generic voice model prompts.",
+                        ? "Global system instructions sent to the audio model (GPT-6.3 Astra or Gemini) on every route. Profiles set to Inherit global use this prompt."
+                        : "Override the system instructions sent to the audio model (GPT-6.3 Astra or Gemini) for this profile. Independent of generic voice model prompts.",
                     )}
                   />
                 </div>
@@ -1807,7 +1807,7 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                     <p className="text-xs text-mid-gray leading-relaxed">
                       {t(
                         "settings.transcriptionProfiles.astraPrompt.globalDescription",
-                        "Select which saved Astra prompt is used globally across Codex, OpenAI, and OpenRouter routes. Profiles set to Inherit global follow this choice.",
+                        "Select which saved LLM STT prompt is used globally by GPT-6.3 Astra and Gemini audio models. Profiles set to Inherit global follow this choice.",
                       )}
                     </p>
                     <NameSortedDropdown
@@ -1823,12 +1823,12 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                       }
                       placeholder={t(
                         "settings.transcriptionProfiles.astraPrompt.selectSavedPlaceholder",
-                        "Select a saved Astra prompt...",
+                        "Select a saved LLM STT prompt...",
                       )}
                       disabled={isUpdating || astraPromptOptions.length === 0}
                       ariaLabel={t(
                         "settings.transcriptionProfiles.astraPrompt.titleGlobal",
-                        "Astra System Prompt (Global)",
+                        "LLM STT System Prompt (Global)",
                       )}
                       dropUp={false}
                     />
@@ -1836,7 +1836,7 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                       <div className="p-2 bg-amber-500/10 border border-amber-500/30 rounded text-xs text-amber-300 leading-relaxed">
                         {t(
                           "settings.transcriptionProfiles.astraPrompt.globalFallbackNotice",
-                          "The previously selected global Astra prompt is unavailable or empty. Astra is safely falling back to the built-in Default prompt.",
+                          "The previously selected global LLM STT prompt is unavailable or empty. Transcription is safely falling back to the built-in Default prompt.",
                         )}
                       </div>
                     )}
@@ -1853,7 +1853,7 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                       >
                         {t(
                           "settings.transcriptionProfiles.astraPrompt.manageInModels",
-                          "Manage Astra prompts in Models settings",
+                          "Manage LLM STT prompts in Models settings",
                         )}
                       </button>
                     </div>
@@ -1866,7 +1866,7 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                         role="radiogroup"
                         aria-label={t(
                           "settings.transcriptionProfiles.astraPrompt.modeLabel",
-                          "Astra system prompt source",
+                          "LLM STT system prompt source",
                         )}
                       >
                         {(
@@ -1941,7 +1941,7 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                             {
                               name: globalAstraPromptName,
                               defaultValue:
-                                "This profile uses the global Astra system prompt (currently: {{name}}).",
+                                "This profile uses the global LLM STT system prompt (currently: {{name}}).",
                             },
                           )}
                         </p>
@@ -1952,7 +1952,7 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                         >
                           {t(
                             "settings.transcriptionProfiles.astraPrompt.manageInModels",
-                            "Manage Astra prompts in Models settings",
+                            "Manage LLM STT prompts in Models settings",
                           )}
                         </button>
                       </div>
@@ -1963,7 +1963,7 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                         <p className="text-xs text-mid-gray leading-relaxed">
                           {t(
                             "settings.transcriptionProfiles.astraPrompt.presetDescription",
-                            "Use a saved prompt from Astra model settings. Edits or renames made there apply to this profile automatically.",
+                            "Use a saved LLM STT prompt from Models settings. Edits or renames made there apply to this profile automatically.",
                           )}
                         </p>
                         <NameSortedDropdown
@@ -1982,8 +1982,8 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                               ? "settings.transcriptionProfiles.astraPrompt.selectSavedPlaceholder"
                               : "settings.transcriptionProfiles.astraPrompt.noSavedPrompts",
                             astraPromptOptions.length > 0
-                              ? "Select a saved Astra prompt..."
-                              : "No saved Astra prompts available",
+                              ? "Select a saved LLM STT prompt..."
+                              : "No saved LLM STT prompts available",
                           )}
                           disabled={
                             isUpdating || astraPromptOptions.length === 0
@@ -2002,7 +2002,7 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                               {
                                 name: globalAstraPromptName,
                                 defaultValue:
-                                  "The previously selected saved Astra prompt was deleted or is no longer available. This profile is safely falling back to the global Astra prompt ({{name}}) until you select another prompt or switch mode.",
+                                  "The previously selected saved LLM STT prompt was deleted or is no longer available. This profile is safely falling back to the global LLM STT prompt ({{name}}) until you select another prompt or switch mode.",
                               },
                             )}
                           </div>
@@ -2021,7 +2021,7 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                                   ),
                                 name: globalAstraPromptName,
                                 defaultValue:
-                                  "The selected saved Astra prompt ({{preset}}) is empty. This profile is safely falling back to the global Astra prompt ({{name}}).",
+                                  "The selected saved LLM STT prompt ({{preset}}) is empty. This profile is safely falling back to the global LLM STT prompt ({{name}}).",
                               },
                             )}
                           </div>
@@ -2040,7 +2040,7 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                           >
                             {t(
                               "settings.transcriptionProfiles.astraPrompt.manageInModels",
-                              "Manage Astra prompts in Models settings",
+                              "Manage LLM STT prompts in Models settings",
                             )}
                           </button>
                         </div>
@@ -2052,7 +2052,7 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                         <p className="text-xs text-mid-gray leading-relaxed">
                           {t(
                             "settings.transcriptionProfiles.astraPrompt.customDescription",
-                            "Use profile-local instructions for GPT-6.3 Astra. Does not change global Astra prompts or generic voice model prompts.",
+                            "Use profile-local instructions for the audio model. Does not change global LLM STT prompts or generic voice model prompts.",
                           )}
                         </p>
                         {effectiveAstraPromptState.fallbackReason ===
@@ -2063,7 +2063,7 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                               {
                                 name: globalAstraPromptName,
                                 defaultValue:
-                                  "This custom Astra prompt is blank. While empty, this profile safely falls back to the global Astra prompt ({{name}}).",
+                                  "This custom LLM STT prompt is blank. While empty, this profile safely falls back to the global LLM STT prompt ({{name}}).",
                               },
                             )}
                           </div>
@@ -2093,7 +2093,7 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                           onBlur={() => void handleAstraCustomPromptCommit()}
                           placeholder={t(
                             "settings.advanced.remoteStt.astra.prompt.placeholder",
-                            "Write the instructions GPT-6.3 Astra should follow when transcribing audio.",
+                            "Write the instructions the model should follow when transcribing audio.",
                           )}
                           disabled={isUpdating}
                           rows={4}
@@ -2105,7 +2105,7 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                           <p className="text-xs text-mid-gray leading-relaxed">
                             {t(
                               "settings.advanced.remoteStt.astra.prompt.tip",
-                              "Tip: The prompt replaces the default Astra instructions as written; the audio is sent separately. Keep the request to return only the transcript, or the model may add commentary to the text.",
+                              "Tip: The prompt replaces the default instructions as written; the audio is sent separately. Keep the request to return only the transcript, or the model may add commentary to the text.",
                             )}
                           </p>
                           <TextFileActions
