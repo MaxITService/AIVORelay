@@ -1,16 +1,17 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { commands } from "@/bindings";
+import { commands, type LlmSttModel } from "@/bindings";
+import { getLlmSttPrompts } from "@/lib/astraPrompt";
 import { sessionToast as toast } from "@/lib/sessionToast";
 import { useSettings } from "../../../hooks/useSettings";
 import { Button } from "../../ui/Button";
 import { SttDetails } from "./SttDetails";
 
-/** Offers the new built-in LLM STT prompt to users who edited the previous one. */
-export function LlmSttPromptUpdate() {
+/** Offers the model's new built-in prompt to users who edited the previous one. */
+export function LlmSttPromptUpdate({ model }: { model: LlmSttModel }) {
   const { t } = useTranslation();
   const { settings, refreshSettings } = useSettings();
-  const version = settings?.astra_default_prompt_version;
+  const version = getLlmSttPrompts(settings, model).defaultVersion;
   const [newPrompt, setNewPrompt] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const text = (key: string) => t(`settings.advanced.remoteStt.astra.prompt.update.${key}`);
@@ -18,7 +19,7 @@ export function LlmSttPromptUpdate() {
   useEffect(() => {
     let disposed = false;
     commands
-      .getAstraPromptUpdate()
+      .getLlmSttPromptUpdate(model)
       .then((prompt) => {
         if (!disposed) setNewPrompt(prompt);
       })
@@ -26,14 +27,14 @@ export function LlmSttPromptUpdate() {
     return () => {
       disposed = true;
     };
-  }, [version]);
+  }, [model, version]);
 
   if (newPrompt === null) return null;
 
   const resolve = async (backupName: string | null) => {
     setSaving(true);
     try {
-      const result = await commands.resolveAstraPromptUpdate(backupName);
+      const result = await commands.resolveLlmSttPromptUpdate(model, backupName);
       if (result.status === "error") throw new Error(result.error);
       await refreshSettings();
       if (backupName !== null) toast.success(text("done"));

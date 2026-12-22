@@ -3095,9 +3095,9 @@
       "astraPrompt": {
         "title": "LLM-STT-Systemprompt",
         "titleGlobal": "LLM-STT-Systemprompt (global)",
-        "tooltip": "Überschreibt die Systemanweisungen an das Audiomodell (GPT-6.3 Astra oder Gemini) für dieses Profil. Unabhängig von den allgemeinen Sprachmodell-Prompts.",
-        "globalTooltip": "Globale Systemanweisungen an das Audiomodell (GPT-6.3 Astra oder Gemini) auf allen Routen. Profile mit „Global erben“ verwenden diesen Prompt.",
-        "globalDescription": "Wählen Sie den gespeicherten LLM-STT-Prompt, den GPT-6.3 Astra und die Gemini-Audiomodelle global verwenden. Profile, die global erben, folgen dieser Wahl.",
+        "tooltip": "Überschreibt die Systemanweisungen an dieses Audiomodell für dieses Profil. Andere Modelle behalten ihre eigenen Prompts; allgemeine Sprachmodell-Prompts sind davon getrennt.",
+        "globalTooltip": "Globale Systemanweisungen für dieses Audiomodell auf allen seinen Routen. Jedes Modell hat eigene. Profile mit „Global erben“ verwenden diesen Prompt.",
+        "globalDescription": "Wählen Sie den gespeicherten Prompt, den dieses Modell global verwendet. Profile, die global erben, folgen dieser Wahl.",
         "globalFallbackNotice": "Der zuvor ausgewählte globale LLM-STT-Prompt ist nicht verfügbar oder leer. Die Transkription verwendet sicherheitshalber den integrierten Standard-Prompt.",
         "modeLabel": "Quelle des LLM-STT-Systemprompts",
         "modes": {
@@ -3984,7 +3984,6 @@
             "openrouter": "OpenRouter API-Schlüssel"
           },
           "thinkingHint": "Empfohlen: Niedrig. Diese Stufe ist am schnellsten und reicht für normales Diktieren. Höhere Stufen sind langsamer und helfen vor allem bei sehr lauten Aufnahmen.",
-          "sharedPromptHint": "Ein gemeinsamer Prompt: Änderungen hier gelten für GPT-6.3 Astra, Gemini 4 Neon und Gemini Helium. Ein Profil kann einen eigenen verwenden.",
           "fastMode": {
             "title": "Schnellmodus",
             "description": "Etwa 2x schnellere Antworten. Verwendet mehr Ihrer ChatGPT Limits (Codex) oder kostet mehr pro Anfrage (API)."
@@ -4012,7 +4011,7 @@
           },
           "prompt": {
             "title": "LLM-STT-Systemprompt",
-            "description": "Die Anweisungen, die das Audiomodell mit jeder Aufnahme erhält. Der gewählte Prompt gilt für GPT-6.3 Astra, Gemini 4 Neon und Gemini Helium auf allen Routen. Der integrierte Prompt kann bearbeitet, aber nicht gelöscht werden.",
+            "description": "Die Anweisungen, die das Audiomodell mit jeder Aufnahme erhält. Diese Prompts gehören nur zu diesem Modell und gelten auf allen seinen Routen. Der integrierte Prompt kann bearbeitet, aber nicht gelöscht werden.",
             "placeholder": "Schreiben Sie die Anweisungen, denen das Modell beim Transkribieren folgen soll.",
             "tip": "Tipp: Der Prompt ersetzt die Standardanweisungen unverändert; das Audio wird separat gesendet. Behalten Sie die Aufforderung bei, nur das Transkript zurückzugeben, sonst kann das Modell Kommentare hinzufügen.",
             "variables": "Variablen: ${language} → „Language: Russian.“ (leer bei Auto; die Sprache des Tastaturlayouts wird aufgelöst), ${custom_words} → „Vocabulary: word1, word2.“ (leer, wenn „Benutzerdefinierte Wörter“ aus oder die Liste leer ist), ${current_app} → „Current application: [Fenstertitel].“ (leer, wenn unbekannt).",

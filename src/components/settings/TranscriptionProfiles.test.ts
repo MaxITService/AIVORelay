@@ -9,6 +9,7 @@ const profile = (): ExtendedTranscriptionProfile => ({
   push_to_talk: false, include_in_cycle: false, auto_shortcut_activation: false,
   preview_output_only_enabled: false, stt_prompt_override_enabled: false,
   astra_prompt_mode: "inherit", astra_prompt_id: null, astra_custom_prompt: "",
+  gemini_neon_prompt: { mode: "preset", id: "neon_p", custom: "" },
   system_prompt: "", stt_model_selection_override: null,
   llm_post_process_enabled: false, llm_prompt_override: "", llm_model_override: "", llm_live_stream_insert: false,
   automatic_app_rules: ["editor.exe"], soniox_context_general_json: "",
@@ -26,6 +27,7 @@ describe("profile clone and command payload", () => {
       spokenLanguages: ["ru", "en"], languageDetection: "always", languageDetectionWindowSecs: 5,
       autoShortcutActivation: false, previewOutputOnlyEnabled: false, sttPromptOverrideEnabled: false,
       astraPromptMode: "inherit", astraPromptId: null, astraCustomPrompt: "",
+      geminiNeonPrompt: { mode: "preset", id: "neon_p", custom: "" }, geminiHeliumPrompt: {},
       automaticAppRules: ["editor.exe"], systemPrompt: "", sttModelSelectionOverride: null,
       llmSettings: { enabled: false, promptOverride: "", modelOverride: "", liveStreamInsert: false },
       sonioxContextGeneralJson: "", sonioxContextText: "", sonioxContextTerms: ["AivoRelay"],
@@ -50,6 +52,7 @@ describe("profile clone and command payload", () => {
     copy.gemini_custom_vocabulary_override!.push("Copy");
     copy.stt_model_selection_override!.model_id = "model-b";
     copy.output_settings!.auto_submit = true;
+    copy.gemini_neon_prompt!.id = "other";
     expect(source).toEqual({ ...profile(), stt_model_selection_override: {
       provider: "local", provider_preset: "", model_id: "model-a",
     }, gemini_custom_vocabulary_override: ["Original"] });

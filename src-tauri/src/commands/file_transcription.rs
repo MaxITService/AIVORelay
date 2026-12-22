@@ -136,6 +136,8 @@ fn default_file_profile_snapshot(
         astra_prompt_mode: crate::settings::AstraPromptMode::Inherit,
         astra_prompt_id: None,
         astra_custom_prompt: String::new(),
+        gemini_neon_prompt: Default::default(),
+        gemini_helium_prompt: Default::default(),
         stt_model_selection_override: Some(selection.clone()),
         include_in_cycle: false,
         push_to_talk: false,

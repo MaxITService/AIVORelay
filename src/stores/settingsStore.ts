@@ -362,7 +362,11 @@ const settingUpdaters: {
   post_process_selected_prompt_id: (value) =>
     commands.setPostProcessSelectedPrompt(value as string),
   astra_selected_prompt_id: (value) =>
-    commands.setAstraSelectedPrompt(value as string),
+    commands.setLlmSttSelectedPrompt("astra", value as string),
+  gemini_neon_prompts: (value) =>
+    commands.setLlmSttSelectedPrompt("gemini_neon", value?.selected_id ?? ""),
+  gemini_helium_prompts: (value) =>
+    commands.setLlmSttSelectedPrompt("gemini_helium", value?.selected_id ?? ""),
   post_process_benchmark_collapsed: (value) =>
     commands.changePostProcessBenchmarkCollapsedSetting(value as boolean),
   post_process_benchmark_system_prompt: (value) =>

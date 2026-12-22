@@ -1,7 +1,11 @@
 import { describe, expect, it } from "bun:test";
-import type { LLMPrompt } from "@/bindings";
+import type { AppSettings, LLMPrompt, LlmSttModel } from "@/bindings";
 import {
   ASTRA_DEFAULT_PROMPT_ID,
+  getLlmSttPrompts,
+  getProfileLlmSttPrompt,
+  profileLlmSttPromptPatch,
+  selectLlmSttPromptUpdate,
   resolveGlobalAstraPrompt,
   resolveProfileAstraPromptState,
 } from "./astraPrompt";
@@ -118,5 +122,57 @@ describe("Astra profile prompt resolution", () => {
     const blank = resolveGlobalAstraPrompt(list, "global_p");
     expect(blank.fallbackToDefault).toBe(true);
     expect(blank.effectivePrompt?.id).toBe(ASTRA_DEFAULT_PROMPT_ID);
+  });
+});
+
+describe("each audio LLM has its own prompts", () => {
+  const models: LlmSttModel[] = ["astra", "gemini_neon", "gemini_helium"];
+  const settings = {
+    astra_prompts: prompts(),
+    astra_selected_prompt_id: "global_p",
+    gemini_neon_prompts: { prompts: prompts(), selected_id: "global_p", default_version: 2 },
+    gemini_helium_prompts: { prompts: prompts(), selected_id: "global_p", default_version: 2 },
+  } as Partial<AppSettings>;
+
+  it("selecting a prompt for one model leaves the others alone", () => {
+    for (const model of models) {
+      const [key, value] = selectLlmSttPromptUpdate(settings, model, "saved_p");
+      const next = { ...settings, [key]: value };
+      for (const other of models) {
+        const { prompts: list, selectedId } = getLlmSttPrompts(next, other);
+        expect(selectedId).toBe(other === model ? "saved_p" : "global_p");
+        expect(list).toHaveLength(3);
+      }
+    }
+  });
+
+  it("a profile choice for one model leaves the others alone", () => {
+    for (const model of models) {
+      const start = { astra_prompt_mode: "inherit" as const, astra_custom_prompt: "" };
+      const custom = {
+        ...start,
+        ...profileLlmSttPromptPatch(getProfileLlmSttPrompt(start, model), model, {
+          astra_prompt_mode: "custom",
+          astra_custom_prompt: "Mine",
+        }),
+      };
+      for (const other of models) {
+        const choice = getProfileLlmSttPrompt(custom, other);
+        expect(choice.astra_custom_prompt || "").toBe(other === model ? "Mine" : "");
+      }
+      // Switching the mode keeps the written text.
+      const preset = {
+        ...custom,
+        ...profileLlmSttPromptPatch(getProfileLlmSttPrompt(custom, model), model, {
+          astra_prompt_mode: "preset",
+          astra_prompt_id: "saved_p",
+        }),
+      };
+      expect(getProfileLlmSttPrompt(preset, model)).toEqual({
+        astra_prompt_mode: "preset",
+        astra_prompt_id: "saved_p",
+        astra_custom_prompt: "Mine",
+      });
+    }
   });
 });

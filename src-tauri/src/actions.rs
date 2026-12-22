@@ -392,9 +392,9 @@ fn prompt_templates_require_current_app(
         profile_id.and_then(|id| settings.transcription_profiles.iter().find(|p| p.id == id));
 
     // LLM speech-to-text prompts are sent for every recording action.
-    if crate::settings::uses_llm_stt(settings)
-        && crate::settings::resolve_astra_prompt_for_profile(settings, profile).contains(VAR_APP)
-    {
+    if crate::settings::active_llm_stt_model(settings).is_some_and(|model| {
+        crate::settings::resolve_llm_stt_template(settings, profile, model).contains(VAR_APP)
+    }) {
         return true;
     }
 

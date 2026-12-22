@@ -10,6 +10,7 @@ import { sessionToast as toast } from "@/lib/sessionToast";
 import {
   commands,
   type KeyLabel,
+  type LlmSttModel,
   type SttModelSelection,
   type TranscriptionProfile,
   type UpdateTranscriptionProfilePayload,
@@ -78,12 +79,19 @@ import {
 import type { ExtendedTranscriptionProfile } from "../ProfileSettingsForm";
 import { profileUpdatePayload } from "../profileSettingsPayload";
 import {
+  ASTRA_DEFAULT_PROMPT_ID,
+  LLM_STT_MODEL_NAMES,
+  LLM_STT_SELECTED_PROMPT_SETTING,
+  getLlmSttPrompts,
+  selectLlmSttPromptUpdate,
+} from "@/lib/astraPrompt";
+import { useSettingsStore } from "@/stores/settingsStore";
+import { getLlmSttPromptAnchorId } from "@/lib/transcriptionProfileNavigation";
+import {
   ProfileScopedSttSettingsNotice,
   type ProfileScopedSttFeature,
 } from "../models/ProfileScopedSttSettingsNotice";
 
-/** Built-in Astra prompt id; mirrors `ASTRA_DEFAULT_PROMPT_ID` in settings.rs. */
-const ASTRA_DEFAULT_PROMPT_ID = "astra_default_prompt";
 const REMOTE_STT_API_KEY_INPUT_ID = "remote-stt-api-key-input";
 
 type FallbackPreset = "openai" | "google" | "vertex" | "vercel" | "openrouter";
@@ -983,9 +991,6 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
   } = useSettings();
 
   const remoteSettings = settings?.remote_stt;
-  const astraPrompts = settings?.astra_prompts ?? [];
-  const astraSelectedPromptId =
-    settings?.astra_selected_prompt_id ?? ASTRA_DEFAULT_PROMPT_ID;
   const activeProfileId = settings?.active_profile_id ?? "default";
   const activeProfile = useMemo<TranscriptionProfile | null>(
     () => resolveActiveTranscriptionProfile(settings),
@@ -1176,7 +1181,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
           ? "openai_realtime_agent"
           : "openai_other";
   const isAstraInterface = currentRemoteInterface.startsWith("astra_");
-  const isLlmSttInterface = isAstraInterface || geminiLlm !== undefined;
+  const llmSttModel: LlmSttModel | null = isAstraInterface ? "astra" : (geminiLlm?.rowId ?? null);
   const isCodexPreset = isRemoteOpenAiProvider && remotePreset === "codex";
   const isAntigravityPreset =
     isRemoteOpenAiProvider && remotePreset === "antigravity";
@@ -2468,9 +2473,11 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
     }
   };
 
-  const selectAstraPrompt = async (promptId: string) => {
+  const selectLlmSttPrompt = async (model: LlmSttModel, promptId: string) => {
     try {
-      await updateSetting("astra_selected_prompt_id", promptId, { throwOnError: true });
+      const current = useSettingsStore.getState().settings;
+      const [key, value] = selectLlmSttPromptUpdate(current, model, promptId);
+      await updateSetting(key, value, { throwOnError: true });
     } catch (error) {
       toast.error(String(error));
     }
@@ -2920,7 +2927,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
     if (currentRemoteInterface === "openai_realtime_translate") {
       return ["language", "translateToEnglish"];
     }
-    if (isLlmSttInterface) {
+    if (llmSttModel) {
       return ["systemPrompt"];
     }
     const modelId = effectiveRemoteModelId;
@@ -2943,7 +2950,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
     currentRemoteInterface,
     effectiveRemoteModelId,
     isDeepgramProvider,
-    isLlmSttInterface,
+    llmSttModel,
     isRemoteOpenAiProvider,
     isSonioxProvider,
   ]);
@@ -3255,29 +3262,23 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                   editable={canEditCredentials && remoteContext.globalRemotePreset === "antigravity"} />
               )}
 
-              {isLlmSttInterface && (
-                <div id="settings-astra-prompt" tabIndex={-1}>
-                  <LlmSttPromptUpdate />
-                  <p className="px-4 pt-3 text-xs text-text/60">
-                    {t(
-                      "settings.advanced.remoteStt.astra.sharedPromptHint",
-                      "One shared prompt: changes here apply to GPT-6.3 Astra, Gemini 4 Neon and Gemini Helium. A profile can use its own.",
-                    )}
-                  </p>
+              {llmSttModel && (
+                <div key={llmSttModel} id={getLlmSttPromptAnchorId(llmSttModel)} tabIndex={-1}>
+                  <LlmSttPromptUpdate model={llmSttModel} />
                   <PromptEditor
                     collapseInstructions
-                    title={t("settings.advanced.remoteStt.astra.prompt.title", "LLM STT system prompt")}
+                    title={`${t("settings.advanced.remoteStt.astra.prompt.title", "LLM STT system prompt")} · ${LLM_STT_MODEL_NAMES[llmSttModel]}`}
                     description={t(
                       "settings.advanced.remoteStt.astra.prompt.description",
-                      "The instructions the audio model receives with every recording. The selected prompt is shared by GPT-6.3 Astra, Gemini 4 Neon and Gemini Helium on all their routes. The built-in prompt can be edited but not deleted.",
+                      "The instructions the audio model receives with every recording. These prompts belong to this model only and apply on all its routes. The built-in prompt can be edited but not deleted.",
                     )}
                     descriptionMode={descriptionMode}
                     grouped={grouped}
-                    prompts={astraPrompts}
-                    selectedId={astraSelectedPromptId}
-                    selectDisabled={isUpdating("astra_selected_prompt_id")}
+                    prompts={getLlmSttPrompts(settings, llmSttModel).prompts}
+                    selectedId={getLlmSttPrompts(settings, llmSttModel).selectedId ?? ASTRA_DEFAULT_PROMPT_ID}
+                    selectDisabled={isUpdating(LLM_STT_SELECTED_PROMPT_SETTING[llmSttModel])}
                     sortKey="astra-prompts"
-                    fileName="astra-prompt.txt"
+                    fileName={`${llmSttModel}-prompt.txt`}
                     instructionsPlaceholder={t(
                       "settings.advanced.remoteStt.astra.prompt.placeholder",
                       "Write the instructions the model should follow when transcribing audio.",
@@ -3305,27 +3306,29 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                       </>
                     }
                     createSeedText={
-                      astraPrompts.find((p) => p.id === ASTRA_DEFAULT_PROMPT_ID)?.prompt ?? ""
+                      getLlmSttPrompts(settings, llmSttModel).prompts.find(
+                        (p) => p.id === ASTRA_DEFAULT_PROMPT_ID,
+                      )?.prompt ?? ""
                     }
                     canDelete={(promptId) => promptId !== ASTRA_DEFAULT_PROMPT_ID}
-                    onSelect={selectAstraPrompt}
+                    onSelect={(promptId) => selectLlmSttPrompt(llmSttModel, promptId)}
                     onCreate={async (name, text) => {
-                      const result = await commands.addAstraPrompt(name, text);
+                      const result = await commands.addLlmSttPrompt(llmSttModel, name, text);
                       if (result.status === "error") {
                         toast.error(result.error);
                         return false;
                       }
                       await refreshSettings();
-                      await selectAstraPrompt(result.data.id);
+                      await selectLlmSttPrompt(llmSttModel, result.data.id);
                       return true;
                     }}
                     onUpdate={async (promptId, name, text) => {
-                      const result = await commands.updateAstraPrompt(promptId, name, text);
+                      const result = await commands.updateLlmSttPrompt(llmSttModel, promptId, name, text);
                       if (result.status === "error") toast.error(result.error);
                       await refreshSettings();
                     }}
                     onDelete={async (promptId) => {
-                      const result = await commands.deleteAstraPrompt(promptId);
+                      const result = await commands.deleteLlmSttPrompt(llmSttModel, promptId);
                       if (result.status === "error") toast.error(result.error);
                       await refreshSettings();
                     }}

@@ -167,7 +167,7 @@ pub fn build_preview_delete_last_word_binding(current_binding: String) -> Shortc
     }
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, Type)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Type)]
 pub struct LLMPrompt {
     pub id: String,
     pub name: String,
@@ -336,6 +336,66 @@ pub enum AstraPromptMode {
     Custom,
 }
 
+/// Audio LLMs for speech-to-text. Each has its own system prompts, on all its routes.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum LlmSttModel {
+    Astra,
+    GeminiNeon,
+    GeminiHelium,
+}
+
+impl LlmSttModel {
+    pub const ALL: [Self; 3] = [Self::Astra, Self::GeminiNeon, Self::GeminiHelium];
+
+    /// The model behind a remote STT route; `None` for ordinary speech-to-text.
+    pub fn of(remote_stt: &RemoteSttSettings) -> Option<Self> {
+        use crate::url_security::{GEMINI_NEON_MODEL, ROUTER_GEMINI_NEON_MODEL};
+        if is_astra_remote_stt(remote_stt) {
+            Some(Self::Astra)
+        } else if !is_gemini_llm_remote_stt(remote_stt) {
+            None
+        } else if [GEMINI_NEON_MODEL, ROUTER_GEMINI_NEON_MODEL]
+            .contains(&remote_stt.model_id.trim())
+        {
+            Some(Self::GeminiNeon)
+        } else {
+            Some(Self::GeminiHelium)
+        }
+    }
+}
+
+/// System prompts of one Gemini audio LLM. Astra keeps the same data in its
+/// `astra_prompts`, `astra_selected_prompt_id` and `astra_default_prompt_version`.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Type)]
+pub struct LlmSttPromptSet {
+    pub prompts: Vec<LLMPrompt>,
+    #[serde(default)]
+    pub selected_id: Option<String>,
+    #[serde(default)]
+    pub default_version: u32,
+}
+
+impl Default for LlmSttPromptSet {
+    fn default() -> Self {
+        Self {
+            prompts: default_astra_prompts(),
+            selected_id: None,
+            default_version: crate::managers::astra_stt::ASTRA_PROMPT_VERSION,
+        }
+    }
+}
+
+/// How a profile chooses the system prompt of one Gemini audio LLM. Astra keeps the
+/// same data in its `astra_prompt_mode`, `astra_prompt_id` and `astra_custom_prompt`.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default, Type)]
+#[serde(default)]
+pub struct ProfileLlmSttPrompt {
+    pub mode: AstraPromptMode,
+    pub id: Option<String>,
+    pub custom: String,
+}
+
 /// A custom transcription profile with its own language and translation settings.
 /// Each profile creates a separate shortcut binding (e.g., "transcribe_profile_abc123").
 #[derive(Serialize, Deserialize, Debug, Clone, Type)]
@@ -384,6 +444,12 @@ pub struct TranscriptionProfile {
     /// Profile-local custom Astra system prompt when `astra_prompt_mode` is `Custom`.
     #[serde(default)]
     pub astra_custom_prompt: String,
+    /// The same choice for Gemini 4 Neon.
+    #[serde(default)]
+    pub gemini_neon_prompt: ProfileLlmSttPrompt,
+    /// The same choice for Gemini Helium.
+    #[serde(default)]
+    pub gemini_helium_prompt: ProfileLlmSttPrompt,
     /// Optional provider/model override used only by ordinary dictation.
     /// File transcription may use it as an initial default, but keeps its own selection.
     #[serde(default)]
@@ -4192,6 +4258,12 @@ pub struct AppSettings {
     /// Selected Astra prompt; the built-in prompt is used when unset or unknown.
     #[serde(default)]
     pub astra_selected_prompt_id: Option<String>,
+    /// System prompts of Gemini 4 Neon, independent of the other models.
+    #[serde(default)]
+    pub gemini_neon_prompts: LlmSttPromptSet,
+    /// System prompts of Gemini Helium, independent of the other models.
+    #[serde(default)]
+    pub gemini_helium_prompts: LlmSttPromptSet,
     /// Runtime only: the LLM speech-to-text prompt rendered when a recording started,
     /// so its warm session and its transcription get the same text.
     #[serde(skip)]
@@ -5777,18 +5849,55 @@ fn default_astra_prompts() -> Vec<LLMPrompt> {
     }]
 }
 
-/// Moves an unedited built-in LLM STT prompt to the current text. An edited one
-/// stays and the update waits for the user (`pending_astra_prompt_update`).
-fn update_unedited_astra_prompt(settings: &mut AppSettings) -> bool {
+/// The stored system prompts of one audio LLM.
+pub struct LlmSttPromptsMut<'a> {
+    pub prompts: &'a mut Vec<LLMPrompt>,
+    pub selected_id: &'a mut Option<String>,
+    default_version: &'a mut u32,
+}
+
+impl AppSettings {
+    /// The saved prompts of `model` and the selected id.
+    pub fn llm_stt_prompts(&self, model: LlmSttModel) -> (&[LLMPrompt], Option<&str>) {
+        let set = match model {
+            LlmSttModel::Astra => {
+                return (&self.astra_prompts, self.astra_selected_prompt_id.as_deref())
+            }
+            LlmSttModel::GeminiNeon => &self.gemini_neon_prompts,
+            LlmSttModel::GeminiHelium => &self.gemini_helium_prompts,
+        };
+        (&set.prompts, set.selected_id.as_deref())
+    }
+
+    pub fn llm_stt_prompts_mut(&mut self, model: LlmSttModel) -> LlmSttPromptsMut<'_> {
+        let set = match model {
+            LlmSttModel::Astra => {
+                return LlmSttPromptsMut {
+                    prompts: &mut self.astra_prompts,
+                    selected_id: &mut self.astra_selected_prompt_id,
+                    default_version: &mut self.astra_default_prompt_version,
+                }
+            }
+            LlmSttModel::GeminiNeon => &mut self.gemini_neon_prompts,
+            LlmSttModel::GeminiHelium => &mut self.gemini_helium_prompts,
+        };
+        LlmSttPromptsMut {
+            prompts: &mut set.prompts,
+            selected_id: &mut set.selected_id,
+            default_version: &mut set.default_version,
+        }
+    }
+}
+
+/// Moves a model's unedited built-in prompt to the current text. An edited one
+/// stays and the update waits for the user (`pending_llm_stt_prompt_update`).
+fn update_unedited_llm_stt_prompt(settings: &mut AppSettings, model: LlmSttModel) -> bool {
     use crate::managers::astra_stt::{ASTRA_PROMPT, ASTRA_PROMPT_VERSION, RETIRED_ASTRA_PROMPTS};
-    if settings.astra_default_prompt_version >= ASTRA_PROMPT_VERSION {
+    let stored = settings.llm_stt_prompts_mut(model);
+    if *stored.default_version >= ASTRA_PROMPT_VERSION {
         return false;
     }
-    match settings
-        .astra_prompts
-        .iter_mut()
-        .find(|prompt| prompt.id == ASTRA_DEFAULT_PROMPT_ID)
-    {
+    match stored.prompts.iter_mut().find(|prompt| prompt.id == ASTRA_DEFAULT_PROMPT_ID) {
         Some(built_in) => {
             let text = built_in.prompt.trim();
             if !text.is_empty() && text != ASTRA_PROMPT && !RETIRED_ASTRA_PROMPTS.contains(&text) {
@@ -5796,36 +5905,46 @@ fn update_unedited_astra_prompt(settings: &mut AppSettings) -> bool {
             }
             built_in.prompt = ASTRA_PROMPT.to_string();
         }
-        None => settings.astra_prompts.splice(0..0, default_astra_prompts()).for_each(drop),
+        None => stored.prompts.splice(0..0, default_astra_prompts()).for_each(drop),
     }
-    settings.astra_default_prompt_version = ASTRA_PROMPT_VERSION;
+    *stored.default_version = ASTRA_PROMPT_VERSION;
     true
 }
 
-/// The new built-in LLM STT prompt while the user's edited one waits for a decision.
-pub fn pending_astra_prompt_update(settings: &AppSettings) -> Option<&'static str> {
+/// The new built-in prompt while the model's edited one waits for a decision.
+pub fn pending_llm_stt_prompt_update(
+    settings: &AppSettings,
+    model: LlmSttModel,
+) -> Option<&'static str> {
     use crate::managers::astra_stt::{ASTRA_PROMPT, ASTRA_PROMPT_VERSION};
-    (settings.astra_default_prompt_version < ASTRA_PROMPT_VERSION).then_some(ASTRA_PROMPT)
+    let version = match model {
+        LlmSttModel::Astra => settings.astra_default_prompt_version,
+        LlmSttModel::GeminiNeon => settings.gemini_neon_prompts.default_version,
+        LlmSttModel::GeminiHelium => settings.gemini_helium_prompts.default_version,
+    };
+    (version < ASTRA_PROMPT_VERSION).then_some(ASTRA_PROMPT)
 }
 
-/// Ends a pending built-in prompt update. `backup` replaces the text and keeps the
-/// edited one as a user prompt with that id and name; `None` keeps the edited text.
-pub fn resolve_astra_prompt_update(settings: &mut AppSettings, backup: Option<(String, String)>) {
+/// Ends a model's pending built-in prompt update. `backup` replaces the text and keeps
+/// the edited one as a user prompt with that id and name; `None` keeps the edited text.
+pub fn resolve_llm_stt_prompt_update(
+    settings: &mut AppSettings,
+    model: LlmSttModel,
+    backup: Option<(String, String)>,
+) {
     use crate::managers::astra_stt::{ASTRA_PROMPT, ASTRA_PROMPT_VERSION};
-    if pending_astra_prompt_update(settings).is_none() {
+    if pending_llm_stt_prompt_update(settings, model).is_none() {
         return;
     }
+    let stored = settings.llm_stt_prompts_mut(model);
     if let Some((id, name)) = backup {
-        let built_in = settings
-            .astra_prompts
-            .iter_mut()
-            .find(|prompt| prompt.id == ASTRA_DEFAULT_PROMPT_ID);
+        let built_in = stored.prompts.iter_mut().find(|prompt| prompt.id == ASTRA_DEFAULT_PROMPT_ID);
         if let Some(built_in) = built_in {
             let prompt = std::mem::replace(&mut built_in.prompt, ASTRA_PROMPT.to_string());
-            settings.astra_prompts.push(LLMPrompt { id, name, prompt });
+            stored.prompts.push(LLMPrompt { id, name, prompt });
         }
     }
-    settings.astra_default_prompt_version = ASTRA_PROMPT_VERSION;
+    *stored.default_version = ASTRA_PROMPT_VERSION;
 }
 
 /// Returns true when `remote_stt` targets one of the three GPT-6.3 Astra routes
@@ -5840,70 +5959,75 @@ pub fn is_astra_remote_stt(remote_stt: &RemoteSttSettings) -> bool {
 
 /// Returns true for the Gemini 4 Neon / Gemini Helium routes (Antigravity, Google,
 /// Vertex AI, Vercel or OpenRouter).
-/// They share the Astra ("LLM STT") prompt.
 pub fn is_gemini_llm_remote_stt(remote_stt: &RemoteSttSettings) -> bool {
     crate::url_security::is_gemini_llm_stt(&remote_stt.provider_preset, &remote_stt.model_id)
 }
 
-/// System prompt sent on every Astra route: the selected prompt, else the
-/// built-in one, else the built-in text constant.
-pub fn resolve_astra_prompt(settings: &AppSettings) -> String {
-    let usable = |prompt: &&LLMPrompt| !prompt.prompt.trim().is_empty();
-    settings
-        .astra_selected_prompt_id
-        .as_deref()
-        .and_then(|id| settings.astra_prompts.iter().find(|p| p.id == id))
-        .filter(usable)
-        .or_else(|| {
-            settings
-                .astra_prompts
-                .iter()
-                .find(|p| p.id == ASTRA_DEFAULT_PROMPT_ID)
-                .filter(usable)
-        })
-        .map(|p| p.prompt.clone())
+/// The model's global system prompt, sent on all its routes: the selected prompt,
+/// else the built-in one, else the built-in text constant.
+pub fn resolve_global_llm_stt_template(settings: &AppSettings, model: LlmSttModel) -> String {
+    let (prompts, selected_id) = settings.llm_stt_prompts(model);
+    selected_id
+        .and_then(|id| usable_prompt(prompts, id))
+        .or_else(|| usable_prompt(prompts, ASTRA_DEFAULT_PROMPT_ID))
         .unwrap_or_else(|| crate::managers::astra_stt::ASTRA_PROMPT.to_string())
 }
 
-/// System prompt sent on every Astra route for an optional transcription profile.
-/// - `Inherit`: global Astra prompt (`resolve_astra_prompt`).
-/// - `Preset`: looks up `profile.astra_prompt_id` in `settings.astra_prompts`,
-///   falling back to global when missing or blank.
-/// - `Custom`: uses `profile.astra_custom_prompt`, falling back to global when blank.
-pub fn resolve_astra_prompt_for_profile(
+fn usable_prompt(prompts: &[LLMPrompt], id: &str) -> Option<String> {
+    prompts
+        .iter()
+        .find(|prompt| prompt.id == id)
+        .map(|prompt| prompt.prompt.clone())
+        .filter(|text| !text.trim().is_empty())
+}
+
+/// The model's system prompt for an optional transcription profile. The profile can
+/// choose one of that model's saved prompts or its own text; a missing or blank
+/// choice falls back to the model's global prompt.
+pub fn resolve_llm_stt_template(
     settings: &AppSettings,
     profile: Option<&TranscriptionProfile>,
+    model: LlmSttModel,
 ) -> String {
-    let Some(profile) = profile else {
-        return resolve_astra_prompt(settings);
-    };
-    match profile.astra_prompt_mode {
-        AstraPromptMode::Inherit => resolve_astra_prompt(settings),
-        AstraPromptMode::Preset => profile
-            .astra_prompt_id
-            .as_deref()
-            .map(str::trim)
-            .filter(|id| !id.is_empty())
-            .and_then(|id| settings.astra_prompts.iter().find(|p| p.id == id))
-            .filter(|p| !p.prompt.trim().is_empty())
-            .map(|p| p.prompt.clone())
-            .unwrap_or_else(|| resolve_astra_prompt(settings)),
-        AstraPromptMode::Custom => {
-            if profile.astra_custom_prompt.trim().is_empty() {
-                resolve_astra_prompt(settings)
-            } else {
-                profile.astra_custom_prompt.clone()
+    profile
+        .and_then(|profile| {
+            let (mode, id, custom) = match model {
+                LlmSttModel::Astra => (
+                    profile.astra_prompt_mode,
+                    &profile.astra_prompt_id,
+                    &profile.astra_custom_prompt,
+                ),
+                LlmSttModel::GeminiNeon => {
+                    let own = &profile.gemini_neon_prompt;
+                    (own.mode, &own.id, &own.custom)
+                }
+                LlmSttModel::GeminiHelium => {
+                    let own = &profile.gemini_helium_prompt;
+                    (own.mode, &own.id, &own.custom)
+                }
+            };
+            match mode {
+                AstraPromptMode::Inherit => None,
+                AstraPromptMode::Preset => {
+                    usable_prompt(settings.llm_stt_prompts(model).0, id.as_deref()?.trim())
+                }
+                AstraPromptMode::Custom => Some(custom.clone()).filter(|t| !t.trim().is_empty()),
             }
-        }
-    }
+        })
+        .unwrap_or_else(|| resolve_global_llm_stt_template(settings, model))
+}
+
+/// The audio LLM that transcribes recordings, if one is selected.
+pub fn active_llm_stt_model(settings: &AppSettings) -> Option<LlmSttModel> {
+    (settings.transcription_provider == TranscriptionProvider::RemoteOpenAiCompatible)
+        .then(|| LlmSttModel::of(&settings.remote_stt))
+        .flatten()
 }
 
 /// True when recordings are transcribed by an LLM speech-to-text route (Astra or
-/// Gemini Neon/Helium), which takes the Astra prompt.
+/// Gemini Neon/Helium), which takes a system prompt.
 pub fn uses_llm_stt(settings: &AppSettings) -> bool {
-    settings.transcription_provider == TranscriptionProvider::RemoteOpenAiCompatible
-        && (is_astra_remote_stt(&settings.remote_stt)
-            || is_gemini_llm_remote_stt(&settings.remote_stt))
+    active_llm_stt_model(settings).is_some()
 }
 
 /// Language name for a prompt: unlike `language_name` it keeps the Chinese script.
@@ -5998,7 +6122,7 @@ pub fn render_llm_stt_template(
     }
 }
 
-/// The profile's LLM STT prompt exactly as it is sent.
+/// The system prompt of the selected audio LLM exactly as it is sent.
 pub fn resolve_llm_stt_prompt(
     settings: &AppSettings,
     profile: Option<&TranscriptionProfile>,
@@ -6007,7 +6131,11 @@ pub fn resolve_llm_stt_prompt(
 ) -> String {
     render_llm_stt_template(
         settings,
-        &resolve_astra_prompt_for_profile(settings, profile),
+        &resolve_llm_stt_template(
+            settings,
+            profile,
+            LlmSttModel::of(&settings.remote_stt).unwrap_or(LlmSttModel::Astra),
+        ),
         profile.map_or(&settings.selected_language, |profile| &profile.language),
         custom_words_enabled,
         current_app,
@@ -6031,7 +6159,7 @@ pub fn resolve_remote_stt_prompt_with_custom_words(
     profile: Option<&TranscriptionProfile>,
     custom_words_enabled: Option<bool>,
 ) -> Option<String> {
-    if is_astra_remote_stt(&settings.remote_stt) || is_gemini_llm_remote_stt(&settings.remote_stt) {
+    if LlmSttModel::of(&settings.remote_stt).is_some() {
         Some(resolve_llm_stt_prompt(settings, profile, custom_words_enabled, ""))
     } else {
         resolve_stt_prompt(
@@ -7158,6 +7286,8 @@ pub fn get_default_settings() -> AppSettings {
         astra_prompts: default_astra_prompts(),
         astra_default_prompt_version: crate::managers::astra_stt::ASTRA_PROMPT_VERSION,
         astra_selected_prompt_id: None,
+        gemini_neon_prompts: LlmSttPromptSet::default(),
+        gemini_helium_prompts: LlmSttPromptSet::default(),
         recording_llm_stt_prompt: None,
         astra_codex_keep_alive: false,
         astra_codex_process_mode: Some(AstraCodexProcessMode::OnPress),
@@ -8309,7 +8439,9 @@ fn migrate_legacy_settings_fields(settings: &mut AppSettings) -> bool {
         changed = true;
     }
 
-    changed |= update_unedited_astra_prompt(settings);
+    for model in LlmSttModel::ALL {
+        changed |= update_unedited_llm_stt_prompt(settings, model);
+    }
 
     if settings.astra_codex_process_mode.is_none() {
         settings.astra_codex_process_mode = Some(if settings.astra_codex_keep_alive {
@@ -9308,7 +9440,7 @@ mod tests {
     #[test]
     fn unedited_built_in_llm_stt_prompt_is_updated_silently() {
         use crate::managers::astra_stt::{ASTRA_PROMPT, ASTRA_PROMPT_VERSION, RETIRED_ASTRA_PROMPTS};
-        assert_eq!(pending_astra_prompt_update(&get_default_settings()), None);
+        assert_eq!(pending_llm_stt_prompt_update(&get_default_settings(), LlmSttModel::Astra), None);
         assert!(!RETIRED_ASTRA_PROMPTS.contains(&ASTRA_PROMPT));
 
         for old in RETIRED_ASTRA_PROMPTS.into_iter().chain([ASTRA_PROMPT, " "]) {
@@ -9320,7 +9452,7 @@ mod tests {
             assert!(migrate_legacy_settings_fields(&mut settings));
             assert_eq!(settings.astra_prompts[0].prompt, ASTRA_PROMPT);
             assert_eq!(settings.astra_default_prompt_version, ASTRA_PROMPT_VERSION);
-            assert_eq!(pending_astra_prompt_update(&settings), None);
+            assert_eq!(pending_llm_stt_prompt_update(&settings, LlmSttModel::Astra), None);
             assert!(!migrate_legacy_settings_fields(&mut settings));
         }
 
@@ -9328,7 +9460,7 @@ mod tests {
         let mut settings = get_default_settings();
         settings.astra_default_prompt_version = 0;
         settings.astra_prompts = vec![astra_prompt("mine", "My prompt")];
-        assert!(update_unedited_astra_prompt(&mut settings));
+        assert!(update_unedited_llm_stt_prompt(&mut settings, LlmSttModel::Astra));
         assert_eq!(settings.astra_prompts[0].id, ASTRA_DEFAULT_PROMPT_ID);
         assert_eq!(settings.astra_prompts[1].prompt, "My prompt");
     }
@@ -9339,24 +9471,107 @@ mod tests {
         let mut settings = get_default_settings();
         settings.astra_default_prompt_version = 0;
         settings.astra_prompts[0].prompt = "Edited".to_string();
-        assert!(!update_unedited_astra_prompt(&mut settings));
-        assert_eq!(resolve_astra_prompt(&settings), "Edited");
-        assert_eq!(pending_astra_prompt_update(&settings), Some(ASTRA_PROMPT));
+        assert!(!update_unedited_llm_stt_prompt(&mut settings, LlmSttModel::Astra));
+        assert_eq!(resolve_global_llm_stt_template(&settings, LlmSttModel::Astra), "Edited");
+        assert_eq!(pending_llm_stt_prompt_update(&settings, LlmSttModel::Astra), Some(ASTRA_PROMPT));
 
         let mut kept = settings.clone();
-        resolve_astra_prompt_update(&mut kept, None);
-        assert_eq!(resolve_astra_prompt(&kept), "Edited");
+        resolve_llm_stt_prompt_update(&mut kept, LlmSttModel::Astra, None);
+        assert_eq!(resolve_global_llm_stt_template(&kept, LlmSttModel::Astra), "Edited");
         assert_eq!(kept.astra_prompts.len(), 1);
-        assert_eq!(pending_astra_prompt_update(&kept), None);
+        assert_eq!(pending_llm_stt_prompt_update(&kept, LlmSttModel::Astra), None);
 
         let backup = || Some(("old".to_string(), "My old prompt".to_string()));
-        resolve_astra_prompt_update(&mut settings, backup());
-        assert_eq!(resolve_astra_prompt(&settings), ASTRA_PROMPT);
+        resolve_llm_stt_prompt_update(&mut settings, LlmSttModel::Astra, backup());
+        assert_eq!(resolve_global_llm_stt_template(&settings, LlmSttModel::Astra), ASTRA_PROMPT);
         assert_eq!(settings.astra_prompts[1].name, "My old prompt");
         assert_eq!(settings.astra_prompts[1].prompt, "Edited");
         // A second click changes nothing.
-        resolve_astra_prompt_update(&mut settings, backup());
+        resolve_llm_stt_prompt_update(&mut settings, LlmSttModel::Astra, backup());
         assert_eq!(settings.astra_prompts.len(), 2);
+    }
+
+    #[test]
+    fn every_llm_stt_model_has_its_own_prompts() {
+        use crate::managers::astra_stt::ASTRA_PROMPT;
+        use crate::url_security::{
+            ASTRA_MODEL, GEMINI_HELIUM_MODEL, GEMINI_NEON_MODEL, ROUTER_ASTRA_MODEL,
+            ROUTER_GEMINI_HELIUM_MODEL, ROUTER_GEMINI_NEON_MODEL,
+        };
+        let route = |settings: &mut AppSettings, preset: &str, model: &str| {
+            settings.remote_stt.provider_preset = preset.to_string();
+            settings.remote_stt.model_id = model.to_string();
+        };
+        let routes = |model| match model {
+            LlmSttModel::Astra => vec![("codex", ASTRA_MODEL), ("openrouter", ROUTER_ASTRA_MODEL)],
+            LlmSttModel::GeminiNeon => {
+                vec![("antigravity", GEMINI_NEON_MODEL), ("vercel", ROUTER_GEMINI_NEON_MODEL)]
+            }
+            LlmSttModel::GeminiHelium => {
+                vec![("vertex", GEMINI_HELIUM_MODEL), ("openrouter", ROUTER_GEMINI_HELIUM_MODEL)]
+            }
+        };
+        let mut profile: TranscriptionProfile = serde_json::from_value(serde_json::json!({
+            "id": "p1", "name": "P", "language": "auto", "translate_to_english": false
+        }))
+        .unwrap();
+        profile.astra_prompt_mode = AstraPromptMode::Custom;
+        profile.astra_custom_prompt = "Profile Astra".to_string();
+        profile.gemini_helium_prompt = ProfileLlmSttPrompt {
+            mode: AstraPromptMode::Preset,
+            id: Some("mine".to_string()),
+            custom: String::new(),
+        };
+
+        for changed in LlmSttModel::ALL {
+            let mut settings = get_default_settings();
+            let stored = settings.llm_stt_prompts_mut(changed);
+            stored.prompts[0].prompt = "Edited built-in".to_string();
+            stored.prompts.push(astra_prompt("mine", "Mine"));
+            *stored.selected_id = Some("mine".to_string());
+            *stored.default_version = 0;
+            let mut settings: AppSettings =
+                serde_json::from_value(serde_json::to_value(&settings).unwrap()).unwrap();
+            migrate_legacy_settings_fields(&mut settings);
+            for model in LlmSttModel::ALL {
+                let own = model == changed;
+                assert_eq!(pending_llm_stt_prompt_update(&settings, model).is_some(), own);
+                assert_eq!(settings.llm_stt_prompts(model).0.len(), if own { 2 } else { 1 });
+                let global = if own { "Mine".to_string() } else { rendered_astra_prompt() };
+                let profiled = match model {
+                    LlmSttModel::Astra => "Profile Astra".to_string(),
+                    // The preset id means a saved Helium prompt only.
+                    _ => global.clone(),
+                };
+                for (preset, id) in routes(model) {
+                    route(&mut settings, preset, id);
+                    assert_eq!(LlmSttModel::of(&settings.remote_stt), Some(model));
+                    assert_eq!(resolve_llm_stt_prompt(&settings, None, None, ""), global);
+                    assert_eq!(
+                        resolve_llm_stt_prompt(&settings, Some(&profile), None, ""),
+                        profiled
+                    );
+                }
+            }
+            resolve_llm_stt_prompt_update(
+                &mut settings,
+                changed,
+                Some(("old".to_string(), "Old".to_string())),
+            );
+            for model in LlmSttModel::ALL {
+                let prompts = settings.llm_stt_prompts(model).0;
+                assert_eq!(prompts[0].prompt, ASTRA_PROMPT);
+                assert_eq!(prompts.len(), if model == changed { 3 } else { 1 });
+            }
+        }
+
+        // Settings saved before the Gemini prompts existed get the built-in one.
+        let mut stored = serde_json::to_value(get_default_settings()).unwrap();
+        stored.as_object_mut().unwrap().remove("gemini_neon_prompts");
+        stored["astra_prompts"][0]["prompt"] = "Edited".into();
+        let (settings, _) = deserialize_settings_value_with_repair(&stored);
+        assert_eq!(settings.gemini_neon_prompts, LlmSttPromptSet::default());
+        assert_eq!(settings.astra_prompts[0].prompt, "Edited");
     }
 
     #[test]
@@ -9430,7 +9645,7 @@ mod tests {
         );
         assert_eq!(settings.astra_selected_prompt_id, None);
         assert_eq!(
-            resolve_astra_prompt(&settings),
+            resolve_global_llm_stt_template(&settings, LlmSttModel::Astra),
             crate::managers::astra_stt::ASTRA_PROMPT
         );
     }
@@ -9441,24 +9656,24 @@ mod tests {
         settings.astra_prompts.push(astra_prompt("mine", "My prompt"));
 
         settings.astra_selected_prompt_id = Some("mine".to_string());
-        assert_eq!(resolve_astra_prompt(&settings), "My prompt");
+        assert_eq!(resolve_global_llm_stt_template(&settings, LlmSttModel::Astra), "My prompt");
 
         settings.astra_selected_prompt_id = Some("gone".to_string());
         assert_eq!(
-            resolve_astra_prompt(&settings),
+            resolve_global_llm_stt_template(&settings, LlmSttModel::Astra),
             crate::managers::astra_stt::ASTRA_PROMPT
         );
 
         settings.astra_prompts[1].prompt = "  ".to_string();
         settings.astra_selected_prompt_id = Some("mine".to_string());
         assert_eq!(
-            resolve_astra_prompt(&settings),
+            resolve_global_llm_stt_template(&settings, LlmSttModel::Astra),
             crate::managers::astra_stt::ASTRA_PROMPT
         );
 
         settings.astra_prompts.clear();
         assert_eq!(
-            resolve_astra_prompt(&settings),
+            resolve_global_llm_stt_template(&settings, LlmSttModel::Astra),
             crate::managers::astra_stt::ASTRA_PROMPT
         );
     }
@@ -9492,7 +9707,7 @@ mod tests {
         assert_eq!(profile.astra_prompt_id, None);
         assert_eq!(profile.astra_custom_prompt, "");
         assert_eq!(
-            resolve_astra_prompt_for_profile(&settings, Some(&profile)),
+            resolve_llm_stt_template(&settings, Some(&profile), LlmSttModel::Astra),
             "Global Astra prompt"
         );
 
@@ -9500,20 +9715,20 @@ mod tests {
         profile.astra_prompt_mode = AstraPromptMode::Preset;
         profile.astra_prompt_id = Some("saved_p".to_string());
         assert_eq!(
-            resolve_astra_prompt_for_profile(&settings, Some(&profile)),
+            resolve_llm_stt_template(&settings, Some(&profile), LlmSttModel::Astra),
             "Saved Astra preset v1"
         );
         settings.astra_prompts[2].name = "Renamed preset".to_string();
         settings.astra_prompts[2].prompt = "Saved Astra preset v2".to_string();
         assert_eq!(
-            resolve_astra_prompt_for_profile(&settings, Some(&profile)),
+            resolve_llm_stt_template(&settings, Some(&profile), LlmSttModel::Astra),
             "Saved Astra preset v2"
         );
 
         // Empty preset body safely falls back to global without mutating global settings.
         settings.astra_prompts[2].prompt = "   \n\t ".to_string();
         assert_eq!(
-            resolve_astra_prompt_for_profile(&settings, Some(&profile)),
+            resolve_llm_stt_template(&settings, Some(&profile), LlmSttModel::Astra),
             "Global Astra prompt"
         );
         assert_eq!(settings.astra_selected_prompt_id.as_deref(), Some("global_p"));
@@ -9521,12 +9736,12 @@ mod tests {
         // Deleted/missing preset ID safely falls back to global.
         profile.astra_prompt_id = Some("deleted_id".to_string());
         assert_eq!(
-            resolve_astra_prompt_for_profile(&settings, Some(&profile)),
+            resolve_llm_stt_template(&settings, Some(&profile), LlmSttModel::Astra),
             "Global Astra prompt"
         );
         profile.astra_prompt_id = None;
         assert_eq!(
-            resolve_astra_prompt_for_profile(&settings, Some(&profile)),
+            resolve_llm_stt_template(&settings, Some(&profile), LlmSttModel::Astra),
             "Global Astra prompt"
         );
 
@@ -9534,14 +9749,14 @@ mod tests {
         profile.astra_prompt_mode = AstraPromptMode::Custom;
         profile.astra_custom_prompt = "Custom Astra instructions".to_string();
         assert_eq!(
-            resolve_astra_prompt_for_profile(&settings, Some(&profile)),
+            resolve_llm_stt_template(&settings, Some(&profile), LlmSttModel::Astra),
             "Custom Astra instructions"
         );
 
         // Blank custom override safely falls back to global.
         profile.astra_custom_prompt = "  \n ".to_string();
         assert_eq!(
-            resolve_astra_prompt_for_profile(&settings, Some(&profile)),
+            resolve_llm_stt_template(&settings, Some(&profile), LlmSttModel::Astra),
             "Global Astra prompt"
         );
 
@@ -9565,7 +9780,8 @@ mod tests {
             );
         }
 
-        // Gemini audio LLMs share the Astra prompt but are not Astra routes.
+        // Astra's prompts and the profile's Astra override never reach the Gemini audio LLMs.
+        let built_in = rendered_astra_prompt();
         for (preset, model) in [
             ("antigravity", crate::url_security::GEMINI_NEON_MODEL),
             ("antigravity", crate::url_security::GEMINI_HELIUM_MODEL),
@@ -9584,7 +9800,8 @@ mod tests {
             assert!(is_gemini_llm_remote_stt(&settings.remote_stt), "{preset}/{model}");
             assert_eq!(
                 resolve_remote_stt_prompt(&settings, Some(&profile)).as_deref(),
-                Some("Custom Astra instructions")
+                Some(built_in.as_str()),
+                "{preset}/{model}"
             );
         }
 
@@ -9607,7 +9824,7 @@ mod tests {
 
         profile.astra_prompt_mode = AstraPromptMode::Inherit;
         assert_eq!(
-            resolve_astra_prompt_for_profile(&settings, Some(&profile)),
+            resolve_llm_stt_template(&settings, Some(&profile), LlmSttModel::Astra),
             "Global Astra prompt"
         );
     }
