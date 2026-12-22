@@ -23,6 +23,7 @@ use crate::audio_toolkit::{
     vad::{self, VadFrame},
     VoiceActivityDetector,
 };
+use crate::managers::stt_audio::{LiveClip, LiveEncoder};
 use crate::settings::MicrophoneNoiseCancellationMethod;
 
 mod preroll;
@@ -47,7 +48,7 @@ enum Cmd {
     DiscardPreRoll(u64),
     /// Begin capturing and acknowledge only after the first real audio chunk
     /// has passed through the active capture pipeline.
-    Start(Instant, mpsc::Sender<()>, Option<u64>),
+    Start(Instant, mpsc::Sender<()>, Option<u64>, Option<LiveEncoder>),
     Flush {
         keep_samples: usize,
         min_samples: usize,
@@ -83,6 +84,8 @@ pub struct CaptureReport {
     /// Why the stream stopped delivering audio, when it did. The samples keep
     /// whatever was captured before that.
     pub interruption: Option<CaptureInterruption>,
+    /// `samples` compressed during the recording, when that was requested.
+    pub(crate) live_clip: Option<LiveClip>,
 }
 
 /// A capture stream failure that the next recording recovers from by reopening.
@@ -483,7 +486,7 @@ impl AudioRecorder {
     }
 
     pub fn start(&self) -> Result<mpsc::Receiver<()>, Box<dyn std::error::Error>> {
-        self.start_with_preroll(None)
+        self.start_with_preroll(None, None)
     }
 
     pub(crate) fn arm_preroll(&self, id: u64) {
@@ -498,13 +501,17 @@ impl AudioRecorder {
         }
     }
 
-    pub(crate) fn start_with_preroll(&self, preroll: Option<u64>) -> Result<mpsc::Receiver<()>, Box<dyn std::error::Error>> {
+    pub(crate) fn start_with_preroll(
+        &self,
+        preroll: Option<u64>,
+        live_encoder: Option<LiveEncoder>,
+    ) -> Result<mpsc::Receiver<()>, Box<dyn std::error::Error>> {
         let tx = self
             .cmd_tx
             .as_ref()
             .ok_or_else(|| Error::other("Recorder is not open"))?;
         let (ready_tx, ready_rx) = mpsc::channel();
-        tx.send(Cmd::Start(Instant::now(), ready_tx, preroll))?;
+        tx.send(Cmd::Start(Instant::now(), ready_tx, preroll, live_encoder))?;
         Ok(ready_rx)
     }
 
@@ -1052,6 +1059,27 @@ mod tests {
         let (ready_tx, _ready_rx) = mpsc::channel();
         pipeline.begin_recording(std::time::Instant::now(), ready_tx);
         assert!(!pipeline.input_silent());
+    }
+
+    #[test]
+    fn the_live_clip_holds_the_whole_recording_and_ends_with_a_flush() {
+        let mut pipeline = super::CapturePipeline::new(
+            16_000, None, None, Arc::new(Mutex::new(None)),
+            AudioCaptureSource::Microphone, Arc::new(Mutex::new(1.0)),
+            super::NoiseCancellationControl::default(),
+        );
+        pipeline.live_encoder = super::LiveEncoder::start(64);
+        for block in [100, 480, 1_000] {
+            pipeline.process_raw_chunk(&vec![0.25; block], super::ChunkDisposition::Capture);
+        }
+        let samples = pipeline.finish_recording();
+        let clip = pipeline.live_encoder.take().unwrap().finish();
+        assert!(samples.len() >= 1_580 && clip.into_clip(&samples).is_some());
+
+        pipeline.live_encoder = super::LiveEncoder::start(64);
+        pipeline.process_raw_chunk(&[0.25; 960], super::ChunkDisposition::Capture);
+        let _ = pipeline.flush(0, 0);
+        assert!(pipeline.live_encoder.is_none());
     }
 
     #[test]
@@ -1748,6 +1776,8 @@ struct CapturePipeline {
     frame_resampler: FrameResampler,
     vad_frame_resampler: Option<FrameResampler>,
     processed_samples: Vec<f32>,
+    /// Compresses `processed_samples` as they grow.
+    live_encoder: Option<LiveEncoder>,
     capture_ready_tx: Option<mpsc::Sender<()>>,
     max_drain_samples: usize,
     total_dropped_samples: u64,
@@ -1799,6 +1829,7 @@ impl CapturePipeline {
             frame_resampler,
             vad_frame_resampler,
             processed_samples: Vec::new(),
+            live_encoder: None,
             capture_ready_tx: None,
             max_drain_samples,
             total_dropped_samples: 0,
@@ -1814,6 +1845,7 @@ impl CapturePipeline {
             sent_at.elapsed()
         );
         self.processed_samples.clear();
+        self.live_encoder = None;
         self.enhancer.reset();
         self.capture_ready_tx = Some(ready_tx);
         self.total_dropped_samples = 0;
@@ -1875,9 +1907,17 @@ impl CapturePipeline {
             );
         });
 
+        self.feed_live_encoder();
+
         if let Some(ready_tx) = self.capture_ready_tx.take() {
             // Silence still counts as ready: the host is delivering samples.
             let _ = ready_tx.send(());
+        }
+    }
+
+    fn feed_live_encoder(&mut self) {
+        if let Some(encoder) = &mut self.live_encoder {
+            encoder.follow(&self.processed_samples);
         }
     }
 
@@ -1886,6 +1926,8 @@ impl CapturePipeline {
         if flushable_len < min_samples {
             return Vec::new();
         }
+        // The recording no longer starts where the clip does.
+        self.live_encoder = None;
         self.processed_samples.drain(..flushable_len).collect()
     }
 
@@ -1954,6 +1996,7 @@ impl CapturePipeline {
             );
         }
         self.enhancer.reset();
+        self.feed_live_encoder();
         std::mem::take(&mut self.processed_samples)
     }
 
@@ -2149,12 +2192,13 @@ fn run_consumer(
                         }
                     }
                     Cmd::DiscardPreRoll(id) => preroll.cancel(id, &mut sample_consumer),
-                    Cmd::Start(sent_at, ready_tx, owner) => {
+                    Cmd::Start(sent_at, ready_tx, owner, live_encoder) => {
                         hold_headset(true);
                         if !preroll.start(owner, &mut sample_consumer) {
                             transport.overrun_samples.store(0, Ordering::Release);
                         }
                         pipeline.begin_recording(sent_at, ready_tx);
+                        pipeline.live_encoder = live_encoder;
                         recording = true;
                     }
                     Cmd::Flush {
@@ -2228,6 +2272,7 @@ fn run_consumer(
                             samples,
                             input_silent: pipeline.input_silent(),
                             interruption: failure,
+                            live_clip: pipeline.live_encoder.take().map(LiveEncoder::finish),
                         };
                         hold_headset(false);
 
@@ -2359,7 +2404,7 @@ pub(crate) fn test_capture_shared_key_sequence() -> (Vec<f32>, Vec<f32>, Vec<f32
     push_frame(&mut producer, 1.0);
     push_frame(&mut producer, 2.0);
     let (ready_tx, ready_rx) = mpsc::channel();
-    commands_tx.send(Cmd::Start(Instant::now(), ready_tx, Some(1))).unwrap();
+    commands_tx.send(Cmd::Start(Instant::now(), ready_tx, Some(1), None)).unwrap();
     ready_rx.recv_timeout(Duration::from_secs(2)).unwrap();
     let mut processed_samples = 0;
     while processed_samples < FRAME_SAMPLES * 2 {
@@ -2374,7 +2419,7 @@ pub(crate) fn test_capture_shared_key_sequence() -> (Vec<f32>, Vec<f32>, Vec<f32
     producer.push(9.0).unwrap();
     commands_tx.send(Cmd::ArmPreRoll { id: 2, fresh_stream: false }).unwrap();
     let (ready_tx, ready_rx) = mpsc::channel();
-    commands_tx.send(Cmd::Start(Instant::now(), ready_tx, Some(2))).unwrap();
+    commands_tx.send(Cmd::Start(Instant::now(), ready_tx, Some(2), None)).unwrap();
     assert!(flush(&commands_tx).is_empty());
     push_frame(&mut producer, 5.0);
     ready_rx.recv_timeout(Duration::from_secs(2)).unwrap();

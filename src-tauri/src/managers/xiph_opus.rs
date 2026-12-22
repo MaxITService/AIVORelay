@@ -61,6 +61,10 @@ pub(crate) struct Encoder {
     channels: usize,
 }
 
+// SAFETY: every libopus call works on the heap state this value alone owns, and
+// `&mut self` keeps the calls apart, so the state may move between threads.
+unsafe impl Send for Encoder {}
+
 /// Owned mono/stereo decoder, always producing 48 kHz interleaved PCM.
 pub(crate) struct Decoder {
     inner: NonNull<OpusDecoderState>,

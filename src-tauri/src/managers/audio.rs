@@ -1589,6 +1589,7 @@ impl AudioRecordingManager {
         operation_id: u64,
         stream_callback: Option<StreamFrameCallback>,
         shared: Option<&crate::platform_shortcuts::SharedPress>,
+        live_bitrate_kbps: Option<u16>,
     ) -> Result<RecordingReadiness, StartRecordingError> {
         let settings = get_settings(&self.app_handle);
         let selection = self.resolve_selection_for_binding(&settings, Some(binding_id));
@@ -1645,7 +1646,10 @@ impl AudioRecordingManager {
                     return Err(StartRecordingError::Cancelled);
                 }
                 let owner = shared.and_then(|press| press.owner(operation_id, binding_id, &capture_settings));
-                let receiver = rec.start_with_preroll(owner).map_err(|err| {
+                super::stt_audio::keep_live_clip(None);
+                let live_encoder =
+                    live_bitrate_kbps.and_then(super::stt_audio::LiveEncoder::start);
+                let receiver = rec.start_with_preroll(owner, live_encoder).map_err(|err| {
                     drop(recorder);
                     if shared.is_some() { self.discard_idle_preroll(); }
                     let message = err.to_string();
@@ -1876,11 +1880,13 @@ impl AudioRecordingManager {
                 let mut input_silent = false;
                 let mut interruption = None;
                 let mut capture_error = None;
+                let mut live_clip = None;
                 let samples = if let Some(rec) = self.recorder.lock().unwrap().as_ref() {
                     match stop_capture_result(rec.stop_with_report()) {
                         Ok(report) => {
                             input_silent = report.input_silent;
                             interruption = report.interruption;
+                            live_clip = report.live_clip;
                             report.samples
                         },
                         Err(message) => {
@@ -1910,6 +1916,7 @@ impl AudioRecordingManager {
                 if let Some(message) = capture_error {
                     return Err(message);
                 }
+                super::stt_audio::keep_live_clip(live_clip);
 
                 if let Some(interruption) = interruption.filter(|_| is_microphone) {
                     let body = match interruption {

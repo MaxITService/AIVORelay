@@ -5394,8 +5394,7 @@ astra_codex_idle_timeout_minutes?: number;
  * Ask for the faster, higher-usage service tier on all Astra routes
  * (global, default off).
  */
-astra_fast_mode?: boolean;
-llm_stt_audio_compression?: LlmAudioCompression;
+astra_fast_mode?: boolean; llm_stt_audio_compression?: LlmAudioCompression;
 /**
  * Allows explicitly selected Astra API fallback routes (global, default off).
  */
