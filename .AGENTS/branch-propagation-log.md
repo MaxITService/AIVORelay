@@ -13,6 +13,7 @@ Rules:
 
 | Propagation Date | Target Branch | Main SHA | Main Message | Branch SHA | Branch Message | Issues |
 | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-22 | `release/microsoft-store` | `efedb9eab` | fix(ui): explain fallback pauses in plain words | `fd6ad871c` | fix(ui): explain fallback pauses in plain words | Clean picks, with 8f77b4dbc -> 71c18a7b5 (profile payload type fix). Source identical to main. No Store-side build/tests. |
 | 2026-12-22 | `release/microsoft-store` | `d0ebac534` | feat(stt): compress recordings while they are made | `b8e87ce78` | feat(stt): compress recordings while they are made | Code-notes hunk excluded. Source identical to main. Main passed 1801 Rust library tests; no Store-side build/tests. |
 | 2026-12-22 | `release/microsoft-store` | `2b9354955` | feat(stt): compress recordings sent to the audio LLMs, with a level choice | `2f3308287` | feat(stt): compress recordings sent to the audio LLMs, with a level choice | Code-notes hunk excluded. Source identical to main. Main passed 1796 Rust library tests; no Store-side build/tests. |
 | 2026-12-22 | `release/microsoft-store` | `258bf7c75` | fix(stt): name AivoRelay at the start of the built-in audio LLM prompt | `81db1085c` | fix(stt): name AivoRelay at the start of the built-in audio LLM prompt | Clean pick. Source identical to main. No Store-side build/tests. |
@@ -22,7 +23,6 @@ Rules:
 | 2026-12-22 | `release/microsoft-store` | `5b2b36213` | fix(stt): show the Antigravity CLI setup in speech-to-text and keep dictated quota phrases | `7dac2c711` | fix(stt): show the Antigravity CLI setup in speech-to-text and keep dictated quota phrases | Clean pick. Source identical to main. No Store-side build/tests. |
 | 2026-12-22 | `release/microsoft-store` | `283dbba4b` | fix(stt): label the ${current_app} prompt variable as "Current application" | `551d40ed8` | fix(stt): label the ${current_app} prompt variable as "Current application" | Clean pick. Source identical to main. No Store-side build/tests. |
 | 2026-12-22 | `release/microsoft-store` | `98846d397` | feat(stt): add the Antigravity route, prompt variables and a stronger prompt for audio LLMs | `5fa479e1d` | feat(stt): add the Antigravity route, prompt variables and a stronger prompt for audio LLMs | README, zh README and code-notes hunks excluded; CLI-SPEECH-TO-TEXT.md hunk included. Source identical to main. No Store-side build/tests. |
-| 2026-12-22 | `release/microsoft-store` | `906e87078` | feat(stt): add Gemini 4 Neon and Gemini Helium cloud transcription | `bcb4375c6` | feat(stt): add Gemini 4 Neon and Gemini Helium cloud transcription | Docs 21615dcf5, README, zh README and code-notes hunks excluded; CLI-SPEECH-TO-TEXT.md hunk included. Source identical to main. No Store-side build/tests. |
 
 Entry template:
 

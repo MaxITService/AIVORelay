@@ -6,8 +6,9 @@ Before starting a new `main` -> branch sync, verify the target branch directly w
 
 ## release/microsoft-store
 
-Last synced commit from `main` is `d0ebac534` — feat(stt): compress recordings while they are made.
+Last synced commit from `main` is `efedb9eab` — fix(ui): explain fallback pauses in plain words.
 
+Current alignment (2026-12-22): main efedb9eab maps to Store fd6ad871c (plain-language fallback pauses). Shared sources match. No Store-side build or tests.
 Current alignment (2026-12-22): main d0ebac534 maps to Store b8e87ce78 (recordings compressed while they are made). Shared sources match. No Store-side build or tests.
 Current alignment (2026-12-22): main 2b9354955 maps to Store 2f3308287 (Ogg Opus compression for the audio LLMs). Shared sources match. No Store-side build or tests.
 Current alignment (2026-12-22): main 258bf7c75 maps to Store 81db1085c (AivoRelay named in the built-in audio LLM prompt). Shared sources match. No Store-side build or tests.
