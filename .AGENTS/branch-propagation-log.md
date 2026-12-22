@@ -13,6 +13,7 @@ Rules:
 
 | Propagation Date | Target Branch | Main SHA | Main Message | Branch SHA | Branch Message | Issues |
 | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-22 | `release/microsoft-store` | `d0ebac534` | feat(stt): compress recordings while they are made | `b8e87ce78` | feat(stt): compress recordings while they are made | Code-notes hunk excluded. Source identical to main. Main passed 1801 Rust library tests; no Store-side build/tests. |
 | 2026-12-22 | `release/microsoft-store` | `2b9354955` | feat(stt): compress recordings sent to the audio LLMs, with a level choice | `2f3308287` | feat(stt): compress recordings sent to the audio LLMs, with a level choice | Code-notes hunk excluded. Source identical to main. Main passed 1796 Rust library tests; no Store-side build/tests. |
 | 2026-12-22 | `release/microsoft-store` | `258bf7c75` | fix(stt): name AivoRelay at the start of the built-in audio LLM prompt | `81db1085c` | fix(stt): name AivoRelay at the start of the built-in audio LLM prompt | Clean pick. Source identical to main. No Store-side build/tests. |
 | 2026-12-22 | `release/microsoft-store` | `8e241c712` | feat(stt): give Astra, Neon and Helium their own system prompts | `391a2a51a` | feat(stt): give Astra, Neon and Helium their own system prompts | Clean pick. Source identical to main. TypeScript passed; 541/542 frontend tests, catalogGigaam still fails on the outdated Store node_modules. |
@@ -22,7 +23,6 @@ Rules:
 | 2026-12-22 | `release/microsoft-store` | `283dbba4b` | fix(stt): label the ${current_app} prompt variable as "Current application" | `551d40ed8` | fix(stt): label the ${current_app} prompt variable as "Current application" | Clean pick. Source identical to main. No Store-side build/tests. |
 | 2026-12-22 | `release/microsoft-store` | `98846d397` | feat(stt): add the Antigravity route, prompt variables and a stronger prompt for audio LLMs | `5fa479e1d` | feat(stt): add the Antigravity route, prompt variables and a stronger prompt for audio LLMs | README, zh README and code-notes hunks excluded; CLI-SPEECH-TO-TEXT.md hunk included. Source identical to main. No Store-side build/tests. |
 | 2026-12-22 | `release/microsoft-store` | `906e87078` | feat(stt): add Gemini 4 Neon and Gemini Helium cloud transcription | `bcb4375c6` | feat(stt): add Gemini 4 Neon and Gemini Helium cloud transcription | Docs 21615dcf5, README, zh README and code-notes hunks excluded; CLI-SPEECH-TO-TEXT.md hunk included. Source identical to main. No Store-side build/tests. |
-| 2026-12-22 | `release/microsoft-store` | `b56669b3a` | chore: bump version to 1.0.65 | `a4d269b57` | chore: bump version to 1.0.65 | Nine ordered picks 23d3c581a..b56669b3a -> 938387c61..a4d269b57. Code-notes, help-sections, SmartScreen docs and main release notes excluded. Store lock changed only the app version. Source and bindings identical to main. TypeScript and 109 settings tests passed on both, no app build. |
 
 Entry template:
 
