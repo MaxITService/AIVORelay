@@ -2157,11 +2157,11 @@
       },
       "geminiNeon": {
         "title": "Remote via Gemini 4 Neon",
-        "description": "Completed recordings and files only, up to 7 minutes. Choose the route inside the card: Antigravity sign-in (no API key), or a Google Gemini, Vertex AI (untested), Vercel AI Gateway or OpenRouter API key. The most accurate Gemini option and robust to heavy noise, about 4-5 s."
+        "description": "Completed recordings and files only, up to 7 minutes. Choose the route inside the card: Antigravity sign-in (no API key), or a Google Gemini, Vertex AI (untested), Vercel AI Gateway or OpenRouter API key. The most accurate Gemini option and robust to heavy noise, about 4-5 s. Recommended for most dictation. Always runs at the lowest thinking level: the best choice for speed."
       },
       "geminiHelium": {
         "title": "Remote via Gemini Helium",
-        "description": "Completed recordings and files only, up to 7 minutes. Choose the route inside the card: Antigravity sign-in (no API key), or a Google Gemini, Vertex AI (untested), Vercel AI Gateway or OpenRouter API key. The fastest and cheapest (about 1.7 s), but may add words from background speech in very noisy audio."
+        "description": "Completed recordings and files only, up to 7 minutes. Choose the route inside the card: Antigravity sign-in (no API key), or a Google Gemini, Vertex AI (untested), Vercel AI Gateway or OpenRouter API key. The fastest and cheapest (about 1.7 s), but may add words from background speech in very noisy audio. Recommended when speed or price matters most. Always runs at the lowest thinking level: the best choice for speed."
       },
       "custom": {
         "title": "Remote via Custom API",
@@ -3983,6 +3983,8 @@
             "openai": "OpenAI API key",
             "openrouter": "OpenRouter API key"
           },
+          "thinkingHint": "Recommended: Low. It is the fastest and enough for ordinary dictation. Higher levels are slower and mainly help with very noisy recordings.",
+          "sharedPromptHint": "One shared prompt: changes here apply to GPT-6.3 Astra, Gemini 4 Neon and Gemini Helium. A profile can use its own.",
           "fastMode": {
             "title": "Fast mode",
             "description": "About 2x faster responses. Uses more of your ChatGPT limits (Codex) or costs more per request (API)."
@@ -4114,8 +4116,8 @@
             }
           },
           "interfaceLabel": "{{provider}} {{model}} · File / post-recording",
-          "neonHint": "Completed recordings and files only, up to 7 minutes. Gemini 4 Neon is the most accurate Gemini option and robust to heavy noise, about 4-5 s.",
-          "heliumHint": "Completed recordings and files only, up to 7 minutes. Gemini Helium is the fastest and cheapest (about 1.7 s), but may add words from background speech in very noisy audio.",
+          "neonHint": "Completed recordings and files only, up to 7 minutes. Gemini 4 Neon is the most accurate Gemini option and robust to heavy noise, about 4-5 s. Recommended for most dictation. Always runs at the lowest thinking level: the best choice for speed.",
+          "heliumHint": "Completed recordings and files only, up to 7 minutes. Gemini Helium is the fastest and cheapest (about 1.7 s), but may add words from background speech in very noisy audio. Recommended when speed or price matters most. Always runs at the lowest thinking level: the best choice for speed.",
           "route": {
             "title": "{{model}} route",
             "description": "Choose how AivoRelay reaches {{model}}: through your Antigravity sign-in (no API key), or with a Google Gemini, Vertex AI, Vercel AI Gateway or OpenRouter API key. Keys are stored per provider; the Vercel key is the one Gemini 3.5 Transcribe uses.",

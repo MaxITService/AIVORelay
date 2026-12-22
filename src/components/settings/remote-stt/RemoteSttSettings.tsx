@@ -1884,11 +1884,11 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
   const remoteInterfaceHint = useMemo(() => {
     const geminiNeonHint = t(
       "settings.advanced.remoteStt.geminiLlm.neonHint",
-      "Completed recordings and files only, up to 7 minutes. Gemini 4 Neon is the most accurate Gemini option and robust to heavy noise, about 4-5 s.",
+      "Completed recordings and files only, up to 7 minutes. Gemini 4 Neon is the most accurate Gemini option and robust to heavy noise, about 4-5 s. Recommended for most dictation. Always runs at the lowest thinking level: the best choice for speed.",
     );
     const geminiHeliumHint = t(
       "settings.advanced.remoteStt.geminiLlm.heliumHint",
-      "Completed recordings and files only, up to 7 minutes. Gemini Helium is the fastest and cheapest (about 1.7 s), but may add words from background speech in very noisy audio.",
+      "Completed recordings and files only, up to 7 minutes. Gemini Helium is the fastest and cheapest (about 1.7 s), but may add words from background speech in very noisy audio. Recommended when speed or price matters most. Always runs at the lowest thinking level: the best choice for speed.",
     );
     const hints: Record<RemoteSttInterfaceId, string> = {
       openai_other: t("modelSelector.remoteModeDescription"),
@@ -3133,6 +3133,12 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                     isClearable={false}
                     className="w-full"
                   />
+                  <p className="mt-2 text-xs text-text/60">
+                    {t(
+                      "settings.advanced.remoteStt.astra.thinkingHint",
+                      "Recommended: Low. It is the fastest and enough for ordinary dictation. Higher levels are slower and mainly help with very noisy recordings.",
+                    )}
+                  </p>
                 </SettingContainer>
               )}
 
@@ -3252,6 +3258,12 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
               {isLlmSttInterface && (
                 <div id="settings-astra-prompt" tabIndex={-1}>
                   <LlmSttPromptUpdate />
+                  <p className="px-4 pt-3 text-xs text-text/60">
+                    {t(
+                      "settings.advanced.remoteStt.astra.sharedPromptHint",
+                      "One shared prompt: changes here apply to GPT-6.3 Astra, Gemini 4 Neon and Gemini Helium. A profile can use its own.",
+                    )}
+                  </p>
                   <PromptEditor
                     collapseInstructions
                     title={t("settings.advanced.remoteStt.astra.prompt.title", "LLM STT system prompt")}
