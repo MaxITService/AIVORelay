@@ -1,4 +1,5 @@
 import { navigateToSettingsAnchor } from "@/lib/anchorNavigation";
+import { selectLlmSttPromptUpdate } from "@/lib/astraPrompt";
 import { shortcutMessage } from "@/lib/utils/shortcutEngineErrorToast";
 import { useProviderModels } from "@/lib/subscriptionCli";
 import React, { useState, useMemo, useEffect, useCallback, useRef } from "react";
@@ -924,6 +925,12 @@ export const TranscriptionProfiles: React.FC = () => {
       }
       if ("astra_prompt_id" in patch && patch.astra_prompt_id) {
         await updateSetting("astra_selected_prompt_id", patch.astra_prompt_id, { throwOnError: true });
+      }
+      for (const model of ["gemini_neon", "gemini_helium"] as const) {
+        const promptId = patch[`${model}_prompt`]?.id;
+        if (!promptId) continue;
+        const [key, value] = selectLlmSttPromptUpdate(useSettingsStore.getState().settings, model, promptId);
+        await updateSetting(key, value, { throwOnError: true });
       }
       if ("llm_post_process_enabled" in patch) await invoke("change_default_profile_post_process_enabled_setting", { enabled: patch.llm_post_process_enabled });
       const globalFields = {

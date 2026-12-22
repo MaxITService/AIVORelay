@@ -1,5 +1,6 @@
 import type {
   AppSettings,
+  LlmSttModel,
   ModelInfo,
   SttModelSelection as BindingSttModelSelection,
 } from "@/bindings";
@@ -42,9 +43,15 @@ export const isGeminiLlmSelection = (selection: SttModelSelection): boolean =>
   selection.provider === "remote_openai_compatible" &&
   getGeminiLlmModel(selection.provider_preset, selection.model_id?.trim()) !== undefined;
 
-/** Audio LLMs that transcribe under the shared LLM STT system prompt. */
+/** The selected audio LLM, which transcribes under its own system prompt. */
+export const getLlmSttModel = (selection: SttModelSelection): LlmSttModel | null => {
+  if (isAstraSelection(selection)) return "astra";
+  if (selection.provider !== "remote_openai_compatible") return null;
+  return getGeminiLlmModel(selection.provider_preset, selection.model_id?.trim())?.rowId ?? null;
+};
+
 export const isLlmSttSelection = (selection: SttModelSelection): boolean =>
-  isAstraSelection(selection) || isGeminiLlmSelection(selection);
+  getLlmSttModel(selection) !== null;
 
 export const isGeminiLiveSelection = (
   selection: SttModelSelection,

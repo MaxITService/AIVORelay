@@ -1,4 +1,5 @@
-import type { LLMPrompt } from "@/bindings";
+import type { AppSettings, LLMPrompt, LlmSttModel, ProfileLlmSttPrompt } from "@/bindings";
+import { GEMINI_LLM_MODEL_NAMES } from "./remoteApiModels";
 
 /** Built-in Astra prompt id; mirrors `ASTRA_DEFAULT_PROMPT_ID` in settings.rs. */
 export const ASTRA_DEFAULT_PROMPT_ID = "astra_default_prompt";
@@ -10,6 +11,111 @@ export interface ProfileAstraPromptConfig {
   astra_prompt_id?: string | null;
   astra_custom_prompt?: string;
 }
+
+/** A profile's prompt choice for every audio LLM. */
+export interface ProfileLlmSttPrompts extends ProfileAstraPromptConfig {
+  gemini_neon_prompt?: ProfileLlmSttPrompt;
+  gemini_helium_prompt?: ProfileLlmSttPrompt;
+}
+
+export const LLM_STT_MODEL_NAMES: Record<LlmSttModel, string> = {
+  astra: "GPT-6.3 Astra",
+  ...GEMINI_LLM_MODEL_NAMES,
+};
+
+/** The setting that stores each model's selected prompt. */
+export const LLM_STT_SELECTED_PROMPT_SETTING = {
+  astra: "astra_selected_prompt_id",
+  gemini_neon: "gemini_neon_prompts",
+  gemini_helium: "gemini_helium_prompts",
+} as const satisfies Record<LlmSttModel, keyof AppSettings>;
+
+const PROFILE_PROMPT_FIELD = {
+  gemini_neon: "gemini_neon_prompt",
+  gemini_helium: "gemini_helium_prompt",
+} as const;
+
+export interface LlmSttPrompts {
+  prompts: LLMPrompt[];
+  selectedId: string | null;
+  defaultVersion: number | undefined;
+}
+
+const NO_PROMPTS: LLMPrompt[] = [];
+
+/** The model's own saved prompts and selection; models never share them. */
+export const getLlmSttPrompts = (
+  settings: Partial<AppSettings> | null | undefined,
+  model: LlmSttModel,
+): LlmSttPrompts => {
+  if (model === "astra") {
+    return {
+      prompts: settings?.astra_prompts ?? NO_PROMPTS,
+      selectedId: settings?.astra_selected_prompt_id ?? null,
+      defaultVersion: settings?.astra_default_prompt_version,
+    };
+  }
+  const set = settings?.[LLM_STT_SELECTED_PROMPT_SETTING[model]];
+  return {
+    prompts: set?.prompts ?? NO_PROMPTS,
+    selectedId: set?.selected_id ?? null,
+    defaultVersion: set?.default_version,
+  };
+};
+
+/** `updateSetting` arguments that select one of the model's saved prompts. */
+export const selectLlmSttPromptUpdate = (
+  settings: Partial<AppSettings> | null | undefined,
+  model: LlmSttModel,
+  promptId: string,
+) => {
+  const value =
+    model === "astra"
+      ? promptId
+      : {
+          prompts: NO_PROMPTS,
+          ...settings?.[LLM_STT_SELECTED_PROMPT_SETTING[model]],
+          selected_id: promptId,
+        };
+  return [LLM_STT_SELECTED_PROMPT_SETTING[model], value] as const;
+};
+
+/** The profile's prompt choice for one model. */
+export const getProfileLlmSttPrompt = (
+  profile: ProfileLlmSttPrompts,
+  model: LlmSttModel,
+): ProfileAstraPromptConfig => {
+  if (model === "astra") {
+    return {
+      astra_prompt_mode: profile.astra_prompt_mode,
+      astra_prompt_id: profile.astra_prompt_id,
+      astra_custom_prompt: profile.astra_custom_prompt,
+    };
+  }
+  const own = profile[PROFILE_PROMPT_FIELD[model]];
+  return {
+    astra_prompt_mode: own?.mode,
+    astra_prompt_id: own?.id,
+    astra_custom_prompt: own?.custom,
+  };
+};
+
+/** Turns a changed choice for one model into a profile patch. */
+export const profileLlmSttPromptPatch = (
+  current: ProfileAstraPromptConfig,
+  model: LlmSttModel,
+  change: ProfileAstraPromptConfig,
+): ProfileLlmSttPrompts => {
+  if (model === "astra") return change;
+  const next = { ...current, ...change };
+  return {
+    [PROFILE_PROMPT_FIELD[model]]: {
+      mode: next.astra_prompt_mode ?? "inherit",
+      id: next.astra_prompt_id ?? null,
+      custom: next.astra_custom_prompt ?? "",
+    },
+  };
+};
 
 export type AstraPromptFallbackReason =
   | null
@@ -55,7 +161,7 @@ export const normalizeAstraPromptId = (
   return trimmed.length > 0 ? trimmed : null;
 };
 
-/** Resolves the effective global Astra prompt (mirrors `resolve_astra_prompt` in settings.rs). */
+/** Resolves a model's effective global prompt (mirrors `resolve_global_llm_stt_template` in settings.rs). */
 export const resolveGlobalAstraPrompt = (
   astraPrompts: readonly LLMPrompt[],
   globalSelectedPromptId: string | null | undefined,
@@ -80,7 +186,7 @@ export const resolveGlobalAstraPrompt = (
   };
 };
 
-/** Resolves a custom profile's Astra system prompt state and fallback status. */
+/** Resolves a custom profile's system prompt state and fallback status for one model. */
 export const resolveProfileAstraPromptState = (
   profile: ProfileAstraPromptConfig,
   astraPrompts: readonly LLMPrompt[],

@@ -1261,51 +1261,51 @@ async changeGeminiLlmFallbackChainSetting(chain: GeminiLlmFallbackStep[]) : Prom
 async getGeminiLlmFallbackStatus() : Promise<FallbackStatus[]> {
     return await TAURI_INVOKE("get_gemini_llm_fallback_status");
 },
-async addAstraPrompt(name: string, prompt: string) : Promise<Result<LLMPrompt, string>> {
+async addLlmSttPrompt(model: LlmSttModel, name: string, prompt: string) : Promise<Result<LLMPrompt, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("add_astra_prompt", { name, prompt }) };
+    return { status: "ok", data: await TAURI_INVOKE("add_llm_stt_prompt", { model, name, prompt }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
 },
-async updateAstraPrompt(id: string, name: string, prompt: string) : Promise<Result<null, string>> {
+async updateLlmSttPrompt(model: LlmSttModel, id: string, name: string, prompt: string) : Promise<Result<null, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("update_astra_prompt", { id, name, prompt }) };
+    return { status: "ok", data: await TAURI_INVOKE("update_llm_stt_prompt", { model, id, name, prompt }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
 },
 /**
- * The new built-in LLM STT prompt, when the user's edited one waits for a decision.
+ * The model's new built-in prompt, when the user's edited one waits for a decision.
  */
-async getAstraPromptUpdate() : Promise<string | null> {
-    return await TAURI_INVOKE("get_astra_prompt_update");
+async getLlmSttPromptUpdate(model: LlmSttModel) : Promise<string | null> {
+    return await TAURI_INVOKE("get_llm_stt_prompt_update", { model });
 },
 /**
- * Ends the pending prompt update. With `backup_name` the new text is applied and the
- * edited one is saved as a separate prompt; without it the edited text stays.
+ * Ends the model's pending prompt update. With `backup_name` the new text is applied and
+ * the edited one is saved as a separate prompt; without it the edited text stays.
  */
-async resolveAstraPromptUpdate(backupName: string | null) : Promise<Result<null, string>> {
+async resolveLlmSttPromptUpdate(model: LlmSttModel, backupName: string | null) : Promise<Result<null, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("resolve_astra_prompt_update", { backupName }) };
+    return { status: "ok", data: await TAURI_INVOKE("resolve_llm_stt_prompt_update", { model, backupName }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
 },
-async deleteAstraPrompt(id: string) : Promise<Result<null, string>> {
+async deleteLlmSttPrompt(model: LlmSttModel, id: string) : Promise<Result<null, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("delete_astra_prompt", { id }) };
+    return { status: "ok", data: await TAURI_INVOKE("delete_llm_stt_prompt", { model, id }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
 }
 },
-async setAstraSelectedPrompt(id: string) : Promise<Result<null, string>> {
+async setLlmSttSelectedPrompt(model: LlmSttModel, id: string) : Promise<Result<null, string>> {
     try {
-    return { status: "ok", data: await TAURI_INVOKE("set_astra_selected_prompt", { id }) };
+    return { status: "ok", data: await TAURI_INVOKE("set_llm_stt_selected_prompt", { model, id }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -5320,7 +5320,7 @@ export type ActiveTtsBatchSnapshot = { progress: TtsBatchProgress; scan: TtsBatc
 export type Activity = { id: string; kind: CliKind | null; state: ActivityState; trigger: Trigger; started_ms: number; started_by: Owner | null; profile: string | null; active_owner: Owner | null; policies: Retention[]; pid: number | null; ram_bytes: number | null }
 export type ActivitySnapshot = { revision: number; items: Activity[] }
 export type ActivityState = "starting" | "ready" | "busy" | "releasing" | "idle" | "stopping"
-export type AddTranscriptionProfilePayload = { name: string; language: string; spokenLanguages?: string[]; languageDetection?: LanguageDetectionMode; languageDetectionWindowSecs?: number; translateToEnglish: boolean; automaticAppRules?: string[] | null; systemPrompt: string; sttPromptOverrideEnabled?: boolean; astraPromptMode?: AstraPromptMode; astraPromptId?: string | null; astraCustomPrompt?: string; sttModelSelectionOverride?: SttModelSelection | null; pushToTalk: boolean; autoShortcutActivation?: boolean; previewOutputOnlyEnabled?: boolean; sonioxLanguageHintsStrict?: boolean | null; geminiLanguageCodeOverride?: string | null; geminiCustomVocabularyOverride?: string[] | null; includeInCycle: boolean | null; llmSettings: ProfileLlmSettings | null; sonioxContextGeneralJson: string | null; sonioxContextText: string | null; sonioxContextTerms: string[] | null; chineseScript?: ChineseScript | null; outputSettings?: ProfileOutputSettings }
+export type AddTranscriptionProfilePayload = { name: string; language: string; spokenLanguages?: string[]; languageDetection?: LanguageDetectionMode; languageDetectionWindowSecs?: number; translateToEnglish: boolean; automaticAppRules?: string[] | null; systemPrompt: string; sttPromptOverrideEnabled?: boolean; astraPromptMode?: AstraPromptMode; astraPromptId?: string | null; astraCustomPrompt?: string; geminiNeonPrompt?: ProfileLlmSttPrompt; geminiHeliumPrompt?: ProfileLlmSttPrompt; sttModelSelectionOverride?: SttModelSelection | null; pushToTalk: boolean; autoShortcutActivation?: boolean; previewOutputOnlyEnabled?: boolean; sonioxLanguageHintsStrict?: boolean | null; geminiLanguageCodeOverride?: string | null; geminiCustomVocabularyOverride?: string[] | null; includeInCycle: boolean | null; llmSettings: ProfileLlmSettings | null; sonioxContextGeneralJson: string | null; sonioxContextText: string | null; sonioxContextTerms: string[] | null; chineseScript?: ChineseScript | null; outputSettings?: ProfileOutputSettings }
 export type AppSettings = { bindings: Partial<{ [key in string]: ShortcutBinding }>; push_to_talk: boolean; auto_shortcut_activation?: boolean; allow_shared_profile_shortcuts?: boolean; shortcut_hold_threshold_ms?: number; preview_output_only_enabled?: boolean; audio_feedback: boolean; result_ready_audio_feedback?: boolean; audio_feedback_volume?: number; sound_theme?: SoundTheme; start_hidden?: boolean; first_start_wizard_skipped?: boolean; never_launch_webview?: boolean; show_speech_only_mode_in_tray?: boolean; autostart_enabled?: boolean; autostart_as_admin_enabled?: boolean;
 /**
  * Hide "(Administrator)" from the main window title while administrator
@@ -5356,6 +5356,14 @@ astra_default_prompt_version?: number;
  * Selected Astra prompt; the built-in prompt is used when unset or unknown.
  */
 astra_selected_prompt_id?: string | null;
+/**
+ * System prompts of Gemini 4 Neon, independent of the other models.
+ */
+gemini_neon_prompts?: LlmSttPromptSet;
+/**
+ * System prompts of Gemini Helium, independent of the other models.
+ */
+gemini_helium_prompts?: LlmSttPromptSet;
 /**
  * Legacy 1.0.61 keep-alive switch, migrated into `astra_codex_process_mode`
  * and kept equal to its `Always` choice.
@@ -6173,6 +6181,15 @@ ai_response: string | null; language: string | null; language_source: string | n
 post_process_status: PostProcessHistoryStatus | null; post_process_route?: RequestRoute | null; astra_route?: RequestRoute | null }
 export type KeyLabel = { number: number; name: string }
 export type LLMPrompt = { id: string; name: string; prompt: string }
+/**
+ * Audio LLMs for speech-to-text. Each has its own system prompts, on all its routes.
+ */
+export type LlmSttModel = "astra" | "gemini_neon" | "gemini_helium"
+/**
+ * System prompts of one Gemini audio LLM. Astra keeps the same data in its
+ * `astra_prompts`, `astra_selected_prompt_id` and `astra_default_prompt_version`.
+ */
+export type LlmSttPromptSet = { prompts: LLMPrompt[]; selected_id?: string | null; default_version?: number }
 export type LanguageDetectionConfig = { spoken_languages: string[]; mode: LanguageDetectionMode; window_secs: number }
 export type LanguageDetectionMode = "when_needed" | "always"
 export type LanguageDetectorDownloadStatus = { downloaded: boolean; progress: DownloadProgress | null }
@@ -6373,6 +6390,11 @@ export type ProfileLlmSettings = { enabled: boolean; promptOverride: string | nu
  * `None` keeps the stored value on update and inherits the global value on creation.
  */
 liveStreamInsert?: boolean | null }
+/**
+ * How a profile chooses the system prompt of one Gemini audio LLM. Astra keeps the
+ * same data in its `astra_prompt_mode`, `astra_prompt_id` and `astra_custom_prompt`.
+ */
+export type ProfileLlmSttPrompt = { mode?: AstraPromptMode; id?: string | null; custom?: string }
 export type ProfileOutputSettings = { paste_method: PasteMethod | null; clipboard_handling: ClipboardHandling | null; clipboard_history_allowed: boolean | null; copy_on_elevated_window: boolean | null;
 /**
  * Experimental: keep streaming audio to cloud live models while recording,
@@ -6681,6 +6703,14 @@ astra_prompt_id?: string | null;
  */
 astra_custom_prompt?: string;
 /**
+ * The same choice for Gemini 4 Neon.
+ */
+gemini_neon_prompt?: ProfileLlmSttPrompt;
+/**
+ * The same choice for Gemini Helium.
+ */
+gemini_helium_prompt?: ProfileLlmSttPrompt;
+/**
  * Optional provider/model override used only by ordinary dictation.
  * File transcription may use it as an initial default, but keeps its own selection.
  */
@@ -6854,7 +6884,7 @@ export type UpdateTranscriptionProfilePayload = { id: string; name: string; lang
 /**
  * `None` preserves rules for callers built before automatic profiles.
  */
-automaticAppRules?: string[] | null; systemPrompt: string; sttPromptOverrideEnabled: boolean; astraPromptMode?: AstraPromptMode; astraPromptId?: string | null; astraCustomPrompt?: string; sttModelSelectionOverride?: SttModelSelection | null; includeInCycle: boolean; pushToTalk: boolean; autoShortcutActivation?: boolean; previewOutputOnlyEnabled: boolean; sonioxLanguageHintsStrict?: boolean | null; geminiLanguageCodeOverride?: string | null; geminiCustomVocabularyOverride?: string[] | null; llmSettings: ProfileLlmSettings; sonioxContextGeneralJson: string | null; sonioxContextText: string | null; sonioxContextTerms: string[] | null }
+automaticAppRules?: string[] | null; systemPrompt: string; sttPromptOverrideEnabled: boolean; astraPromptMode?: AstraPromptMode; astraPromptId?: string | null; astraCustomPrompt?: string; geminiNeonPrompt?: ProfileLlmSttPrompt; geminiHeliumPrompt?: ProfileLlmSttPrompt; sttModelSelectionOverride?: SttModelSelection | null; includeInCycle: boolean; pushToTalk: boolean; autoShortcutActivation?: boolean; previewOutputOnlyEnabled: boolean; sonioxLanguageHintsStrict?: boolean | null; geminiLanguageCodeOverride?: string | null; geminiCustomVocabularyOverride?: string[] | null; llmSettings: ProfileLlmSettings; sonioxContextGeneralJson: string | null; sonioxContextText: string | null; sonioxContextTerms: string[] | null }
 /**
  * Recording-side voice activity detector. This does not affect file
  * transcription chunking, which has its own VAD configuration.

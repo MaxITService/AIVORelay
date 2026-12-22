@@ -2987,9 +2987,9 @@
       "astraPrompt": {
         "title": "LLM 语音识别系统提示词",
         "titleGlobal": "LLM 语音识别系统提示词（全局）",
-        "tooltip": "为此配置方案覆盖发送给音频模型（GPT-6.3 Astra 或 Gemini）的系统指令，与通用语音模型提示词相互独立。",
-        "globalTooltip": "通过所有途径发送给音频模型（GPT-6.3 Astra 或 Gemini）的全局系统指令。设为“继承全局”的配置方案将使用此提示词。",
-        "globalDescription": "选择 GPT-6.3 Astra 和 Gemini 音频模型全局使用的已保存 LLM 语音识别提示词。设为“继承全局”的配置方案将遵循此选择。",
+        "tooltip": "为此配置方案覆盖发送给此音频模型的系统指令。其他模型保留各自的提示词，通用语音模型提示词也相互独立。",
+        "globalTooltip": "此音频模型在其所有途径上使用的全局系统指令，每个模型各有自己的指令。设为“继承全局”的配置方案将使用此提示词。",
+        "globalDescription": "选择此模型全局使用的已保存提示词。设为“继承全局”的配置方案将遵循此选择。",
         "globalFallbackNotice": "先前选择的全局 LLM 语音识别提示词不可用或为空。转录已安全回退到内置默认提示词。",
         "modeLabel": "LLM 语音识别系统提示词来源",
         "modes": {
@@ -3878,7 +3878,6 @@
             "openrouter": "OpenRouter API 密钥"
           },
           "thinkingHint": "推荐使用低级别（Low）：速度最快，足以满足日常听写。更高级别速度较慢，主要对噪声很大的录音有帮助。",
-          "sharedPromptHint": "这是共用的提示词：此处的更改同时适用于 GPT-6.3 Astra、Gemini 4 Neon 和 Gemini Helium。配置方案可以使用自己的提示词。",
           "fastMode": {
             "title": "快速模式",
             "description": "响应速度提升约 2 倍。会消耗更多 ChatGPT 额度（Codex）或增加单次请求费用（API）。"
@@ -3930,7 +3929,7 @@
           },
           "prompt": {
             "title": "LLM 语音识别系统提示词",
-            "description": "每次录音时发送给音频模型的指令。所选提示词由 GPT-6.3 Astra、Gemini 4 Neon 和 Gemini Helium 的所有途径共用。内置提示词可编辑但不可删除。",
+            "description": "每次录音时发送给音频模型的指令。这些提示词仅属于此模型，并适用于其所有途径。内置提示词可编辑但不可删除。",
             "placeholder": "输入模型在转录音频时应遵循的指令。",
             "tip": "提示：该提示词将原样替换默认指令，音频会单独发送。请保留“仅返回转录文本”的要求，否则模型可能会在文本中加入额外评论。",
             "variables": "变量：${language} → “Language: Russian.”（自动时为空；键盘布局语言会被解析），${custom_words} → “Vocabulary: word1, word2.”（“自定义词汇”关闭或列表为空时为空），${current_app} → “Current application: [窗口标题].”（应用未知时为空）。",

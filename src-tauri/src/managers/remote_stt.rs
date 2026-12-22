@@ -1538,7 +1538,11 @@ impl RemoteSttManager {
         let default_llm_stt_prompt = |app_settings: &crate::settings::AppSettings| {
             crate::settings::render_llm_stt_template(
                 app_settings,
-                &crate::settings::resolve_astra_prompt(app_settings),
+                &crate::settings::resolve_global_llm_stt_template(
+                    app_settings,
+                    crate::settings::LlmSttModel::of(settings)
+                        .unwrap_or(crate::settings::LlmSttModel::Astra),
+                ),
                 language.as_deref().unwrap_or_default(),
                 custom_words_enabled,
                 "",

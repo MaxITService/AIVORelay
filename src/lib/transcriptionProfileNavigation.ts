@@ -1,3 +1,4 @@
+import type { LlmSttModel } from "@/bindings";
 import { navigateToSettingsAnchor } from "@/lib/anchorNavigation";
 import { useNavigationStore } from "@/stores/navigationStore";
 import { useSettingsStore } from "@/stores/settingsStore";
@@ -42,13 +43,16 @@ export const openLivePreviewSettings = (): void => {
   });
 };
 
-/** Navigate to Models settings and focus Astra's system prompt editor (or Astra card if inactive). */
-export const openAstraModelSettings = (): void => {
+export const getLlmSttPromptAnchorId = (model: LlmSttModel): string =>
+  `settings-llm-stt-prompt-${model}`;
+
+/** Navigate to Models settings and focus the model's system prompt editor (or its card if inactive). */
+export const openLlmSttPromptSettings = (model: LlmSttModel): void => {
   navigateToSettingsAnchor({
     activateSection: () => useNavigationStore.getState().setSection("models"),
-    targetId: "settings-astra-prompt",
+    targetId: getLlmSttPromptAnchorId(model),
     readyId: "settings-section-models",
-    fallbackId: "settings-astra-stt",
+    fallbackId: `settings-${model.replace("_", "-")}-stt`,
     block: "center",
     updateHash: false,
   });

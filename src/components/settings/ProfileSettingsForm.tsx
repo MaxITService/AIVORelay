@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { ChevronDown, ChevronUp, RotateCcw } from "lucide-react";
-import { commands, type TranscriptionProfile, type ModelInfo } from "@/bindings";
+import { commands, type TranscriptionProfile, type ModelInfo, type ProfileLlmSttPrompt } from "@/bindings";
 import { sessionToast as toast } from "@/lib/sessionToast";
 import { Button } from "../ui/Button";
 import { Textarea } from "../ui/Textarea";
@@ -36,6 +36,7 @@ import { SttModelSelector } from "./SttModelSelector";
 import { KeyActionsBadge, ProfileOutputSettingsFields, getGlobalProfileOutputDefaults, profileKeyActionsEnabled, profileOutputDefaults } from "./ProfileOutputSettings";
 import type { ProfileOutputSettings as OutputSettings } from "@/lib/profileOutputSettings";
 import {
+  getLlmSttModel,
   isLlmSttSelection,
   isElevenLabsSelection,
   isReson8Selection,
@@ -43,14 +44,19 @@ import {
 } from "../../lib/sttModelSelection";
 import {
   ASTRA_DEFAULT_PROMPT_ID,
+  LLM_STT_MODEL_NAMES,
+  getLlmSttPrompts,
+  getProfileLlmSttPrompt,
+  profileLlmSttPromptPatch,
   resolveGlobalAstraPrompt,
   resolveProfileAstraPromptState,
   type AstraPromptMode,
+  type ProfileAstraPromptConfig,
 } from "../../lib/astraPrompt";
 import { navigateToSettingsAnchor } from "../../lib/anchorNavigation";
 import { getShortcutAnchorId, getShortcutSettingsSection } from "@/lib/shortcutAnchors";
 import {
-  openAstraModelSettings,
+  openLlmSttPromptSettings,
   openLivePreviewSettings,
 } from "../../lib/transcriptionProfileNavigation";
 import { llmPromptOverrideFromInput } from "./profileSettingsPayload";
@@ -252,6 +258,8 @@ export type ExtendedTranscriptionProfile = Omit<TranscriptionProfile, "output_se
   astra_prompt_mode?: AstraPromptMode;
   astra_prompt_id?: string | null;
   astra_custom_prompt?: string;
+  gemini_neon_prompt?: ProfileLlmSttPrompt;
+  gemini_helium_prompt?: ProfileLlmSttPrompt;
   stt_model_selection_override?: SttModelSelection | null;
   soniox_context_general_json: string;
   soniox_context_text: string;
@@ -371,19 +379,27 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
     profileId: profile.id,
     persisted: systemPromptBaseline,
   });
-  const astraPrompts = useMemo(
-    () => settings?.astra_prompts ?? [],
-    [settings?.astra_prompts],
-  );
-  const globalAstraSelectedPromptId = settings?.astra_selected_prompt_id ?? null;
-  const persistedAstraCustomPrompt = profile.astra_custom_prompt || "";
-  const [astraCustomPromptDraft, setAstraCustomPromptDraft] = useWindowState(`profile-${profile.id}-astra-custom-prompt-draft`, persistedAstraCustomPrompt);
-  const [astraCustomPromptBaseline, setAstraCustomPromptBaseline] = useWindowState(`profile-${profile.id}-astra-custom-prompt-baseline`, persistedAstraCustomPrompt);
+  // Every audio LLM has its own prompts; this section edits those of the effective model.
+  const llmSttModel = getLlmSttModel(effectiveSttSelection) ?? "astra";
+  const llmSttModelName = LLM_STT_MODEL_NAMES[llmSttModel];
+  const { prompts: astraPrompts, selectedId: globalAstraSelectedPromptId } =
+    getLlmSttPrompts(settings, llmSttModel);
+  const profileLlmSttPrompt = getProfileLlmSttPrompt(profile, llmSttModel);
+  const persistedAstraCustomPrompt = profileLlmSttPrompt.astra_custom_prompt || "";
+  const llmSttPromptKey = `profile-${profile.id}-${llmSttModel}-custom-prompt`;
+  const [astraCustomPromptDraft, setAstraCustomPromptDraft] = useWindowState(`${llmSttPromptKey}-draft`, persistedAstraCustomPrompt);
+  const [astraCustomPromptBaseline, setAstraCustomPromptBaseline] = useWindowState(`${llmSttPromptKey}-baseline`, persistedAstraCustomPrompt);
   const astraCustomPromptDirtyRef = useRef(astraCustomPromptDraft !== astraCustomPromptBaseline);
   const astraCustomPromptSyncRef = useRef({
-    profileId: profile.id,
+    key: llmSttPromptKey,
     persisted: astraCustomPromptBaseline,
   });
+  const llmSttPromptPatch = (change: ProfileAstraPromptConfig) =>
+    profileLlmSttPromptPatch(
+      { ...profileLlmSttPrompt, astra_custom_prompt: astraCustomPromptDraft },
+      llmSttModel,
+      change,
+    );
   const globalAstraState = useMemo(
     () => resolveGlobalAstraPrompt(astraPrompts, globalAstraSelectedPromptId),
     [astraPrompts, globalAstraSelectedPromptId],
@@ -392,16 +408,16 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
     () =>
       resolveProfileAstraPromptState(
         {
-          astra_prompt_mode: profile.astra_prompt_mode,
-          astra_prompt_id: profile.astra_prompt_id,
+          astra_prompt_mode: profileLlmSttPrompt.astra_prompt_mode,
+          astra_prompt_id: profileLlmSttPrompt.astra_prompt_id,
           astra_custom_prompt: astraCustomPromptDraft,
         },
         astraPrompts,
         globalAstraSelectedPromptId,
       ),
     [
-      profile.astra_prompt_mode,
-      profile.astra_prompt_id,
+      profileLlmSttPrompt.astra_prompt_mode,
+      profileLlmSttPrompt.astra_prompt_id,
       astraCustomPromptDraft,
       astraPrompts,
       globalAstraSelectedPromptId,
@@ -501,10 +517,10 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
 
   useEffect(() => {
     const previous = astraCustomPromptSyncRef.current;
-    const profileChanged = previous.profileId !== profile.id;
+    const targetChanged = previous.key !== llmSttPromptKey;
     const persistedChanged = previous.persisted !== persistedAstraCustomPrompt;
     if (
-      profileChanged ||
+      targetChanged ||
       (!astraCustomPromptDirtyRef.current && persistedChanged)
     ) {
       setAstraCustomPromptDraft(persistedAstraCustomPrompt);
@@ -512,10 +528,10 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
     }
     setAstraCustomPromptBaseline(persistedAstraCustomPrompt);
     astraCustomPromptSyncRef.current = {
-      profileId: profile.id,
+      key: llmSttPromptKey,
       persisted: persistedAstraCustomPrompt,
     };
-  }, [profile.id, persistedAstraCustomPrompt]);
+  }, [llmSttPromptKey, persistedAstraCustomPrompt]);
 
   useEffect(() => {
     const previous = automaticAppRulesSyncRef.current;
@@ -805,22 +821,22 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
 
   const handleAstraPromptModeChange = async (nextMode: AstraPromptMode) => {
     if (isDefault || nextMode === effectiveAstraPromptState.mode) return;
-    const patch: Partial<ExtendedTranscriptionProfile> = {
+    const change: ProfileAstraPromptConfig = {
       astra_prompt_mode: nextMode,
     };
     if (nextMode === "preset") {
-      const currentId = profile.astra_prompt_id?.trim() ?? "";
+      const currentId = profileLlmSttPrompt.astra_prompt_id?.trim() ?? "";
       const hasExistingPreset =
         currentId.length > 0 &&
         astraPrompts.some((prompt) => prompt.id === currentId);
       if (!hasExistingPreset) {
-        patch.astra_prompt_id =
+        change.astra_prompt_id =
           globalAstraState.effectivePrompt?.id ?? astraPrompts[0]?.id ?? null;
       }
     }
     setIsUpdating(true);
     try {
-      await onCommit(patch);
+      await onCommit(llmSttPromptPatch(change));
     } catch (error) {
       toast.error(
         t(
@@ -841,9 +857,11 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
     setIsUpdating(true);
     try {
       await onCommit(
-        isDefault
-          ? { astra_prompt_id: promptId }
-          : { astra_prompt_mode: "preset", astra_prompt_id: promptId },
+        llmSttPromptPatch(
+          isDefault
+            ? { astra_prompt_id: promptId }
+            : { astra_prompt_mode: "preset", astra_prompt_id: promptId },
+        ),
       );
     } catch (error) {
       toast.error(
@@ -869,10 +887,12 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
     }
     setIsUpdating(true);
     try {
-      await onCommit({
-        astra_prompt_mode: "custom",
-        astra_custom_prompt: value,
-      });
+      await onCommit(
+        llmSttPromptPatch({
+          astra_prompt_mode: "custom",
+          astra_custom_prompt: value,
+        }),
+      );
       astraCustomPromptDirtyRef.current = false;
     } catch (error) {
       toast.error(
@@ -893,11 +913,13 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
     if (isDefault) return;
     setIsUpdating(true);
     try {
-      await onCommit({
-        astra_prompt_mode: "inherit",
-        astra_prompt_id: null,
-        astra_custom_prompt: "",
-      });
+      await onCommit(
+        llmSttPromptPatch({
+          astra_prompt_mode: "inherit",
+          astra_prompt_id: null,
+          astra_custom_prompt: "",
+        }),
+      );
       astraCustomPromptDirtyRef.current = false;
       setAstraCustomPromptDraft("");
       setAstraCustomPromptBaseline("");
@@ -1745,6 +1767,7 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                         ? "LLM STT System Prompt (Global)"
                         : "LLM STT System Prompt",
                     )}
+                    {` · ${llmSttModelName}`}
                   </span>
                   <InfoTooltip
                     content={t(
@@ -1752,8 +1775,8 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                         ? "settings.transcriptionProfiles.astraPrompt.globalTooltip"
                         : "settings.transcriptionProfiles.astraPrompt.tooltip",
                       isDefault
-                        ? "Global system instructions sent to the audio model (GPT-6.3 Astra or Gemini) on every route. Profiles set to Inherit global use this prompt."
-                        : "Override the system instructions sent to the audio model (GPT-6.3 Astra or Gemini) for this profile. Independent of generic voice model prompts.",
+                        ? "Global system instructions for this audio model on all its routes. Every model has its own. Profiles set to Inherit global use this prompt."
+                        : "Override the system instructions sent to this audio model for this profile. Other models keep their own prompts; generic voice model prompts are separate.",
                     )}
                   />
                 </div>
@@ -1807,7 +1830,7 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                     <p className="text-xs text-mid-gray leading-relaxed">
                       {t(
                         "settings.transcriptionProfiles.astraPrompt.globalDescription",
-                        "Select which saved LLM STT prompt is used globally by GPT-6.3 Astra and Gemini audio models. Profiles set to Inherit global follow this choice.",
+                        "Select which saved prompt this model uses globally. Profiles set to Inherit global follow this choice.",
                       )}
                     </p>
                     <NameSortedDropdown
@@ -1848,7 +1871,7 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                     <div>
                       <button
                         type="button"
-                        onClick={openAstraModelSettings}
+                        onClick={() => openLlmSttPromptSettings(llmSttModel)}
                         className="text-xs text-purple-300 underline underline-offset-2 hover:text-purple-200 transition-colors"
                       >
                         {t(
@@ -1947,7 +1970,7 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                         </p>
                         <button
                           type="button"
-                          onClick={openAstraModelSettings}
+                          onClick={() => openLlmSttPromptSettings(llmSttModel)}
                           className="text-xs text-purple-300 underline underline-offset-2 hover:text-purple-200 transition-colors"
                         >
                           {t(
@@ -2035,7 +2058,7 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                         <div>
                           <button
                             type="button"
-                            onClick={openAstraModelSettings}
+                            onClick={() => openLlmSttPromptSettings(llmSttModel)}
                             className="text-xs text-purple-300 underline underline-offset-2 hover:text-purple-200 transition-colors"
                           >
                             {t(
@@ -2085,10 +2108,12 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                             astraCustomPromptDirtyRef.current =
                               nextDraft !== persistedAstraCustomPrompt;
                             setAstraCustomPromptDraft(nextDraft);
-                            onDraftChange?.({
-                              astra_prompt_mode: "custom",
-                              astra_custom_prompt: nextDraft,
-                            });
+                            onDraftChange?.(
+                              llmSttPromptPatch({
+                                astra_prompt_mode: "custom",
+                                astra_custom_prompt: nextDraft,
+                              }),
+                            );
                           }}
                           onBlur={() => void handleAstraCustomPromptCommit()}
                           placeholder={t(
@@ -2110,7 +2135,7 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                           </p>
                           <TextFileActions
                             value={astraCustomPromptDraft}
-                            defaultFileName="astra-prompt.txt"
+                            defaultFileName={`${llmSttModel}-prompt.txt`}
                             disabled={isUpdating}
                             onOpen={async (text) => {
                               astraCustomPromptDirtyRef.current =

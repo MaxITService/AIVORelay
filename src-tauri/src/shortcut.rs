@@ -4635,7 +4635,7 @@ pub fn get_gemini_llm_fallback_status(
     crate::managers::gemini_llm_stt::fallback_status(&app)
 }
 
-fn validate_astra_prompt_fields(name: &str, prompt: &str) -> Result<(), String> {
+fn validate_llm_stt_prompt_fields(name: &str, prompt: &str) -> Result<(), String> {
     if name.trim().is_empty() {
         return Err("Prompt name cannot be empty".to_string());
     }
@@ -4645,19 +4645,24 @@ fn validate_astra_prompt_fields(name: &str, prompt: &str) -> Result<(), String> 
     Ok(())
 }
 
+fn new_llm_stt_prompt_id() -> String {
+    format!("astra_prompt_{}", chrono::Utc::now().timestamp_millis())
+}
+
 #[tauri::command]
 #[specta::specta]
-pub fn add_astra_prompt(app: AppHandle, name: String, prompt: String) -> Result<LLMPrompt, String> {
-    validate_astra_prompt_fields(&name, &prompt)?;
+pub fn add_llm_stt_prompt(
+    app: AppHandle,
+    model: settings::LlmSttModel,
+    name: String,
+    prompt: String,
+) -> Result<LLMPrompt, String> {
+    validate_llm_stt_prompt_fields(&name, &prompt)?;
     let mut settings = settings::get_settings(&app);
 
-    let new_prompt = LLMPrompt {
-        id: format!("astra_prompt_{}", chrono::Utc::now().timestamp_millis()),
-        name,
-        prompt,
-    };
+    let new_prompt = LLMPrompt { id: new_llm_stt_prompt_id(), name, prompt };
 
-    settings.astra_prompts.push(new_prompt.clone());
+    settings.llm_stt_prompts_mut(model).prompts.push(new_prompt.clone());
     settings::write_settings_checked(&app, settings)?;
 
     Ok(new_prompt)
@@ -4665,17 +4670,19 @@ pub fn add_astra_prompt(app: AppHandle, name: String, prompt: String) -> Result<
 
 #[tauri::command]
 #[specta::specta]
-pub fn update_astra_prompt(
+pub fn update_llm_stt_prompt(
     app: AppHandle,
+    model: settings::LlmSttModel,
     id: String,
     name: String,
     prompt: String,
 ) -> Result<(), String> {
-    validate_astra_prompt_fields(&name, &prompt)?;
+    validate_llm_stt_prompt_fields(&name, &prompt)?;
     let mut settings = settings::get_settings(&app);
 
     let existing_prompt = settings
-        .astra_prompts
+        .llm_stt_prompts_mut(model)
+        .prompts
         .iter_mut()
         .find(|p| p.id == id)
         .ok_or_else(|| format!("Prompt with id '{}' not found", id))?;
@@ -4684,19 +4691,24 @@ pub fn update_astra_prompt(
     settings::write_settings_checked(&app, settings)
 }
 
-/// The new built-in LLM STT prompt, when the user's edited one waits for a decision.
+/// The model's new built-in prompt, when the user's edited one waits for a decision.
 #[tauri::command]
 #[specta::specta]
-pub fn get_astra_prompt_update(app: AppHandle) -> Option<String> {
-    settings::pending_astra_prompt_update(&settings::get_settings(&app)).map(str::to_string)
+pub fn get_llm_stt_prompt_update(
+    app: AppHandle,
+    model: settings::LlmSttModel,
+) -> Option<String> {
+    settings::pending_llm_stt_prompt_update(&settings::get_settings(&app), model)
+        .map(str::to_string)
 }
 
-/// Ends the pending prompt update. With `backup_name` the new text is applied and the
-/// edited one is saved as a separate prompt; without it the edited text stays.
+/// Ends the model's pending prompt update. With `backup_name` the new text is applied and
+/// the edited one is saved as a separate prompt; without it the edited text stays.
 #[tauri::command]
 #[specta::specta]
-pub fn resolve_astra_prompt_update(
+pub fn resolve_llm_stt_prompt_update(
     app: AppHandle,
+    model: settings::LlmSttModel,
     backup_name: Option<String>,
 ) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
@@ -4704,30 +4716,33 @@ pub fn resolve_astra_prompt_update(
         Some(name) if name.trim().is_empty() => {
             return Err("Prompt name cannot be empty".to_string());
         }
-        name => name.map(|name| {
-            (format!("astra_prompt_{}", chrono::Utc::now().timestamp_millis()), name)
-        }),
+        name => name.map(|name| (new_llm_stt_prompt_id(), name)),
     };
-    settings::resolve_astra_prompt_update(&mut settings, backup);
+    settings::resolve_llm_stt_prompt_update(&mut settings, model, backup);
     settings::write_settings_checked(&app, settings)
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn delete_astra_prompt(app: AppHandle, id: String) -> Result<(), String> {
+pub fn delete_llm_stt_prompt(
+    app: AppHandle,
+    model: settings::LlmSttModel,
+    id: String,
+) -> Result<(), String> {
     if id == settings::ASTRA_DEFAULT_PROMPT_ID {
-        return Err("The built-in Astra prompt cannot be deleted".to_string());
+        return Err("The built-in prompt cannot be deleted".to_string());
     }
     let mut settings = settings::get_settings(&app);
+    let stored = settings.llm_stt_prompts_mut(model);
 
-    let original_len = settings.astra_prompts.len();
-    settings.astra_prompts.retain(|p| p.id != id);
-    if settings.astra_prompts.len() == original_len {
+    let original_len = stored.prompts.len();
+    stored.prompts.retain(|p| p.id != id);
+    if stored.prompts.len() == original_len {
         return Err(format!("Prompt with id '{}' not found", id));
     }
 
-    if settings.astra_selected_prompt_id.as_ref() == Some(&id) {
-        settings.astra_selected_prompt_id = Some(settings::ASTRA_DEFAULT_PROMPT_ID.to_string());
+    if stored.selected_id.as_ref() == Some(&id) {
+        *stored.selected_id = Some(settings::ASTRA_DEFAULT_PROMPT_ID.to_string());
     }
 
     settings::write_settings_checked(&app, settings)
@@ -4735,14 +4750,19 @@ pub fn delete_astra_prompt(app: AppHandle, id: String) -> Result<(), String> {
 
 #[tauri::command]
 #[specta::specta]
-pub fn set_astra_selected_prompt(app: AppHandle, id: String) -> Result<(), String> {
+pub fn set_llm_stt_selected_prompt(
+    app: AppHandle,
+    model: settings::LlmSttModel,
+    id: String,
+) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
+    let stored = settings.llm_stt_prompts_mut(model);
 
-    if !settings.astra_prompts.iter().any(|p| p.id == id) {
+    if !stored.prompts.iter().any(|p| p.id == id) {
         return Err(format!("Prompt with id '{}' not found", id));
     }
 
-    settings.astra_selected_prompt_id = Some(id);
+    *stored.selected_id = Some(id);
     settings::write_settings_checked(&app, settings)
 }
 
@@ -6286,6 +6306,12 @@ fn normalize_astra_prompt_id(id: Option<String>) -> Option<String> {
         .filter(|value| !value.is_empty())
 }
 
+fn normalize_profile_llm_stt_prompt(
+    prompt: settings::ProfileLlmSttPrompt,
+) -> settings::ProfileLlmSttPrompt {
+    settings::ProfileLlmSttPrompt { id: normalize_astra_prompt_id(prompt.id), ..prompt }
+}
+
 #[derive(Deserialize, Debug, Clone, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AddTranscriptionProfilePayload {
@@ -6309,6 +6335,10 @@ pub struct AddTranscriptionProfilePayload {
     pub astra_prompt_id: Option<String>,
     #[serde(default)]
     pub astra_custom_prompt: String,
+    #[serde(default)]
+    pub gemini_neon_prompt: settings::ProfileLlmSttPrompt,
+    #[serde(default)]
+    pub gemini_helium_prompt: settings::ProfileLlmSttPrompt,
     #[serde(default)]
     pub stt_model_selection_override: Option<settings::SttModelSelection>,
     pub push_to_talk: bool,
@@ -6358,6 +6388,10 @@ pub struct UpdateTranscriptionProfilePayload {
     #[serde(default)]
     pub astra_custom_prompt: String,
     #[serde(default)]
+    pub gemini_neon_prompt: settings::ProfileLlmSttPrompt,
+    #[serde(default)]
+    pub gemini_helium_prompt: settings::ProfileLlmSttPrompt,
+    #[serde(default)]
     pub stt_model_selection_override: Option<settings::SttModelSelection>,
     pub include_in_cycle: bool,
     pub push_to_talk: bool,
@@ -6398,6 +6432,8 @@ pub fn add_transcription_profile(
         astra_prompt_mode,
         astra_prompt_id,
         astra_custom_prompt,
+        gemini_neon_prompt,
+        gemini_helium_prompt,
         stt_model_selection_override,
         push_to_talk,
         auto_shortcut_activation,
@@ -6524,6 +6560,8 @@ pub fn add_transcription_profile(
         astra_prompt_mode,
         astra_prompt_id: normalize_astra_prompt_id(astra_prompt_id),
         astra_custom_prompt,
+        gemini_neon_prompt: normalize_profile_llm_stt_prompt(gemini_neon_prompt),
+        gemini_helium_prompt: normalize_profile_llm_stt_prompt(gemini_helium_prompt),
         stt_model_selection_override,
         include_in_cycle: include_in_cycle.unwrap_or(true), // Include in cycle by default
         push_to_talk,
@@ -6581,6 +6619,8 @@ pub fn update_transcription_profile(
         astra_prompt_mode,
         astra_prompt_id,
         astra_custom_prompt,
+        gemini_neon_prompt,
+        gemini_helium_prompt,
         stt_model_selection_override,
         include_in_cycle,
         push_to_talk,
@@ -6640,6 +6680,8 @@ pub fn update_transcription_profile(
     profile.astra_prompt_mode = astra_prompt_mode;
     profile.astra_prompt_id = normalize_astra_prompt_id(astra_prompt_id);
     profile.astra_custom_prompt = astra_custom_prompt;
+    profile.gemini_neon_prompt = normalize_profile_llm_stt_prompt(gemini_neon_prompt);
+    profile.gemini_helium_prompt = normalize_profile_llm_stt_prompt(gemini_helium_prompt);
     profile.stt_model_selection_override = stt_model_selection_override;
     profile.include_in_cycle = include_in_cycle;
     profile.push_to_talk = push_to_talk;
@@ -6879,6 +6921,7 @@ mod stt_profile_model_tests {
         assert_eq!(minimal_add.astra_prompt_mode, crate::settings::AstraPromptMode::Inherit);
         assert_eq!(minimal_add.astra_prompt_id, None);
         assert_eq!(minimal_add.astra_custom_prompt, "");
+        assert_eq!(minimal_add.gemini_neon_prompt, Default::default());
 
         let explicit_update: super::UpdateTranscriptionProfilePayload =
             serde_json::from_value(serde_json::json!({
@@ -6891,6 +6934,7 @@ mod stt_profile_model_tests {
                 "astraPromptMode": "preset",
                 "astraPromptId": "  astra_prompt_42  ",
                 "astraCustomPrompt": "custom draft",
+                "geminiHeliumPrompt": { "mode": "custom", "id": null, "custom": "helium" },
                 "includeInCycle": true,
                 "pushToTalk": true,
                 "previewOutputOnlyEnabled": false,
@@ -6906,6 +6950,8 @@ mod stt_profile_model_tests {
             Some("astra_prompt_42".to_string())
         );
         assert_eq!(explicit_update.astra_custom_prompt, "custom draft");
+        assert_eq!(explicit_update.gemini_neon_prompt, Default::default());
+        assert_eq!(explicit_update.gemini_helium_prompt.custom, "helium");
         assert_eq!(super::normalize_astra_prompt_id(Some("   ".to_string())), None);
     }
 

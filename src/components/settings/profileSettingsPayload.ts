@@ -8,6 +8,8 @@ export const cloneProfileSettings = (profile: ExtendedTranscriptionProfile): Par
     gemini_custom_vocabulary_override: profile.gemini_custom_vocabulary_override == null ? null : [...profile.gemini_custom_vocabulary_override],
     stt_model_selection_override: profile.stt_model_selection_override ? { ...profile.stt_model_selection_override } : null,
     output_settings: { ...profile.output_settings },
+    ...(profile.gemini_neon_prompt && { gemini_neon_prompt: { ...profile.gemini_neon_prompt } }),
+    ...(profile.gemini_helium_prompt && { gemini_helium_prompt: { ...profile.gemini_helium_prompt } }),
   };
 };
 
@@ -25,6 +27,8 @@ export const profileSettingsPayload = (profile: ExtendedTranscriptionProfile) =>
   astraPromptMode: profile.astra_prompt_mode ?? "inherit",
   astraPromptId: profile.astra_prompt_id ?? null,
   astraCustomPrompt: profile.astra_custom_prompt ?? "",
+  geminiNeonPrompt: profile.gemini_neon_prompt ?? {},
+  geminiHeliumPrompt: profile.gemini_helium_prompt ?? {},
   sttModelSelectionOverride: profile.stt_model_selection_override ?? null,
   pushToTalk: profile.push_to_talk, autoShortcutActivation: profile.auto_shortcut_activation ?? false,
   previewOutputOnlyEnabled: profile.preview_output_only_enabled ?? false, includeInCycle: profile.include_in_cycle,
