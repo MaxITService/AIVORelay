@@ -3931,7 +3931,7 @@
             "description": "每次录音时发送给音频模型的指令。所选提示词由 GPT-6.3 Astra、Gemini 4 Neon 和 Gemini Helium 的所有途径共用。内置提示词可编辑但不可删除。",
             "placeholder": "输入模型在转录音频时应遵循的指令。",
             "tip": "提示：该提示词将原样替换默认指令，音频会单独发送。请保留“仅返回转录文本”的要求，否则模型可能会在文本中加入额外评论。",
-            "variables": "变量：${language} → “Language: Russian.”（自动时为空；键盘布局语言会被解析），${custom_words} → “Vocabulary: word1, word2.”（“自定义词汇”关闭或列表为空时为空），${current_app} → “Active app: <name>.”（应用未知时为空）。",
+            "variables": "变量：${language} → “Language: Russian.”（自动时为空；键盘布局语言会被解析），${custom_words} → “Vocabulary: word1, word2.”（“自定义词汇”关闭或列表为空时为空），${current_app} → “Current application: [窗口标题].”（应用未知时为空）。",
             "openCustomWords": "打开自定义词汇",
             "update": {
               "title": "内置 LLM 语音识别提示词有新版本",

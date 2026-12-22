@@ -4013,7 +4013,7 @@
             "description": "Die Anweisungen, die das Audiomodell mit jeder Aufnahme erhält. Der gewählte Prompt gilt für GPT-6.3 Astra, Gemini 4 Neon und Gemini Helium auf allen Routen. Der integrierte Prompt kann bearbeitet, aber nicht gelöscht werden.",
             "placeholder": "Schreiben Sie die Anweisungen, denen das Modell beim Transkribieren folgen soll.",
             "tip": "Tipp: Der Prompt ersetzt die Standardanweisungen unverändert; das Audio wird separat gesendet. Behalten Sie die Aufforderung bei, nur das Transkript zurückzugeben, sonst kann das Modell Kommentare hinzufügen.",
-            "variables": "Variablen: ${language} → „Language: Russian.“ (leer bei Auto; die Sprache des Tastaturlayouts wird aufgelöst), ${custom_words} → „Vocabulary: word1, word2.“ (leer, wenn „Benutzerdefinierte Wörter“ aus oder die Liste leer ist), ${current_app} → „Active app: <name>.“ (leer, wenn unbekannt).",
+            "variables": "Variablen: ${language} → „Language: Russian.“ (leer bei Auto; die Sprache des Tastaturlayouts wird aufgelöst), ${custom_words} → „Vocabulary: word1, word2.“ (leer, wenn „Benutzerdefinierte Wörter“ aus oder die Liste leer ist), ${current_app} → „Current application: [Fenstertitel].“ (leer, wenn unbekannt).",
             "openCustomWords": "Benutzerdefinierte Wörter öffnen",
             "update": {
               "title": "Neue Version des integrierten LLM-STT-Prompts",

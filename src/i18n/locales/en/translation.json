@@ -4013,7 +4013,7 @@
             "description": "The instructions the audio model receives with every recording. The selected prompt is shared by GPT-6.3 Astra, Gemini 4 Neon and Gemini Helium on all their routes. The built-in prompt can be edited but not deleted.",
             "placeholder": "Write the instructions the model should follow when transcribing audio.",
             "tip": "Tip: The prompt replaces the default instructions as written; the audio is sent separately. Keep the request to return only the transcript, or the model may add commentary to the text.",
-            "variables": "Variables: ${language} → “Language: Russian.” (empty for Auto; keyboard-layout language is resolved), ${custom_words} → “Vocabulary: word1, word2.” (empty if Custom Words is off or empty), ${current_app} → “Active app: <name>.” (empty if unknown).",
+            "variables": "Variables: ${language} → “Language: Russian.” (empty for Auto; keyboard-layout language is resolved), ${custom_words} → “Vocabulary: word1, word2.” (empty if Custom Words is off or empty), ${current_app} → “Current application: [window title].” (empty if unknown).",
             "openCustomWords": "Open Custom Words",
             "update": {
               "title": "The built-in LLM STT prompt has a new version",

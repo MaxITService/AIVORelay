@@ -5940,7 +5940,7 @@ pub fn render_llm_stt_prompt(
     let words = if words.is_empty() { words } else { format!("Vocabulary: {words}.") };
     let app = match current_app.trim() {
         "" => String::new(),
-        name => format!("Active app: {name}."),
+        name => format!("Current application: {name}."),
     };
     let values = [("${language}", language), ("${custom_words}", words), ("${current_app}", app)];
     let mut rendered = String::with_capacity(template.len());
@@ -9267,7 +9267,7 @@ mod tests {
                 &words,
                 " Notepad ",
             ),
-            "Go. Language: Russian. Vocabulary: AivoRelay, Tauri. Active app: Notepad."
+            "Go. Language: Russian. Vocabulary: AivoRelay, Tauri. Current application: Notepad."
         );
         for (code, name) in [
             ("zh-Hans", "Chinese (Simplified)"),
@@ -9293,7 +9293,7 @@ mod tests {
                 &words,
                 "a ${custom_words}",
             ),
-            "Active app: a ${custom_words}. Vocabulary: Tauri. ${other} $"
+            "Current application: a ${custom_words}. Vocabulary: Tauri. ${other} $"
         );
         // An empty variable leaves no double space.
         assert_eq!(
