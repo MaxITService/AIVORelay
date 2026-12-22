@@ -6181,15 +6181,6 @@ ai_response: string | null; language: string | null; language_source: string | n
 post_process_status: PostProcessHistoryStatus | null; post_process_route?: RequestRoute | null; astra_route?: RequestRoute | null }
 export type KeyLabel = { number: number; name: string }
 export type LLMPrompt = { id: string; name: string; prompt: string }
-/**
- * Audio LLMs for speech-to-text. Each has its own system prompts, on all its routes.
- */
-export type LlmSttModel = "astra" | "gemini_neon" | "gemini_helium"
-/**
- * System prompts of one Gemini audio LLM. Astra keeps the same data in its
- * `astra_prompts`, `astra_selected_prompt_id` and `astra_default_prompt_version`.
- */
-export type LlmSttPromptSet = { prompts: LLMPrompt[]; selected_id?: string | null; default_version?: number }
 export type LanguageDetectionConfig = { spoken_languages: string[]; mode: LanguageDetectionMode; window_secs: number }
 export type LanguageDetectionMode = "when_needed" | "always"
 export type LanguageDetectorDownloadStatus = { downloaded: boolean; progress: DownloadProgress | null }
@@ -6263,6 +6254,15 @@ stream_requested?: boolean;
  * The answer arrived as a stream; false when the model answered all at once.
  */
 streamed?: boolean; chars_per_second: number; input_chars: number; output_chars: number; success: boolean; system_prompt: string; user_message: string; response_text: string; error: string | null }
+/**
+ * Audio LLMs for speech-to-text. Each has its own system prompts, on all its routes.
+ */
+export type LlmSttModel = "astra" | "gemini_neon" | "gemini_helium"
+/**
+ * System prompts of one Gemini audio LLM. Astra keeps the same data in its
+ * `astra_prompts`, `astra_selected_prompt_id` and `astra_default_prompt_version`.
+ */
+export type LlmSttPromptSet = { prompts: LLMPrompt[]; selected_id?: string | null; default_version?: number }
 export type LocalModelStorageEntry = { id: string; name: string; kind: string; bytes: number; bytes_known: boolean; shared_cache_bytes: number; blocked_reason: string | null }
 export type LocalModelStorageSnapshot = { entries: LocalModelStorageEntry[]; total_bytes: number | null; disk_free_bytes: number | null }
 export type LocalTtsKind = "qwen" | "kokoro"
@@ -6394,7 +6394,7 @@ liveStreamInsert?: boolean | null }
  * How a profile chooses the system prompt of one Gemini audio LLM. Astra keeps the
  * same data in its `astra_prompt_mode`, `astra_prompt_id` and `astra_custom_prompt`.
  */
-export type ProfileLlmSttPrompt = { mode?: AstraPromptMode; id?: string | null; custom?: string }
+export type ProfileLlmSttPrompt = { mode: AstraPromptMode; id: string | null; custom: string }
 export type ProfileOutputSettings = { paste_method: PasteMethod | null; clipboard_handling: ClipboardHandling | null; clipboard_history_allowed: boolean | null; copy_on_elevated_window: boolean | null;
 /**
  * Experimental: keep streaming audio to cloud live models while recording,
