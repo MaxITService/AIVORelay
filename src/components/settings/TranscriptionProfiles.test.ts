@@ -27,7 +27,7 @@ describe("profile clone and command payload", () => {
       spokenLanguages: ["ru", "en"], languageDetection: "always", languageDetectionWindowSecs: 5,
       autoShortcutActivation: false, previewOutputOnlyEnabled: false, sttPromptOverrideEnabled: false,
       astraPromptMode: "inherit", astraPromptId: null, astraCustomPrompt: "",
-      geminiNeonPrompt: { mode: "preset", id: "neon_p", custom: "" }, geminiHeliumPrompt: {},
+      geminiNeonPrompt: { mode: "preset", id: "neon_p", custom: "" }, geminiHeliumPrompt: { mode: "inherit", id: null, custom: "" },
       automaticAppRules: ["editor.exe"], systemPrompt: "", sttModelSelectionOverride: null,
       llmSettings: { enabled: false, promptOverride: "", modelOverride: "", liveStreamInsert: false },
       sonioxContextGeneralJson: "", sonioxContextText: "", sonioxContextTerms: ["AivoRelay"],
