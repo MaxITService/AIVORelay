@@ -9609,7 +9609,7 @@ mod tests {
         // A template that renders to nothing falls back to the built-in prompt.
         settings.astra_prompts[0].prompt = "${current_app}".to_string();
         assert!(resolve_llm_stt_prompt(&settings, None, None, "")
-            .starts_with("The user is dictating"));
+            .starts_with("You are a speech recognition module inside AivoRelay application."));
     }
 
     /// The built-in prompt as sent with Auto language, no custom words and no app.
