@@ -793,16 +793,13 @@
       }
     },
     "whatsNew": {
-      "since": "自 1.0.62 版本以来",
+      "since": "自 1.0.65 版本以来",
       "title": "更新亮点",
       "description": "自上一版本以来新增的主要功能：",
       "items": {
-        "subscriptionProviders": "试用 Codex、Claude Code 或 Antigravity 订阅进行文本后处理。请先安装对应的命令行工具并登录（在商店或安装包版本中，还需先开启“调试 → 实验性功能 → 实验性 CLI 文本处理”）。",
-        "astraProcess": "在同一张卡片中配置 GPT Astra 的 Codex 启动与空闲生命周期、按顺序执行的 API 备用路由以及回退超时。",
-        "sharedProfileShortcuts": "多个配置方案可共享同一个快捷键（短按与长按），并可在“调试”中调整长按阈值。",
-        "cancelShortcut": "取消快捷键现已移至“语音 / 麦克风”页面的声音设置上方，方便快速配置。",
-        "billingErrors": "浮窗中的用量与配额错误现会标记为“账单”类别，并提供直达设置的可点击链接。",
-        "historyLimits": "历史记录会标明因模型输出长度限制而截断的回答，并显示何时使用了备用 API。"
+        "geminiSpeechModels": "新增两个云端语音识别模型。Gemini 4 Neon 更准确，抗噪能力强；Gemini Helium 更快、更便宜。使用 Antigravity 登录即可，无需 API 密钥。",
+        "severalApiKeys": "可为同一服务保存多个 API 密钥，例如个人和工作密钥。主连接失败时，每个密钥都可作为备用。",
+        "smallerUploads": "发送给 Astra、Gemini 等云端模型的录音现在更小，上传更快。您可以选择压缩程度。"
       }
     },
     "aboutLinkPrefix": "版本、更新、许可证及项目信息："
