@@ -5407,6 +5407,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                     disabled={apiKeyLoading || !canEditCredentials}
                     autoComplete="off"
                     placeholder={t("settings.advanced.remoteStt.apiKey.automatic")}
+                    className="block w-full"
                   />
                 </label>
                 <ApiKeyEditor
@@ -5430,7 +5431,9 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                               "settings.advanced.remoteStt.elevenlabs.apiKeyPlaceholder",
                               "Enter your ElevenLabs API key",
                             )
-                          : t("settings.advanced.remoteStt.apiKey.placeholder")
+                          : keyPreset === "google" || keyPreset === "vertex"
+                            ? "AIza... / AQ...."
+                            : t("settings.advanced.remoteStt.apiKey.placeholder")
                   }
                   showCancel={hasApiKey}
                   hint={
