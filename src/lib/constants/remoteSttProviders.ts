@@ -23,6 +23,12 @@ export const REMOTE_STT_PRESETS = {
     baseUrl: "https://generativelanguage.googleapis.com/v1beta",
     defaultModel: "gemini-3.5-transcribe",
   },
+  vertex: {
+    id: "vertex",
+    label: "Vertex AI",
+    baseUrl: "https://aiplatform.googleapis.com/v1/publishers/google",
+    defaultModel: "gemini-4-neon",
+  },
   reson8: {
     id: "reson8",
     label: "Reson8",

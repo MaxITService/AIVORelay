@@ -2257,7 +2257,7 @@ fn transcription_provider_name(
     match provider {
         TranscriptionProvider::Local => "local",
         TranscriptionProvider::RemoteOpenAiCompatible => match remote_provider_preset {
-            preset @ ("antigravity" | "google" | "openrouter")
+            preset @ ("antigravity" | "google" | "vertex" | "vercel" | "openrouter")
                 if crate::url_security::is_gemini_llm_stt(preset, remote_model_id) =>
             {
                 match remote_model_id.trim() {
@@ -2267,9 +2267,19 @@ fn transcription_provider_name(
                     crate::url_security::GEMINI_HELIUM_MODEL if preset == "antigravity" => {
                         "Gemini Helium (Antigravity)"
                     }
+                    crate::url_security::GEMINI_NEON_MODEL if preset == "vertex" => {
+                        "Gemini 4 Neon (Vertex AI)"
+                    }
+                    crate::url_security::GEMINI_HELIUM_MODEL if preset == "vertex" => {
+                        "Gemini Helium (Vertex AI)"
+                    }
                     crate::url_security::GEMINI_NEON_MODEL => "Gemini 4 Neon (Google)",
                     crate::url_security::GEMINI_HELIUM_MODEL => "Gemini Helium (Google)",
+                    crate::url_security::ROUTER_GEMINI_NEON_MODEL if preset == "vercel" => {
+                        "Gemini 4 Neon (Vercel AI Gateway)"
+                    }
                     crate::url_security::ROUTER_GEMINI_NEON_MODEL => "Gemini 4 Neon (OpenRouter)",
+                    _ if preset == "vercel" => "Gemini Helium (Vercel AI Gateway)",
                     _ => "Gemini Helium (OpenRouter)",
                 }
             }
@@ -3086,5 +3096,13 @@ mod tests {
         assert_eq!(name("google", "gemini-helium"), "Gemini Helium (Google)");
         assert_eq!(name("openrouter", "google/gemini-4-neon"), "Gemini 4 Neon (OpenRouter)");
         assert_eq!(name("openrouter", "google/gemini-helium"), "Gemini Helium (OpenRouter)");
+        assert_eq!(name("vertex", "gemini-4-neon"), "Gemini 4 Neon (Vertex AI)");
+        assert_eq!(name("vertex", "gemini-helium"), "Gemini Helium (Vertex AI)");
+        assert_eq!(name("vercel", "google/gemini-4-neon"), "Gemini 4 Neon (Vercel AI Gateway)");
+        assert_eq!(name("vercel", "google/gemini-helium"), "Gemini Helium (Vercel AI Gateway)");
+        assert_eq!(
+            name("vercel", "google/gemini-3.5-transcribe"),
+            "Vercel AI Gateway (Gemini 3.5 Transcribe)"
+        );
     }
 }

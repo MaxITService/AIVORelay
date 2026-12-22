@@ -379,6 +379,8 @@ describe("Gemini audio LLM remote API rows", () => {
       ).toEqual([
         ["antigravity", googleModel],
         ["google", googleModel],
+        ["vertex", googleModel],
+        ["vercel", openRouterModel],
         ["openrouter", openRouterModel],
       ]);
       expect(getGeminiLlmModel("antigravity", googleModel)?.route).toBe("antigravity");
@@ -387,8 +389,13 @@ describe("Gemini audio LLM remote API rows", () => {
       expect(getGeminiLlmModel("openrouter", openRouterModel)?.rowId).toBe(rowId);
       expect(getGeminiLlmModel("openrouter", googleModel)).toBeUndefined();
       expect(getGeminiLlmModel("google", openRouterModel)).toBeUndefined();
+      expect(getGeminiLlmModel("vertex", googleModel)?.route).toBe("vertex");
+      expect(getGeminiLlmModel("vertex", openRouterModel)).toBeUndefined();
+      expect(getGeminiLlmModel("vercel", openRouterModel)?.route).toBe("vercel");
+      expect(getGeminiLlmModel("vercel", googleModel)).toBeUndefined();
     }
     expect(getGeminiLlmModel("google", "gemini-3.5-transcribe")).toBeUndefined();
+    expect(getGeminiLlmModel("vercel", "google/gemini-3.5-transcribe")).toBeUndefined();
     expect(getGeminiLlmModel("openrouter", "openai/gpt-6.3-astra")).toBeUndefined();
     expect(getGeminiLlmModel(undefined, undefined)).toBeUndefined();
   });
@@ -403,6 +410,14 @@ describe("Gemini audio LLM remote API rows", () => {
       expect(resolveRemoteApiRow(row, "google")).toEqual({
         preset: "google",
         modelId: googleModel,
+      });
+      expect(resolveRemoteApiRow(row, "vertex")).toEqual({
+        preset: "vertex",
+        modelId: googleModel,
+      });
+      expect(resolveRemoteApiRow(row, "vercel")).toEqual({
+        preset: "vercel",
+        modelId: openRouterModel,
       });
       for (const other of ["antigravity", "codex", "openai", "", null, undefined]) {
         expect(resolveRemoteApiRow(row, other)).toEqual({

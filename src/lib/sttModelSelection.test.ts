@@ -397,13 +397,17 @@ describe("Gemini audio LLM STT catalog and selection", () => {
   const geminiSelections = [
     { provider: "remote_openai_compatible", provider_preset: "antigravity", model_id: "gemini-4-neon" },
     { provider: "remote_openai_compatible", provider_preset: "google", model_id: "gemini-4-neon" },
+    { provider: "remote_openai_compatible", provider_preset: "vertex", model_id: "gemini-4-neon" },
+    { provider: "remote_openai_compatible", provider_preset: "vercel", model_id: "google/gemini-4-neon" },
     { provider: "remote_openai_compatible", provider_preset: "openrouter", model_id: "google/gemini-4-neon" },
     { provider: "remote_openai_compatible", provider_preset: "antigravity", model_id: "gemini-helium" },
     { provider: "remote_openai_compatible", provider_preset: "google", model_id: "gemini-helium" },
+    { provider: "remote_openai_compatible", provider_preset: "vertex", model_id: "gemini-helium" },
+    { provider: "remote_openai_compatible", provider_preset: "vercel", model_id: "google/gemini-helium" },
     { provider: "remote_openai_compatible", provider_preset: "openrouter", model_id: "google/gemini-helium" },
   ] as const satisfies readonly SttModelSelection[];
 
-  it("lists the six exact pairs for dictation and file but not live", () => {
+  it("lists the ten exact pairs for dictation and file but not live", () => {
     for (const selection of geminiSelections) {
       const key = sttSelectionKey(selection);
       for (const workflow of ["dictation", "file"] as const) {
@@ -432,6 +436,13 @@ describe("Gemini audio LLM STT catalog and selection", () => {
         provider: "remote_openai_compatible",
         provider_preset: "google",
         model_id: "gemini-3.5-transcribe",
+      }),
+    ).toBe(false);
+    expect(
+      isGeminiLlmSelection({
+        provider: "remote_openai_compatible",
+        provider_preset: "vercel",
+        model_id: "google/gemini-3.5-transcribe",
       }),
     ).toBe(false);
     expect(

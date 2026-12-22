@@ -23,7 +23,8 @@ use crate::url_security::{
     remote_stt_base_url_for_preset, GEMINI_HELIUM_MODEL, GEMINI_NEON_MODEL,
     REMOTE_STT_GOOGLE_DEFAULT_MODEL, REMOTE_STT_PRESET_ANTIGRAVITY, REMOTE_STT_PRESET_GOOGLE,
     REMOTE_STT_PRESET_RESON8,
-    REMOTE_STT_PRESET_VERCEL, REMOTE_STT_RESON8_DEFAULT_MODEL, REMOTE_STT_VERCEL_DEFAULT_MODEL,
+    REMOTE_STT_PRESET_VERCEL, REMOTE_STT_PRESET_VERTEX, REMOTE_STT_RESON8_DEFAULT_MODEL,
+    REMOTE_STT_VERCEL_DEFAULT_MODEL,
     ROUTER_GEMINI_HELIUM_MODEL, ROUTER_GEMINI_NEON_MODEL,
 };
 use parking_lot::Mutex;
@@ -889,6 +890,30 @@ async fn stt_paid_gemini_llm_google_neon() {
 #[ignore = "paid Gemini Helium request with the saved Google key"]
 async fn stt_paid_gemini_llm_google_helium() {
     gemini_llm_check("Google", REMOTE_STT_PRESET_GOOGLE, GEMINI_HELIUM_MODEL).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "paid Gemini 4 Neon request with the saved Vertex AI key"]
+async fn stt_paid_gemini_llm_vertex_neon() {
+    gemini_llm_check("Vertex AI", REMOTE_STT_PRESET_VERTEX, GEMINI_NEON_MODEL).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "paid Gemini Helium request with the saved Vertex AI key"]
+async fn stt_paid_gemini_llm_vertex_helium() {
+    gemini_llm_check("Vertex AI", REMOTE_STT_PRESET_VERTEX, GEMINI_HELIUM_MODEL).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "paid Gemini 4 Neon request with the saved Vercel AI Gateway key"]
+async fn stt_paid_gemini_llm_vercel_neon() {
+    gemini_llm_check("Vercel AI Gateway", REMOTE_STT_PRESET_VERCEL, ROUTER_GEMINI_NEON_MODEL).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "paid Gemini Helium request with the saved Vercel AI Gateway key"]
+async fn stt_paid_gemini_llm_vercel_helium() {
+    gemini_llm_check("Vercel AI Gateway", REMOTE_STT_PRESET_VERCEL, ROUTER_GEMINI_HELIUM_MODEL).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

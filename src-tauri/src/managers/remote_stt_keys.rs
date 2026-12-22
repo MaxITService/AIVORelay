@@ -1,8 +1,8 @@
 //! Remote STT (OpenAI-compatible and related presets) API key storage.
 //!
 //! Key slots:
-//! - Built-in presets (Groq, OpenAI, Vercel, Google, Reson8, ElevenLabs) use one
-//!   slot each: `remote_stt_api_key_<preset>`.
+//! - Built-in presets (Groq, OpenAI, Vercel, Google, Vertex AI, Reson8, ElevenLabs)
+//!   use one slot each: `remote_stt_api_key_<preset>`.
 //! - The Custom preset uses one slot per server origin (scheme, lowercase host and
 //!   effective port; the path is ignored):
 //!   `remote_stt_api_key_custom@https://example.com:443`. A key is therefore never
@@ -33,7 +33,7 @@ use crate::settings::RemoteSttSettings;
 use crate::url_security::{
     infer_remote_stt_preset, REMOTE_STT_PRESET_CUSTOM, REMOTE_STT_PRESET_ELEVENLABS,
     REMOTE_STT_PRESET_GOOGLE, REMOTE_STT_PRESET_GROQ, REMOTE_STT_PRESET_OPENAI,
-    REMOTE_STT_PRESET_RESON8, REMOTE_STT_PRESET_VERCEL,
+    REMOTE_STT_PRESET_RESON8, REMOTE_STT_PRESET_VERCEL, REMOTE_STT_PRESET_VERTEX,
 };
 use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -340,6 +340,7 @@ pub(crate) fn remote_stt_api_key_scope(settings: &RemoteSttSettings) -> &'static
         REMOTE_STT_PRESET_OPENAI => REMOTE_STT_PRESET_OPENAI,
         REMOTE_STT_PRESET_VERCEL => REMOTE_STT_PRESET_VERCEL,
         REMOTE_STT_PRESET_GOOGLE => REMOTE_STT_PRESET_GOOGLE,
+        REMOTE_STT_PRESET_VERTEX => REMOTE_STT_PRESET_VERTEX,
         REMOTE_STT_PRESET_RESON8 => REMOTE_STT_PRESET_RESON8,
         REMOTE_STT_PRESET_ELEVENLABS => REMOTE_STT_PRESET_ELEVENLABS,
         REMOTE_STT_PRESET_CUSTOM => REMOTE_STT_PRESET_CUSTOM,
@@ -530,6 +531,7 @@ pub(crate) fn remote_stt_api_key_provider_label(settings: &RemoteSttSettings) ->
         REMOTE_STT_PRESET_OPENAI => "OpenAI",
         REMOTE_STT_PRESET_VERCEL => "Vercel AI Gateway",
         REMOTE_STT_PRESET_GOOGLE => "Google Gemini API",
+        REMOTE_STT_PRESET_VERTEX => "Vertex AI",
         REMOTE_STT_PRESET_RESON8 => "Reson8",
         REMOTE_STT_PRESET_ELEVENLABS => "ElevenLabs",
         REMOTE_STT_PRESET_CUSTOM => "Custom API",
@@ -630,7 +632,8 @@ fn write_meta_after_key_change(store: &dyn RemoteSttKeyStore, meta: &KeyMeta) {
 /// per built-in provider and one per known Custom origin.
 fn scoped_key_users(custom_origins: &[String]) -> Vec<String> {
     let mut users = vec!["soniox".to_string(), "deepgram".to_string()];
-    users.extend(["groq", "openai", "vercel", "google", "reson8", "elevenlabs", "openrouter"].map(provider_user));
+    users.extend(["groq", "openai", "vercel", "google", "vertex", "reson8", "elevenlabs", "openrouter"]
+        .map(provider_user));
     users.extend(custom_origins.iter().map(|origin| custom_origin_user(origin)));
     users
 }
@@ -1183,6 +1186,8 @@ fn save_slot(current: &RemoteSttSettings, preset: &str, url: &str) -> Result<Key
         "astra_fallback_openai" => ("codex", REMOTE_STT_PRESET_OPENAI),
         "astra_fallback_openrouter" => ("codex", "openrouter"),
         "gemini_fallback_google" => ("antigravity", "google"),
+        "gemini_fallback_vertex" => ("antigravity", "vertex"),
+        "gemini_fallback_vercel" => ("antigravity", "vercel"),
         "gemini_fallback_openrouter" => ("antigravity", "openrouter"),
         _ => return managed_slot(current, preset, url),
     };
@@ -1495,7 +1500,7 @@ mod tests {
     fn old_shared_slots_are_never_used_automatically() {
         for legacy in [GROQ_KEY, OPENAI_KEY, "sk-litellm-proxy-key"] {
             let store = MemoryStore::with(&[(LEGACY_SHARED, legacy), (LEGACY_CUSTOM, "old-custom")]);
-            for preset in ["groq", "openai", "vercel", "google", "reson8", "elevenlabs"] {
+            for preset in ["groq", "openai", "vercel", "google", "vertex", "reson8", "elevenlabs"] {
                 assert_eq!(key_for(&store, &settings(preset, "")), None, "{preset}");
             }
             assert_eq!(key_for(&store, &custom("https://my-server.example.com/v1")), None);
@@ -1525,7 +1530,7 @@ mod tests {
             key_reuse_offer_in(&store, &groq()).unwrap().unwrap().target_label,
             "Groq"
         );
-        for preset in ["vercel", "google", "reson8", "elevenlabs"] {
+        for preset in ["vercel", "google", "vertex", "reson8", "elevenlabs"] {
             assert_eq!(key_reuse_offer_in(&store, &settings(preset, "")).unwrap(), None);
             assert!(reuse(&store, &settings(preset, ""), LEGACY_SHARED_REUSE_SOURCE).is_err());
         }
@@ -2226,7 +2231,7 @@ mod tests {
     #[test]
     fn gemini_fallback_saves_only_to_explicit_api_slots_from_antigravity() {
         let primary = settings("antigravity", "");
-        for preset in ["google", "openrouter"] {
+        for preset in ["google", "vertex", "vercel", "openrouter"] {
             let target = format!("gemini_fallback_{preset}");
             let api = settings(preset, "");
             assert_eq!(save_slot(&primary, &target, "").unwrap(), key_slot(&api));
@@ -2234,6 +2239,31 @@ mod tests {
             assert!(save_slot(&primary, &target, "https://example.org").is_err());
             assert!(save_slot(&primary, preset, "").is_err());
         }
+    }
+
+    #[test]
+    fn vertex_and_google_keys_are_separate() {
+        let vertex = settings(REMOTE_STT_PRESET_VERTEX, "");
+        let google = settings(REMOTE_STT_PRESET_GOOGLE, "");
+        assert_eq!(
+            remote_stt_api_key_user(&vertex).as_deref(),
+            Some("remote_stt_api_key_vertex")
+        );
+        assert_eq!(remote_stt_api_key_provider_label(&vertex), "Vertex AI");
+        let store = MemoryStore::with(&[(&provider_user(REMOTE_STT_PRESET_GOOGLE), "google-key")]);
+        assert_eq!(key_for(&store, &vertex), None);
+        set_api_key_in(&store, &vertex, "vertex-key").unwrap();
+        assert_eq!(key_for(&store, &vertex).as_deref(), Some("vertex-key"));
+        assert_eq!(key_for(&store, &google).as_deref(), Some("google-key"));
+    }
+
+    #[test]
+    fn gemini_on_vercel_uses_the_transcribe_key_slot() {
+        let mut transcribe = settings(REMOTE_STT_PRESET_VERCEL, "https://ai-gateway.vercel.sh/v4/ai");
+        transcribe.model_id = "google/gemini-3.5-transcribe".to_string();
+        let mut neon = settings(REMOTE_STT_PRESET_VERCEL, "https://ai-gateway.vercel.sh/v1");
+        neon.model_id = crate::url_security::ROUTER_GEMINI_NEON_MODEL.to_string();
+        assert_eq!(key_slot(&neon), key_slot(&transcribe));
     }
 
     #[test]

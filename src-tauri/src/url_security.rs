@@ -6,6 +6,8 @@ pub const REMOTE_STT_PRESET_GROQ: &str = "groq";
 pub const REMOTE_STT_PRESET_OPENAI: &str = "openai";
 pub const REMOTE_STT_PRESET_VERCEL: &str = "vercel";
 pub const REMOTE_STT_PRESET_GOOGLE: &str = "google";
+/// Gemini Neon/Helium on Vertex AI with a Google Cloud API key.
+pub const REMOTE_STT_PRESET_VERTEX: &str = "vertex";
 pub const REMOTE_STT_PRESET_RESON8: &str = "reson8";
 pub const REMOTE_STT_PRESET_ELEVENLABS: &str = "elevenlabs";
 /// Key-less Gemini route through the local Antigravity CLI (`agy`).
@@ -23,8 +25,12 @@ pub const REMOTE_STT_PRESET_CUSTOM: &str = "custom";
 pub const REMOTE_STT_GROQ_BASE_URL: &str = "https://api.groq.com/openai/v1";
 pub const REMOTE_STT_OPENAI_BASE_URL: &str = "https://api.openai.com/v1";
 pub const REMOTE_STT_VERCEL_BASE_URL: &str = "https://ai-gateway.vercel.sh/v4/ai";
+/// Chat Completions on the same gateway, for Gemini Neon/Helium.
+pub const REMOTE_STT_VERCEL_CHAT_BASE_URL: &str = "https://ai-gateway.vercel.sh/v1";
 pub const REMOTE_STT_GOOGLE_BASE_URL: &str =
     "https://generativelanguage.googleapis.com/v1beta";
+pub const REMOTE_STT_VERTEX_BASE_URL: &str =
+    "https://aiplatform.googleapis.com/v1/publishers/google";
 pub const REMOTE_STT_RESON8_BASE_URL: &str = "https://api.reson8.dev/v1";
 pub const REMOTE_STT_ELEVENLABS_BASE_URL: &str = "https://api.elevenlabs.io/v1";
 
@@ -144,6 +150,7 @@ pub fn remote_stt_base_url_for_preset(preset: &str) -> Option<&'static str> {
         REMOTE_STT_PRESET_OPENAI => Some(REMOTE_STT_OPENAI_BASE_URL),
         REMOTE_STT_PRESET_VERCEL => Some(REMOTE_STT_VERCEL_BASE_URL),
         REMOTE_STT_PRESET_GOOGLE => Some(REMOTE_STT_GOOGLE_BASE_URL),
+        REMOTE_STT_PRESET_VERTEX => Some(REMOTE_STT_VERTEX_BASE_URL),
         REMOTE_STT_PRESET_RESON8 => Some(REMOTE_STT_RESON8_BASE_URL),
         REMOTE_STT_PRESET_ELEVENLABS => Some(REMOTE_STT_ELEVENLABS_BASE_URL),
         "codex" => Some(CODEX_STT_URL),
@@ -157,7 +164,7 @@ pub fn remote_stt_base_url_for_preset(preset: &str) -> Option<&'static str> {
 pub fn remote_stt_default_model_for_preset(preset: &str) -> Option<&'static str> {
     match preset {
         "codex" => Some(ASTRA_MODEL),
-        REMOTE_STT_PRESET_ANTIGRAVITY => Some(GEMINI_NEON_MODEL),
+        REMOTE_STT_PRESET_ANTIGRAVITY | REMOTE_STT_PRESET_VERTEX => Some(GEMINI_NEON_MODEL),
         "openrouter" => Some(ROUTER_ASTRA_MODEL),
         REMOTE_STT_PRESET_GROQ => Some(REMOTE_STT_GROQ_DEFAULT_MODEL),
         REMOTE_STT_PRESET_OPENAI => Some(REMOTE_STT_OPENAI_DEFAULT_MODEL),
@@ -179,6 +186,7 @@ pub fn infer_remote_stt_preset(base_url: &str) -> &'static str {
         REMOTE_STT_OPENAI_BASE_URL => REMOTE_STT_PRESET_OPENAI,
         REMOTE_STT_VERCEL_BASE_URL => REMOTE_STT_PRESET_VERCEL,
         REMOTE_STT_GOOGLE_BASE_URL => REMOTE_STT_PRESET_GOOGLE,
+        REMOTE_STT_VERTEX_BASE_URL => REMOTE_STT_PRESET_VERTEX,
         REMOTE_STT_RESON8_BASE_URL => REMOTE_STT_PRESET_RESON8,
         REMOTE_STT_ELEVENLABS_BASE_URL => REMOTE_STT_PRESET_ELEVENLABS,
         _ => REMOTE_STT_PRESET_CUSTOM,
@@ -197,9 +205,14 @@ pub fn is_gemini_llm_stt(preset: &str, model_id: &str) -> bool {
     matches!(
         (preset, model_id.trim()),
         (
-            REMOTE_STT_PRESET_GOOGLE | REMOTE_STT_PRESET_ANTIGRAVITY,
+            REMOTE_STT_PRESET_GOOGLE
+                | REMOTE_STT_PRESET_VERTEX
+                | REMOTE_STT_PRESET_ANTIGRAVITY,
             GEMINI_NEON_MODEL | GEMINI_HELIUM_MODEL
-        ) | ("openrouter", ROUTER_GEMINI_NEON_MODEL | ROUTER_GEMINI_HELIUM_MODEL)
+        ) | (
+            "openrouter" | REMOTE_STT_PRESET_VERCEL,
+            ROUTER_GEMINI_NEON_MODEL | ROUTER_GEMINI_HELIUM_MODEL
+        )
     )
 }
 
@@ -215,6 +228,7 @@ pub fn validate_remote_stt_base_url(
         REMOTE_STT_PRESET_OPENAI => Ok(REMOTE_STT_OPENAI_BASE_URL.to_string()),
         REMOTE_STT_PRESET_VERCEL => Ok(REMOTE_STT_VERCEL_BASE_URL.to_string()),
         REMOTE_STT_PRESET_GOOGLE => Ok(REMOTE_STT_GOOGLE_BASE_URL.to_string()),
+        REMOTE_STT_PRESET_VERTEX => Ok(REMOTE_STT_VERTEX_BASE_URL.to_string()),
         REMOTE_STT_PRESET_RESON8 => Ok(REMOTE_STT_RESON8_BASE_URL.to_string()),
         REMOTE_STT_PRESET_ELEVENLABS => Ok(REMOTE_STT_ELEVENLABS_BASE_URL.to_string()),
         REMOTE_STT_PRESET_CUSTOM => validate_network_base_url(
@@ -316,6 +330,7 @@ mod tests {
             (REMOTE_STT_PRESET_OPENAI, REMOTE_STT_OPENAI_BASE_URL),
             (REMOTE_STT_PRESET_VERCEL, REMOTE_STT_VERCEL_BASE_URL),
             (REMOTE_STT_PRESET_GOOGLE, REMOTE_STT_GOOGLE_BASE_URL),
+            (REMOTE_STT_PRESET_VERTEX, REMOTE_STT_VERTEX_BASE_URL),
             (REMOTE_STT_PRESET_RESON8, REMOTE_STT_RESON8_BASE_URL),
             (REMOTE_STT_PRESET_ELEVENLABS, REMOTE_STT_ELEVENLABS_BASE_URL),
         ] {
@@ -345,6 +360,33 @@ mod tests {
         }
         assert!(!is_gemini_llm_stt(preset, ROUTER_GEMINI_NEON_MODEL));
         assert!(!is_gemini_llm_stt(preset, ASTRA_MODEL));
+    }
+
+    #[test]
+    fn vertex_stt_takes_only_the_two_gemini_audio_llm_models() {
+        let preset = REMOTE_STT_PRESET_VERTEX;
+        assert_eq!(remote_stt_base_url_for_preset(preset), Some(REMOTE_STT_VERTEX_BASE_URL));
+        assert_eq!(remote_stt_default_model_for_preset(preset), Some(GEMINI_NEON_MODEL));
+        assert_eq!(infer_remote_stt_preset(REMOTE_STT_VERTEX_BASE_URL), preset);
+        for model in [GEMINI_NEON_MODEL, GEMINI_HELIUM_MODEL] {
+            assert!(is_gemini_llm_stt(preset, model));
+        }
+        for model in [ROUTER_GEMINI_NEON_MODEL, "gemini-3.5-transcribe", ASTRA_MODEL] {
+            assert!(!is_gemini_llm_stt(preset, model));
+        }
+    }
+
+    #[test]
+    fn vercel_takes_the_gemini_audio_llms_only_by_their_gateway_ids() {
+        let preset = REMOTE_STT_PRESET_VERCEL;
+        for model in [ROUTER_GEMINI_NEON_MODEL, ROUTER_GEMINI_HELIUM_MODEL] {
+            assert!(is_gemini_llm_stt(preset, model));
+        }
+        for model in [GEMINI_NEON_MODEL, REMOTE_STT_VERCEL_DEFAULT_MODEL] {
+            assert!(!is_gemini_llm_stt(preset, model));
+        }
+        // Transcribe keeps its endpoint.
+        assert_eq!(remote_stt_base_url_for_preset(preset), Some(REMOTE_STT_VERCEL_BASE_URL));
     }
 
     #[test]

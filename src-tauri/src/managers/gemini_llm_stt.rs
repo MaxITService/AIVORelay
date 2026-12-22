@@ -1,11 +1,13 @@
 //! Basic speech-to-text through the Gemini audio LLMs (4 Neon and Helium).
 //!
-//! Completed recordings and files only. Three routes per model:
+//! Completed recordings and files only. Five routes per model:
 //! - `antigravity`: the local `agy` CLI over ACP with its own sign-in, no API key.
 //! - `google`: Gemini API `generateContent` with the user's Google key.
+//! - `vertex`: Vertex AI `generateContent` with the user's Google Cloud API key.
+//! - `vercel`: Vercel AI Gateway Chat Completions with the user's Vercel key.
 //! - `openrouter`: OpenRouter Chat Completions with the user's OpenRouter key.
 //!
-//! The Antigravity route can continue through the other two (`fallback`).
+//! The Antigravity route can continue through the other four (`fallback`).
 
 use anyhow::{anyhow, bail, Result};
 use serde_json::{json, Value};
@@ -13,6 +15,8 @@ use tauri::AppHandle;
 use tokio_util::sync::CancellationToken;
 
 mod fallback;
+mod route;
+use route::Wire;
 pub(crate) use fallback::{fallback_status, validate_chain};
 
 use super::astra_stt::{
@@ -26,20 +30,21 @@ use super::remote_stt_keys::get_remote_stt_api_key_for_request;
 use super::subscription_cli::{catalog::CliError, codex::TextError, is_quota_notice, pool};
 use crate::audio_toolkit::encode_wav_bytes;
 use crate::settings::{AppSettings, CliKind, GeminiLlmFallbackRoute, RemoteSttSettings};
-use crate::url_security::{
-    is_gemini_llm_stt, LLM_OPENROUTER_BASE_URL, REMOTE_STT_GOOGLE_BASE_URL,
-    REMOTE_STT_PRESET_ANTIGRAVITY, REMOTE_STT_PRESET_GOOGLE,
-};
+use crate::url_security::{is_gemini_llm_stt, REMOTE_STT_PRESET_ANTIGRAVITY};
 
 const SAMPLE_RATE: usize = 16_000;
-/// Google caps an inline request at 20 MB; base64 16 kHz mono WAV reaches that
-/// shortly after seven minutes. Both routes use the same limit.
+/// The Gemini API caps an inline request at 20 MB; base64 16 kHz mono WAV reaches
+/// that shortly after seven minutes. All routes use the same limit.
 pub(crate) const MAX_AUDIO_SECS: usize = 7 * 60;
 /// Human-readable form of `MAX_AUDIO_SECS` for error messages.
 pub(crate) const MAX_AUDIO_LABEL: &str = "7 minutes";
 /// Model family used in error messages.
 const NAME: &str = "Gemini";
-const OPENROUTER_REASONING_EFFORT: &str = "low";
+const CHAT_REASONING_EFFORT: &str = "low";
+// The `generateContent` models default to `high`.
+const GENERATE_CONTENT_THINKING_LEVEL: &str = "LOW";
+pub(crate) const VERTEX_KEY_REJECTED: &str =
+    "Vertex AI rejected the API key. A Google Cloud API key with Vertex AI access is needed.";
 
 fn validate_duration(audio_samples: &[f32]) -> Result<()> {
     if audio_samples.len() > MAX_AUDIO_SECS * SAMPLE_RATE {
@@ -59,14 +64,44 @@ fn google_payload(wav: &[u8], prompt: &str) -> Value {
                 { "inlineData": { "mimeType": "audio/wav", "data": wav_base64(wav) } },
             ],
         }],
+        "generationConfig": {
+            "thinkingConfig": { "thinkingLevel": GENERATE_CONTENT_THINKING_LEVEL },
+        },
+    })
+}
+
+/// Vercel AI Gateway request body. The gateway rejects `input_audio`, so the
+/// WAV goes as a file part.
+fn vercel_payload(model: &str, wav: &[u8], prompt: &str) -> Value {
+    json!({
+        "model": model,
+        "messages": [
+            { "role": "system", "content": prompt },
+            {
+                "role": "user",
+                "content": [
+                    { "type": "text", "text": USER_INSTRUCTION },
+                    {
+                        "type": "file",
+                        "file": {
+                            "data": wav_base64(wav),
+                            "media_type": "audio/wav",
+                            "filename": "audio.wav",
+                        },
+                    },
+                ],
+            },
+        ],
+        "reasoning_effort": CHAT_REASONING_EFFORT,
+        "stream": false,
     })
 }
 
 /// Extracts the text of a fully finished `generateContent` answer.
-fn parse_google_response(json: &Value) -> Result<String> {
+fn parse_google_response(json: &Value, label: &str) -> Result<String> {
     if json.get("error").is_some_and(|error| !error.is_null()) {
         bail!(
-            "Google Gemini error: {}",
+            "{label} Gemini error: {}",
             parse_provider_error_value(json, "unknown error")
         );
     }
@@ -74,15 +109,15 @@ fn parse_google_response(json: &Value) -> Result<String> {
         .pointer("/promptFeedback/blockReason")
         .and_then(Value::as_str)
     {
-        bail!("Google blocked the transcription request ({reason}).");
+        bail!("{label} blocked the transcription request ({reason}).");
     }
     let candidate = json
         .pointer("/candidates/0")
-        .ok_or_else(|| anyhow!("Google returned an invalid Gemini response."))?;
+        .ok_or_else(|| anyhow!("{label} returned an invalid Gemini response."))?;
     match candidate.get("finishReason").and_then(Value::as_str) {
         Some("STOP") => {}
-        Some(reason) => bail!("Google returned an incomplete Gemini transcript ({reason})."),
-        None => bail!("Google returned an unfinished Gemini transcript."),
+        Some(reason) => bail!("{label} returned an incomplete Gemini transcript ({reason})."),
+        None => bail!("{label} returned an unfinished Gemini transcript."),
     }
     let text: String = candidate
         .pointer("/content/parts")
@@ -301,9 +336,55 @@ fn http_failure_kind(status: reqwest::StatusCode, body: &str) -> CliError {
     })
 }
 
-/// One Google or OpenRouter request with the user's key.
+/// The request of an API route with the user's key.
+fn api_request(
+    client: &reqwest::Client,
+    route: GeminiLlmFallbackRoute,
+    model: &str,
+    key: &str,
+    wav: &[u8],
+    prompt: &str,
+) -> reqwest::RequestBuilder {
+    let base_url = route.base_url();
+    match route.wire() {
+        Wire::GenerateContent => client
+            .post(format!("{base_url}/models/{model}:generateContent"))
+            .header("x-goog-api-key", key)
+            .json(&google_payload(wav, prompt)),
+        Wire::ChatCompletions => client
+            .post(format!("{base_url}/chat/completions"))
+            .headers(crate::llm_client::openrouter_attribution_headers())
+            .bearer_auth(key)
+            .json(&chat_audio_payload(
+                model,
+                wav,
+                CHAT_REASONING_EFFORT,
+                prompt,
+            )),
+        Wire::VercelChat => client
+            .post(format!("{base_url}/chat/completions"))
+            .bearer_auth(key)
+            .json(&vercel_payload(model, wav, prompt)),
+    }
+}
+
+/// Error text of a refused request. Vertex AI answers a key it cannot accept with
+/// a 401 that asks for OAuth2, which misleads.
+fn http_error_message(
+    route: GeminiLlmFallbackRoute,
+    status: reqwest::StatusCode,
+    body: &[u8],
+) -> String {
+    if route == GeminiLlmFallbackRoute::Vertex && status == reqwest::StatusCode::UNAUTHORIZED {
+        return VERTEX_KEY_REJECTED.to_string();
+    }
+    format!("{} Gemini error: {}", route.label(), parse_provider_error(body, status))
+}
+
+/// One request of an API route with the user's key.
 async fn transcribe_api(
     client: &reqwest::Client,
+    route: GeminiLlmFallbackRoute,
     settings: &RemoteSttSettings,
     key: &str,
     wav: &[u8],
@@ -311,27 +392,8 @@ async fn transcribe_api(
     timeout: std::time::Duration,
 ) -> Result<String, RouteFailure> {
     let model = settings.model_id.trim();
-    let google = settings.provider_preset == REMOTE_STT_PRESET_GOOGLE;
-    let label = if google { "Google" } else { "OpenRouter" };
-    let request = if google {
-        client
-            .post(format!(
-                "{REMOTE_STT_GOOGLE_BASE_URL}/models/{model}:generateContent"
-            ))
-            .header("x-goog-api-key", key)
-            .json(&google_payload(wav, prompt))
-    } else {
-        client
-            .post(format!("{LLM_OPENROUTER_BASE_URL}/chat/completions"))
-            .headers(crate::llm_client::openrouter_attribution_headers())
-            .bearer_auth(key)
-            .json(&chat_audio_payload(
-                model,
-                wav,
-                OPENROUTER_REASONING_EFFORT,
-                prompt,
-            ))
-    };
+    let label = route.label();
+    let request = api_request(client, route, model, key, wav, prompt);
 
     let mut reason = CliError::ApiFailed;
     let result = async {
@@ -349,18 +411,17 @@ async fn transcribe_api(
                 .await
                 .unwrap_or_default();
             reason = http_failure_kind(status, &String::from_utf8_lossy(&body));
-            bail!(
-                "{label} Gemini error: {}",
-                parse_provider_error(&body, status)
-            );
+            bail!(http_error_message(route, status, &body));
         }
         let body = read_bounded(response, MAX_RESPONSE_BYTES, NAME).await?;
         let json: Value = serde_json::from_slice(&body)
             .map_err(|_| anyhow!("{label} returned an invalid Gemini response."))?;
-        let parsed = if google {
-            parse_google_response(&json)
-        } else {
-            parse_chat_completion(&json, NAME)
+        let parsed = match route.wire() {
+            Wire::GenerateContent => parse_google_response(&json, label),
+            Wire::ChatCompletions => parse_chat_completion(&json, NAME),
+            // The shared parser names OpenRouter in its errors.
+            Wire::VercelChat => parse_chat_completion(&json, NAME)
+                .map_err(|error| anyhow!(error.to_string().replacen("OpenRouter", label, 1))),
         };
         parsed.inspect_err(|error| {
             if let Some(limit) = crate::llm_dispatch::limit_kind(&error.to_string()) {
@@ -427,14 +488,10 @@ pub(crate) async fn transcribe(
         )
         .await;
     }
+    let route = GeminiLlmFallbackRoute::from_preset(&settings.provider_preset)
+        .ok_or_else(|| anyhow!("Unknown Gemini route '{}'.", settings.provider_preset))?;
     let key = get_remote_stt_api_key_for_request(settings)?.value;
-    let (route_id, provider) = fallback::history_ids(Some(
-        if settings.provider_preset == REMOTE_STT_PRESET_GOOGLE {
-            GeminiLlmFallbackRoute::Google
-        } else {
-            GeminiLlmFallbackRoute::OpenRouter
-        },
-    ));
+    let (route_id, provider) = fallback::history_ids(Some(route));
     let mut history = RequestRoute::new(route_id, provider);
     history.key_name = super::remote_stt_keys::request_key_name(&key);
     super::astra_stt::record(history.clone(), None);
@@ -442,6 +499,7 @@ pub(crate) async fn transcribe(
 
     transcribe_api(
         client,
+        route,
         settings,
         &key,
         &wav,
@@ -485,11 +543,13 @@ mod tests {
         assert_eq!(parts[0]["text"], USER_INSTRUCTION);
         assert_eq!(parts[1]["inlineData"]["mimeType"], "audio/wav");
         assert_eq!(parts[1]["inlineData"]["data"], wav_base64(b"wav"));
+        // Google and Vertex AI share this body.
+        assert_eq!(google["generationConfig"]["thinkingConfig"]["thinkingLevel"], "LOW");
 
         let router = chat_audio_payload(
             crate::url_security::ROUTER_GEMINI_NEON_MODEL,
             b"wav",
-            OPENROUTER_REASONING_EFFORT,
+            CHAT_REASONING_EFFORT,
             "PROMPT",
         );
         assert_eq!(router["model"], "google/gemini-4-neon");
@@ -510,19 +570,90 @@ mod tests {
                 { "text": "world." },
             ] },
         }] });
-        assert_eq!(parse_google_response(&ok).unwrap(), "Hello world.");
+        assert_eq!(parse_google_response(&ok, "Google").unwrap(), "Hello world.");
 
         let blocked = json!({ "promptFeedback": { "blockReason": "SAFETY" } });
-        assert!(parse_google_response(&blocked)
-            .unwrap_err()
-            .to_string()
-            .contains("SAFETY"));
+        assert_eq!(
+            parse_google_response(&blocked, "Vertex AI").unwrap_err().to_string(),
+            "Vertex AI blocked the transcription request (SAFETY)."
+        );
 
         let truncated = json!({ "candidates": [{ "finishReason": "MAX_TOKENS" }] });
-        assert!(parse_google_response(&truncated)
+        assert!(parse_google_response(&truncated, "Google")
             .unwrap_err()
             .to_string()
             .contains("MAX_TOKENS"));
+    }
+
+    #[test]
+    fn vertex_requests_go_to_the_vertex_endpoint_with_the_api_key_header() {
+        let client = reqwest::Client::new();
+        let request = |route| {
+            api_request(&client, route, "gemini-4-neon", "test-key", b"wav", "PROMPT")
+                .build()
+                .unwrap()
+        };
+        let vertex = request(GeminiLlmFallbackRoute::Vertex);
+        assert_eq!(vertex.method(), reqwest::Method::POST);
+        assert_eq!(
+            vertex.url().as_str(),
+            "https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-4-neon:generateContent"
+        );
+        assert_eq!(vertex.headers()["x-goog-api-key"], "test-key");
+        assert!(vertex.headers().get("authorization").is_none());
+        let google = request(GeminiLlmFallbackRoute::Google);
+        assert_eq!(
+            vertex.body().and_then(|body| body.as_bytes()),
+            google.body().and_then(|body| body.as_bytes())
+        );
+        assert_eq!(google.url().host_str(), Some("generativelanguage.googleapis.com"));
+    }
+
+    #[test]
+    fn vercel_requests_carry_the_audio_as_a_file_part() {
+        let request = api_request(
+            &reqwest::Client::new(),
+            GeminiLlmFallbackRoute::Vercel,
+            crate::url_security::ROUTER_GEMINI_HELIUM_MODEL,
+            "test-key",
+            b"wav",
+            "PROMPT",
+        )
+        .build()
+        .unwrap();
+        assert_eq!(request.method(), reqwest::Method::POST);
+        assert_eq!(request.url().as_str(), "https://ai-gateway.vercel.sh/v1/chat/completions");
+        assert_eq!(request.headers()["authorization"], "Bearer test-key");
+        let body: Value = serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
+        assert_eq!(body["model"], "google/gemini-helium");
+        assert_eq!(body["messages"][0]["content"], "PROMPT");
+        let audio = &body["messages"][1]["content"][1];
+        assert_eq!(audio["type"], "file");
+        assert_eq!(audio["file"]["data"], wav_base64(b"wav"));
+        assert_eq!(audio["file"]["media_type"], "audio/wav");
+        assert_eq!(audio["file"]["filename"], "audio.wav");
+        assert!(!body.to_string().contains("input_audio"));
+        assert_eq!(body["reasoning_effort"], "low");
+        assert!(body.get("reasoning").is_none());
+        assert_eq!(body["stream"], false);
+    }
+
+    #[test]
+    fn a_rejected_vertex_key_gets_a_short_message() {
+        use reqwest::StatusCode;
+        let body = br#"{"error":{"message":"API keys are not supported by this API. Expected OAuth2 access token."}}"#;
+        let message = |route, status| http_error_message(route, status, body);
+        assert_eq!(
+            message(GeminiLlmFallbackRoute::Vertex, StatusCode::UNAUTHORIZED),
+            VERTEX_KEY_REJECTED
+        );
+        for (route, status) in [
+            (GeminiLlmFallbackRoute::Vertex, StatusCode::FORBIDDEN),
+            (GeminiLlmFallbackRoute::Google, StatusCode::UNAUTHORIZED),
+        ] {
+            let text = message(route, status);
+            assert!(text.starts_with(route.label()) && text.contains("OAuth2"), "{text}");
+        }
     }
 
     #[test]

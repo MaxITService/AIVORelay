@@ -5400,7 +5400,7 @@ astra_codex_fallback_cooldown_hours?: number;
 astra_fallback_cooldowns: AstraFallbackCooldown[];
 /**
  * Allows the Gemini Neon/Helium Antigravity route to continue through the
- * Google or OpenRouter API (default off).
+ * API routes of its fallback chain (default off).
  */
 gemini_llm_antigravity_api_fallback?: boolean;
 /**
@@ -6149,7 +6149,7 @@ export type FileTranscriptionSpeakerSession = { artifact_path: string; provider:
 /**
  * An API route of the Gemini Neon/Helium chain behind the Antigravity route.
  */
-export type GeminiLlmFallbackRoute = { type: "google" } | { type: "open_router" }
+export type GeminiLlmFallbackRoute = { type: "google" } | { type: "vertex" } | { type: "vercel" } | { type: "open_router" }
 export type GeminiLlmFallbackStep = { route: GeminiLlmFallbackRoute; cooldown_hours?: number }
 export type GeminiTranscriptionMode = "smart" | "verbatim"
 export type GpuDeviceOption = { id: string; legacy_id: string | null; device_uuid: string | null; pci_id: string | null; name: string; total_vram_mb: number }

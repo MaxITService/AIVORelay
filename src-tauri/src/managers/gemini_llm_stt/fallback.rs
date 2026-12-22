@@ -18,10 +18,6 @@ use crate::managers::subscription_cli::{self, catalog::CliError};
 use crate::settings::{
     AppSettings, GeminiLlmFallbackRoute, GeminiLlmFallbackStep, RemoteSttSettings,
 };
-use crate::url_security::{
-    GEMINI_HELIUM_MODEL, GEMINI_NEON_MODEL, LLM_OPENROUTER_BASE_URL, REMOTE_STT_GOOGLE_BASE_URL,
-    REMOTE_STT_PRESET_GOOGLE, ROUTER_GEMINI_HELIUM_MODEL, ROUTER_GEMINI_NEON_MODEL,
-};
 
 const PRIMARY_STEP_ID: &str = "gemini:antigravity";
 
@@ -36,7 +32,7 @@ struct Stage {
 
 fn configured_chain(settings: &AppSettings) -> Vec<GeminiLlmFallbackStep> {
     settings.gemini_llm_fallback_chain.clone().unwrap_or_else(|| {
-        [GeminiLlmFallbackRoute::Google, GeminiLlmFallbackRoute::OpenRouter]
+        GeminiLlmFallbackRoute::ALL
             .into_iter()
             .map(|route| GeminiLlmFallbackStep {
                 route,
@@ -51,19 +47,10 @@ fn api_candidate(
     remote: &RemoteSttSettings,
     route: GeminiLlmFallbackRoute,
 ) -> Option<(RemoteSttSettings, String)> {
-    let model = remote.model_id.trim();
-    let (preset, base_url, model) = match route {
-        GeminiLlmFallbackRoute::Google => {
-            (REMOTE_STT_PRESET_GOOGLE, REMOTE_STT_GOOGLE_BASE_URL, model)
-        }
-        GeminiLlmFallbackRoute::OpenRouter => {
-            ("openrouter", LLM_OPENROUTER_BASE_URL, router_model(model)?)
-        }
-    };
     let candidate = RemoteSttSettings {
-        provider_preset: preset.to_string(),
-        base_url: base_url.to_string(),
-        model_id: model.to_string(),
+        provider_preset: route.preset().to_string(),
+        base_url: route.base_url().to_string(),
+        model_id: route.model_id(remote.model_id.trim())?.to_string(),
         ..remote.clone()
     };
     get_remote_stt_api_key_for_request(&candidate)
@@ -71,21 +58,10 @@ fn api_candidate(
         .map(|key| (candidate, key.value))
 }
 
-fn router_model(model: &str) -> Option<&'static str> {
-    match model {
-        GEMINI_NEON_MODEL => Some(ROUTER_GEMINI_NEON_MODEL),
-        GEMINI_HELIUM_MODEL => Some(ROUTER_GEMINI_HELIUM_MODEL),
-        _ => None,
-    }
-}
-
 /// Cooldown id of an API route. A replaced key gets a new id, so a limit of the
 /// old account does not pause the new one.
 fn api_step_id(route: GeminiLlmFallbackRoute, key_id: Option<&str>) -> String {
-    let name = match route {
-        GeminiLlmFallbackRoute::Google => "google",
-        GeminiLlmFallbackRoute::OpenRouter => "openrouter",
-    };
+    let name = route.step_name();
     match key_id {
         Some(id) => format!("gemini:{name}:{}", cooldowns::fingerprint(id)),
         None => format!("gemini:{name}"),
@@ -203,20 +179,14 @@ fn reset_at_ms(now_ms: i64, reset_in_ms: Option<i64>, cooldown_hours: u32) -> Op
 }
 
 fn stage_label(route: Option<GeminiLlmFallbackRoute>) -> &'static str {
-    match route {
-        None => "Antigravity",
-        Some(GeminiLlmFallbackRoute::Google) => "Google API",
-        Some(GeminiLlmFallbackRoute::OpenRouter) => "OpenRouter API",
-    }
+    route.map_or("Antigravity", GeminiLlmFallbackRoute::stage_label)
 }
 
 /// History route id and provider name.
 pub(super) fn history_ids(route: Option<GeminiLlmFallbackRoute>) -> (&'static str, &'static str) {
-    match route {
-        None => ("cli_antigravity", "Antigravity"),
-        Some(GeminiLlmFallbackRoute::Google) => ("api_gemini_google", "Google"),
-        Some(GeminiLlmFallbackRoute::OpenRouter) => ("api_gemini_openrouter", "OpenRouter"),
-    }
+    route.map_or(("cli_antigravity", "Antigravity"), |route| {
+        (route.history_id(), route.label())
+    })
 }
 
 /// Transcribes through Antigravity, then through the allowed backup routes.
@@ -313,10 +283,10 @@ pub(super) async fn transcribe_chain(
         }
 
         let request = async {
-            match &candidate {
-                Some((settings, key)) => {
+            match stage.route.zip(candidate.as_ref()) {
+                Some((route, (settings, key))) => {
                     log_request(app, settings, label, sample_count);
-                    transcribe_api(client, settings, key, wav, prompt, timeout).await
+                    transcribe_api(client, route, settings, key, wav, prompt, timeout).await
                 }
                 None => {
                     log_request(app, remote, label, sample_count);
@@ -373,7 +343,7 @@ pub(super) async fn transcribe_chain(
         }
         if !next_available {
             return Err(if consent && lacks_backup_key(&stages, &latest) {
-                anyhow!("{error} The API backup is on, but no Google or OpenRouter speech-to-text key is saved.")
+                anyhow!("{error} The API backup is on, but no Google, Vertex AI, Vercel or OpenRouter speech-to-text key is saved.")
             } else {
                 error
             });
@@ -422,12 +392,10 @@ pub(crate) fn fallback_status(app: &AppHandle) -> Vec<FallbackStatus> {
                 })
             });
             FallbackStatus {
-                kind: match stage.route {
-                    None => "primary_antigravity",
-                    Some(GeminiLlmFallbackRoute::Google) => "google",
-                    Some(GeminiLlmFallbackRoute::OpenRouter) => "open_router",
-                }
-                .to_string(),
+                kind: stage
+                    .route
+                    .map_or("primary_antigravity", GeminiLlmFallbackRoute::status_kind)
+                    .to_string(),
                 step_id: stage.step_id,
                 available,
                 remaining_ms,
@@ -463,13 +431,15 @@ mod tests {
     }
 
     #[test]
-    fn default_chain_is_google_then_openrouter_and_an_empty_one_has_no_backup() {
+    fn default_chain_is_google_vertex_vercel_openrouter_and_an_empty_one_has_no_backup() {
         let mut settings = get_default_settings();
         assert_eq!(
             routes(&settings),
             [
                 None,
                 Some(GeminiLlmFallbackRoute::Google),
+                Some(GeminiLlmFallbackRoute::Vertex),
+                Some(GeminiLlmFallbackRoute::Vercel),
                 Some(GeminiLlmFallbackRoute::OpenRouter)
             ]
         );
@@ -521,6 +491,17 @@ mod tests {
     fn api_step_ids_follow_the_key_without_storing_it() {
         let id = api_step_id(GeminiLlmFallbackRoute::Google, Some(&key_id("secret-key")));
         assert!(id.starts_with("gemini:google:"));
+        assert_eq!(api_step_id(GeminiLlmFallbackRoute::Vertex, None), "gemini:vertex");
+        assert_eq!(api_step_id(GeminiLlmFallbackRoute::OpenRouter, None), "gemini:openrouter");
+        assert_eq!(
+            history_ids(Some(GeminiLlmFallbackRoute::Vertex)),
+            ("api_gemini_vertex", "Vertex AI")
+        );
+        assert_eq!(api_step_id(GeminiLlmFallbackRoute::Vercel, None), "gemini:vercel");
+        assert_eq!(
+            history_ids(Some(GeminiLlmFallbackRoute::Vercel)),
+            ("api_gemini_vercel", "Vercel AI Gateway")
+        );
         assert!(!id.contains("secret"));
         assert_ne!(id, api_step_id(GeminiLlmFallbackRoute::Google, Some(&key_id("other-key"))));
     }
