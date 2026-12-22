@@ -53,7 +53,13 @@ pub fn stt_model_selections_readiness(
                 }
             };
             let reason = configuration_error.or_else(|| {
-                (!ready).then(|| "API key is not configured in Models.".to_string())
+                (!ready).then(|| {
+                    if candidate.remote_stt.provider_preset == "antigravity" {
+                        "Antigravity CLI (agy) was not found.".to_string()
+                    } else {
+                        "API key is not configured in Models.".to_string()
+                    }
+                })
             });
             SttModelSelectionReadiness {
                 selection,

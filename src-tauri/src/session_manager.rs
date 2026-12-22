@@ -236,6 +236,22 @@ pub fn is_operation_current(app: &AppHandle, expected_operation_id: u64) -> bool
     is_operation_current_state(&state_guard, expected_operation_id)
 }
 
+/// The LLM speech-to-text prompt rendered when this recording started.
+pub(crate) fn recording_llm_stt_prompt(app: &AppHandle, expected_operation_id: u64) -> Option<String> {
+    let state = app.state::<ManagedSessionState>();
+    let state_guard = lock_session_state(&state, "recording_llm_stt_prompt");
+    match &*state_guard {
+        SessionState::Recording {
+            operation_id,
+            captured_settings,
+            ..
+        } if *operation_id == expected_operation_id => {
+            captured_settings.recording_llm_stt_prompt.clone()
+        }
+        _ => None,
+    }
+}
+
 /// Returns the active operation for a binding while it is still recording.
 pub fn recording_operation_id(app: &AppHandle, expected_binding_id: &str) -> Option<u64> {
     let state = app.state::<ManagedSessionState>();

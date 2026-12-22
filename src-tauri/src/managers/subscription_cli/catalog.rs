@@ -13,6 +13,8 @@ pub enum CliError {
     NotFound,
     FoundNotRunnable,
     ProfileUnavailable,
+    /// The CLI works but does not offer the requested model.
+    ModelUnavailable,
     FoundNotSignedIn,
     VersionTooOld,
     Timeout,

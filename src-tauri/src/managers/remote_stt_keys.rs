@@ -335,6 +335,7 @@ pub(crate) fn remote_stt_api_key_scope(settings: &RemoteSttSettings) -> &'static
     match settings.provider_preset.as_str() {
         "openrouter" => "openrouter",
         "codex" => "codex",
+        "antigravity" => "antigravity",
         REMOTE_STT_PRESET_GROQ => REMOTE_STT_PRESET_GROQ,
         REMOTE_STT_PRESET_OPENAI => REMOTE_STT_PRESET_OPENAI,
         REMOTE_STT_PRESET_VERCEL => REMOTE_STT_PRESET_VERCEL,
@@ -1178,13 +1179,15 @@ pub fn save_named_key(
 
 // Explicit fallback destinations keep ordinary provider edits bound to their original context.
 fn save_slot(current: &RemoteSttSettings, preset: &str, url: &str) -> Result<KeySlot> {
-    let scope = match preset {
-        "astra_fallback_openai" => REMOTE_STT_PRESET_OPENAI,
-        "astra_fallback_openrouter" => "openrouter",
+    let (primary, scope) = match preset {
+        "astra_fallback_openai" => ("codex", REMOTE_STT_PRESET_OPENAI),
+        "astra_fallback_openrouter" => ("codex", "openrouter"),
+        "gemini_fallback_google" => ("antigravity", "google"),
+        "gemini_fallback_openrouter" => ("antigravity", "openrouter"),
         _ => return managed_slot(current, preset, url),
     };
-    if current.provider_preset != "codex" || !url.is_empty() {
-        bail!("The Astra route changed. Review the fallback destination and try again.");
+    if current.provider_preset != primary || !url.is_empty() {
+        bail!("The primary route changed. Review the fallback destination and try again.");
     }
     Ok(KeySlot::Provider { scope, user: provider_user(scope) })
 }
@@ -1224,6 +1227,9 @@ pub fn manage_key(
 pub fn has_remote_stt_api_key(settings: &RemoteSttSettings) -> bool {
     if settings.provider_preset == "codex" {
         return super::astra_stt::codex_path().is_ok();
+    }
+    if settings.provider_preset == "antigravity" {
+        return super::subscription_cli::antigravity_stt_exe().is_ok();
     }
     get_remote_stt_api_key(settings)
         .map(|key| !key.trim().is_empty())
@@ -2214,6 +2220,19 @@ mod tests {
             assert!(save_slot(&api, &target, "").is_err());
             assert!(save_slot(&codex, &target, "https://example.org").is_err());
             assert!(save_slot(&codex, preset, "").is_err());
+        }
+    }
+
+    #[test]
+    fn gemini_fallback_saves_only_to_explicit_api_slots_from_antigravity() {
+        let primary = settings("antigravity", "");
+        for preset in ["google", "openrouter"] {
+            let target = format!("gemini_fallback_{preset}");
+            let api = settings(preset, "");
+            assert_eq!(save_slot(&primary, &target, "").unwrap(), key_slot(&api));
+            assert!(save_slot(&api, &target, "").is_err());
+            assert!(save_slot(&primary, &target, "https://example.org").is_err());
+            assert!(save_slot(&primary, preset, "").is_err());
         }
     }
 

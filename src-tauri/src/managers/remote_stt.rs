@@ -1205,8 +1205,7 @@ fn resolve_realtime_agent_language_for_prompt(language: Option<&str>) -> Option<
         return None;
     }
     if requested.eq_ignore_ascii_case("os_input") {
-        return crate::input_source::get_language_from_input_source()
-            .or_else(|| Some("os_input".to_string()));
+        return crate::input_source::get_language_from_input_source();
     }
     Some(requested.to_string())
 }
@@ -1534,6 +1533,17 @@ impl RemoteSttManager {
             return Err(anyhow!(message));
         }
 
+        // Callers pass the LLM STT prompt already rendered; only the fallback renders here.
+        let default_llm_stt_prompt = |app_settings: &crate::settings::AppSettings| {
+            crate::settings::render_llm_stt_template(
+                app_settings,
+                &crate::settings::resolve_astra_prompt(app_settings),
+                language.as_deref().unwrap_or_default(),
+                custom_words_enabled,
+                "",
+            )
+        };
+
         if crate::settings::is_astra_remote_stt(settings) {
             if translate_to_english {
                 return Err(anyhow!("Astra supports transcription only. Disable translation to English."));
@@ -1541,7 +1551,7 @@ impl RemoteSttManager {
             let app_settings = crate::settings::get_settings(&self.app_handle);
             let prompt = prompt
                 .filter(|value| !value.trim().is_empty())
-                .unwrap_or_else(|| crate::settings::resolve_astra_prompt(&app_settings));
+                .unwrap_or_else(|| default_llm_stt_prompt(&app_settings));
             return super::astra_stt::transcribe(
                 &self.client,
                 &self.app_handle,
@@ -1554,11 +1564,17 @@ impl RemoteSttManager {
                 || crate::settings::get_settings(&self.app_handle).astra_codex_api_fallback,
             )
                 .await
-                .map(|text| RemoteFileTranscription { text, ..Default::default() });
+                .map(|text| RemoteFileTranscription {
+                    text: super::astra_stt::without_silence_note(text),
+                    ..Default::default()
+                });
         }
 
         // Must stay ahead of the Gemini 3.5 Transcribe check for the `google` preset.
-        if crate::settings::is_gemini_llm_remote_stt(settings) {
+        // Antigravity has no HTTP API, so an unsupported model must not fall through.
+        if crate::settings::is_gemini_llm_remote_stt(settings)
+            || settings.provider_preset == "antigravity"
+        {
             if translate_to_english {
                 return Err(anyhow!(
                     "Gemini Neon/Helium support transcription only. Disable translation to English."
@@ -1567,9 +1583,7 @@ impl RemoteSttManager {
             let prompt = prompt
                 .filter(|value| !value.trim().is_empty())
                 .unwrap_or_else(|| {
-                    crate::settings::resolve_astra_prompt(&crate::settings::get_settings(
-                        &self.app_handle,
-                    ))
+                    default_llm_stt_prompt(&crate::settings::get_settings(&self.app_handle))
                 });
             return super::gemini_llm_stt::transcribe(
                 &self.client,
@@ -1579,7 +1593,10 @@ impl RemoteSttManager {
                 &prompt,
             )
             .await
-            .map(|text| RemoteFileTranscription { text, ..Default::default() });
+            .map(|text| RemoteFileTranscription {
+                text: super::astra_stt::without_silence_note(text),
+                ..Default::default()
+            });
         }
 
         let gemini_expected_model = match settings.provider_preset.as_str() {
@@ -2974,6 +2991,9 @@ impl RemoteSttManager {
     ) -> Result<()> {
         if settings.provider_preset == "codex" {
             return super::astra_stt::check_login().await;
+        }
+        if settings.provider_preset == "antigravity" {
+            return super::gemini_llm_stt::check_antigravity_login().await;
         }
         let override_base_url = (!base_url.trim().is_empty()).then_some(base_url.trim());
         let base_url =

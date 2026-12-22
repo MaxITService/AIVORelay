@@ -377,9 +377,12 @@ describe("Gemini audio LLM remote API rows", () => {
       expect(
         GEMINI_LLM_ROUTES[rowId].map((route) => [route.preset, route.modelId]),
       ).toEqual([
+        ["antigravity", googleModel],
         ["google", googleModel],
         ["openrouter", openRouterModel],
       ]);
+      expect(getGeminiLlmModel("antigravity", googleModel)?.route).toBe("antigravity");
+      expect(getGeminiLlmModel("antigravity", openRouterModel)).toBeUndefined();
       expect(getGeminiLlmModel("google", googleModel)?.rowId).toBe(rowId);
       expect(getGeminiLlmModel("openrouter", openRouterModel)?.rowId).toBe(rowId);
       expect(getGeminiLlmModel("openrouter", googleModel)).toBeUndefined();
@@ -390,16 +393,20 @@ describe("Gemini audio LLM remote API rows", () => {
     expect(getGeminiLlmModel(undefined, undefined)).toBeUndefined();
   });
 
-  it("keeps the current route and defaults to Google", () => {
+  it("keeps the current route and defaults to Antigravity", () => {
     for (const [rowId, googleModel, openRouterModel] of rows) {
       const row = getRow(rowId);
       expect(resolveRemoteApiRow(row, "openrouter")).toEqual({
         preset: "openrouter",
         modelId: openRouterModel,
       });
-      for (const other of ["google", "codex", "openai", "", null, undefined]) {
+      expect(resolveRemoteApiRow(row, "google")).toEqual({
+        preset: "google",
+        modelId: googleModel,
+      });
+      for (const other of ["antigravity", "codex", "openai", "", null, undefined]) {
         expect(resolveRemoteApiRow(row, other)).toEqual({
-          preset: "google",
+          preset: "antigravity",
           modelId: googleModel,
         });
       }

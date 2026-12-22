@@ -17,11 +17,12 @@ use super::soniox_stt::{SonioxAsyncTranscriptionOptions, SonioxSttManager};
 use crate::actions::LIVE_SOUND_TRANSCRIPTION_BINDING_ID;
 use crate::audio_toolkit::audio::{encode_wav_bytes, FrameResampler};
 use crate::gemini_config::{resolve_effective_config, GeminiWorkflow};
-use crate::settings::{get_default_settings, resolve_astra_prompt, AppSettings, TextReplacement};
+use crate::settings::{get_default_settings, resolve_llm_stt_prompt, AppSettings, TextReplacement};
 use crate::stream_chunk_processor::StreamChunkProcessor;
 use crate::url_security::{
     remote_stt_base_url_for_preset, GEMINI_HELIUM_MODEL, GEMINI_NEON_MODEL,
-    REMOTE_STT_GOOGLE_DEFAULT_MODEL, REMOTE_STT_PRESET_GOOGLE, REMOTE_STT_PRESET_RESON8,
+    REMOTE_STT_GOOGLE_DEFAULT_MODEL, REMOTE_STT_PRESET_ANTIGRAVITY, REMOTE_STT_PRESET_GOOGLE,
+    REMOTE_STT_PRESET_RESON8,
     REMOTE_STT_PRESET_VERCEL, REMOTE_STT_RESON8_DEFAULT_MODEL, REMOTE_STT_VERCEL_DEFAULT_MODEL,
     ROUTER_GEMINI_HELIUM_MODEL, ROUTER_GEMINI_NEON_MODEL,
 };
@@ -847,8 +848,13 @@ async fn gemini_llm_check(route: &str, preset: &str, model: &str) {
         println!("SKIP {model} via {route}: no saved key");
         return;
     }
+    gemini_llm_request(route, settings).await;
+}
+
+async fn gemini_llm_request(route: &str, settings: AppSettings) {
+    let model = settings.remote_stt.model_id.clone();
     let samples = speech().await;
-    let prompt = resolve_astra_prompt(&get_default_settings());
+    let prompt = resolve_llm_stt_prompt(&get_default_settings(), None, None, "");
     let manager = RemoteSttManager::new(app()).expect("Gemini manager");
     let mut report = Report::default();
     report.record(
@@ -860,6 +866,17 @@ async fn gemini_llm_check(route: &str, preset: &str, model: &str) {
         .await,
     );
     report.assert_ok();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "Gemini 4 Neon request on the Antigravity (agy) subscription"]
+async fn stt_paid_gemini_llm_antigravity_neon() {
+    if let Err(error) = super::subscription_cli::require_antigravity_stt_login().await {
+        println!("SKIP {GEMINI_NEON_MODEL} via Antigravity: {error:?}");
+        return;
+    }
+    let settings = gemini_settings(REMOTE_STT_PRESET_ANTIGRAVITY, GEMINI_NEON_MODEL);
+    gemini_llm_request("Antigravity", settings).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

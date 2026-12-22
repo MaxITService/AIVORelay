@@ -88,16 +88,16 @@ export const getRemoteApiRows = (t: TFunction): RemoteApiRow[] => [
   {
     id: "gemini_neon",
     title: t("modelSelector.remoteApiRows.geminiNeon.title", "Remote via Gemini 4 Neon"),
-    description: t("modelSelector.remoteApiRows.geminiNeon.description", "Completed recordings and files only, up to 7 minutes. Choose the route inside the card: Google Gemini API key or OpenRouter API key. The most accurate Gemini option and robust to heavy noise, about 4-5 s."),
-    preset: "google",
+    description: t("modelSelector.remoteApiRows.geminiNeon.description", "Completed recordings and files only, up to 7 minutes. Choose the route inside the card: Antigravity sign-in (no API key), Google Gemini API key or OpenRouter API key. The most accurate Gemini option and robust to heavy noise, about 4-5 s."),
+    preset: "antigravity",
     modelId: "gemini-4-neon",
     iconClassName: "text-sky-300",
   },
   {
     id: "gemini_helium",
     title: t("modelSelector.remoteApiRows.geminiHelium.title", "Remote via Gemini Helium"),
-    description: t("modelSelector.remoteApiRows.geminiHelium.description", "Completed recordings and files only, up to 7 minutes. Choose the route inside the card: Google Gemini API key or OpenRouter API key. The fastest and cheapest (about 1.7 s), but may add words from background speech in very noisy audio."),
-    preset: "google",
+    description: t("modelSelector.remoteApiRows.geminiHelium.description", "Completed recordings and files only, up to 7 minutes. Choose the route inside the card: Antigravity sign-in (no API key), Google Gemini API key or OpenRouter API key. The fastest and cheapest (about 1.7 s), but may add words from background speech in very noisy audio."),
+    preset: "antigravity",
     modelId: "gemini-helium",
     iconClassName: "text-cyan-300",
   },
@@ -179,7 +179,7 @@ export const getAstraRoute = (preset?: string | null) =>
   ASTRA_ROUTES.find((route) => route.preset === preset);
 
 export type GeminiLlmRowId = Extract<RemoteApiRowId, "gemini_neon" | "gemini_helium">;
-export type GeminiLlmRouteId = "google" | "openrouter";
+export type GeminiLlmRouteId = "antigravity" | "google" | "openrouter";
 
 type GeminiLlmRoute = {
   id: GeminiLlmRouteId;
@@ -190,13 +190,22 @@ type GeminiLlmRoute = {
 /** Routes of the Gemini audio LLM rows; the first one is the default. */
 export const GEMINI_LLM_ROUTES: Record<GeminiLlmRowId, readonly GeminiLlmRoute[]> = {
   gemini_neon: [
+    { id: "antigravity", preset: "antigravity", modelId: "gemini-4-neon" },
     { id: "google", preset: "google", modelId: "gemini-4-neon" },
     { id: "openrouter", preset: "openrouter", modelId: "google/gemini-4-neon" },
   ],
   gemini_helium: [
+    { id: "antigravity", preset: "antigravity", modelId: "gemini-helium" },
     { id: "google", preset: "google", modelId: "gemini-helium" },
     { id: "openrouter", preset: "openrouter", modelId: "google/gemini-helium" },
   ],
+};
+
+/** Short route names for labels that combine a route with a model name. */
+export const GEMINI_LLM_ROUTE_NAMES: Record<GeminiLlmRouteId, string> = {
+  antigravity: "Antigravity",
+  google: "Google",
+  openrouter: "OpenRouter",
 };
 
 export const GEMINI_LLM_MODEL_NAMES: Record<GeminiLlmRowId, string> = {

@@ -2257,10 +2257,16 @@ fn transcription_provider_name(
     match provider {
         TranscriptionProvider::Local => "local",
         TranscriptionProvider::RemoteOpenAiCompatible => match remote_provider_preset {
-            preset @ ("google" | "openrouter")
+            preset @ ("antigravity" | "google" | "openrouter")
                 if crate::url_security::is_gemini_llm_stt(preset, remote_model_id) =>
             {
                 match remote_model_id.trim() {
+                    crate::url_security::GEMINI_NEON_MODEL if preset == "antigravity" => {
+                        "Gemini 4 Neon (Antigravity)"
+                    }
+                    crate::url_security::GEMINI_HELIUM_MODEL if preset == "antigravity" => {
+                        "Gemini Helium (Antigravity)"
+                    }
                     crate::url_security::GEMINI_NEON_MODEL => "Gemini 4 Neon (Google)",
                     crate::url_security::GEMINI_HELIUM_MODEL => "Gemini Helium (Google)",
                     crate::url_security::ROUTER_GEMINI_NEON_MODEL => "Gemini 4 Neon (OpenRouter)",
@@ -3074,6 +3080,8 @@ mod tests {
         assert_eq!(name("openai", "gpt-6.3-astra"), "GPT-6.3 Astra (OpenAI)");
         assert_eq!(name("openai", "whisper-1"), "OpenAI-compatible");
         assert_eq!(name("openrouter", "other/model"), "OpenAI-compatible");
+        assert_eq!(name("antigravity", "gemini-4-neon"), "Gemini 4 Neon (Antigravity)");
+        assert_eq!(name("antigravity", "gemini-helium"), "Gemini Helium (Antigravity)");
         assert_eq!(name("google", "gemini-4-neon"), "Gemini 4 Neon (Google)");
         assert_eq!(name("google", "gemini-helium"), "Gemini Helium (Google)");
         assert_eq!(name("openrouter", "google/gemini-4-neon"), "Gemini 4 Neon (OpenRouter)");

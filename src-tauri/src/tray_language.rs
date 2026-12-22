@@ -78,7 +78,7 @@ fn apply_provider_language_scope(effective: &AppSettings, languages: &mut Vec<St
     }
 }
 
-fn language_name(code: &str) -> String {
+pub(crate) fn language_name(code: &str) -> String {
     let code = identity(code);
     match code.as_str() {
         "el" => "Greek".to_string(),

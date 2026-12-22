@@ -880,6 +880,15 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
           "Custom API URL is missing or invalid. Configure it in Models.",
       });
     }
+    if (
+      remoteProfileContext.remotePreset === "antigravity" &&
+      remoteReadiness.reason === "Antigravity CLI (agy) was not found."
+    ) {
+      return t("modelSelector.remoteSetupNeededAntigravity", {
+        defaultValue:
+          "Antigravity CLI (agy) was not found. Configure it in Models.",
+      });
+    }
     if (remoteReadiness.reason === "API key is not configured in Models.") {
       if (
         remoteProfileContext.provider === "remote_openai_compatible" &&

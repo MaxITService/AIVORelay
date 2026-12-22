@@ -26,6 +26,8 @@ const UNCLAIMED_TTL: Duration = Duration::from_secs(MAX_AUDIO_SECS as u64 + BASE
 pub(crate) enum Owner {
     Astra,
     PostProcess,
+    /// Gemini speech-to-text through Antigravity: its own slot and policy.
+    GeminiStt,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -256,6 +258,16 @@ impl Lease {
         Ok((text, first, truncated, session.model()))
     }
 
+    pub async fn run_acp_audio(&mut self, system: Option<&str>, wav: &[u8])
+        -> Result<(String, bool), super::catalog::CliError>
+    {
+        let Worker::Antigravity(session) = &mut self.prepared.worker else {
+            return Err(super::catalog::CliError::Unsafe);
+        };
+        let id = self.prepared.session_id.as_deref().ok_or(super::catalog::CliError::Unsafe)?;
+        session.run_audio(id, system, wav).await
+    }
+
     pub async fn run_claude(self, system: Option<&str>, user: &str, stream: bool,
         tx: &tokio::sync::mpsc::Sender<Option<String>>,
     ) -> Result<(String, Option<std::time::Instant>, bool, Option<String>), super::catalog::CliError> {
@@ -351,10 +363,10 @@ impl Pool {
             }
             row.policies.clear();
             if self.paused_until_press || row.state == ActivityState::Stopping { continue; }
-            for owner in [Owner::Astra, Owner::PostProcess] {
+            for owner in [Owner::Astra, Owner::PostProcess, Owner::GeminiStt] {
                 let Some(policy) = self.policies.get(&owner) else { continue };
                 if !policy.wants_idle() && row.active_owner != Some(owner) { continue; }
-                if owner == Owner::PostProcess && self.text_signed_out { continue; }
+                if owner != Owner::Astra && self.text_signed_out { continue; }
                 let (mode, minutes) = match policy.mode {
                     ProcessMode::Always => (AstraCodexProcessMode::Always, None),
                     ProcessMode::OnPress => (AstraCodexProcessMode::OnPress, None),
@@ -369,7 +381,7 @@ impl Pool {
     fn wants_idle(&self) -> bool {
         !self.shut_down && !self.paused_until_press && !self.signed_out
             && self.policies.iter().any(|(owner, policy)|
-                (*owner != Owner::PostProcess || !self.text_signed_out) && policy.wants_idle())
+                (*owner == Owner::Astra || !self.text_signed_out) && policy.wants_idle())
     }
 
     fn busy(&self, owner: Owner) -> bool {
@@ -379,7 +391,7 @@ impl Pool {
     fn auth_restored(&mut self, owner: Owner) {
         match owner {
             Owner::Astra => self.signed_out = false,
-            Owner::PostProcess => self.text_signed_out = false,
+            Owner::PostProcess | Owner::GeminiStt => self.text_signed_out = false,
         }
         self.refill_failed = false;
     }
@@ -391,7 +403,7 @@ impl Pool {
         if self.refill.is_none() { self.refill_reason = Some((owner, Trigger::Dictation)); }
         self.paused_until_press = false;
         self.signed_out = false;
-        if owner == Owner::PostProcess { self.text_signed_out = false; }
+        if owner != Owner::Astra { self.text_signed_out = false; }
         self.refill_failed = false;
         let policy = self.policies.entry(owner).or_default();
         policy.reset_timer();
@@ -814,6 +826,8 @@ pub(crate) fn release_unclaimed(key: WarmKey) {
     remove_pending(CliKind::Codex, key, None);
     if key.owner == Owner::PostProcess {
         remove_pending(CliKind::Claude, key, None);
+    }
+    if key.owner != Owner::Astra {
         remove_pending(CliKind::Antigravity, key, None);
     }
 }
@@ -822,11 +836,13 @@ pub(crate) fn cancel_pending(owner: Owner) {
     cancel_kind(CliKind::Codex, owner);
     if owner == Owner::PostProcess {
         cancel_kind(CliKind::Claude, owner);
+    }
+    if owner != Owner::Astra {
         cancel_kind(CliKind::Antigravity, owner);
     }
 }
 
-pub(super) fn cancel_kind(kind: CliKind, owner: Owner) {
+pub(crate) fn cancel_kind(kind: CliKind, owner: Owner) {
     drop(state(kind, |p| p.pending.extract_if(|k, _| k.owner == owner).collect::<Vec<_>>()));
     reconcile(kind, None);
 }

@@ -1032,7 +1032,11 @@ async fn transcribe_audio_file_inner(
             .map(|p| p.language.clone())
             .unwrap_or_else(|| settings.selected_language.clone());
 
-        let prompt = crate::settings::resolve_remote_stt_prompt(&settings, profile);
+        let prompt = crate::settings::resolve_remote_stt_prompt_with_custom_words(
+            &settings,
+            profile,
+            Some(apply_custom_words_enabled),
+        );
 
         if let Some(config) = gemini_config.as_ref() {
             crate::gemini_config::validate_duration(samples.len() as f64 / 16_000.0, config)?;

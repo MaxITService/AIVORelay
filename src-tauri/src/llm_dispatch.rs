@@ -83,6 +83,7 @@ pub fn error_message(provider: &str, code: CliError) -> String {
         Disabled => "provider disabled",
         NotFound => "CLI not found",
         ProfileUnavailable => "CLI profile unavailable",
+        ModelUnavailable => "this CLI account or version does not offer the model",
         FoundNotRunnable => "CLI cannot run",
         FoundNotSignedIn => "sign in to the CLI",
         VersionTooOld => "update the CLI",
@@ -262,10 +263,39 @@ async fn http(req: &Request, route: &Route, key: String, sink: &mut (dyn Sink + 
 // frame resets inactivity. Neither frames nor retries renew the hard deadline.
 type Frame = Option<String>;
 
+/// Relays the streamed pieces of an Antigravity answer. Text is held while the
+/// whole answer could still be a quota notice, so a notice is never inserted.
+/// Returns the text still held when the turn ends.
+async fn hold_quota_notice(mut rx: tokio::sync::mpsc::Receiver<Frame>, out: &tokio::sync::mpsc::Sender<Frame>)
+    -> Result<String, CliError>
+{
+    use crate::managers::subscription_cli::QUOTA_NOTICE_MAX_CHARS;
+    let mut held = Some(String::new());
+    while let Some(frame) = rx.recv().await {
+        let frame = match (held.take(), frame) {
+            (Some(mut text), Some(piece)) => {
+                text.push_str(&piece);
+                if text.trim().chars().count() < QUOTA_NOTICE_MAX_CHARS {
+                    held = Some(text);
+                    None
+                } else {
+                    Some(text)
+                }
+            }
+            (keep, frame) => {
+                held = keep;
+                frame
+            }
+        };
+        out.send(frame).await.map_err(|_| CliError::Cancelled)?;
+    }
+    Ok(held.unwrap_or_default())
+}
+
 async fn run_cli(app: impl DispatchSettings, req: Arc<Request>, fallback_ready: Arc<AtomicBool>, pieces: tokio::sync::mpsc::Sender<Frame>)
     -> Result<Answer, CliError>
 {
-    use crate::managers::subscription_cli::{child::StatusRunner, pool, codex::TextError, status, CHECKS};
+    use crate::managers::subscription_cli::{child::StatusRunner, is_quota_notice, pool, codex::TextError, status, CHECKS};
     let kind = catalog::kind(&req.provider.id).ok_or(CliError::Disabled)?;
     let check = || {
         if req.cancel.is_cancelled() { return Err(CliError::Cancelled); }
@@ -293,8 +323,20 @@ async fn run_cli(app: impl DispatchSettings, req: Arc<Request>, fallback_ready: 
     let (content, first_token_at, truncated, actual) = if kind == CliKind::Claude {
         lease.run_claude(req.system.as_deref(), &req.user, req.stream, &pieces).await?
     } else if kind == CliKind::Antigravity {
-        let answer = lease.run_acp(req.system.as_deref(), &req.user, req.stream, &pieces).await?;
+        let (tx, rx) = tokio::sync::mpsc::channel(16);
+        let turn = async {
+            let tx = tx;
+            lease.run_acp(req.system.as_deref(), &req.user, req.stream, &tx).await
+        };
+        let (answer, held) = tokio::join!(turn, hold_quota_notice(rx, &pieces));
+        let (answer, held) = (answer?, held?);
         pool::recycle(lease).await;
+        if is_quota_notice(&answer.0) {
+            return Err(CliError::QuotaExceeded);
+        }
+        if !held.is_empty() {
+            pieces.send(Some(held)).await.map_err(|_| CliError::Cancelled)?;
+        }
         answer
     } else {
         let (session, thread) = lease.text().map_err(|_| CliError::Unsafe)?;
@@ -443,7 +485,7 @@ mod tests {
     #[test]
     fn never_replay_after_commit_cancellation_or_policy_failure() {
         use CliError::*;
-        for error in [Disabled, Cancelled, Unsafe, ApiFailed] {
+        for error in [Disabled, Cancelled, Unsafe, ModelUnavailable, ApiFailed] {
             assert!(!may_retry(error, false, false));
         }
         for error in [NotFound, ProfileUnavailable, Timeout, Protocol, RateLimited, QuotaExceeded, SpendLimit, Empty, RetryLimit] {
@@ -509,6 +551,30 @@ mod tests {
         for feature in [LlmFeature::PostProcessing, LlmFeature::AiReplace, LlmFeature::VoiceCommand] {
             let config = s.resolve_llm_config(feature, |_| panic!("credential read")).unwrap();
             assert_eq!(catalog::checked_kind(&s, &config.provider_id), Ok(Some(CliKind::Codex)));
+        }
+    }
+
+    #[tokio::test]
+    async fn streamed_text_is_held_while_it_could_be_a_quota_notice() {
+        let notice = "\u{26A0} Individual quota reached.";
+        let long = "x".repeat(crate::managers::subscription_cli::QUOTA_NOTICE_MAX_CHARS);
+        for (pieces, sent, held) in [
+            (vec![notice], vec![None], notice),
+            (vec![long.as_str(), "tail"], vec![Some(long.clone()), Some("tail".into())], ""),
+        ] {
+            let (tx, rx) = tokio::sync::mpsc::channel(4);
+            let (out, mut received) = tokio::sync::mpsc::channel(4);
+            for piece in pieces {
+                tx.send(Some(piece.to_string())).await.unwrap();
+            }
+            drop(tx);
+            assert_eq!(hold_quota_notice(rx, &out).await.unwrap(), held);
+            drop(out);
+            let mut frames = Vec::new();
+            while let Some(frame) = received.recv().await {
+                frames.push(frame);
+            }
+            assert_eq!(frames, sent);
         }
     }
 

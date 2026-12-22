@@ -43,12 +43,15 @@ pub(crate) fn begin_dictation_warmup(
     }
 }
 
+/// Also releases the Gemini speech-to-text worker of the same recording.
 pub(crate) fn release_dictation_warmup(recording_id: u64) {
     pool::release_unclaimed(key(recording_id));
+    pool::release_unclaimed(WarmKey { owner: Owner::GeminiStt, recording_id });
 }
 
 pub(crate) fn cancel_dictation_warmups() {
     pool::cancel_pending(Owner::Astra);
+    pool::cancel_pending(Owner::GeminiStt);
 }
 
 /// Runs a dictation transcription with its recording id available to the
@@ -59,7 +62,7 @@ pub(crate) async fn with_dictation_recording<F: Future>(recording_id: u64, fut: 
     out
 }
 
-pub(super) fn current_recording() -> Option<u64> {
+pub(crate) fn current_recording() -> Option<u64> {
     DICTATION_RECORDING.try_with(|id| *id).ok()
 }
 

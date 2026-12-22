@@ -391,6 +391,13 @@ fn prompt_templates_require_current_app(
     let profile =
         profile_id.and_then(|id| settings.transcription_profiles.iter().find(|p| p.id == id));
 
+    // LLM speech-to-text prompts are sent for every recording action.
+    if crate::settings::uses_llm_stt(settings)
+        && crate::settings::resolve_astra_prompt_for_profile(settings, profile).contains(VAR_APP)
+    {
+        return true;
+    }
+
     // 1. Sliding LM window prompt (only if sliding LM is actually enabled).
     // Sliding-LM templates expose `${current_app}`, but not the transcript
     // context variable used by ordinary LLM prompt templates.
@@ -2933,13 +2940,24 @@ fn start_recording_with_feedback_with_settings(
     }
     crate::notices::begin(app, "dictation", operation_id);
     crate::clipboard::begin_dictation_output_session(operation_id, output_settings);
+    // Rendered once: the warm session and the transcription must get the same text.
+    let mut captured_settings = settings.clone();
+    captured_settings.recording_llm_stt_prompt = crate::settings::uses_llm_stt(&settings)
+        .then(|| {
+            crate::settings::resolve_llm_stt_prompt(
+                &settings,
+                captured_profile,
+                None,
+                &peek_recording_app_context(binding_id),
+            )
+        });
     *state_guard = session_manager::SessionState::Recording {
         session: Arc::clone(&session),
         binding_id: binding_id.to_string(),
         operation_id,
         started_at: Instant::now(),
         captured_profile_id,
-        captured_settings: settings.clone(),
+        captured_settings,
     };
 
     // Now release the lock before doing I/O operations
@@ -3422,7 +3440,12 @@ async fn perform_transcription_for_profile_with_retry_action(
         let remote_manager = app.state::<Arc<RemoteSttManager>>();
         let operation_id = remote_manager.start_operation();
 
-        let prompt = crate::settings::resolve_remote_stt_prompt(settings, profile);
+        // A recording carries the LLM STT prompt its warm session was prepared with.
+        let prompt = settings
+            .recording_llm_stt_prompt
+            .clone()
+            .filter(|_| crate::settings::uses_llm_stt(settings))
+            .or_else(|| crate::settings::resolve_remote_stt_prompt(settings, profile));
         let gemini_config = if GeminiRealtimeManager::is_realtime_model(&settings.remote_stt.model_id)
             || crate::settings::is_gemini_llm_remote_stt(&settings.remote_stt)
         {
@@ -10707,15 +10730,22 @@ impl TranscribeAction {
         };
 
         // Prepare the Codex app-server and thread while the user speaks.
-        if binding_id != LIVE_SOUND_TRANSCRIPTION_BINDING_ID
-            && !use_live_streaming
-            && settings.transcription_provider == TranscriptionProvider::RemoteOpenAiCompatible
-        {
+        let llm_stt_prompt = (binding_id != LIVE_SOUND_TRANSCRIPTION_BINDING_ID
+            && !use_live_streaming)
+            .then(|| session_manager::recording_llm_stt_prompt(app, recording_operation_id))
+            .flatten();
+        if let Some(prompt) = llm_stt_prompt {
+            // Prepares Antigravity for Gemini Neon/Helium; no-op for other routes.
+            crate::managers::gemini_llm_stt::begin_dictation_warmup(
+                recording_operation_id,
+                &settings.remote_stt,
+                &prompt,
+            );
             crate::managers::astra_stt::begin_dictation_warmup(
                 recording_operation_id,
                 profile.map(|p| p.id.clone()),
                 &settings.remote_stt,
-                crate::settings::resolve_astra_prompt_for_profile(&settings, profile),
+                prompt,
             );
         }
 
@@ -16340,6 +16370,7 @@ fn describe_note_stt_status(app: &AppHandle, settings: &AppSettings) -> NoteSttS
                 crate::url_security::REMOTE_STT_PRESET_RESON8 => "Reson8",
                 "elevenlabs" => "ElevenLabs",
                 "codex" => "Codex",
+                "antigravity" => "Antigravity",
                 "custom" => "Custom STT",
                 _ => "Remote STT",
             }
@@ -16354,9 +16385,11 @@ fn describe_note_stt_status(app: &AppHandle, settings: &AppSettings) -> NoteSttS
             } else if !is_custom
                 && !crate::managers::remote_stt_keys::has_remote_stt_api_key(&settings.remote_stt)
             {
-                Some(format!(
-                    "{provider_label} API key is not configured. Open Models to configure it."
-                ))
+                Some(if settings.remote_stt.provider_preset == "antigravity" {
+                    "Antigravity CLI (agy) was not found. Open Models to configure it.".to_string()
+                } else {
+                    format!("{provider_label} API key is not configured. Open Models to configure it.")
+                })
             } else {
                 None
             };

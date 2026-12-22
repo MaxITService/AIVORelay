@@ -43,6 +43,7 @@ async fn nonstreaming_live_sink_drains_beyond_capacity() {
     }).await.unwrap();
 }
 
+pub(crate) use acp::{is_quota_notice, QUOTA_NOTICE_MAX_CHARS};
 pub(crate) mod catalog;
 pub(crate) mod child;
 pub(crate) mod codex;
@@ -127,6 +128,24 @@ pub(crate) fn resolve_codex_profile(
     let mut profile_options = options.clone();
     profile_options.profile = Some(profile.to_owned());
     discovery::configured(CliKind::Codex, &profile_options)
+}
+
+/// The `agy` executable for key-less speech-to-text. Like the Codex STT route,
+/// it does not depend on the post-processing provider selection.
+pub(crate) fn antigravity_stt_exe() -> Result<discovery::ResolvedExe, catalog::CliError> {
+    if !catalog::released(CliKind::Antigravity) {
+        return Err(catalog::CliError::Disabled);
+    }
+    resolved(CliKind::Antigravity)
+}
+
+pub(crate) async fn require_antigravity_stt_login() -> Result<(), catalog::CliError> {
+    let exe = antigravity_stt_exe()?;
+    let result = status::require_login(&child::StatusRunner, &exe, CliKind::Antigravity).await;
+    if result == Err(catalog::CliError::FoundNotSignedIn) {
+        pool::text_auth_failed(CliKind::Antigravity);
+    }
+    result
 }
 
 fn resolved_codex() -> Result<discovery::ResolvedExe, catalog::CliError> {

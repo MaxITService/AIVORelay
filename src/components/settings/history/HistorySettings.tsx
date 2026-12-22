@@ -1662,7 +1662,9 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
                   ? "settings.history.postProcess.failedTooltipTitle"
                   : llmPostProcessed
                     ? "settings.history.postProcess.tooltipTitle"
-                    : routes.astra_route ? "settings.history.postProcess.astraDetails"
+                    : routes.astra_route ? (isGeminiSttRoute(routes.astra_route)
+                      ? "settings.history.postProcess.geminiDetails"
+                      : "settings.history.postProcess.astraDetails")
                     : "settings.history.postProcess.tooltipTextOnlyTitle",
           )}
         </span>
@@ -2133,7 +2135,8 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
                     : "border-mid-gray/25 bg-mid-gray/5"
                 }`}
               >
-                {routes.astra_route && <RouteDetails label="Astra" route={routes.astra_route} />}
+                {routes.astra_route && <RouteDetails
+                  label={isGeminiSttRoute(routes.astra_route) ? "Gemini" : "Astra"} route={routes.astra_route} />}
                 {routes.post_process_route && (
                   <RouteDetails label={t("settings.history.postProcess.route")} route={routes.post_process_route} />
                 )}
@@ -2280,7 +2283,13 @@ type HistoryRoute = {
 const routeLabels: Record<string, string> = {
   api: "API", api_openai: "OpenAI API", api_openrouter: "OpenRouter API",
   cli_codex: "Codex", cli_claude: "Claude Code", cli_antigravity: "Antigravity",
+  api_gemini_google: "Google API", api_gemini_openrouter: "OpenRouter API",
 };
+
+/** Audio-LLM metadata is shared; Gemini is told apart by its route ids. */
+const isGeminiSttRoute = (route: HistoryRoute) =>
+  [route.route, ...(route.attempted_routes ?? [])].some(id =>
+    id === "cli_antigravity" || id.startsWith("api_gemini_"));
 
 const historyRouteLabel = (route: string, t: any) => {
   if (route.startsWith("cli_codex_profile_")) {

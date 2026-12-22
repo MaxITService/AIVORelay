@@ -41,6 +41,12 @@ export const REMOTE_STT_PRESETS = {
     baseUrl: "codex://app-server",
     defaultModel: "gpt-6.3-astra",
   },
+  antigravity: {
+    id: "antigravity",
+    label: "Antigravity",
+    baseUrl: "antigravity://acp",
+    defaultModel: "gemini-4-neon",
+  },
   openrouter: {
     id: "openrouter",
     label: "OpenRouter",

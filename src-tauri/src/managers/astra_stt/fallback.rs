@@ -40,7 +40,7 @@ pub(crate) fn step_id(settings: &AppSettings, route: &AstraFallbackRoute) -> Str
     }
 }
 
-fn fingerprint(value: &str) -> String {
+pub(crate) fn fingerprint(value: &str) -> String {
     let digest = Sha256::digest(value.as_bytes());
     format!("route-{}", digest[..12].iter().map(|byte| format!("{byte:02x}")).collect::<String>())
 }
