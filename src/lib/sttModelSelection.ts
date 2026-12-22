@@ -37,7 +37,7 @@ export const isAstraSelection = (selection: SttModelSelection): boolean =>
     (selection.provider_preset === "openrouter" &&
       selection.model_id?.trim() === STT_MODEL_IDS.openRouterAstra));
 
-/** Gemini 4 Neon / Gemini Helium on their Google or OpenRouter routes. */
+/** Gemini 4 Neon / Gemini Helium on their Antigravity, Google or OpenRouter routes. */
 export const isGeminiLlmSelection = (selection: SttModelSelection): boolean =>
   selection.provider === "remote_openai_compatible" &&
   getGeminiLlmModel(selection.provider_preset, selection.model_id?.trim()) !== undefined;
@@ -468,8 +468,10 @@ export const sttCatalog = (
     remoteSelection("codex", "Codex", STT_MODEL_IDS.astra, "GPT-6.3 Astra", ASTRA_CAPABILITIES),
     remoteSelection("openai", "OpenAI", STT_MODEL_IDS.astra, "GPT-6.3 Astra", ASTRA_CAPABILITIES),
     remoteSelection("openrouter", "OpenRouter", STT_MODEL_IDS.openRouterAstra, "GPT-6.3 Astra", ASTRA_CAPABILITIES),
+    remoteSelection("antigravity", "Antigravity", STT_MODEL_IDS.geminiNeon, "Gemini 4 Neon", ASTRA_CAPABILITIES),
     remoteSelection("google", "Google", STT_MODEL_IDS.geminiNeon, "Gemini 4 Neon", ASTRA_CAPABILITIES),
     remoteSelection("openrouter", "OpenRouter", STT_MODEL_IDS.openRouterGeminiNeon, "Gemini 4 Neon", ASTRA_CAPABILITIES),
+    remoteSelection("antigravity", "Antigravity", STT_MODEL_IDS.geminiHelium, "Gemini Helium", ASTRA_CAPABILITIES),
     remoteSelection("google", "Google", STT_MODEL_IDS.geminiHelium, "Gemini Helium", ASTRA_CAPABILITIES),
     remoteSelection("openrouter", "OpenRouter", STT_MODEL_IDS.openRouterGeminiHelium, "Gemini Helium", ASTRA_CAPABILITIES),
     remoteSelection(

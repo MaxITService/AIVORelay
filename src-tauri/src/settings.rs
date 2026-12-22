@@ -223,7 +223,7 @@ pub const ASTRA_FALLBACK_COOLDOWN_HOURS_MAX: u32 = 720;
 pub const ASTRA_FALLBACK_MAX_STEPS: usize = 12;
 pub const ASTRA_FALLBACK_CHAIN_TIMEOUT_MINUTES_MAX: u32 = 720;
 
-fn default_astra_fallback_cooldown_hours() -> u32 {
+pub(crate) fn default_astra_fallback_cooldown_hours() -> u32 {
     5
 }
 
@@ -245,6 +245,25 @@ pub struct AstraFallbackStep {
     pub route: AstraFallbackRoute,
     #[serde(default = "default_astra_fallback_cooldown_hours")]
     pub cooldown_hours: u32,
+}
+
+/// An API route of the Gemini Neon/Helium chain behind the Antigravity route.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum GeminiLlmFallbackRoute {
+    Google,
+    OpenRouter,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Type)]
+pub struct GeminiLlmFallbackStep {
+    pub route: GeminiLlmFallbackRoute,
+    #[serde(default = "default_astra_fallback_cooldown_hours")]
+    pub cooldown_hours: u32,
+}
+
+fn default_gemini_llm_antigravity_process_mode() -> AstraCodexProcessMode {
+    AstraCodexProcessMode::OnPress
 }
 
 /// Persisted cooldown metadata contains only a route fingerprint, timestamps,
@@ -4164,9 +4183,17 @@ pub struct AppSettings {
     /// prompt (`ASTRA_DEFAULT_PROMPT_ID`) cannot be deleted.
     #[serde(default = "default_astra_prompts")]
     pub astra_prompts: Vec<LLMPrompt>,
+    /// Built-in prompt version the user has. An older one means that they edited the
+    /// built-in prompt and have not yet decided about the new text.
+    #[serde(default)]
+    pub astra_default_prompt_version: u32,
     /// Selected Astra prompt; the built-in prompt is used when unset or unknown.
     #[serde(default)]
     pub astra_selected_prompt_id: Option<String>,
+    /// Runtime only: the LLM speech-to-text prompt rendered when a recording started,
+    /// so its warm session and its transcription get the same text.
+    #[serde(skip)]
+    pub recording_llm_stt_prompt: Option<String>,
     /// Legacy 1.0.61 keep-alive switch, migrated into `astra_codex_process_mode`
     /// and kept equal to its `Always` choice.
     #[serde(default)]
@@ -4200,6 +4227,24 @@ pub struct AppSettings {
     /// Secret-free failure timestamps keyed by opaque route fingerprints.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub astra_fallback_cooldowns: Vec<AstraFallbackCooldown>,
+    /// Allows the Gemini Neon/Helium Antigravity route to continue through the
+    /// Google or OpenRouter API (default off).
+    #[serde(default)]
+    pub gemini_llm_antigravity_api_fallback: bool,
+    /// Ordered API routes after Antigravity. None means Google, then OpenRouter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gemini_llm_fallback_chain: Option<Vec<GeminiLlmFallbackStep>>,
+    /// Optional absolute timeout for the complete Gemini route chain.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gemini_llm_fallback_chain_timeout_minutes: Option<u32>,
+    /// Cooldown for the primary Antigravity route.
+    #[serde(default = "default_astra_fallback_cooldown_hours")]
+    pub gemini_llm_antigravity_fallback_cooldown_hours: u32,
+    /// When the Antigravity speech-to-text process is kept running.
+    #[serde(default = "default_gemini_llm_antigravity_process_mode")]
+    pub gemini_llm_antigravity_process_mode: AstraCodexProcessMode,
+    #[serde(default = "default_astra_codex_idle_timeout_minutes")]
+    pub gemini_llm_antigravity_idle_timeout_minutes: u32,
     /// Independent model choice for Transcribe File. None inherits the current
     /// Speech / Mic selection until the user chooses a file-specific model.
     #[serde(default)]
@@ -5730,6 +5775,57 @@ fn default_astra_prompts() -> Vec<LLMPrompt> {
     }]
 }
 
+/// Moves an unedited built-in LLM STT prompt to the current text. An edited one
+/// stays and the update waits for the user (`pending_astra_prompt_update`).
+fn update_unedited_astra_prompt(settings: &mut AppSettings) -> bool {
+    use crate::managers::astra_stt::{ASTRA_PROMPT, ASTRA_PROMPT_VERSION, RETIRED_ASTRA_PROMPTS};
+    if settings.astra_default_prompt_version >= ASTRA_PROMPT_VERSION {
+        return false;
+    }
+    match settings
+        .astra_prompts
+        .iter_mut()
+        .find(|prompt| prompt.id == ASTRA_DEFAULT_PROMPT_ID)
+    {
+        Some(built_in) => {
+            let text = built_in.prompt.trim();
+            if !text.is_empty() && text != ASTRA_PROMPT && !RETIRED_ASTRA_PROMPTS.contains(&text) {
+                return false;
+            }
+            built_in.prompt = ASTRA_PROMPT.to_string();
+        }
+        None => settings.astra_prompts.splice(0..0, default_astra_prompts()).for_each(drop),
+    }
+    settings.astra_default_prompt_version = ASTRA_PROMPT_VERSION;
+    true
+}
+
+/// The new built-in LLM STT prompt while the user's edited one waits for a decision.
+pub fn pending_astra_prompt_update(settings: &AppSettings) -> Option<&'static str> {
+    use crate::managers::astra_stt::{ASTRA_PROMPT, ASTRA_PROMPT_VERSION};
+    (settings.astra_default_prompt_version < ASTRA_PROMPT_VERSION).then_some(ASTRA_PROMPT)
+}
+
+/// Ends a pending built-in prompt update. `backup` replaces the text and keeps the
+/// edited one as a user prompt with that id and name; `None` keeps the edited text.
+pub fn resolve_astra_prompt_update(settings: &mut AppSettings, backup: Option<(String, String)>) {
+    use crate::managers::astra_stt::{ASTRA_PROMPT, ASTRA_PROMPT_VERSION};
+    if pending_astra_prompt_update(settings).is_none() {
+        return;
+    }
+    if let Some((id, name)) = backup {
+        let built_in = settings
+            .astra_prompts
+            .iter_mut()
+            .find(|prompt| prompt.id == ASTRA_DEFAULT_PROMPT_ID);
+        if let Some(built_in) = built_in {
+            let prompt = std::mem::replace(&mut built_in.prompt, ASTRA_PROMPT.to_string());
+            settings.astra_prompts.push(LLMPrompt { id, name, prompt });
+        }
+    }
+    settings.astra_default_prompt_version = ASTRA_PROMPT_VERSION;
+}
+
 /// Returns true when `remote_stt` targets one of the three GPT-6.3 Astra routes
 /// (Codex, OpenAI Astra, or OpenRouter Astra).
 pub fn is_astra_remote_stt(remote_stt: &RemoteSttSettings) -> bool {
@@ -5740,7 +5836,7 @@ pub fn is_astra_remote_stt(remote_stt: &RemoteSttSettings) -> bool {
             && remote_stt.model_id.trim() == crate::url_security::ASTRA_MODEL)
 }
 
-/// Returns true for the Gemini 4 Neon / Gemini Helium routes (Google or OpenRouter).
+/// Returns true for the Gemini 4 Neon / Gemini Helium routes (Antigravity, Google or OpenRouter).
 /// They share the Astra ("LLM STT") prompt.
 pub fn is_gemini_llm_remote_stt(remote_stt: &RemoteSttSettings) -> bool {
     crate::url_security::is_gemini_llm_stt(&remote_stt.provider_preset, &remote_stt.model_id)
@@ -5799,15 +5895,141 @@ pub fn resolve_astra_prompt_for_profile(
     }
 }
 
+/// True when recordings are transcribed by an LLM speech-to-text route (Astra or
+/// Gemini Neon/Helium), which takes the Astra prompt.
+pub fn uses_llm_stt(settings: &AppSettings) -> bool {
+    settings.transcription_provider == TranscriptionProvider::RemoteOpenAiCompatible
+        && (is_astra_remote_stt(&settings.remote_stt)
+            || is_gemini_llm_remote_stt(&settings.remote_stt))
+}
+
+/// Language name for a prompt: unlike `language_name` it keeps the Chinese script.
+fn prompt_language_name(code: &str) -> String {
+    match code.replace('_', "-").to_ascii_lowercase().as_str() {
+        "zh-hans" | "zh-cn" | "zh-sg" => "Chinese (Simplified)".to_string(),
+        "zh-hant" | "zh-tw" | "zh-hk" | "zh-mo" => "Chinese (Traditional)".to_string(),
+        _ => crate::tray_language::language_name(code),
+    }
+}
+
+/// Fills `${language}`, `${custom_words}` and `${current_app}` in an LLM
+/// speech-to-text prompt. A variable without a value is dropped with the space
+/// after it. Values are inserted as they are: a variable inside one is not filled.
+/// `language` is a language code; `auto` and an unresolved `os_input` have no value.
+pub fn render_llm_stt_prompt(
+    template: &str,
+    language: Option<&str>,
+    custom_words: &[String],
+    current_app: &str,
+) -> String {
+    let language = language
+        .map(str::trim)
+        .filter(|code| {
+            !code.is_empty()
+                && !code.eq_ignore_ascii_case("auto")
+                && !code.eq_ignore_ascii_case("os_input")
+        })
+        .map(|code| format!("Language: {}.", prompt_language_name(code)))
+        .unwrap_or_default();
+    let words = custom_words
+        .iter()
+        .map(|word| word.trim())
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(", ");
+    let words = if words.is_empty() { words } else { format!("Vocabulary: {words}.") };
+    let app = match current_app.trim() {
+        "" => String::new(),
+        name => format!("Active app: {name}."),
+    };
+    let values = [("${language}", language), ("${custom_words}", words), ("${current_app}", app)];
+    let mut rendered = String::with_capacity(template.len());
+    let mut rest = template;
+    while let Some(start) = rest.find("${") {
+        rendered.push_str(&rest[..start]);
+        rest = &rest[start..];
+        let Some((name, value)) = values.iter().find(|(name, _)| rest.starts_with(name)) else {
+            rendered.push_str("${");
+            rest = &rest[2..];
+            continue;
+        };
+        rest = &rest[name.len()..];
+        rendered.push_str(value);
+        if value.is_empty() && (rendered.is_empty() || rendered.ends_with(char::is_whitespace)) {
+            rest = rest.strip_prefix(' ').unwrap_or(rest);
+        }
+    }
+    rendered.push_str(rest);
+    rendered.trim_end().to_string()
+}
+
+/// Renders one LLM STT template for a request: `os_input` becomes the keyboard
+/// layout language and `custom_words_enabled` overrides the Custom Words toggle.
+/// A template that renders to nothing is replaced by the built-in prompt.
+pub fn render_llm_stt_template(
+    settings: &AppSettings,
+    template: &str,
+    selected_language: &str,
+    custom_words_enabled: Option<bool>,
+    current_app: &str,
+) -> String {
+    let language = if selected_language.eq_ignore_ascii_case("os_input") {
+        crate::input_source::get_language_from_input_source()
+    } else {
+        Some(selected_language.to_string())
+    };
+    let custom_words: &[String] =
+        if custom_words_enabled.unwrap_or(settings.custom_words_enabled) {
+            &settings.custom_words
+        } else {
+            &[]
+        };
+    let render = |template| {
+        render_llm_stt_prompt(template, language.as_deref(), custom_words, current_app)
+    };
+    let rendered = render(template);
+    if rendered.trim().is_empty() {
+        render(crate::managers::astra_stt::ASTRA_PROMPT)
+    } else {
+        rendered
+    }
+}
+
+/// The profile's LLM STT prompt exactly as it is sent.
+pub fn resolve_llm_stt_prompt(
+    settings: &AppSettings,
+    profile: Option<&TranscriptionProfile>,
+    custom_words_enabled: Option<bool>,
+    current_app: &str,
+) -> String {
+    render_llm_stt_template(
+        settings,
+        &resolve_astra_prompt_for_profile(settings, profile),
+        profile.map_or(&settings.selected_language, |profile| &profile.language),
+        custom_words_enabled,
+        current_app,
+    )
+}
+
 /// Resolves the prompt passed to `RemoteSttManager` for the effective remote STT route:
-/// Astra routes use `resolve_astra_prompt_for_profile`; all other remote routes use
-/// the generic per-model / profile STT prompt (`resolve_stt_prompt`).
+/// LLM STT routes use the rendered `resolve_llm_stt_prompt` (without an active app);
+/// all other remote routes use the generic per-model / profile STT prompt
+/// (`resolve_stt_prompt`).
 pub fn resolve_remote_stt_prompt(
     settings: &AppSettings,
     profile: Option<&TranscriptionProfile>,
 ) -> Option<String> {
+    resolve_remote_stt_prompt_with_custom_words(settings, profile, None)
+}
+
+/// `resolve_remote_stt_prompt` for a request that overrides the Custom Words toggle.
+pub fn resolve_remote_stt_prompt_with_custom_words(
+    settings: &AppSettings,
+    profile: Option<&TranscriptionProfile>,
+    custom_words_enabled: Option<bool>,
+) -> Option<String> {
     if is_astra_remote_stt(&settings.remote_stt) || is_gemini_llm_remote_stt(&settings.remote_stt) {
-        Some(resolve_astra_prompt_for_profile(settings, profile))
+        Some(resolve_llm_stt_prompt(settings, profile, custom_words_enabled, ""))
     } else {
         resolve_stt_prompt(
             profile,
@@ -6931,7 +7153,9 @@ pub fn get_default_settings() -> AppSettings {
         remote_stt: default_remote_stt_settings(),
         astra_reasoning_effort: default_astra_reasoning_effort(),
         astra_prompts: default_astra_prompts(),
+        astra_default_prompt_version: crate::managers::astra_stt::ASTRA_PROMPT_VERSION,
         astra_selected_prompt_id: None,
+        recording_llm_stt_prompt: None,
         astra_codex_keep_alive: false,
         astra_codex_process_mode: Some(AstraCodexProcessMode::OnPress),
         astra_codex_idle_timeout_minutes: default_astra_codex_idle_timeout_minutes(),
@@ -6941,6 +7165,12 @@ pub fn get_default_settings() -> AppSettings {
         astra_fallback_chain_timeout_minutes: None,
         astra_codex_fallback_cooldown_hours: default_astra_fallback_cooldown_hours(),
         astra_fallback_cooldowns: Vec::new(),
+        gemini_llm_antigravity_api_fallback: false,
+        gemini_llm_fallback_chain: None,
+        gemini_llm_fallback_chain_timeout_minutes: None,
+        gemini_llm_antigravity_fallback_cooldown_hours: default_astra_fallback_cooldown_hours(),
+        gemini_llm_antigravity_process_mode: default_gemini_llm_antigravity_process_mode(),
+        gemini_llm_antigravity_idle_timeout_minutes: default_astra_codex_idle_timeout_minutes(),
         file_transcription_model_selection: None,
         file_transcription_model_configs: HashMap::new(),
         file_soniox_enable_speaker_diarization: None,
@@ -7812,6 +8042,10 @@ fn deserialize_settings_value_with_repair(settings_value: &Value) -> (AppSetting
     let mut repaired = normalize_legacy_aliases(&mut normalized_value);
     repaired |= normalize_legacy_whisper_gpu_device(&mut normalized_value);
     repaired |= migrate_chinese_script_settings(&mut normalized_value);
+    // Settings from before the field: the default would mark an old prompt as current.
+    if let Some(object) = normalized_value.as_object_mut() {
+        object.entry("astra_default_prompt_version").or_insert_with(|| 0.into());
+    }
     let mut candidate = merge_json_with_defaults(&default_value, &normalized_value);
     repaired |= candidate != *settings_value;
 
@@ -8072,6 +8306,8 @@ fn migrate_legacy_settings_fields(settings: &mut AppSettings) -> bool {
         changed = true;
     }
 
+    changed |= update_unedited_astra_prompt(settings);
+
     if settings.astra_codex_process_mode.is_none() {
         settings.astra_codex_process_mode = Some(if settings.astra_codex_keep_alive {
             AstraCodexProcessMode::Always
@@ -8085,6 +8321,14 @@ fn migrate_legacy_settings_fields(settings: &mut AppSettings) -> bool {
         clamp_astra_codex_idle_timeout_minutes(settings.astra_codex_idle_timeout_minutes);
     if settings.astra_codex_idle_timeout_minutes != idle_minutes {
         settings.astra_codex_idle_timeout_minutes = idle_minutes;
+        changed = true;
+    }
+
+    let gemini_idle_minutes = clamp_astra_codex_idle_timeout_minutes(
+        settings.gemini_llm_antigravity_idle_timeout_minutes,
+    );
+    if settings.gemini_llm_antigravity_idle_timeout_minutes != gemini_idle_minutes {
+        settings.gemini_llm_antigravity_idle_timeout_minutes = gemini_idle_minutes;
         changed = true;
     }
 
@@ -9013,6 +9257,157 @@ pub fn record_dictation_stats_for_text(app: &AppHandle, text: &str) {
 mod tests {
     use super::*;
 
+    #[test]
+    fn llm_stt_prompt_variables_render_their_values() {
+        let words = ["AivoRelay".to_string(), " ".to_string(), "Tauri ".to_string()];
+        assert_eq!(
+            render_llm_stt_prompt(
+                "Go. ${language} ${custom_words} ${current_app}",
+                Some("ru"),
+                &words,
+                " Notepad ",
+            ),
+            "Go. Language: Russian. Vocabulary: AivoRelay, Tauri. Active app: Notepad."
+        );
+        for (code, name) in [
+            ("zh-Hans", "Chinese (Simplified)"),
+            ("zh-TW", "Chinese (Traditional)"),
+            ("zh", "Chinese"),
+            ("pt-BR", "Portuguese"),
+        ] {
+            assert_eq!(
+                render_llm_stt_prompt("${language}", Some(code), &[], ""),
+                format!("Language: {name}.")
+            );
+        }
+        assert_eq!(render_llm_stt_prompt("Plain", Some("ru"), &words, "Notepad"), "Plain");
+    }
+
+    #[test]
+    fn llm_stt_prompt_values_are_not_templates() {
+        let words = ["Tauri".to_string()];
+        assert_eq!(
+            render_llm_stt_prompt(
+                "${current_app} ${custom_words} ${other} $",
+                None,
+                &words,
+                "a ${custom_words}",
+            ),
+            "Active app: a ${custom_words}. Vocabulary: Tauri. ${other} $"
+        );
+        // An empty variable leaves no double space.
+        assert_eq!(
+            render_llm_stt_prompt("Go. ${language} ${custom_words} End.", None, &words, ""),
+            "Go. Vocabulary: Tauri. End."
+        );
+    }
+
+    #[test]
+    fn unedited_built_in_llm_stt_prompt_is_updated_silently() {
+        use crate::managers::astra_stt::{ASTRA_PROMPT, ASTRA_PROMPT_VERSION, RETIRED_ASTRA_PROMPTS};
+        assert_eq!(pending_astra_prompt_update(&get_default_settings()), None);
+        assert!(!RETIRED_ASTRA_PROMPTS.contains(&ASTRA_PROMPT));
+
+        for old in RETIRED_ASTRA_PROMPTS.into_iter().chain([ASTRA_PROMPT, " "]) {
+            let mut stored = serde_json::to_value(get_default_settings()).unwrap();
+            stored.as_object_mut().unwrap().remove("astra_default_prompt_version");
+            stored["astra_prompts"][0]["prompt"] = format!("{old}\n").into();
+            let (mut settings, _) = deserialize_settings_value_with_repair(&stored);
+            assert_eq!(settings.astra_default_prompt_version, 0);
+            assert!(migrate_legacy_settings_fields(&mut settings));
+            assert_eq!(settings.astra_prompts[0].prompt, ASTRA_PROMPT);
+            assert_eq!(settings.astra_default_prompt_version, ASTRA_PROMPT_VERSION);
+            assert_eq!(pending_astra_prompt_update(&settings), None);
+            assert!(!migrate_legacy_settings_fields(&mut settings));
+        }
+
+        // A missing built-in prompt comes back; the user's own prompts stay.
+        let mut settings = get_default_settings();
+        settings.astra_default_prompt_version = 0;
+        settings.astra_prompts = vec![astra_prompt("mine", "My prompt")];
+        assert!(update_unedited_astra_prompt(&mut settings));
+        assert_eq!(settings.astra_prompts[0].id, ASTRA_DEFAULT_PROMPT_ID);
+        assert_eq!(settings.astra_prompts[1].prompt, "My prompt");
+    }
+
+    #[test]
+    fn edited_built_in_llm_stt_prompt_waits_for_the_user() {
+        use crate::managers::astra_stt::ASTRA_PROMPT;
+        let mut settings = get_default_settings();
+        settings.astra_default_prompt_version = 0;
+        settings.astra_prompts[0].prompt = "Edited".to_string();
+        assert!(!update_unedited_astra_prompt(&mut settings));
+        assert_eq!(resolve_astra_prompt(&settings), "Edited");
+        assert_eq!(pending_astra_prompt_update(&settings), Some(ASTRA_PROMPT));
+
+        let mut kept = settings.clone();
+        resolve_astra_prompt_update(&mut kept, None);
+        assert_eq!(resolve_astra_prompt(&kept), "Edited");
+        assert_eq!(kept.astra_prompts.len(), 1);
+        assert_eq!(pending_astra_prompt_update(&kept), None);
+
+        let backup = || Some(("old".to_string(), "My old prompt".to_string()));
+        resolve_astra_prompt_update(&mut settings, backup());
+        assert_eq!(resolve_astra_prompt(&settings), ASTRA_PROMPT);
+        assert_eq!(settings.astra_prompts[1].name, "My old prompt");
+        assert_eq!(settings.astra_prompts[1].prompt, "Edited");
+        // A second click changes nothing.
+        resolve_astra_prompt_update(&mut settings, backup());
+        assert_eq!(settings.astra_prompts.len(), 2);
+    }
+
+    #[test]
+    fn llm_stt_prompt_variables_without_a_value_are_dropped() {
+        for language in [None, Some(""), Some("auto"), Some("os_input")] {
+            assert_eq!(
+                render_llm_stt_prompt(
+                    "Go. ${language} ${custom_words} ${current_app}",
+                    language,
+                    &[],
+                    "  ",
+                ),
+                "Go.",
+                "{language:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn llm_stt_prompt_follows_the_custom_words_toggle_and_the_profile_language() {
+        let mut settings = get_default_settings();
+        settings.astra_prompts[0].prompt = "Go. ${language} ${custom_words}".to_string();
+        settings.selected_language = "de".to_string();
+        settings.custom_words = vec!["Tauri".to_string()];
+        settings.custom_words_enabled = false;
+        assert_eq!(
+            resolve_llm_stt_prompt(&settings, None, None, ""),
+            "Go. Language: German."
+        );
+        assert_eq!(
+            resolve_llm_stt_prompt(&settings, None, Some(true), ""),
+            "Go. Language: German. Vocabulary: Tauri."
+        );
+
+        // A template that renders to nothing falls back to the built-in prompt.
+        settings.astra_prompts[0].prompt = "${current_app}".to_string();
+        assert!(resolve_llm_stt_prompt(&settings, None, None, "")
+            .starts_with("The user is dictating"));
+    }
+
+    /// The built-in prompt as sent with Auto language, no custom words and no app.
+    fn rendered_astra_prompt() -> String {
+        render_llm_stt_prompt(crate::managers::astra_stt::ASTRA_PROMPT, None, &[], "")
+    }
+
+    #[test]
+    fn built_in_llm_stt_prompt_never_asks_for_the_active_app() {
+        // The window title is private: `${current_app}` is opt-in.
+        assert!(crate::managers::astra_stt::ASTRA_PROMPT
+            .ends_with("notes about silence. ${language} ${custom_words}"));
+        assert!(!crate::managers::astra_stt::ASTRA_PROMPT.contains("${current_app}"));
+        assert!(rendered_astra_prompt().ends_with("notes about silence."));
+    }
+
     fn astra_prompt(id: &str, text: &str) -> LLMPrompt {
         LLMPrompt {
             id: id.to_string(),
@@ -9169,6 +9564,8 @@ mod tests {
 
         // Gemini audio LLMs share the Astra prompt but are not Astra routes.
         for (preset, model) in [
+            ("antigravity", crate::url_security::GEMINI_NEON_MODEL),
+            ("antigravity", crate::url_security::GEMINI_HELIUM_MODEL),
             ("google", crate::url_security::GEMINI_NEON_MODEL),
             ("google", crate::url_security::GEMINI_HELIUM_MODEL),
             ("openrouter", crate::url_security::ROUTER_GEMINI_NEON_MODEL),

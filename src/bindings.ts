@@ -1195,6 +1195,72 @@ async resetAstraFallbackCooldown(stepId: string) : Promise<Result<null, string>>
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Global preference for when the Antigravity speech-to-text process runs.
+ */
+async changeGeminiLlmAntigravityProcessModeSetting(mode: AstraCodexProcessMode) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_gemini_llm_antigravity_process_mode_setting", { mode }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Idle minutes before the Antigravity process stops in idle-timeout mode.
+ */
+async changeGeminiLlmAntigravityIdleTimeoutSetting(minutes: number) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_gemini_llm_antigravity_idle_timeout_setting", { minutes }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Global permission for the Gemini API routes behind Antigravity.
+ */
+async changeGeminiLlmAntigravityApiFallbackSetting(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_gemini_llm_antigravity_api_fallback_setting", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async changeGeminiLlmAntigravityFallbackCooldownSetting(hours: number) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_gemini_llm_antigravity_fallback_cooldown_setting", { hours }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Absolute timeout for the complete Gemini route chain; zero disables it.
+ */
+async changeGeminiLlmFallbackChainTimeoutSetting(minutes: number) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_gemini_llm_fallback_chain_timeout_setting", { minutes }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Stores the user-ordered Gemini backup routes.
+ */
+async changeGeminiLlmFallbackChainSetting(chain: GeminiLlmFallbackStep[]) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_gemini_llm_fallback_chain_setting", { chain }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async getGeminiLlmFallbackStatus() : Promise<FallbackStatus[]> {
+    return await TAURI_INVOKE("get_gemini_llm_fallback_status");
+},
 async addAstraPrompt(name: string, prompt: string) : Promise<Result<LLMPrompt, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("add_astra_prompt", { name, prompt }) };
@@ -1206,6 +1272,24 @@ async addAstraPrompt(name: string, prompt: string) : Promise<Result<LLMPrompt, s
 async updateAstraPrompt(id: string, name: string, prompt: string) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("update_astra_prompt", { id, name, prompt }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * The new built-in LLM STT prompt, when the user's edited one waits for a decision.
+ */
+async getAstraPromptUpdate() : Promise<string | null> {
+    return await TAURI_INVOKE("get_astra_prompt_update");
+},
+/**
+ * Ends the pending prompt update. With `backup_name` the new text is applied and the
+ * edited one is saved as a separate prompt; without it the edited text stays.
+ */
+async resolveAstraPromptUpdate(backupName: string | null) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("resolve_astra_prompt_update", { backupName }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -5256,6 +5340,11 @@ astra_reasoning_effort?: string;
  */
 astra_prompts?: LLMPrompt[];
 /**
+ * Built-in prompt version the user has. An older one means that they edited the
+ * built-in prompt and have not yet decided about the new text.
+ */
+astra_default_prompt_version?: number;
+/**
  * Selected Astra prompt; the built-in prompt is used when unset or unknown.
  */
 astra_selected_prompt_id?: string | null;
@@ -5301,6 +5390,27 @@ astra_codex_fallback_cooldown_hours?: number;
  * Secret-free failure timestamps keyed by opaque route fingerprints.
  */
 astra_fallback_cooldowns: AstraFallbackCooldown[];
+/**
+ * Allows the Gemini Neon/Helium Antigravity route to continue through the
+ * Google or OpenRouter API (default off).
+ */
+gemini_llm_antigravity_api_fallback?: boolean;
+/**
+ * Ordered API routes after Antigravity. None means Google, then OpenRouter.
+ */
+gemini_llm_fallback_chain?: GeminiLlmFallbackStep[] | null;
+/**
+ * Optional absolute timeout for the complete Gemini route chain.
+ */
+gemini_llm_fallback_chain_timeout_minutes?: number | null;
+/**
+ * Cooldown for the primary Antigravity route.
+ */
+gemini_llm_antigravity_fallback_cooldown_hours?: number;
+/**
+ * When the Antigravity speech-to-text process is kept running.
+ */
+gemini_llm_antigravity_process_mode?: AstraCodexProcessMode; gemini_llm_antigravity_idle_timeout_minutes?: number;
 /**
  * Independent model choice for Transcribe File. None inherits the current
  * Speech / Mic selection until the user chooses a file-specific model.
@@ -5881,7 +5991,11 @@ export type BindingResponse = { success: boolean; binding: ShortcutBinding | nul
 export type BundledExtensionExportResult = { exportPath: string; extensionId: string; configuredOrigin: string; generatedPassword: string; reusedExistingId: boolean; replacedExistingExport: boolean }
 export type ChineseScript = "as_transcribed" | "simplified" | "traditional" | "traditional_tw" | "traditional_hk"
 export type CliApiFallback = { provider_id: string; model: string }
-export type CliError = "disabled" | "not_found" | "found_not_runnable" | "profile_unavailable" | "found_not_signed_in" | "version_too_old" | "timeout" | "rate_limited" | "quota_exceeded" | "spend_limit" | "retry_limit" | "empty" | "protocol" | "unsafe" | "cancelled" | "api_failed"
+export type CliError = "disabled" | "not_found" | "found_not_runnable" | "profile_unavailable" |
+/**
+ * The CLI works but does not offer the requested model.
+ */
+"model_unavailable" | "found_not_signed_in" | "version_too_old" | "timeout" | "rate_limited" | "quota_exceeded" | "spend_limit" | "retry_limit" | "empty" | "protocol" | "unsafe" | "cancelled" | "api_failed"
 export type CliKind = "codex" | "claude" | "antigravity"
 export type CliOptions = { profile: string | null; path: string | null; process_mode: AstraCodexProcessMode; idle_timeout_minutes: number; api_fallback: CliApiFallback | null }
 export type CliReport = { kind: CliKind; status: CliStatus; path: string | null; profile: string | null; source: CliSource | null; version: string | null; reason: CliError | null }
@@ -6024,6 +6138,11 @@ speaker_session: FileTranscriptionSpeakerSession | null }
 export type FileTranscriptionSpeaker = { speaker_id: number; default_name: string }
 export type FileTranscriptionSpeakerNameInput = { speaker_id: number; name: string }
 export type FileTranscriptionSpeakerSession = { artifact_path: string; provider: DiarizedTranscriptProvider; speakers: FileTranscriptionSpeaker[] }
+/**
+ * An API route of the Gemini Neon/Helium chain behind the Antigravity route.
+ */
+export type GeminiLlmFallbackRoute = { type: "google" } | { type: "open_router" }
+export type GeminiLlmFallbackStep = { route: GeminiLlmFallbackRoute; cooldown_hours?: number }
 export type GeminiTranscriptionMode = "smart" | "verbatim"
 export type GpuDeviceOption = { id: string; legacy_id: string | null; device_uuid: string | null; pci_id: string | null; name: string; total_vram_mb: number }
 export type GpuVramStatus = { is_supported: boolean; adapter_name: string | null; used_bytes: number; budget_bytes: number; system_used_bytes: number; system_free_bytes: number; total_vram_bytes: number; updated_at_unix_ms: number; error: string | null }
@@ -6213,7 +6332,11 @@ export type OutputFormat =
 "vtt"
 export type OutputWhitespaceMode = "preserve" | "remove_if_present" | "add_if_missing"
 export type OverlayPosition = "none" | "top" | "top_left" | "top_right" | "bottom" | "bottom_left" | "bottom_right"
-export type Owner = "astra" | "post_process"
+export type Owner = "astra" | "post_process" |
+/**
+ * Gemini speech-to-text through Antigravity: its own slot and policy.
+ */
+"gemini_stt"
 export type PaginatedHistory = { entries: HistoryEntry[]; has_more: boolean }
 export type PasteMethod = "ctrl_v" | "direct" | "none" | "shift_insert" | "ctrl_shift_v" |
 /**

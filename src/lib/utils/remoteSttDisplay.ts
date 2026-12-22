@@ -1,4 +1,4 @@
-import { getGeminiLlmModel } from "../remoteApiModels";
+import { GEMINI_LLM_ROUTE_NAMES, getGeminiLlmModel } from "../remoteApiModels";
 
 interface RemoteSttDisplaySettings {
   provider_preset?: string | null;
@@ -35,7 +35,7 @@ export const getRemoteApiDisplayLabel = (
 
   const geminiLlm = getGeminiLlmModel(preset, modelId);
   if (geminiLlm) {
-    return `${geminiLlm.route === "google" ? "Google" : "OpenRouter"}: ${geminiLlm.name}`;
+    return `${GEMINI_LLM_ROUTE_NAMES[geminiLlm.route]}: ${geminiLlm.name}`;
   }
 
   if (preset === "openrouter") {

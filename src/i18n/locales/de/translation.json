@@ -2157,11 +2157,11 @@
       },
       "geminiNeon": {
         "title": "Cloud-Dienst über Gemini 4 Neon",
-        "description": "Nur fertige Aufnahmen und Dateien, bis zu 7 Minuten. Route in der Karte wählen: Google-Gemini- oder OpenRouter-API-Schlüssel. Die genaueste Gemini-Option, robust bei starkem Rauschen, ca. 4–5 s."
+        "description": "Nur fertige Aufnahmen und Dateien, bis zu 7 Minuten. Route in der Karte wählen: Antigravity-Anmeldung (ohne API-Schlüssel), Google-Gemini- oder OpenRouter-API-Schlüssel. Die genaueste Gemini-Option, robust bei starkem Rauschen, ca. 4–5 s."
       },
       "geminiHelium": {
         "title": "Cloud-Dienst über Gemini Helium",
-        "description": "Nur fertige Aufnahmen und Dateien, bis zu 7 Minuten. Route in der Karte wählen: Google-Gemini- oder OpenRouter-API-Schlüssel. Am schnellsten und günstigsten (ca. 1,7 s), kann aber bei sehr lauter Umgebung Wörter aus Hintergrundgesprächen ergänzen."
+        "description": "Nur fertige Aufnahmen und Dateien, bis zu 7 Minuten. Route in der Karte wählen: Antigravity-Anmeldung (ohne API-Schlüssel), Google-Gemini- oder OpenRouter-API-Schlüssel. Am schnellsten und günstigsten (ca. 1,7 s), kann aber bei sehr lauter Umgebung Wörter aus Hintergrundgesprächen ergänzen."
       },
       "custom": {
         "title": "Cloud-Dienst über eigene API",
@@ -2356,6 +2356,7 @@
     },
     "remoteSetupNeeded": "Einrichtung erforderlich",
     "remoteSetupNeededCodex": "Codex CLI ist nicht eingerichtet oder angemeldet. Öffne „Modelle“.",
+    "remoteSetupNeededAntigravity": "Antigravity CLI (agy) wurde nicht gefunden. Richte sie unter „Modelle“ ein.",
     "remoteSetupNeededCustomUrl": "Die eigene API-URL fehlt oder ist ungültig. Öffne „Modelle“.",
     "remoteSetupNeededGeneric": "Der externe Anbieter ist unvollständig eingerichtet. Öffne „Modelle“.",
     "remoteNotReadyTooltip": "{{model}} — {{reason}}",
@@ -4011,7 +4012,21 @@
             "title": "LLM-STT-Systemprompt",
             "description": "Die Anweisungen, die das Audiomodell mit jeder Aufnahme erhält. Der gewählte Prompt gilt für GPT-6.3 Astra, Gemini 4 Neon und Gemini Helium auf allen Routen. Der integrierte Prompt kann bearbeitet, aber nicht gelöscht werden.",
             "placeholder": "Schreiben Sie die Anweisungen, denen das Modell beim Transkribieren folgen soll.",
-            "tip": "Tipp: Der Prompt ersetzt die Standardanweisungen unverändert; das Audio wird separat gesendet. Behalten Sie die Aufforderung bei, nur das Transkript zurückzugeben, sonst kann das Modell Kommentare hinzufügen."
+            "tip": "Tipp: Der Prompt ersetzt die Standardanweisungen unverändert; das Audio wird separat gesendet. Behalten Sie die Aufforderung bei, nur das Transkript zurückzugeben, sonst kann das Modell Kommentare hinzufügen.",
+            "variables": "Variablen: ${language} → „Language: Russian.“ (leer bei Auto; die Sprache des Tastaturlayouts wird aufgelöst), ${custom_words} → „Vocabulary: word1, word2.“ (leer, wenn „Benutzerdefinierte Wörter“ aus oder die Liste leer ist), ${current_app} → „Active app: <name>.“ (leer, wenn unbekannt).",
+            "openCustomWords": "Benutzerdefinierte Wörter öffnen",
+            "update": {
+              "title": "Neue Version des integrierten LLM-STT-Prompts",
+              "description": "Sie haben diesen Prompt bearbeitet, deshalb wurde er nicht automatisch geändert. Die neue Version übergibt dem Modell die gewählte Sprache und die benutzerdefinierten Wörter. Beim Aktualisieren wird Ihr Text als eigener Prompt gespeichert.",
+              "show": "Neuen Prompt anzeigen",
+              "apply": "Auf den neuen Prompt aktualisieren",
+              "keep": "Meinen behalten",
+              "backupName": "Mein bisheriger Prompt",
+              "done": "Prompt aktualisiert. Ihr bisheriger Text steht in der Prompt-Liste.",
+              "failed": "Die Auswahl konnte nicht gespeichert werden.",
+              "toast": "Sie haben den integrierten Prompt bearbeitet, deshalb wurde er nicht automatisch aktualisiert.",
+              "open": "Prompt öffnen"
+            }
           },
           "fallbackRules": {
             "title": "Ausweichrouten",
@@ -4060,14 +4075,52 @@
             }
           }
         },
+        "antigravity": {
+          "title": "Antigravity-Anmeldung",
+          "description": "{{model}} verwendet Ihre Anmeldung in der Antigravity CLI (agy). Es wird kein API-Schlüssel gespeichert.",
+          "openSetup": "Antigravity-CLI-Einrichtung in der Nachbearbeitung öffnen",
+          "check": "Anmeldung prüfen",
+          "checkInDefault": "Wählen Sie Antigravity im Standardprofil, um die Anmeldung zu prüfen."
+        },
         "geminiLlm": {
+          "process": {
+            "title": "Antigravity-Prozess",
+            "description": "Wann der Antigravity-Prozess für die Gemini-Spracherkennung läuft. Start beim Drücken (Standard): startet beim Drücken der Diktattaste und endet nach jedem Diktat. Im Leerlauf stoppen: läuft weiter, bis die gewählte Anzahl von Minuten ohne Diktat vergangen ist. Läuft immer: startet mit AivoRelay. Das Audio wird beim Loslassen der Taste gesendet.",
+            "idleDescription": "Minuten ohne Diktat, bevor der Antigravity-Prozess beendet wird (1–240)."
+          },
+          "apiFallback": {
+            "description": "Die API-Routen aus den Ausweichregeln (standardmäßig Google Gemini, dann OpenRouter) dürfen gespeicherte Schlüssel nutzen, wenn Antigravity ausfällt oder pausiert. Dabei können API-Kosten entstehen.",
+            "missing": "Kein API-Schlüssel gespeichert. Ohne Schlüssel gibt es keine Ausweichroute."
+          },
+          "fallbackRules": {
+            "description": "AivoRelay versucht zuerst Antigravity und dann diese Routen in der angegebenen Reihenfolge mit demselben Gemini-Modell. Eine Route mit erreichtem Limit oder fehlender Kapazität pausiert für die eingestellte Dauer (0 deaktiviert die Pause). Während Antigravity pausiert, kann die nächste verfügbare Route übernehmen. Eine API kann dabei Aufnahmen kostenpflichtig verarbeiten.",
+            "primary": "Antigravity-Anmeldung",
+            "primaryCooldown": "Antigravity-Pause (Stunden)",
+            "google": "Google API",
+            "unavailableNotSignedIn": "Nicht bei Antigravity angemeldet",
+            "summary": {
+              "primaryPausedDirect": "Antigravity pausiert (noch {{time}}). Anfragen gehen direkt an {{firstRoute}}.",
+              "primaryPausedDirectChain": "Antigravity pausiert (noch {{time}}). Anfragen gehen direkt an {{firstRoute}}, bei Fehlern weiter an {{nextRoutes}}.",
+              "ready": "Anfragen gehen zuerst an Antigravity. Bei einem Limit oder Fehler leitet AivoRelay sie automatisch an {{routes}} weiter.",
+              "allPausedBefore": "Nur Antigravity ist aktiv. Alle Ausweichrouten pausieren (nächste in {{time}}). Bei einem Limit oder Fehler schlagen Anfragen bis dahin fehl. Öffne alternativ",
+              "notActiveAddSavedKeyBefore": "Keine aktive Ausweichroute. Bei einem Limit oder Fehler von Antigravity enden Anfragen ohne Wechsel zu {{routes}}. Öffne",
+              "notReadyNeedKeyAndRouteBefore": "Bei einem Limit oder Fehler von Antigravity ist kein Wechsel möglich. Speichere unten einen Google-Gemini- oder OpenRouter-Schlüssel und öffne",
+              "notReadyNeedKeyAndRouteAfter": "und füge die API hinzu.",
+              "noneConfiguredBefore": "Nur Antigravity wird genutzt. Bei einem Limit oder Fehler schlagen Anfragen fehl. Öffne",
+              "noneConfiguredAfter": "und füge eine API-Route hinzu; aktiviere dazu „API-Ausweichrouten erlauben“.",
+              "notActiveToggleOff": "Bei einem Limit oder Fehler erfolgt kein Wechsel zu {{routes}}. Aktiviere oben „API-Ausweichrouten erlauben“.",
+              "notReadyMissingKey": "Für den Wechsel zu {{routes}} bei einem Limit oder Fehler fehlt der API-Schlüssel. Speichere ihn unten in der Schlüsselverwaltung.",
+              "notReadyUnavailableBefore": "Bei einem Limit oder Fehler von Antigravity ist keine Ausweichroute verfügbar. Öffne"
+            }
+          },
           "interfaceLabel": "{{provider}} {{model}} · Datei / nach der Aufnahme",
           "neonHint": "Nur fertige Aufnahmen und Dateien, bis zu 7 Minuten. Gemini 4 Neon ist die genaueste Gemini-Option und robust bei starkem Rauschen, ca. 4–5 s.",
           "heliumHint": "Nur fertige Aufnahmen und Dateien, bis zu 7 Minuten. Gemini Helium ist am schnellsten und günstigsten (ca. 1,7 s), kann aber bei sehr lauter Umgebung Wörter aus Hintergrundgesprächen ergänzen.",
           "route": {
             "title": "{{model}}-Route",
-            "description": "Wählen Sie, wie AivoRelay {{model}} erreicht: mit Ihrem Google-Gemini- oder Ihrem OpenRouter-API-Schlüssel. Jede Route speichert ihre eigenen Zugangsdaten.",
-            "google": "Google-Gemini-API-Schlüssel"
+            "description": "Wählen Sie, wie AivoRelay {{model}} erreicht: über Ihre Antigravity-Anmeldung (ohne API-Schlüssel), mit Ihrem Google-Gemini- oder Ihrem OpenRouter-API-Schlüssel. Jede Route speichert ihre eigenen Zugangsdaten.",
+            "google": "Google-Gemini-API-Schlüssel",
+            "antigravity": "Antigravity-Anmeldung (ohne API-Schlüssel)"
           }
         },
         "elevenlabs": {
@@ -4104,6 +4157,7 @@
         "sections": {
           "keys": "API-Schlüssel verwalten",
           "process": "Codex-Prozesseinstellungen",
+          "processAntigravity": "Antigravity-Prozesseinstellungen",
           "connection": "Verbindungsdetails",
           "info": "So funktioniert die Transkription",
           "advanced": "Erweiterte Einstellungen",
@@ -4971,6 +5025,7 @@
       "processedTextUnchanged": "Die Verarbeitung hat keine Änderungen vorgenommen: das ist das Roh-Transkript",
       "postProcess": {
         "astraDetails": "Einzelheiten zur Astra-Anforderung",
+        "geminiDetails": "Einzelheiten zur Gemini-Anforderung",
         "route": "Nachbearbeitung",
         "keyName": "API-Schlüssel",
         "fallback": "Rückfall",
@@ -5866,6 +5921,7 @@
       "tooltip": "Stoppen lässt die aktuelle Arbeit beenden und hält Ihre Einstellungen. Das nächste berechtigte Diktat startet die Ressource erneut. Stoppen Sie alle CLIs lässt das Mikrofon an.",
       "microphone": "Immer eingeschaltetes Mikrofon",
       "astra": "Astra (Spracherkennung)",
+      "geminiStt": "Gemini (Spracherkennung)",
       "postProcessing": "LLM-Nachbearbeitung",
       "profile": "Profil {{profile}}",
       "since": "Seit {{time}}",
@@ -6028,6 +6084,8 @@
       "found_not_runnable": "CLI kann nicht beginnen",
       "found_not_signed_in": "Melden Sie sich beim CLI an",
       "version_too_old": "Aktualisierung des CLI",
+      "profile_unavailable": "CLI-Profil nicht verfügbar",
+      "model_unavailable": "Der CLI bietet dieses Modell nicht an",
       "timeout": "Frist für die Anforderung",
       "rate_limited": "Erreichte Satzgrenze",
       "quota_exceeded": "Ausschöpfung der Nutzungsquote",
@@ -6036,6 +6094,7 @@
       "empty": "Leeres Ansprechen",
       "protocol": "Ungültiges Ansprechen",
       "unsafe": "unsichere Anfrage blockiert",
+      "cancelled": "Anfrage abgebrochen",
       "api_failed": "API Antrag fehlgeschlagen",
       "interrupted": "Antwort unterbrochen",
       "fallback_used": "API Rückfall verwendet"

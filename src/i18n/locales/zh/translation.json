@@ -2040,6 +2040,7 @@
     }
   },
   "modelSelector": {
+    "remoteSetupNeededAntigravity": "未找到 Antigravity CLI（agy）。请在“模型”中进行配置。",
     "remainingTime": "约剩余 {{time}}",
     "moonshineCommunityLicense": {
       "description": "Moonshine Community 许可证：商业使用需注册，且年收入不超过 100 万美元。重新分发时须注明来源并附上许可证副本。",
@@ -2072,11 +2073,11 @@
       },
       "geminiNeon": {
         "title": "通过 Gemini 4 Neon 远程转录",
-        "description": "仅支持已完成的录音和文件，最长 7 分钟。请在卡片内选择途径：Google Gemini API 密钥或 OpenRouter API 密钥。Gemini 中最准确的选项，抗强噪声，约 4–5 秒。"
+        "description": "仅支持已完成的录音和文件，最长 7 分钟。请在卡片内选择途径：Antigravity 登录（无需 API 密钥）、Google Gemini API 密钥或 OpenRouter API 密钥。Gemini 中最准确的选项，抗强噪声，约 4–5 秒。"
       },
       "geminiHelium": {
         "title": "通过 Gemini Helium 远程转录",
-        "description": "仅支持已完成的录音和文件，最长 7 分钟。请在卡片内选择途径：Google Gemini API 密钥或 OpenRouter API 密钥。速度最快、费用最低（约 1.7 秒），但在嘈杂音频中可能加入背景人声的词语。"
+        "description": "仅支持已完成的录音和文件，最长 7 分钟。请在卡片内选择途径：Antigravity 登录（无需 API 密钥）、Google Gemini API 密钥或 OpenRouter API 密钥。速度最快、费用最低（约 1.7 秒），但在嘈杂音频中可能加入背景人声的词语。"
       },
       "custom": {
         "title": "通过自定义 API 远程转录",
@@ -3767,6 +3768,7 @@
         "sections": {
           "keys": "管理 API 密钥",
           "process": "Codex 进程设置",
+          "processAntigravity": "Antigravity 进程设置",
           "connection": "连接详情",
           "info": "语音识别原理",
           "advanced": "高级设置",
@@ -3928,17 +3930,75 @@
             "title": "LLM 语音识别系统提示词",
             "description": "每次录音时发送给音频模型的指令。所选提示词由 GPT-6.3 Astra、Gemini 4 Neon 和 Gemini Helium 的所有途径共用。内置提示词可编辑但不可删除。",
             "placeholder": "输入模型在转录音频时应遵循的指令。",
-            "tip": "提示：该提示词将原样替换默认指令，音频会单独发送。请保留“仅返回转录文本”的要求，否则模型可能会在文本中加入额外评论。"
+            "tip": "提示：该提示词将原样替换默认指令，音频会单独发送。请保留“仅返回转录文本”的要求，否则模型可能会在文本中加入额外评论。",
+            "variables": "变量：${language} → “Language: Russian.”（自动时为空；键盘布局语言会被解析），${custom_words} → “Vocabulary: word1, word2.”（“自定义词汇”关闭或列表为空时为空），${current_app} → “Active app: <name>.”（应用未知时为空）。",
+            "openCustomWords": "打开自定义词汇",
+            "update": {
+              "title": "内置 LLM 语音识别提示词有新版本",
+              "description": "您修改过此提示词，因此没有自动更新。新版本会将所选语言和自定义词汇传给模型。更新时，您的文本会另存为单独的提示词。",
+              "show": "查看新提示词",
+              "apply": "更新为新提示词",
+              "keep": "保留我的",
+              "backupName": "我之前的提示词",
+              "done": "提示词已更新。之前的文本已保存在提示词列表中。",
+              "failed": "无法保存提示词选择。",
+              "toast": "您修改过内置提示词，因此没有自动更新。",
+              "open": "打开提示词"
+            }
           }
         },
+        "antigravity": {
+          "title": "Antigravity 登录",
+          "description": "{{model}} 通过 Antigravity CLI（agy）使用您的登录状态，不会存储 API 密钥。",
+          "openSetup": "打开后处理中的 Antigravity CLI 设置",
+          "check": "检查登录状态",
+          "checkInDefault": "请在“默认”配置方案中选择 Antigravity 以检查登录状态。"
+        },
         "geminiLlm": {
+          "process": {
+            "title": "Antigravity 进程",
+            "description": "用于 Gemini 语音识别的 Antigravity 进程何时运行。按键时启动（默认）：按下听写键时启动，每次听写后停止。空闲时停止：持续运行，直到在设定的分钟数内没有听写。始终运行：随 AivoRelay 一起启动。松开按键时发送音频。",
+            "idleDescription": "没有听写多少分钟后停止 Antigravity 进程（1–240）。"
+          },
+          "apiFallback": {
+            "description": "当 Antigravity 失败或暂停时，允许备用切换规则中的 API 路由（默认先 Google Gemini，再 OpenRouter）使用已保存的密钥。这可能产生 API 费用。",
+            "missing": "未保存 API 密钥。没有密钥就没有备用路由。"
+          },
+          "fallbackRules": {
+            "description": "AivoRelay 会先尝试 Antigravity，然后按此处顺序用同一个 Gemini 模型尝试其他路由。达到用量限制或没有可用容量的路由会暂停一段时间再重试；设为 0 可关闭暂停。Antigravity 暂停期间，下一个请求可以使用下一个可用路由。API 路由可能会在暂停期间处理录音并产生 API 费用。",
+            "primary": "Antigravity 登录",
+            "primaryCooldown": "Antigravity 暂停时间（小时）",
+            "google": "Google API",
+            "unavailableApiDisabled": "已停用——请打开“允许 API 备用路由”",
+            "unavailableMissingApiKey": "缺少 API 密钥——请在下方添加",
+            "unavailableNotSignedIn": "未登录 Antigravity",
+            "summary": {
+              "checking": "正在检查备用切换状态…",
+              "primaryPausedDirect": "Antigravity 已暂停（还剩 {{time}}）。目前请求直接发送到 {{firstRoute}}。",
+              "primaryPausedDirectChain": "Antigravity 已暂停（还剩 {{time}}）。目前请求直接发送到 {{firstRoute}}（如失败再发送到 {{nextRoutes}}）。",
+              "ready": "请求先发送到 Antigravity。如果达到用量限制或失败，AivoRelay 会自动将请求发送到 {{routes}}。",
+              "allPausedBefore": "目前请求只发送到 Antigravity——所有备用路由都已暂停（{{time}} 后恢复下一个）。在此之前，如果 Antigravity 达到限制或失败，请求将失败；或者打开",
+              "allPausedAfter": "并点击“现在尝试”。",
+              "notActiveAddSavedKeyBefore": "备用切换尚未生效——如果 Antigravity 达到限制或失败，请求将停止，而不会使用 {{routes}}。请打开",
+              "notActiveAddSavedKeyAfter": "并将 {{routes}} 添加到链中。",
+              "notReadyNeedKeyAndRouteBefore": "备用切换未就绪——如果 Antigravity 达到限制或失败，请求无处可切换。请在下方保存 Google Gemini 或 OpenRouter API 密钥，然后打开",
+              "notReadyNeedKeyAndRouteAfter": "并将其添加到链中。",
+              "noneConfiguredBefore": "未配置备用路由——请求只使用 Antigravity，达到限制或出错时将失败。请打开",
+              "noneConfiguredAfter": "添加 API 路由，并打开“允许 API 备用路由”。",
+              "notActiveToggleOff": "备用切换已关闭——如果 Antigravity 达到限制或失败，请求不会切换到 {{routes}}。请打开上方的“允许 API 备用路由”。",
+              "notReadyMissingKey": "备用切换未就绪——如果 Antigravity 达到限制或失败，没有 API 密钥就无法切换到 {{routes}}。请在下方的密钥管理中保存密钥。",
+              "notReadyUnavailableBefore": "备用切换未就绪——如果 Antigravity 达到限制或失败，没有可用的备用路由。请打开",
+              "notReadyUnavailableAfter": "修复或替换不可用的路由。"
+            }
+          },
           "interfaceLabel": "{{provider}} {{model}} · 文件 / 录音后",
           "neonHint": "仅支持已完成的录音和文件，最长 7 分钟。Gemini 4 Neon 是 Gemini 中最准确的选项，抗强噪声，约 4–5 秒。",
           "heliumHint": "仅支持已完成的录音和文件，最长 7 分钟。Gemini Helium 速度最快、费用最低（约 1.7 秒），但在嘈杂音频中可能加入背景人声的词语。",
           "route": {
             "title": "{{model}} 访问途径",
-            "description": "选择 AivoRelay 访问 {{model}} 的方式：使用您的 Google Gemini API 密钥或 OpenRouter API 密钥。每种途径均独立保存凭据。",
-            "google": "Google Gemini API 密钥"
+            "description": "选择 AivoRelay 访问 {{model}} 的方式：通过 Antigravity 登录（无需 API 密钥）、使用您的 Google Gemini API 密钥或 OpenRouter API 密钥。每种途径均独立保存凭据。",
+            "google": "Google Gemini API 密钥",
+            "antigravity": "Antigravity 登录（无需 API 密钥）"
           }
         },
         "elevenlabs": {
@@ -4759,6 +4819,7 @@
       "deleteError": "删除条目失败，请重试。",
       "postProcess": {
         "astraDetails": "Astra 请求详情",
+        "geminiDetails": "Gemini 请求详情",
         "route": "后处理",
         "keyName": "API 密钥",
         "fallback": "备用路由",
@@ -5611,6 +5672,7 @@
       "tooltip": "点击停止会等待当前任务完成并保留您的设置。下次听写需要时会自动重新启动该资源。停止全部 CLI 不会关闭麦克风。",
       "microphone": "常开麦克风",
       "astra": "Astra（语音转文字）",
+      "geminiStt": "Gemini（语音转文字）",
       "postProcessing": "LLM 后处理",
       "profile": "配置方案 {{profile}}",
       "since": "开始于 {{time}}",
@@ -5747,6 +5809,27 @@
     "dismiss": "关闭"
   },
   "errors": {
+    "cli": {
+      "disabled": "提供商已禁用",
+      "not_found": "未找到 CLI",
+      "found_not_runnable": "无法启动 CLI",
+      "found_not_signed_in": "请登录 CLI",
+      "version_too_old": "请更新 CLI",
+      "profile_unavailable": "CLI 配置目录不可用",
+      "model_unavailable": "CLI 不提供此模型",
+      "timeout": "请求超时",
+      "rate_limited": "已达到速率限制",
+      "quota_exceeded": "使用配额已用尽",
+      "spend_limit": "已达到支出上限",
+      "retry_limit": "已达到重试上限",
+      "empty": "响应为空",
+      "protocol": "响应无效",
+      "unsafe": "已阻止不安全的请求",
+      "cancelled": "请求已取消",
+      "api_failed": "API 请求失败",
+      "interrupted": "回答已中断",
+      "fallback_used": "已使用备用 API"
+    },
     "fileTranscriptionFailedTitle": "文件转录失败",
     "modelLoadFailedTitle": "模型加载失败",
     "postProcessNoticeTitle": "文本处理失败",

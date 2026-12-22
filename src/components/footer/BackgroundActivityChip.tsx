@@ -11,6 +11,7 @@ import { useNavigationStore } from "@/stores/navigationStore";
 const destinations = {
   microphone: ["debug", "settings-always-on-microphone"],
   astra: ["models", "settings-astra-codex-mode"],
+  gemini_stt: ["models", "settings-gemini-antigravity-mode"],
   post_process: ["postprocessing", "post_processing-llm-provider"],
 } as const;
 const cliNames = { codex: "Codex", claude: "Claude Code", antigravity: "Antigravity" };
@@ -51,15 +52,17 @@ export const BackgroundActivityChip: React.FC = () => {
   }, [open]);
 
   if (!items.length) return null;
-  const ownerName = (owner: Owner) => t(owner === "astra" ? "astra" : "postProcessing");
+  const ownerName = (owner: Owner) => t({ astra: "astra", gemini_stt: "geminiStt", post_process: "postProcessing" }[owner]);
   const settings = (owner: Owner | "microphone") => {
     const [section, targetId] = destinations[owner];
     setOpen(false);
+    // Speech-to-text controls live inside a model row, which must appear first.
+    const sttRow = { astra: "settings-astra-stt", gemini_stt: "settings-gemini-neon-stt" }[owner as string];
     navigateToSettingsAnchor({
       activateSection: () => useNavigationStore.getState().setSection(section),
       targetId,
-      readyId: owner === "astra" ? "settings-astra-stt" : undefined,
-      fallbackId: owner === "astra" ? "settings-astra-stt" : undefined,
+      readyId: sttRow,
+      fallbackId: sttRow,
     });
   };
   const stop = (id?: string) => {

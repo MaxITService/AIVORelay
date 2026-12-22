@@ -92,7 +92,14 @@ pub(super) async fn read_line_bounded(reader: &mut (impl AsyncBufRead + Unpin)) 
 
 #[allow(dead_code)]
 pub async fn write_frame(writer: &mut (impl AsyncWrite + Unpin), frame: &[u8]) -> Result<(), CliError> {
-    if frame.len() > FRAME_LIMIT || frame.contains(&b'\n') {
+    write_frame_bounded(writer, frame, FRAME_LIMIT).await
+}
+
+/// `write_frame` with a caller-chosen size cap, for requests that embed audio.
+pub(super) async fn write_frame_bounded(
+    writer: &mut (impl AsyncWrite + Unpin), frame: &[u8], limit: usize,
+) -> Result<(), CliError> {
+    if frame.len() > limit || frame.contains(&b'\n') {
         return Err(CliError::Unsafe);
     }
     writer.write_all(frame).await.map_err(|_| FAILED)?;

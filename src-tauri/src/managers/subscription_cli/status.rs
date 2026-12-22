@@ -197,18 +197,23 @@ struct ProbeResult {
     text_supported: bool,
 }
 
+/// Sign-in probe alone, for callers outside the selected-provider checks.
+pub(super) async fn require_login(runner: &impl Runner, exe: &ResolvedExe, kind: CliKind) -> Result<(), CliError> {
+    let args: Args = match kind {
+        CliKind::Codex => &["login", "status"],
+        CliKind::Claude => &["auth", "status", "--json"],
+        CliKind::Antigravity => &["login", "--status"],
+    };
+    login(kind, run(runner, exe, args, 15).await?)
+}
+
 async fn probe(runner: &impl Runner, exe: &ResolvedExe, kind: CliKind, surface: CliSurface) -> ProbeResult {
     let mut parsed = None;
     let mut text_supported = false;
     let result = timeout(Duration::from_secs(30), async {
         capabilities(runner, exe, kind, surface, &mut parsed).await?;
         text_supported = surface == CliSurface::PostProcessing;
-        let args: Args = match kind {
-            CliKind::Codex => &["login", "status"],
-            CliKind::Claude => &["auth", "status", "--json"],
-            CliKind::Antigravity => &["login", "--status"],
-        };
-        login(kind, run(runner, exe, args, 15).await?)
+        require_login(runner, exe, kind).await
     }).await.unwrap_or(Err(CliError::Timeout));
     let mut report = CliReport::new(kind, Some(exe), result.err());
     report.version = parsed;

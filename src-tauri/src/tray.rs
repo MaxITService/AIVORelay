@@ -10,7 +10,8 @@ use crate::tray_i18n::get_tray_translations;
 use crate::url_security::{
     GEMINI_HELIUM_MODEL, GEMINI_NEON_MODEL, ROUTER_GEMINI_HELIUM_MODEL, ROUTER_GEMINI_NEON_MODEL,
     REMOTE_STT_GOOGLE_DEFAULT_MODEL, REMOTE_STT_GROQ_DEFAULT_MODEL,
-    REMOTE_STT_OPENAI_DEFAULT_MODEL, REMOTE_STT_PRESET_CUSTOM, REMOTE_STT_PRESET_GOOGLE,
+    REMOTE_STT_OPENAI_DEFAULT_MODEL, REMOTE_STT_PRESET_ANTIGRAVITY, REMOTE_STT_PRESET_CUSTOM,
+    REMOTE_STT_PRESET_GOOGLE,
     REMOTE_STT_PRESET_GROQ, REMOTE_STT_PRESET_OPENAI, REMOTE_STT_PRESET_RESON8,
     REMOTE_STT_PRESET_VERCEL, REMOTE_STT_RESON8_DEFAULT_MODEL, REMOTE_STT_VERCEL_DEFAULT_MODEL,
 };
@@ -1380,6 +1381,16 @@ fn append_remote_openai_model_items(
             REMOTE_STT_PRESET_GOOGLE.to_string(),
             GEMINI_LIVE_GOOGLE_DEFAULT_MODEL.to_string(),
             "Google: Gemini 3.5 Transcribe Live (Realtime)".to_string(),
+        ),
+        (
+            REMOTE_STT_PRESET_ANTIGRAVITY.to_string(),
+            GEMINI_NEON_MODEL.to_string(),
+            "Antigravity: Gemini 4 Neon".to_string(),
+        ),
+        (
+            REMOTE_STT_PRESET_ANTIGRAVITY.to_string(),
+            GEMINI_HELIUM_MODEL.to_string(),
+            "Antigravity: Gemini Helium".to_string(),
         ),
         (
             REMOTE_STT_PRESET_GOOGLE.to_string(),

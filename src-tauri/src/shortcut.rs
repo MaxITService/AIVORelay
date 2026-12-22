@@ -4534,6 +4534,107 @@ pub fn reset_astra_fallback_cooldown(app: AppHandle, step_id: String) -> Result<
     crate::managers::astra_stt::fallback::reset(&app, &step_id)
 }
 
+fn update_settings(
+    app: &AppHandle,
+    context: &str,
+    change: impl FnOnce(&mut settings::AppSettings),
+) -> Result<(), String> {
+    let _guard = settings::lock_settings_mutation(context)?;
+    let mut current = settings::get_settings(app);
+    change(&mut current);
+    settings::write_settings_checked(app, current)
+}
+
+/// Global preference for when the Antigravity speech-to-text process runs.
+#[tauri::command]
+#[specta::specta]
+pub fn change_gemini_llm_antigravity_process_mode_setting(
+    app: AppHandle,
+    mode: settings::AstraCodexProcessMode,
+) -> Result<(), String> {
+    update_settings(&app, "changing the Antigravity process mode", |current| {
+        current.gemini_llm_antigravity_process_mode = mode;
+    })?;
+    crate::managers::gemini_llm_stt::set_process_mode(&settings::get_settings(&app));
+    Ok(())
+}
+
+/// Idle minutes before the Antigravity process stops in idle-timeout mode.
+#[tauri::command]
+#[specta::specta]
+pub fn change_gemini_llm_antigravity_idle_timeout_setting(
+    app: AppHandle,
+    minutes: u32,
+) -> Result<(), String> {
+    update_settings(&app, "changing the Antigravity idle timeout", |current| {
+        current.gemini_llm_antigravity_idle_timeout_minutes =
+            settings::clamp_astra_codex_idle_timeout_minutes(minutes);
+    })?;
+    crate::managers::gemini_llm_stt::set_process_mode(&settings::get_settings(&app));
+    Ok(())
+}
+
+/// Global permission for the Gemini API routes behind Antigravity.
+#[tauri::command]
+#[specta::specta]
+pub fn change_gemini_llm_antigravity_api_fallback_setting(
+    app: AppHandle,
+    enabled: bool,
+) -> Result<(), String> {
+    update_settings(&app, "changing the Gemini API fallback toggle", |current| {
+        current.gemini_llm_antigravity_api_fallback = enabled;
+    })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn change_gemini_llm_antigravity_fallback_cooldown_setting(
+    app: AppHandle,
+    hours: u32,
+) -> Result<(), String> {
+    update_settings(&app, "changing the Gemini fallback cooldown", |current| {
+        current.gemini_llm_antigravity_fallback_cooldown_hours =
+            settings::clamp_astra_fallback_cooldown_hours(hours);
+    })
+}
+
+/// Absolute timeout for the complete Gemini route chain; zero disables it.
+#[tauri::command]
+#[specta::specta]
+pub fn change_gemini_llm_fallback_chain_timeout_setting(
+    app: AppHandle,
+    minutes: u32,
+) -> Result<(), String> {
+    update_settings(&app, "changing the Gemini fallback chain timeout", |current| {
+        current.gemini_llm_fallback_chain_timeout_minutes = (minutes > 0)
+            .then_some(minutes.min(settings::ASTRA_FALLBACK_CHAIN_TIMEOUT_MINUTES_MAX));
+    })
+}
+
+/// Stores the user-ordered Gemini backup routes.
+#[tauri::command]
+#[specta::specta]
+pub fn change_gemini_llm_fallback_chain_setting(
+    app: AppHandle,
+    mut chain: Vec<settings::GeminiLlmFallbackStep>,
+) -> Result<(), String> {
+    for step in &mut chain {
+        step.cooldown_hours = settings::clamp_astra_fallback_cooldown_hours(step.cooldown_hours);
+    }
+    crate::managers::gemini_llm_stt::validate_chain(&chain)?;
+    update_settings(&app, "changing the Gemini fallback chain", |current| {
+        current.gemini_llm_fallback_chain = Some(chain);
+    })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn get_gemini_llm_fallback_status(
+    app: AppHandle,
+) -> Vec<crate::managers::astra_stt::fallback::FallbackStatus> {
+    crate::managers::gemini_llm_stt::fallback_status(&app)
+}
+
 fn validate_astra_prompt_fields(name: &str, prompt: &str) -> Result<(), String> {
     if name.trim().is_empty() {
         return Err("Prompt name cannot be empty".to_string());
@@ -4580,6 +4681,34 @@ pub fn update_astra_prompt(
         .ok_or_else(|| format!("Prompt with id '{}' not found", id))?;
     existing_prompt.name = name;
     existing_prompt.prompt = prompt;
+    settings::write_settings_checked(&app, settings)
+}
+
+/// The new built-in LLM STT prompt, when the user's edited one waits for a decision.
+#[tauri::command]
+#[specta::specta]
+pub fn get_astra_prompt_update(app: AppHandle) -> Option<String> {
+    settings::pending_astra_prompt_update(&settings::get_settings(&app)).map(str::to_string)
+}
+
+/// Ends the pending prompt update. With `backup_name` the new text is applied and the
+/// edited one is saved as a separate prompt; without it the edited text stays.
+#[tauri::command]
+#[specta::specta]
+pub fn resolve_astra_prompt_update(
+    app: AppHandle,
+    backup_name: Option<String>,
+) -> Result<(), String> {
+    let mut settings = settings::get_settings(&app);
+    let backup = match backup_name {
+        Some(name) if name.trim().is_empty() => {
+            return Err("Prompt name cannot be empty".to_string());
+        }
+        name => name.map(|name| {
+            (format!("astra_prompt_{}", chrono::Utc::now().timestamp_millis()), name)
+        }),
+    };
+    settings::resolve_astra_prompt_update(&mut settings, backup);
     settings::write_settings_checked(&app, settings)
 }
 

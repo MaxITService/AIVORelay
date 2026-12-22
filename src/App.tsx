@@ -18,6 +18,7 @@ import { HotkeySidebar } from "./components/hotkey-sidebar";
 import { RenderCrashBoundary } from "./components/RenderCrashBoundary";
 import { MissingModelDialog } from "./components/MissingModelDialog";
 import { useSettings } from "./hooks/useSettings";
+import { useLlmSttPromptUpdateNotice } from "@/hooks/useLlmSttPromptUpdateNotice";
 import { useSonioxV5RetirementNotice } from "./hooks/useSonioxV5RetirementNotice";
 import { commands, type MissingModelSelectionNotice } from "@/bindings";
 import { listen } from "@tauri-apps/api/event";
@@ -117,6 +118,7 @@ function App() {
   } = useNavigationStore();
   const { refreshSettings, refreshAudioDevices } = useSettings();
   useSonioxV5RetirementNotice(showOnboarding === false, refreshSettings);
+  useLlmSttPromptUpdateNotice(showOnboarding === false);
   const notifiedModelDownloadStarts = useRef(new Set<string>());
   const onDemandModelDownloads = useRef(new Set<string>());
   const settingsScrollRef = useRef<HTMLDivElement>(null);

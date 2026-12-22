@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
 import type { CliKind, Mode } from "@/lib/subscriptionCli";
 
-export type Owner = "astra" | "post_process";
+export type Owner = "astra" | "gemini_stt" | "post_process";
 type Retention = {
   owner: Owner;
   mode: Mode;

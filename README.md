@@ -25,7 +25,7 @@ Then there are some additional features that you might want to use or not: like 
 
 ### 🎙️ GPT-6.3 Astra Speech-to-Text
 
-Dictate with OpenAI's GPT-6.3 Astra, which takes audio natively: it catches even the slightest whisper and handles accents well. Use it with your ChatGPT sign-in through the Codex app, an OpenAI key or OpenRouter; optional Fast mode and per-profile prompts. Gemini 4 Neon and Gemini Helium are audio models too, sharing that system prompt: use a Google or OpenRouter key for finished recordings and files up to 7 minutes (no live text, translation, timestamps or speaker labels).
+Dictate with OpenAI's GPT-6.3 Astra, which takes audio natively: it catches even the slightest whisper and handles accents well. Use it with your ChatGPT sign-in through the Codex app, an OpenAI key or OpenRouter; optional Fast mode and per-profile prompts (with `${language}`, `${custom_words}` and `${current_app}` variables). Gemini 4 Neon and Gemini Helium are audio models too, sharing that system prompt: use your Antigravity sign-in through the `agy` CLI (no API key; optional fallback to your Google and OpenRouter keys), or one of those keys directly, for finished recordings and files up to 7 minutes (no live text, translation, timestamps or speaker labels).
 
 **Setup:** Models
 

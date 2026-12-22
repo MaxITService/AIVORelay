@@ -55,6 +55,7 @@ const HELP_SEARCH_RECORDS: readonly HelpSearchRecord[] = [
       "gemini helium",
       "fallback",
       "codex",
+      "antigravity",
       "whisper",
       "chunking",
       "moonshine",

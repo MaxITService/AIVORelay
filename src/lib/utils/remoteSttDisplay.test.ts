@@ -78,3 +78,10 @@ assert.equal(
   }),
   "ElevenLabs: scribe_v2",
 );
+assert.equal(
+  getRemoteApiDisplayLabel({
+    provider_preset: "antigravity",
+    model_id: "gemini-helium",
+  }),
+  "Antigravity: Gemini Helium",
+);

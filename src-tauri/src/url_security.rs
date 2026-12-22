@@ -8,6 +8,8 @@ pub const REMOTE_STT_PRESET_VERCEL: &str = "vercel";
 pub const REMOTE_STT_PRESET_GOOGLE: &str = "google";
 pub const REMOTE_STT_PRESET_RESON8: &str = "reson8";
 pub const REMOTE_STT_PRESET_ELEVENLABS: &str = "elevenlabs";
+/// Key-less Gemini route through the local Antigravity CLI (`agy`).
+pub const REMOTE_STT_PRESET_ANTIGRAVITY: &str = "antigravity";
 pub const ASTRA_MODEL: &str = "gpt-6.3-astra";
 pub const ROUTER_ASTRA_MODEL: &str = "openai/gpt-6.3-astra";
 pub const GEMINI_NEON_MODEL: &str = "gemini-4-neon";
@@ -15,6 +17,7 @@ pub const GEMINI_HELIUM_MODEL: &str = "gemini-helium";
 pub const ROUTER_GEMINI_NEON_MODEL: &str = "google/gemini-4-neon";
 pub const ROUTER_GEMINI_HELIUM_MODEL: &str = "google/gemini-helium";
 const CODEX_STT_URL: &str = "codex://app-server";
+const ANTIGRAVITY_STT_URL: &str = "antigravity://acp";
 pub const REMOTE_STT_PRESET_CUSTOM: &str = "custom";
 
 pub const REMOTE_STT_GROQ_BASE_URL: &str = "https://api.groq.com/openai/v1";
@@ -144,6 +147,7 @@ pub fn remote_stt_base_url_for_preset(preset: &str) -> Option<&'static str> {
         REMOTE_STT_PRESET_RESON8 => Some(REMOTE_STT_RESON8_BASE_URL),
         REMOTE_STT_PRESET_ELEVENLABS => Some(REMOTE_STT_ELEVENLABS_BASE_URL),
         "codex" => Some(CODEX_STT_URL),
+        REMOTE_STT_PRESET_ANTIGRAVITY => Some(ANTIGRAVITY_STT_URL),
         "openrouter" => Some(LLM_OPENROUTER_BASE_URL),
         REMOTE_STT_PRESET_CUSTOM => None,
         _ => None,
@@ -153,6 +157,7 @@ pub fn remote_stt_base_url_for_preset(preset: &str) -> Option<&'static str> {
 pub fn remote_stt_default_model_for_preset(preset: &str) -> Option<&'static str> {
     match preset {
         "codex" => Some(ASTRA_MODEL),
+        REMOTE_STT_PRESET_ANTIGRAVITY => Some(GEMINI_NEON_MODEL),
         "openrouter" => Some(ROUTER_ASTRA_MODEL),
         REMOTE_STT_PRESET_GROQ => Some(REMOTE_STT_GROQ_DEFAULT_MODEL),
         REMOTE_STT_PRESET_OPENAI => Some(REMOTE_STT_OPENAI_DEFAULT_MODEL),
@@ -168,6 +173,7 @@ pub fn infer_remote_stt_preset(base_url: &str) -> &'static str {
     let trimmed = base_url.trim().trim_end_matches('/');
     match trimmed {
         CODEX_STT_URL => "codex",
+        ANTIGRAVITY_STT_URL => REMOTE_STT_PRESET_ANTIGRAVITY,
         LLM_OPENROUTER_BASE_URL => "openrouter",
         REMOTE_STT_GROQ_BASE_URL => REMOTE_STT_PRESET_GROQ,
         REMOTE_STT_OPENAI_BASE_URL => REMOTE_STT_PRESET_OPENAI,
@@ -190,8 +196,10 @@ pub fn is_plain_http_url(input: &str) -> bool {
 pub fn is_gemini_llm_stt(preset: &str, model_id: &str) -> bool {
     matches!(
         (preset, model_id.trim()),
-        (REMOTE_STT_PRESET_GOOGLE, GEMINI_NEON_MODEL | GEMINI_HELIUM_MODEL)
-            | ("openrouter", ROUTER_GEMINI_NEON_MODEL | ROUTER_GEMINI_HELIUM_MODEL)
+        (
+            REMOTE_STT_PRESET_GOOGLE | REMOTE_STT_PRESET_ANTIGRAVITY,
+            GEMINI_NEON_MODEL | GEMINI_HELIUM_MODEL
+        ) | ("openrouter", ROUTER_GEMINI_NEON_MODEL | ROUTER_GEMINI_HELIUM_MODEL)
     )
 }
 
@@ -201,6 +209,7 @@ pub fn validate_remote_stt_base_url(
 ) -> Result<String, String> {
     match settings.provider_preset.as_str() {
         "codex" => Ok(CODEX_STT_URL.to_string()),
+        REMOTE_STT_PRESET_ANTIGRAVITY => Ok(ANTIGRAVITY_STT_URL.to_string()),
         "openrouter" => Ok(LLM_OPENROUTER_BASE_URL.to_string()),
         REMOTE_STT_PRESET_GROQ => Ok(REMOTE_STT_GROQ_BASE_URL.to_string()),
         REMOTE_STT_PRESET_OPENAI => Ok(REMOTE_STT_OPENAI_BASE_URL.to_string()),
@@ -317,6 +326,25 @@ mod tests {
                 canonical
             );
         }
+    }
+
+    #[test]
+    fn antigravity_stt_is_a_key_less_gemini_route_with_a_pseudo_url() {
+        let preset = REMOTE_STT_PRESET_ANTIGRAVITY;
+        assert_eq!(remote_stt_base_url_for_preset(preset), Some(ANTIGRAVITY_STT_URL));
+        assert_eq!(remote_stt_default_model_for_preset(preset), Some(GEMINI_NEON_MODEL));
+        assert_eq!(infer_remote_stt_preset(ANTIGRAVITY_STT_URL), preset);
+        let settings = remote_settings(preset, "http://saved.example.test/v1", true);
+        assert_eq!(
+            validate_remote_stt_base_url(&settings, Some("http://override.example.test/v1"))
+                .unwrap(),
+            ANTIGRAVITY_STT_URL
+        );
+        for model in [GEMINI_NEON_MODEL, GEMINI_HELIUM_MODEL] {
+            assert!(is_gemini_llm_stt(preset, model));
+        }
+        assert!(!is_gemini_llm_stt(preset, ROUTER_GEMINI_NEON_MODEL));
+        assert!(!is_gemini_llm_stt(preset, ASTRA_MODEL));
     }
 
     #[test]

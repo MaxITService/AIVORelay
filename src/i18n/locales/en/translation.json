@@ -2157,11 +2157,11 @@
       },
       "geminiNeon": {
         "title": "Remote via Gemini 4 Neon",
-        "description": "Completed recordings and files only, up to 7 minutes. Choose the route inside the card: Google Gemini API key or OpenRouter API key. The most accurate Gemini option and robust to heavy noise, about 4-5 s."
+        "description": "Completed recordings and files only, up to 7 minutes. Choose the route inside the card: Antigravity sign-in (no API key), Google Gemini API key or OpenRouter API key. The most accurate Gemini option and robust to heavy noise, about 4-5 s."
       },
       "geminiHelium": {
         "title": "Remote via Gemini Helium",
-        "description": "Completed recordings and files only, up to 7 minutes. Choose the route inside the card: Google Gemini API key or OpenRouter API key. The fastest and cheapest (about 1.7 s), but may add words from background speech in very noisy audio."
+        "description": "Completed recordings and files only, up to 7 minutes. Choose the route inside the card: Antigravity sign-in (no API key), Google Gemini API key or OpenRouter API key. The fastest and cheapest (about 1.7 s), but may add words from background speech in very noisy audio."
       },
       "custom": {
         "title": "Remote via Custom API",
@@ -2356,6 +2356,7 @@
     },
     "remoteSetupNeeded": "Setup needed",
     "remoteSetupNeededCodex": "Codex CLI is not configured or signed in. Configure it in Models.",
+    "remoteSetupNeededAntigravity": "Antigravity CLI (agy) was not found. Configure it in Models.",
     "remoteSetupNeededCustomUrl": "Custom API URL is missing or invalid. Configure it in Models.",
     "remoteSetupNeededGeneric": "Remote provider setup is incomplete. Configure it in Models.",
     "remoteNotReadyTooltip": "{{model}} — {{reason}}",
@@ -4011,7 +4012,21 @@
             "title": "LLM STT system prompt",
             "description": "The instructions the audio model receives with every recording. The selected prompt is shared by GPT-6.3 Astra, Gemini 4 Neon and Gemini Helium on all their routes. The built-in prompt can be edited but not deleted.",
             "placeholder": "Write the instructions the model should follow when transcribing audio.",
-            "tip": "Tip: The prompt replaces the default instructions as written; the audio is sent separately. Keep the request to return only the transcript, or the model may add commentary to the text."
+            "tip": "Tip: The prompt replaces the default instructions as written; the audio is sent separately. Keep the request to return only the transcript, or the model may add commentary to the text.",
+            "variables": "Variables: ${language} → “Language: Russian.” (empty for Auto; keyboard-layout language is resolved), ${custom_words} → “Vocabulary: word1, word2.” (empty if Custom Words is off or empty), ${current_app} → “Active app: <name>.” (empty if unknown).",
+            "openCustomWords": "Open Custom Words",
+            "update": {
+              "title": "The built-in LLM STT prompt has a new version",
+              "description": "You edited this prompt, so it was not changed automatically. The new version passes the selected language and Custom Words to the model. If you update, your text is saved as a separate prompt.",
+              "show": "Show the new prompt",
+              "apply": "Update to the new prompt",
+              "keep": "Keep mine",
+              "backupName": "My previous prompt",
+              "done": "Prompt updated. Your previous text is saved in the prompt list.",
+              "failed": "Could not save the prompt choice.",
+              "toast": "You edited the built-in prompt, so it was not updated automatically.",
+              "open": "Open the prompt"
+            }
           },
           "fallbackRules": {
             "title": "Fallback routing rules",
@@ -4060,14 +4075,52 @@
             }
           }
         },
+        "antigravity": {
+          "title": "Antigravity sign-in",
+          "description": "{{model}} uses your sign-in in the Antigravity CLI (agy). No API key is stored.",
+          "openSetup": "Open Antigravity CLI setup in Post-processing",
+          "check": "Check sign-in",
+          "checkInDefault": "Select Antigravity in the Default profile to check sign-in."
+        },
         "geminiLlm": {
+          "process": {
+            "title": "Antigravity process",
+            "description": "When the Antigravity process for Gemini speech-to-text runs. Start on press (default): it starts when you press the dictation key and stops after each dictation. Stop when idle: it stays running until the chosen number of minutes pass without dictation. Always running: it starts with AivoRelay. Audio is sent when you release the key.",
+            "idleDescription": "Minutes without dictation before the Antigravity process stops (1–240)."
+          },
+          "apiFallback": {
+            "description": "Allows the API routes listed in Fallback routing rules (by default Google Gemini, then OpenRouter) to use your saved keys when Antigravity fails or is paused. This can incur API charges.",
+            "missing": "No API key saved. Without a key there is no backup route."
+          },
+          "fallbackRules": {
+            "description": "AivoRelay tries Antigravity first, then the routes listed here in order, with the same Gemini model. A route that hits a usage limit or has no capacity waits for its cooldown before it is tried again; 0 disables that pause. While Antigravity is paused, the next request can use the next available route. An API route may process the recording during that pause and incur API charges.",
+            "primary": "Antigravity sign-in",
+            "primaryCooldown": "Antigravity pause (hours)",
+            "google": "Google API",
+            "unavailableNotSignedIn": "Not signed in to Antigravity",
+            "summary": {
+              "primaryPausedDirect": "Antigravity is paused ({{time}} left). Right now, requests go directly to {{firstRoute}}.",
+              "primaryPausedDirectChain": "Antigravity is paused ({{time}} left). Right now, requests go directly to {{firstRoute}} (then {{nextRoutes}} if it fails).",
+              "ready": "Requests go to Antigravity first. If it hits a usage limit or fails, AivoRelay will automatically send the request to {{routes}}.",
+              "allPausedBefore": "Requests go only to Antigravity right now — all fallback routes are paused (next available in {{time}}). If Antigravity hits a limit or fails, requests will fail until then, or open",
+              "notActiveAddSavedKeyBefore": "Fallback is not active yet — if Antigravity hits a limit or fails, requests will stop instead of using {{routes}}. Open",
+              "notReadyNeedKeyAndRouteBefore": "Fallback is not ready — if Antigravity hits a limit or fails, requests have nowhere to switch. Save a Google Gemini or OpenRouter API key below, then open",
+              "notReadyNeedKeyAndRouteAfter": "and add it to the chain.",
+              "noneConfiguredBefore": "No fallback configured — requests use only Antigravity and will fail if it hits a limit or errors. Open",
+              "noneConfiguredAfter": "to add an API route, and turn on \"Allow API fallback routes\".",
+              "notActiveToggleOff": "Fallback is off — if Antigravity hits a limit or fails, requests will not switch to {{routes}}. Turn on \"Allow API fallback routes\" above to enable it.",
+              "notReadyMissingKey": "Fallback is not ready — if Antigravity hits a limit or fails, requests cannot switch to {{routes}} without an API key. Save a key in API key management below.",
+              "notReadyUnavailableBefore": "Fallback is not ready — if Antigravity hits a limit or fails, there is no available backup route. Open"
+            }
+          },
           "interfaceLabel": "{{provider}} {{model}} · File / post-recording",
           "neonHint": "Completed recordings and files only, up to 7 minutes. Gemini 4 Neon is the most accurate Gemini option and robust to heavy noise, about 4-5 s.",
           "heliumHint": "Completed recordings and files only, up to 7 minutes. Gemini Helium is the fastest and cheapest (about 1.7 s), but may add words from background speech in very noisy audio.",
           "route": {
             "title": "{{model}} route",
-            "description": "Choose how AivoRelay reaches {{model}}: with your Google Gemini API key or with your OpenRouter API key. Each route keeps its own credentials.",
-            "google": "Google Gemini API key"
+            "description": "Choose how AivoRelay reaches {{model}}: through your Antigravity sign-in (no API key), with your Google Gemini API key or with your OpenRouter API key. Each route keeps its own credentials.",
+            "google": "Google Gemini API key",
+            "antigravity": "Antigravity sign-in (no API key)"
           }
         },
         "elevenlabs": {
@@ -4104,6 +4157,7 @@
         "sections": {
           "keys": "API key management",
           "process": "Codex process settings",
+          "processAntigravity": "Antigravity process settings",
           "connection": "Connection details",
           "info": "How transcription works",
           "advanced": "Advanced settings",
@@ -4971,6 +5025,7 @@
       "processedTextUnchanged": "Processing made no changes: this is the raw transcript",
       "postProcess": {
         "astraDetails": "Astra request details",
+        "geminiDetails": "Gemini request details",
         "route": "Post-processing",
         "keyName": "API key",
         "fallback": "Fallback",
@@ -5866,6 +5921,7 @@
       "tooltip": "Stop lets current work finish and keeps your settings. The next eligible dictation starts the resource again. Stop all CLIs leaves the microphone on.",
       "microphone": "Always-on microphone",
       "astra": "Astra (speech-to-text)",
+      "geminiStt": "Gemini (speech-to-text)",
       "postProcessing": "LLM Post-processing",
       "profile": "Profile {{profile}}",
       "since": "Since {{time}}",
@@ -6028,6 +6084,8 @@
       "found_not_runnable": "CLI cannot start",
       "found_not_signed_in": "Sign in to the CLI",
       "version_too_old": "Update the CLI",
+      "profile_unavailable": "CLI profile unavailable",
+      "model_unavailable": "The CLI does not offer this model",
       "timeout": "Request timed out",
       "rate_limited": "Rate limit reached",
       "quota_exceeded": "Usage quota exhausted",
@@ -6036,6 +6094,7 @@
       "empty": "Empty response",
       "protocol": "Invalid response",
       "unsafe": "Unsafe request blocked",
+      "cancelled": "Request cancelled",
       "api_failed": "API request failed",
       "interrupted": "Answer interrupted",
       "fallback_used": "API fallback used"

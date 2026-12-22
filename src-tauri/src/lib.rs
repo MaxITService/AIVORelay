@@ -1520,8 +1520,17 @@ pub fn run(cli_args: CliArgs) {
         shortcut::get_astra_fallback_status,
         shortcut::get_astra_codex_fallback_profiles,
         shortcut::reset_astra_fallback_cooldown,
+        shortcut::change_gemini_llm_antigravity_process_mode_setting,
+        shortcut::change_gemini_llm_antigravity_idle_timeout_setting,
+        shortcut::change_gemini_llm_antigravity_api_fallback_setting,
+        shortcut::change_gemini_llm_antigravity_fallback_cooldown_setting,
+        shortcut::change_gemini_llm_fallback_chain_timeout_setting,
+        shortcut::change_gemini_llm_fallback_chain_setting,
+        shortcut::get_gemini_llm_fallback_status,
         shortcut::add_astra_prompt,
         shortcut::update_astra_prompt,
+        shortcut::get_astra_prompt_update,
+        shortcut::resolve_astra_prompt_update,
         shortcut::delete_astra_prompt,
         shortcut::set_astra_selected_prompt,
         shortcut::change_openai_realtime_whisper_delay_setting,
@@ -2312,6 +2321,7 @@ pub fn run(cli_args: CliArgs) {
             managers::astra_stt::initialize_codex_process_mode(managers::astra_stt::codex_process_mode(
                 &settings,
             ));
+            managers::gemini_llm_stt::initialize_process_mode(&settings);
 
             if webview_mode::webviews_disabled() {
                 log::info!(
