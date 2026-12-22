@@ -1,3 +1,4 @@
+import { SavedApiKeysCard } from "../SharedApiKeys";
 import { t as uiText } from "i18next";
 import React, { useLayoutEffect, useMemo, useState, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -832,6 +833,7 @@ export const ModelsSettings: React.FC = () => {
           label={t("listSorting.modelsLabel", "Sort models")}
         />
       </div>
+      <SavedApiKeysCard />
       {(
         <SettingsGroup id="settings-api-keys" title={t("modelSelector.remoteMode")}>
         {primaryRemoteEntries.map((entry) =>

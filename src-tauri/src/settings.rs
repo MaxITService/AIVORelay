@@ -2221,6 +2221,12 @@ pub struct TtsLlmPreprocessingSettings {
     pub model: String,
     #[serde(default)]
     pub key_source: TtsKeySource,
+    /// Providers with a key chosen for the cleanup itself while `key_source` is shared.
+    #[serde(default)]
+    pub own_key_providers: Vec<String>,
+    /// Key source of the custom server. `None` follows `key_source`.
+    #[serde(default)]
+    pub custom_key_source: Option<TtsKeySource>,
     #[serde(default)]
     pub custom_base_url: String,
     #[serde(default)]
@@ -2259,6 +2265,18 @@ pub struct TtsLlmPreprocessingSettings {
     pub file_benchmark_log: Vec<LlmPostProcessBenchmarkResult>,
 }
 
+impl TtsLlmPreprocessingSettings {
+    /// Whether the cleanup has a key of its own for `provider` instead of the
+    /// one of post-processing.
+    pub fn uses_own_key(&self, provider: &str) -> bool {
+        if provider == "custom" {
+            return self.custom_key_source.unwrap_or(self.key_source) == TtsKeySource::Separate;
+        }
+        self.key_source == TtsKeySource::Separate
+            || self.own_key_providers.iter().any(|own| own == provider)
+    }
+}
+
 impl Default for TtsLlmPreprocessingSettings {
     fn default() -> Self {
         Self {
@@ -2267,6 +2285,8 @@ impl Default for TtsLlmPreprocessingSettings {
             provider_id: default_tts_llm_provider_id(),
             model: String::new(),
             key_source: TtsKeySource::Shared,
+            own_key_providers: Vec::new(),
+            custom_key_source: None,
             custom_base_url: String::new(),
             custom_allow_insecure_http: false,
             reasoning_enabled: false,
@@ -9049,35 +9069,10 @@ impl AppSettings {
         if catalog::reserved(provider_id) {
             return String::new();
         }
-        // On Windows, use secure key storage
-        #[cfg(target_os = "windows")]
-        {
-            // If AI Replace is configured to use the same provider as post-processing,
-            // use the post-processing API key (ignore any AI Replace overrides).
-            if self.ai_replace_provider_id.as_deref() != Some(provider_id) {
-                return crate::secure_keys::get_post_process_api_key(provider_id);
-            }
-
-            // When AI Replace has its own provider selected, use only AI Replace key.
-            return crate::secure_keys::get_ai_replace_api_key(provider_id);
+        if self.ai_replace_provider_id.as_deref() != Some(provider_id) {
+            return crate::secure_keys::get_post_process_api_key(provider_id);
         }
-
-        // On non-Windows, use JSON settings
-        #[cfg(not(target_os = "windows"))]
-        {
-            if self.ai_replace_provider_id.as_deref() != Some(provider_id) {
-                return self
-                    .post_process_api_keys
-                    .get(provider_id)
-                    .cloned()
-                    .unwrap_or_default();
-            }
-
-            self.ai_replace_api_keys
-                .get(provider_id)
-                .cloned()
-                .unwrap_or_default()
-        }
+        crate::secure_keys::get_ai_replace_api_key(provider_id)
     }
 
     /// Get AI Replace model for a provider.
@@ -9107,7 +9102,7 @@ impl AppSettings {
 
     /// Get the fully resolved LLM configuration for a specific feature.
     /// This is the primary entry point for getting LLM settings with proper fallback chains.
-    /// On Windows, API keys are fetched from secure storage.
+    /// API keys are fetched from the key storage.
     pub fn llm_config_for(&self, feature: LlmFeature) -> Option<LlmConfig> {
         self.resolve_llm_config(feature, |provider| self.api_llm_config(feature, provider))
     }
@@ -9137,18 +9132,7 @@ impl AppSettings {
     pub(crate) fn api_llm_config(&self, feature: LlmFeature, provider: &PostProcessProvider) -> Option<LlmConfig> {
         match feature {
             LlmFeature::PostProcessing => {
-                // On Windows, use secure key storage
-                #[cfg(target_os = "windows")]
                 let api_key = crate::secure_keys::get_post_process_api_key(&provider.id);
-
-                // On non-Windows, use JSON settings
-                #[cfg(not(target_os = "windows"))]
-                let api_key = self
-                    .post_process_api_keys
-                    .get(&provider.id)
-                    .cloned()
-                    .unwrap_or_default();
-
                 let model = self
                     .post_process_models
                     .get(&provider.id)
@@ -9176,7 +9160,6 @@ impl AppSettings {
             LlmFeature::VoiceCommand => {
                 // Use post-processing key only when voice command provider is set to
                 // "same as post-processing" (voice_command_provider_id = None).
-                #[cfg(target_os = "windows")]
                 let api_key = if self.voice_command_provider_id.as_deref()
                     != Some(provider.id.as_str())
                 {
@@ -9184,20 +9167,6 @@ impl AppSettings {
                 } else {
                     crate::secure_keys::get_voice_command_api_key(&provider.id).unwrap_or_default()
                 };
-
-                #[cfg(not(target_os = "windows"))]
-                let api_key =
-                    if self.voice_command_provider_id.as_deref() != Some(provider.id.as_str()) {
-                        self.post_process_api_keys
-                            .get(&provider.id)
-                            .cloned()
-                            .unwrap_or_default()
-                    } else {
-                        self.voice_command_api_keys
-                            .get(&provider.id)
-                            .cloned()
-                            .unwrap_or_default()
-                    };
 
                 let model = self.voice_command_model(&provider.id);
 
@@ -9212,6 +9181,41 @@ impl AppSettings {
     }
 }
 
+/// Moves LLM keys that older versions kept in the settings file to the key
+/// storage. Call once at startup, before keys are named or used.
+pub fn move_api_keys_out_of_settings(app: &AppHandle) {
+    let _guard = match lock_settings_mutation("moving API keys") {
+        Ok(guard) => guard,
+        Err(error) => {
+            warn!("{error}");
+            return;
+        }
+    };
+    let mut settings = get_settings(app);
+    let (migrated, post_process, ai_replace, voice_command) =
+        crate::secure_keys::migrate_keys_from_settings(
+            &settings.post_process_api_keys,
+            &settings.ai_replace_api_keys,
+            &settings.voice_command_api_keys,
+        );
+    if !migrated {
+        return;
+    }
+    // Only keys that are safely stored are cleared; the rest is tried again.
+    for (ids, keys) in [
+        (post_process, &mut settings.post_process_api_keys),
+        (ai_replace, &mut settings.ai_replace_api_keys),
+        (voice_command, &mut settings.voice_command_api_keys),
+    ] {
+        for id in ids {
+            keys.insert(id, String::new());
+        }
+    }
+    if let Err(error) = write_settings_checked(app, settings) {
+        warn!("Failed to clear moved API keys from the settings: {error}");
+    }
+}
+
 pub fn load_or_create_app_settings(app: &AppHandle) -> AppSettings {
     let settings_store_was_corrupted = settings_store_file_is_corrupted(app);
 
@@ -9223,42 +9227,6 @@ pub fn load_or_create_app_settings(app: &AppHandle) -> AppSettings {
     let settings = if let Some(settings_value) = store.get("settings") {
         let (mut settings, mut updated) = deserialize_settings_value_with_repair(&settings_value);
         debug!("Found existing settings: {:?}", settings);
-
-        // Migrate API keys from JSON to secure storage (Windows only)
-        #[cfg(target_os = "windows")]
-        {
-            let (migrated, migrated_pp, migrated_ai, migrated_voice) =
-                crate::secure_keys::migrate_keys_from_settings(
-                    &settings.post_process_api_keys,
-                    &settings.ai_replace_api_keys,
-                    &settings.voice_command_api_keys,
-                );
-
-            if migrated {
-                debug!(
-                    "Migrated API keys to secure storage. Post-process: {:?}, AI Replace: {:?}, Voice Command: {:?}",
-                    migrated_pp, migrated_ai, migrated_voice
-                );
-
-                // Clear migrated keys from JSON settings
-                for provider_id in migrated_pp {
-                    settings
-                        .post_process_api_keys
-                        .insert(provider_id, String::new());
-                }
-                for provider_id in migrated_ai {
-                    settings
-                        .ai_replace_api_keys
-                        .insert(provider_id, String::new());
-                }
-                for provider_id in migrated_voice {
-                    settings
-                        .voice_command_api_keys
-                        .insert(provider_id, String::new());
-                }
-                updated = true;
-            }
-        }
 
         updated |= repair_runtime_settings(&mut settings);
         updated |= migrate_legacy_recording_overlay_coordinates(app, &mut settings);

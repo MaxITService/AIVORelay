@@ -74,7 +74,7 @@ const SMART_HELP_ACTIONS = [
 // A settings search entry opens the exact setting the same way settings search does.
 const WHATS_NEW_ITEMS = [
   { key: "help.whatsNew.items.geminiSpeechModels", destination: "models", searchEntryId: "gemini-neon-stt" },
-  { key: "help.whatsNew.items.severalApiKeys", destination: "models", searchEntryId: "astra-stt" },
+  { key: "help.whatsNew.items.severalApiKeys", destination: "models", searchEntryId: "saved-api-keys" },
   { key: "help.whatsNew.items.smallerUploads", destination: "models", searchEntryId: "astra-stt" },
 ] as const;
 

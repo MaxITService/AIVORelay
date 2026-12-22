@@ -39,7 +39,7 @@ import { PostProcessingToggle } from "../PostProcessingToggle";
 import { LlmLiveStreamInsertToggle } from "../LlmLiveStreamInsertToggle";
 import { ProviderSelect } from "../PostProcessingSettingsApi/ProviderSelect";
 import { BaseUrlField } from "../PostProcessingSettingsApi/BaseUrlField";
-import { ApiKeyField } from "../PostProcessingSettingsApi/ApiKeyField";
+import { useSharedApiKeys } from "../SharedApiKeys";
 import { ModelSelect } from "../PostProcessingSettingsApi/ModelSelect";
 import { usePostProcessProviderState } from "../PostProcessingSettingsApi/usePostProcessProviderState";
 import { useSettings } from "../../../hooks/useSettings";
@@ -803,9 +803,7 @@ const PostProcessingStatusBanner: React.FC = () => {
     selectedPrompt && selectedPrompt.prompt.trim().length > 0,
   );
 
-  const localPrimaryApiKey = (
-    settings?.post_process_api_keys?.[selectedProviderId] ?? ""
-  ).trim();
+  const { version: savedKeysVersion } = useSharedApiKeys();
   // Custom endpoints (e.g. Ollama / LM Studio) and Apple Intelligence do not require an API key.
   const needsPrimaryApiKey = Boolean(
     selectedProvider &&
@@ -842,9 +840,6 @@ const PostProcessingStatusBanner: React.FC = () => {
   const fallbackNeedsKey = Boolean(
     fallbackProviderId && fallbackProviderId !== "custom",
   );
-  const localFallbackApiKey = fallbackProviderId
-    ? (settings?.post_process_api_keys?.[fallbackProviderId] ?? "").trim()
-    : "";
   const isFallbackKeyUpdating = fallbackProviderId
     ? isUpdating(`post_process_api_key:${fallbackProviderId}`)
     : false;
@@ -855,7 +850,7 @@ const PostProcessingStatusBanner: React.FC = () => {
   useEffect(() => {
     let cancelled = false;
 
-    if (!shouldCheckRuntimeReadiness || !needsPrimaryApiKey || localPrimaryApiKey) {
+    if (!shouldCheckRuntimeReadiness || !needsPrimaryApiKey) {
       setPrimaryKeyCheck(null);
       return () => {
         cancelled = true;
@@ -894,9 +889,8 @@ const PostProcessingStatusBanner: React.FC = () => {
     };
   }, [
     shouldCheckRuntimeReadiness,
-    settings?.post_process_api_keys,
+    savedKeysVersion,
     needsPrimaryApiKey,
-    localPrimaryApiKey,
     selectedProviderId,
     isPrimaryKeyUpdating,
   ]);
@@ -904,7 +898,7 @@ const PostProcessingStatusBanner: React.FC = () => {
   useEffect(() => {
     let cancelled = false;
 
-    if (!shouldCheckRuntimeReadiness || !fallbackNeedsKey || localFallbackApiKey) {
+    if (!shouldCheckRuntimeReadiness || !fallbackNeedsKey) {
       setFallbackKeyCheck(null);
       return () => {
         cancelled = true;
@@ -946,9 +940,8 @@ const PostProcessingStatusBanner: React.FC = () => {
     };
   }, [
     shouldCheckRuntimeReadiness,
-    settings?.post_process_api_keys,
+    savedKeysVersion,
     fallbackNeedsKey,
-    localFallbackApiKey,
     fallbackProviderId,
     isFallbackKeyUpdating,
   ]);
@@ -1163,9 +1156,7 @@ const PostProcessingStatusBanner: React.FC = () => {
   const primaryKeyState: "not_needed" | "present" | "checking" | "missing" =
     !needsPrimaryApiKey
       ? "not_needed"
-      : localPrimaryApiKey
-        ? "present"
-        : isPrimaryKeyUpdating ||
+      : isPrimaryKeyUpdating ||
             primaryKeyCheck?.providerId !== selectedProviderId
           ? "checking"
           : primaryKeyCheck.hasKey
@@ -1175,9 +1166,7 @@ const PostProcessingStatusBanner: React.FC = () => {
   const fallbackKeyState: "not_needed" | "present" | "checking" | "missing" =
     !fallbackNeedsKey
       ? "not_needed"
-      : localFallbackApiKey
-        ? "present"
-        : isFallbackKeyUpdating ||
+      : isFallbackKeyUpdating ||
             fallbackKeyCheck?.providerId !== fallbackProviderId
           ? "checking"
           : fallbackKeyCheck.hasKey

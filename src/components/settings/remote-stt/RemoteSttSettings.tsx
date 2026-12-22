@@ -6,7 +6,6 @@ import { LlmSttPromptUpdate } from "./LlmSttPromptUpdate";
 import { useTranslation } from "react-i18next";
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
-import { KeyRound, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { sessionToast as toast } from "@/lib/sessionToast";
 import {
   commands,
@@ -57,6 +56,9 @@ import {
   SONIOX_LANGUAGE_HINTS_MAX_COUNT,
 } from "../../../lib/constants/sonioxLanguages";
 import { ApiKeyEditor, StoredApiKeyDisplay } from "../ApiKeyControls";
+import { RefreshCw } from "lucide-react";
+import { ApiKeyPicker, KeyNameForm, SavedApiKeysLink, keyLabelName, useSharedApiKeys } from "../SharedApiKeys";
+import { findKeyInUse, findSharedKeyProvider } from "@/stores/sharedApiKeysStore";
 import { Button } from "../../ui/Button";
 import { ConfirmationModal } from "../../ui/ConfirmationModal";
 import { Input } from "../../ui/Input";
@@ -98,7 +100,6 @@ const REMOTE_STT_API_KEY_INPUT_ID = "remote-stt-api-key-input";
 type FallbackPreset = "openai" | "google" | "vertex" | "vercel" | "openrouter";
 type FallbackApiRouteType = "open_ai" | "google" | "vertex" | "vercel" | "open_router";
 
-const ASTRA_FALLBACK_KEYS_PREFIX = "settings.advanced.remoteStt.astra.codexApiFallback";
 const ASTRA_FALLBACK_RULES_PREFIX = "settings.advanced.remoteStt.astra.fallbackRules";
 
 type FallbackApi = {
@@ -111,7 +112,6 @@ type FallbackApi = {
 /** The two fallback chains. Gemini strings override the Astra ones where they differ. */
 const FALLBACK_FAMILIES = {
   astra: {
-    keysPrefix: ASTRA_FALLBACK_KEYS_PREFIX,
     rulesPrefix: ASTRA_FALLBACK_RULES_PREFIX,
     keyTarget: "astra_fallback_",
     primaryKind: "primary_codex",
@@ -129,7 +129,6 @@ const FALLBACK_FAMILIES = {
     statusCommand: "get_astra_fallback_status",
   },
   gemini: {
-    keysPrefix: "settings.advanced.remoteStt.geminiLlm.apiFallback",
     rulesPrefix: "settings.advanced.remoteStt.geminiLlm.fallbackRules",
     keyTarget: "gemini_fallback_",
     primaryKind: "primary_antigravity",
@@ -156,12 +155,9 @@ type FallbackFamilyId = keyof typeof FALLBACK_FAMILIES;
 /** A saved key of a fallback provider; `slot` is null for its main key. */
 type FallbackKey = { target: string; slot: number | null; label: KeyLabel };
 
-const FALLBACK_KEY_CHANGE_EVENT = "astra-fallback-key-change";
-
-const keyLabelName = (label: KeyLabel) => label.name || `unnamed key ${label.number}`;
-
 /** Saved keys of a chain's providers, refreshed whenever one of them changes. */
 function useFallbackKeys(familyId: FallbackFamilyId) {
+  const { version } = useSharedApiKeys();
   const [keys, setKeys] = useState<FallbackKey[]>();
   const [failed, setFailed] = useState(false);
   const refresh = useCallback(async () => {
@@ -178,194 +174,8 @@ function useFallbackKeys(familyId: FallbackFamilyId) {
   }, [familyId]);
   useEffect(() => {
     void refresh();
-    const onChange = () => void refresh();
-    window.addEventListener(FALLBACK_KEY_CHANGE_EVENT, onChange);
-    return () => window.removeEventListener(FALLBACK_KEY_CHANGE_EVENT, onChange);
-  }, [refresh]);
+  }, [refresh, version]);
   return { keys, failed, refresh };
-}
-
-function FallbackKeys({ editable, family: familyId }: { editable: boolean; family: FallbackFamilyId }) {
-  const { t } = useTranslation();
-  const { refreshSettings } = useSettings();
-  const family = FALLBACK_FAMILIES[familyId];
-  const text = (key: string, options?: Record<string, unknown>) =>
-    String(t([family.keysPrefix + key, ASTRA_FALLBACK_KEYS_PREFIX + key], options as any));
-  const { keys, failed } = useFallbackKeys(familyId);
-  // `replace` is the key being replaced; without it a key is added: the main
-  // one if the provider has none, an additional one otherwise. A new key has
-  // no `preset` until the user picks its provider.
-  const [editing, setEditing] = useState<{ preset?: FallbackPreset; replace?: FallbackKey }>();
-  const keyInputId = `fallback-key-${familyId}`;
-  const [draft, setDraft] = useState("");
-  const [nameDraft, setNameDraft] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [removing, setRemoving] = useState<FallbackKey | null>(null);
-
-  const keysOf = (preset: FallbackPreset) =>
-    keys?.filter(key => key.target === family.keyTarget + preset) ?? [];
-  const mainKeyOf = (preset: FallbackPreset) => keysOf(preset).find(key => key.slot === null);
-
-  const focusKeyInput = () => window.requestAnimationFrame(() => document.getElementById(keyInputId)?.focus());
-  const startReplacing = (preset: FallbackPreset, replace: FallbackKey) => {
-    setEditing({ preset, replace });
-    setDraft("");
-    setNameDraft(replace.label.name);
-    focusKeyInput();
-  };
-  const reset = () => { setEditing(undefined); setDraft(""); setNameDraft(""); };
-  const run = async (action: () => Promise<unknown>) => {
-    if (!editable || saving) return false;
-    setSaving(true);
-    try {
-      await action();
-      return true;
-    } catch (error) {
-      toast.error(String(error));
-      return false;
-    } finally {
-      setSaving(false);
-      window.dispatchEvent(new Event(FALLBACK_KEY_CHANGE_EVENT));
-    }
-  };
-
-  const save = async () => {
-    if (!editing?.preset || !keys || !draft.trim()) return;
-    const { preset, replace } = editing;
-    const target = family.keyTarget + preset;
-    const isMain = replace ? replace.slot === null : !mainKeyOf(preset);
-    const saved = await run(async () => {
-      if (isMain) {
-        const result = await commands.remoteSttSetApiKey(draft.trim(), target, "", nameDraft.trim() || null);
-        if (result.status === "error") throw new Error(result.error);
-      } else {
-        await invoke("fallback_key_save_extra", {
-          target,
-          slot: replace?.slot ?? null,
-          expected: replace?.label.number ?? null,
-          apiKey: draft.trim(),
-          name: nameDraft.trim() || null,
-        });
-      }
-    });
-    if (saved) reset();
-  };
-  const rename = (key: FallbackKey, name: string) => run(() => invoke("fallback_key_rename", {
-    target: key.target, slot: key.slot, expected: key.label.number, name: name.trim(),
-  }));
-  const remove = (key: FallbackKey) => run(async () => {
-    await invoke("fallback_key_remove_extra", {
-      target: key.target, slot: key.slot, expected: key.label.number,
-    });
-    // The routes that used this key are gone from the chains too.
-    await refreshSettings();
-  });
-
-  const editor = (preset: FallbackPreset, placeholderKey: string) => (
-    <div className="space-y-2">
-      <Input value={nameDraft} onChange={event => setNameDraft(event.target.value)}
-        aria-label={t("settings.advanced.remoteStt.apiKey.name")}
-        placeholder={t("settings.advanced.remoteStt.apiKey.name")}
-        autoComplete="off" maxLength={64} disabled={saving} className="w-full" />
-      <ApiKeyEditor inputId={keyInputId} value={draft} onChange={setDraft} loading={saving}
-        placeholder={t(placeholderKey)} onSave={() => void save()} onCancel={reset} showCancel
-        hint={text(editing?.replace ? (editing.replace.slot === null ? ".shared" : ".extraHint")
-          : mainKeyOf(preset) ? ".extraHint" : ".shared")} />
-    </div>
-  );
-
-  const adding = editing !== undefined && !editing.replace;
-  const addingTo = adding ? family.api.find(entry => entry.preset === editing.preset) : undefined;
-  const rows = family.api.flatMap(entry => keysOf(entry.preset).map(key => ({ ...entry, key })));
-  return (
-    <div className="mx-4 mb-3 rounded-lg border border-mid-gray/30 text-sm divide-y divide-mid-gray/20">
-      <div className="flex items-center gap-3 px-3 py-2">
-        <KeyRound className="h-4 w-4 shrink-0 text-text/60" aria-hidden="true" />
-        <div className="min-w-0 flex-1">
-          <p className="font-medium">{text(".keysTitle")}</p>
-          {(failed || (keys && rows.length === 0)) && (
-            <p className="text-xs text-amber-500">{text(failed ? ".failed" : ".missing")}</p>
-          )}
-          {!editable && <p className="text-xs text-text/70">{text(".readonly")}</p>}
-        </div>
-        {editable && !editing && (
-          <Button size="sm" variant="secondary" disabled={saving || !keys} onClick={() => setEditing({})}
-            className="inline-flex shrink-0 items-center gap-1.5">
-            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            {text(".add")}
-          </Button>
-        )}
-        {editable && adding && !addingTo && (
-          <Button size="sm" variant="ghost" className="shrink-0" onClick={reset}>{t("common.cancel")}</Button>
-        )}
-      </div>
-      {editable && adding && (
-        <div className="space-y-3 p-3">
-          <div className="flex flex-wrap items-center gap-2" role="group" aria-label={text(".chooseProvider")}>
-            <span className="text-text/70">{text(".chooseProvider")}</span>
-            {family.api.map(({ preset }) => (
-              <button key={preset} type="button" disabled={saving} aria-pressed={editing.preset === preset}
-                onClick={() => { setEditing({ preset }); focusKeyInput(); }}
-                className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-                  editing.preset === preset
-                    ? "border-(--accent,#9b5de5) bg-(--accent,#9b5de5)/20 text-text"
-                    : "border-mid-gray/40 text-text/70 hover:border-mid-gray hover:text-text"
-                }`}>
-                {REMOTE_STT_PRESETS[preset].label}
-              </button>
-            ))}
-          </div>
-          {addingTo && editor(addingTo.preset, addingTo.placeholderKey)}
-        </div>
-      )}
-      {rows.map(({ preset, placeholderKey, key }) => {
-        const badge = (
-          <span className="mr-2 inline-block rounded-full bg-mid-gray/20 px-2 py-0.5 text-xs text-text/70">
-            {REMOTE_STT_PRESETS[preset].label}
-          </span>
-        );
-        const replacing = editing?.replace?.target === key.target && editing.replace.slot === key.slot;
-        return (
-          <div key={`${key.target}:${key.slot}:${key.label.number}:${key.label.name}`} className="px-3 py-1.5">
-            {!editable ? <p>{badge}{keyLabelName(key.label)}</p> : replacing ? (
-              <div className="space-y-2 py-1.5">
-                <p>{badge}{keyLabelName(key.label)}</p>
-                {editor(preset, placeholderKey)}
-              </div>
-            ) : (
-              <KeyNameLine
-                prefix={badge}
-                label={key.label}
-                busy={saving || editing !== undefined}
-                iconOnly
-                onRename={name => rename(key, name)}
-                actions={(
-                  <>
-                    <KeyIconButton label={t("settings.advanced.remoteStt.apiKey.replace")} icon={RefreshCw}
-                      disabled={saving || editing !== undefined} onClick={() => startReplacing(preset, key)} />
-                    {key.slot !== null ? (
-                      <KeyIconButton label={t("settings.advanced.remoteStt.apiKey.delete")} icon={Trash2}
-                        disabled={saving || editing !== undefined} onClick={() => setRemoving(key)} />
-                    ) : <span className="w-6.5" aria-hidden="true" />}
-                  </>
-                )}
-              />
-            )}
-          </div>
-        );
-      })}
-      <ConfirmationModal
-        isOpen={removing !== null}
-        variant="danger"
-        title={t("settings.advanced.remoteStt.apiKey.removeTitle")}
-        message={removing ? text(".removeExtraMessage", { name: keyLabelName(removing.label) }) : ""}
-        confirmText={t("settings.advanced.remoteStt.apiKey.delete")}
-        cancelText={t("common.cancel")}
-        onClose={() => setRemoving(null)}
-        onConfirm={() => { if (removing) void remove(removing); }}
-      />
-    </div>
-  );
 }
 
 type AstraFallbackRouteValue =
@@ -460,16 +270,6 @@ function FallbackRules({ family: familyId }: { family: FallbackFamilyId }) {
   const [stepHoursDrafts, setStepHoursDrafts] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    const refresh = () => {
-      if (!savingRef.current) {
-        void fetchLatestStatuses();
-      }
-    };
-    window.addEventListener(FALLBACK_KEY_CHANGE_EVENT, refresh);
-    return () => window.removeEventListener(FALLBACK_KEY_CHANGE_EVENT, refresh);
-  }, []);
-
-  useEffect(() => {
     if (!family.codexProfiles) {
       setProfilesReady(true);
       return;
@@ -537,15 +337,21 @@ function FallbackRules({ family: familyId }: { family: FallbackFamilyId }) {
   };
   // The key's name is shown when it has one or the provider has several keys.
   const stepLabel = ({ route, key = null }: Pick<AstraFallbackStepValue, "route" | "key">) => {
-    const saved = savedKeysOf(route.type);
+    const saved = savedKeysOf(route.type).filter(entry => !isRepeatedKey(route.type, entry));
     const label = saved.find(entry => entry.slot === key)?.label;
     return fallbackRouteLabel(route, text,
       label && (saved.length > 1 ? keyLabelName(label) : label.name));
   };
+  // The key speech-to-text uses now can also be saved as an additional one; it
+  // is offered once unless a step already refers to the additional slot.
+  const isRepeatedKey = (type: string, entry: FallbackKey) => entry.slot !== null
+    && !usedRoutes.has(fallbackStepKey({ route: { type } as AstraFallbackRouteValue, key: entry.slot }))
+    && savedKeysOf(type).some(other => other.slot === null && other.label.number === entry.label.number);
   // One route per saved key; the main one is offered even before a key is saved.
   const apiRouteChoices = family.api.flatMap(({ route: type }) => [
     null,
-    ...savedKeysOf(type).flatMap(entry => entry.slot === null ? [] : [entry.slot]),
+    ...savedKeysOf(type).flatMap(entry =>
+      entry.slot === null || isRepeatedKey(type, entry) ? [] : [entry.slot]),
   ].map(key => ({ route: { type } as AstraFallbackRouteValue, key })));
   const chainReady = Boolean(settings) && profilesReady;
   const chainAtLimit = visibleChain.length >= MAX_ASTRA_FALLBACK_ROUTES;
@@ -1023,15 +829,6 @@ const PersistentHintInput: React.FC<PersistentHintInputProps> = ({
   </div>
 );
 
-const KeyIconButton: React.FC<{
-  label: string; icon: typeof Pencil; disabled: boolean; onClick: () => void;
-}> = ({ label, icon: Icon, disabled, onClick }) => (
-  <button type="button" title={label} aria-label={label} disabled={disabled} onClick={onClick}
-    className="cursor-pointer rounded-md p-1.5 text-text/60 transition-colors hover:bg-mid-gray/20 hover:text-text disabled:cursor-not-allowed disabled:opacity-40">
-    <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-  </button>
-);
-
 /**
  * One saved key: its name as plain text with a Rename button. Rename swaps the
  * text for an input (Enter saves, Escape cancels). `actions` are extra buttons.
@@ -1042,67 +839,23 @@ const KeyNameLine: React.FC<{
   busy: boolean;
   onRename: (name: string) => Promise<boolean>;
   actions?: React.ReactNode;
-  iconOnly?: boolean;
-}> = ({ prefix, label, busy, onRename, actions, iconOnly }) => {
+}> = ({ prefix, label, busy, onRename, actions }) => {
   const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(label.name);
-  const shownName = keyLabelName(label);
-  const cancel = () => {
-    setDraft(label.name);
-    setEditing(false);
-  };
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
       {editing ? (
-        <form
-          className="flex min-w-0 flex-1 items-center gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void onRename(draft).then((renamed) => renamed && setEditing(false));
-          }}
-        >
-          <Input
-            autoFocus
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                event.preventDefault();
-                event.stopPropagation();
-                cancel();
-              }
-            }}
-            aria-label={t("settings.advanced.remoteStt.apiKey.name")}
-            placeholder={`unnamed key ${label.number}`}
-            autoComplete="off"
-            maxLength={64}
-            disabled={busy}
-            className="min-w-0 flex-1"
-          />
-          <Button type="submit" variant="secondary" size="sm" disabled={busy}>
-            {t("settings.advanced.remoteStt.apiKey.save")}
-          </Button>
-          <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={cancel}>
-            {t("settings.advanced.remoteStt.apiKey.cancel")}
-          </Button>
-        </form>
+        <KeyNameForm label={label} busy={busy} onRename={onRename} onClose={() => setEditing(false)} />
       ) : (
         <>
           <span className="min-w-0 flex-1 break-words">
             {prefix}
-            {shownName}
+            {keyLabelName(label)}
           </span>
-          {!iconOnly && actions}
-          {iconOnly ? (
-            <KeyIconButton label={t("settings.advanced.remoteStt.apiKey.rename")} icon={Pencil}
-              disabled={busy} onClick={() => setEditing(true)} />
-          ) : (
-            <Button variant="ghost" size="sm" disabled={busy} onClick={() => setEditing(true)}>
-              {t("settings.advanced.remoteStt.apiKey.rename")}
-            </Button>
-          )}
-          {iconOnly && actions}
+          {actions}
+          <Button variant="ghost" size="sm" disabled={busy} onClick={() => setEditing(true)}>
+            {t("settings.advanced.remoteStt.apiKey.rename")}
+          </Button>
         </>
       )}
     </div>
@@ -1555,8 +1308,18 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
   const customSonioxModelLength = customSonioxModelInput.trim().length;
 
   const [apiKeyInput, setApiKeyInput] = useState("");
-  const [hasApiKey, setHasApiKey] = useState(false);
+  const [hasOwnApiKey, setHasApiKey] = useState(false);
   const keyPreset = isSonioxProvider ? "soniox" : isDeepgramProvider ? "deepgram" : remotePreset;
+  // Built-in providers take a key from the app-wide list; a Custom server keeps its own.
+  const sharedKeyPreset = keyPreset !== "custom" && !isCliSignInPreset ? keyPreset : null;
+  const {
+    providers: sharedKeyProviders,
+    version: sharedKeysVersion,
+    refresh: refreshSharedKeys,
+  } = useSharedApiKeys();
+  const hasApiKey = sharedKeyPreset
+    ? Boolean(findKeyInUse(findSharedKeyProvider(sharedKeyProviders, sharedKeyPreset), "stt"))
+    : hasOwnApiKey;
   const keyUrl = keyPreset === "custom" ? effectiveRemoteBaseUrl : "";
   const draftUrl = canEditCustomEndpoint ? baseUrlInput : keyUrl;
   const [keyDraft, setKeyDraft] = useState<RemoteSttKeyDraftContext | null>(null);
@@ -1579,7 +1342,8 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
   const customKeyReuseConfirmedRef = useRef(false);
   const [apiKeyLoading, setApiKeyLoading] = useState(false);
   const [isEditingKey, setIsEditingKey] = useState(false);
-  const [hasKeyStatusLoaded, setHasKeyStatusLoaded] = useState(false);
+  const [hasOwnKeyStatusLoaded, setHasKeyStatusLoaded] = useState(false);
+  const hasKeyStatusLoaded = sharedKeyPreset ? sharedKeyProviders !== null : hasOwnKeyStatusLoaded;
   const [isUpgradingSonioxModel, setIsUpgradingSonioxModel] = useState(false);
   const sonioxRealtimeControlsEnabled =
     sonioxModelMode === "custom" || isSonioxRealtimeModel;
@@ -2933,6 +2697,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
         reuse.sourceId, reuse.keyNumber, reuse.providerPreset, reuse.baseUrl,
       );
       if (result.status === "error") throw new Error(result.error);
+      void refreshSharedKeys();
       if (!isCurrentContext()) return;
       setApiKeyInput("");
       setHasApiKey(true);
@@ -3122,6 +2887,19 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
     isRemoteOpenAiProvider,
     isSonioxProvider,
   ]);
+  const apiKeyPlaceholder = isSonioxProvider
+                      ? t("settings.advanced.soniox.apiKey.placeholder")
+                      : isDeepgramProvider
+                        ? t("settings.advanced.deepgram.apiKey.placeholder")
+                        : currentRemoteInterface === "elevenlabs"
+                          ? t(
+                              "settings.advanced.remoteStt.elevenlabs.apiKeyPlaceholder",
+                              "Enter your ElevenLabs API key",
+                            )
+                          : keyPreset === "google" || keyPreset === "vertex"
+                            ? "AIza... / AQ...."
+                            : t("settings.advanced.remoteStt.apiKey.placeholder");
+
   const canTestConnection =
     isRemoteOpenAiProvider &&
     currentRemoteInterface !== "reson8" &&
@@ -3469,8 +3247,10 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
               {currentRemoteInterface === "astra_codex" && <FallbackRules family="astra" />}
 
               {isCodexPreset && astraCodexApiFallback && (
-                <FallbackKeys key={credentialContextKey} family="astra"
-                  editable={canEditCredentials && remoteContext.globalRemotePreset === "codex"} />
+                <div className="mx-4 mb-3 flex flex-wrap items-center gap-x-2 text-xs text-text/70">
+                  <span>{t("settings.apiKeys.fallbackHint")}</span>
+                  <SavedApiKeysLink />
+                </div>
               )}
 
               {geminiLlm?.route === "antigravity" && (
@@ -3494,8 +3274,10 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
               {geminiLlm?.route === "antigravity" && <FallbackRules family="gemini" />}
 
               {isAntigravityPreset && geminiApiFallback && (
-                <FallbackKeys key={credentialContextKey} family="gemini"
-                  editable={canEditCredentials && remoteContext.globalRemotePreset === "antigravity"} />
+                <div className="mx-4 mb-3 flex flex-wrap items-center gap-x-2 text-xs text-text/70">
+                  <span>{t("settings.apiKeys.fallbackHint")}</span>
+                  <SavedApiKeysLink />
+                </div>
               )}
 
               {llmSttModel && (
@@ -5457,7 +5239,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                   {t("settings.advanced.remoteStt.geminiLlm.vercel.keyHint", "Needs purchased AI Gateway credits: Vercel does not offer this model on the free tier.")}
                 </p>
               )}
-              {isRemoteOpenAiProvider && !canMutateOpenAiCredentials && (
+              {isRemoteOpenAiProvider && !sharedKeyPreset && !canMutateOpenAiCredentials && (
                 <div className="rounded-md border border-amber-400/35 bg-amber-400/10 p-2.5 text-xs text-amber-100">
                   <p>
                     {t("modelSelector.profileRemoteCredentialsGuard", {
@@ -5529,7 +5311,15 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                 </div>
                 </SttDetails>
               )}
-              {canEditCredentials && hasApiKey && !isEditingKey && activeKey && (
+              {sharedKeyPreset && (
+                <ApiKeyPicker
+                  providerId={sharedKeyPreset}
+                  keyUse="stt"
+                  inputId={REMOTE_STT_API_KEY_INPUT_ID}
+                  placeholder={apiKeyPlaceholder}
+                />
+              )}
+              {!sharedKeyPreset && canEditCredentials && hasApiKey && !isEditingKey && activeKey && (
                 <div className="space-y-1">
                   <KeyNameLine
                     key={activeKey.preset + activeKey.label.number + activeKey.label.name}
@@ -5541,7 +5331,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                   <p className="text-xs text-text/60">{t("settings.advanced.remoteStt.apiKey.sharedName")}</p>
                 </div>
               )}
-              {hasApiKey && !isEditingKey ? (
+              {!sharedKeyPreset && hasApiKey && !isEditingKey ? (
                 <StoredApiKeyDisplay
                   disabled={!canEditCredentials}
                   loading={apiKeyLoading}
@@ -5598,6 +5388,8 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                     {t("settings.advanced.remoteStt.apiKey.choose")}
                   </Button>
                 )}
+                {!sharedKeyPreset && (
+                <>
                 <label className="block space-y-1 text-sm">
                   {t("settings.advanced.remoteStt.apiKey.name")}
                   <Input
@@ -5621,20 +5413,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                   }}
                   onSave={handleSaveApiKey}
                   onCancel={handleCancelReplaceKey}
-                  placeholder={
-                    isSonioxProvider
-                      ? t("settings.advanced.soniox.apiKey.placeholder")
-                      : isDeepgramProvider
-                        ? t("settings.advanced.deepgram.apiKey.placeholder")
-                        : currentRemoteInterface === "elevenlabs"
-                          ? t(
-                              "settings.advanced.remoteStt.elevenlabs.apiKeyPlaceholder",
-                              "Enter your ElevenLabs API key",
-                            )
-                          : keyPreset === "google" || keyPreset === "vertex"
-                            ? "AIza... / AQ...."
-                            : t("settings.advanced.remoteStt.apiKey.placeholder")
-                  }
+                  placeholder={apiKeyPlaceholder}
                   showCancel={hasApiKey}
                   hint={
                     hasApiKey
@@ -5642,6 +5421,8 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                       : t("settings.advanced.remoteStt.apiKey.statusMissing")
                   }
                 />
+                </>
+                )}
                 </>
               )}
 

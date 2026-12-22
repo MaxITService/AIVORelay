@@ -18,6 +18,7 @@ import { ExtendedThinkingSection } from "../ExtendedThinkingSection";
 import { ProviderSelect } from "../PostProcessingSettingsApi/ProviderSelect";
 import { BaseUrlField } from "../PostProcessingSettingsApi/BaseUrlField";
 import { ApiKeyField } from "../PostProcessingSettingsApi/ApiKeyField";
+import { ApiKeyPicker } from "../SharedApiKeys";
 import { ModelSelect } from "../PostProcessingSettingsApi/ModelSelect";
 import { ModelRefreshButton } from "../PostProcessingSettingsApi/ModelRefreshButton";
 import { TellMeMore } from "../../ui/TellMeMore";
@@ -359,7 +360,6 @@ export default function VoiceCommandSettings() {
     useSameAsPostProcess: voiceCommandProviderState.useSameAsPostProcess,
     inheritedStatus: voiceCommandProviderState.inheritedPostProcessStatus,
     selectedProvider: voiceCommandProviderState.selectedProvider,
-    apiKey: voiceCommandProviderState.apiKey,
     baseUrl: voiceCommandProviderState.baseUrl,
     model: voiceCommandProviderState.model,
     isApiKeyUpdating: voiceCommandProviderState.isApiKeyUpdating,
@@ -1115,28 +1115,36 @@ export default function VoiceCommandSettings() {
                                 </span>
                               </div>
                               <div className="llm-api-control">
-                                <ApiKeyField
-                                  value={voiceCommandProviderState.apiKey}
-                                  onBlur={
-                                    voiceCommandProviderState.handleApiKeyChange
-                                  }
-                                  placeholder={t(
-                                    "settings.postProcessing.api.apiKey.placeholder",
-                                  )}
-                                  disabled={
-                                    voiceCommandProviderState.isApiKeyUpdating
-                                  }
-                                  secureStorage={
-                                    voiceCommandProviderState.selectedProvider?.id
-                                      ? {
-                                          feature: "voice_command",
-                                          providerId:
-                                            voiceCommandProviderState.selectedProvider
-                                              .id,
-                                        }
-                                      : undefined
-                                  }
-                                />
+                                {voiceCommandProviderState.isCustomProvider ? (
+                                  <ApiKeyField
+                                    onBlur={
+                                      voiceCommandProviderState.handleApiKeyChange
+                                    }
+                                    placeholder={t(
+                                      "settings.postProcessing.api.apiKey.placeholder",
+                                    )}
+                                    disabled={
+                                      voiceCommandProviderState.isApiKeyUpdating
+                                    }
+                                    secureStorage={{
+                                      feature: "voice_command",
+                                      providerId: "custom",
+                                    }}
+                                  />
+                                ) : voiceCommandProviderState.selectedProvider
+                                    ?.id ? (
+                                  <ApiKeyPicker
+                                    providerId={
+                                      voiceCommandProviderState.selectedProvider
+                                        .id
+                                    }
+                                    keyUse="voice_command"
+                                    placeholder={t(
+                                      "settings.postProcessing.api.apiKey.placeholder",
+                                    )}
+                                    className="w-full"
+                                  />
+                                ) : null}
                               </div>
                             </div>
                           </div>

@@ -13,6 +13,7 @@ import { ModelRefreshButton } from "./ModelRefreshButton";
 import { ProviderSelect } from "./ProviderSelect";
 import { BaseUrlField } from "./BaseUrlField";
 import { ApiKeyField } from "./ApiKeyField";
+import { ApiKeyPicker } from "../SharedApiKeys";
 import { ModelSelect } from "./ModelSelect";
 import { ExtendedThinkingSection } from "../ExtendedThinkingSection";
 import { ToggleSwitch } from "../../ui/ToggleSwitch";
@@ -208,23 +209,28 @@ export const LlmConfigSection: React.FC<LlmConfigSectionProps> = ({
                 layout="stacked"
                 grouped={true}
               >
-                <ApiKeyField
-                  value={state.apiKey}
-                  onBlur={state.handleApiKeyChange}
-                  placeholder={t(
-                    "settings.postProcessing.api.apiKey.placeholder",
-                  )}
-                  disabled={state.isApiKeyUpdating}
-                  className="w-full min-w-0"
-                  secureStorage={
-                    state.selectedProvider?.id
-                      ? {
-                          feature: apiKeyFeature,
-                          providerId: state.selectedProvider.id,
-                        }
-                      : undefined
-                  }
-                />
+                {state.isCustomProvider ? (
+                  <ApiKeyField
+                    onBlur={state.handleApiKeyChange}
+                    placeholder={t(
+                      "settings.postProcessing.api.apiKey.placeholder",
+                    )}
+                    disabled={state.isApiKeyUpdating}
+                    className="w-full min-w-0"
+                    secureStorage={{
+                      feature: apiKeyFeature,
+                      providerId: "custom",
+                    }}
+                  />
+                ) : state.selectedProvider?.id ? (
+                  <ApiKeyPicker
+                    providerId={state.selectedProvider.id}
+                    keyUse={apiKeyFeature}
+                    placeholder={t(
+                      "settings.postProcessing.api.apiKey.placeholder",
+                    )}
+                  />
+                ) : null}
               </SettingContainer>
             </>
           )}

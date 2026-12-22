@@ -4764,12 +4764,16 @@ fn resolve_api_key(settings: &TtsSettings) -> Result<String> {
         }
         (TtsProvider::Soniox, TtsKeySource::Shared) => crate::secure_keys::get_soniox_api_key(),
         (TtsProvider::Deepgram, TtsKeySource::Shared) => crate::secure_keys::get_deepgram_api_key(),
-        (
-            TtsProvider::OpenAi | TtsProvider::OpenAiCompatible,
-            TtsKeySource::Shared,
-        ) => {
+        (TtsProvider::OpenAi, TtsKeySource::Shared) => {
             crate::secure_keys::get_post_process_api_key("openai")
         }
+        // A custom server only gets the key saved for post-processing itself,
+        // never another OpenAI key of the shared list.
+        (TtsProvider::OpenAiCompatible, TtsKeySource::Shared) => crate::secure_keys::get_api_key(
+            crate::secure_keys::KeyType::PostProcess,
+            Some("openai"),
+        )
+        .unwrap_or_default(),
         (
             TtsProvider::Murf | TtsProvider::ElevenLabs | TtsProvider::Cartesia,
             TtsKeySource::Shared,

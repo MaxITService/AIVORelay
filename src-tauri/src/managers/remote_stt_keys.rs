@@ -9,8 +9,8 @@
 //!   sent to a host it was not saved for. Reusing a key for another host requires
 //!   an explicit user action (see [`reuse_saved_api_key`]).
 //! - A provider can have additional keys, `remote_stt_api_key_<preset>#<slot>`.
-//!   They are only used by fallback steps that name the slot; slot numbers are
-//!   never reused.
+//!   Fallback steps can name the slot; slot numbers are never reused. Together
+//!   with the slots of other work they form the shared key list (see [`shared`]).
 //! - The old single Custom key is only offered for explicit reuse.
 //! - `remote_stt_api_key` is the old unscoped key from before per-provider slots.
 //!   Its vendor cannot be proven, so it is never used automatically; it is only
@@ -31,6 +31,8 @@
 //! All logic runs against [`RemoteSttKeyStore`] so tests never touch real
 //! credentials; [`OsKeyStore`] is the production store (Credential Manager or the
 //! portable plaintext file on Windows, the app key store elsewhere).
+
+pub mod shared;
 
 use crate::settings::RemoteSttSettings;
 use crate::url_security::{
@@ -109,6 +111,10 @@ pub(crate) struct KeyMeta {
     extra_keys: Vec<ExtraKey>,
     #[serde(default)]
     last_extra_slot: u32,
+    /// Per provider, the id of the key that uses without a chosen key take.
+    /// Absent: the first saved key.
+    #[serde(default)]
+    default_keys: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -237,17 +243,17 @@ fn meta_path() -> Result<&'static Path> {
 
 impl RemoteSttKeyStore for OsKeyStore {
     fn read(&self, user: &str) -> Result<String> {
-        if let Some(kind) = dedicated_provider(user) { return crate::secure_keys::get_api_key(kind, None); }
+        if let Some((kind, provider)) = shared::secure_slot(user) { return crate::secure_keys::get_api_key(kind, provider); }
         os_read(user)
     }
 
     fn write(&self, user: &str, key: &str) -> Result<()> {
-        if let Some(kind) = dedicated_provider(user) { return crate::secure_keys::set_api_key(kind, None, key); }
+        if let Some((kind, provider)) = shared::secure_slot(user) { return crate::secure_keys::set_api_key(kind, provider, key); }
         os_write(user, key)
     }
 
     fn delete(&self, user: &str) -> Result<()> {
-        if let Some(kind) = dedicated_provider(user) { return crate::secure_keys::set_api_key(kind, None, ""); }
+        if let Some((kind, provider)) = shared::secure_slot(user) { return crate::secure_keys::set_api_key(kind, provider, ""); }
         os_delete(user)
     }
 
@@ -584,10 +590,9 @@ fn missing_remote_stt_api_key_message(settings: &RemoteSttSettings) -> String {
             "The {} base URL is missing or invalid, so no API key can be used. Set it in Settings -> Models -> Remote via {}.",
             label, label
         ),
-        KeySlot::Provider { .. } | KeySlot::Extra { .. } => format!(
-            "Remote API key is missing for {}. Add it in Settings -> Models -> Remote via {}.",
-            label, label
-        ),
+        KeySlot::Provider { .. } | KeySlot::Extra { .. } => {
+            format!("No {label} API key is saved. Add it in Settings -> Models -> API keys.")
+        }
     }
 }
 
@@ -609,20 +614,22 @@ pub(crate) fn get_api_key_for_request_in(
     get_api_key_in(store, settings, None)
 }
 
-/// The provider's main key, or exactly the additional key in slot `extra`.
-/// One is never substituted for the other.
+/// The provider's main key (without one, its first saved key), or exactly the
+/// additional key in slot `extra`.
 fn get_api_key_in(
     store: &dyn RemoteSttKeyStore,
     settings: &RemoteSttSettings,
     extra: Option<u32>,
 ) -> Result<RemoteSttApiKey> {
     let missing = || anyhow!(missing_remote_stt_api_key_message(settings));
-    let user = match (key_slot(settings), extra) {
-        (KeySlot::Provider { scope, .. }, Some(slot)) => extra_user(scope, slot),
-        (KeySlot::CustomOrigin { user, .. } | KeySlot::Provider { user, .. }, None) => user,
+    let key = match (key_slot(settings), extra) {
+        (KeySlot::Provider { scope, .. }, Some(slot)) => store.read(&extra_user(scope, slot))?,
+        (KeySlot::Provider { scope, .. }, None) if shared::is_shared(scope) => {
+            shared::resolve_in(store, scope, shared::KeyUse::Stt)?
+        }
+        (KeySlot::CustomOrigin { user, .. } | KeySlot::Provider { user, .. }, None) => store.read(&user)?,
         _ => return Err(missing()),
     };
-    let key = store.read(&user)?;
     let key = key.trim();
     if key.is_empty() {
         return Err(missing());
@@ -671,12 +678,10 @@ fn write_meta_after_key_change(store: &dyn RemoteSttKeyStore, meta: &KeyMeta) {
 // Save / clear
 // ============================================================================
 
-/// Every slot a key can be saved in on purpose: dedicated providers, one slot
-/// per built-in provider, one per known Custom origin and the additional keys.
+/// Every slot a key can be saved in on purpose: one per built-in provider and
+/// kind of work, one per known Custom origin and the additional keys.
 fn scoped_key_users(meta: &KeyMeta) -> Vec<String> {
-    let mut users = vec!["soniox".to_string(), "deepgram".to_string()];
-    users.extend(["groq", "openai", "vercel", "google", "vertex", "reson8", "elevenlabs", "openrouter"]
-        .map(provider_user));
+    let mut users: Vec<String> = shared::all_use_slots().collect();
     users.extend(meta.custom_origins.iter().map(|origin| custom_origin_user(origin)));
     users.extend(meta.extra_keys.iter().map(|extra| extra_user(&extra.scope, extra.slot)));
     users
@@ -754,7 +759,20 @@ where
         .map_err(|_| anyhow!("The existing Remote STT key could not be read; nothing was changed."))?;
     let previous_meta = read_meta_or_refuse(store)
         .map_err(|_| anyhow!("The saved Remote STT key names could not be read; nothing was changed."))?;
-    let mut next_meta = previous_meta.clone();
+    let mut kept_meta = previous_meta.clone();
+    let mut displaced = None;
+    // The key being replaced stays in the shared list. It is saved first, so a
+    // failure below cannot lose it.
+    if let Some(provider) = shared_provider(&slot) {
+        let extra = shared::keep_displaced(store, &mut kept_meta, provider, user, key)
+            .map_err(|_| anyhow!("The previous API key could not be kept; nothing was changed."))?;
+        displaced = extra.map(|extra| (provider, extra));
+        if kept_meta != previous_meta && store.write_meta(&kept_meta).is_err() {
+            drop_displaced(store, displaced);
+            bail!("The saved Remote STT key names could not be updated; nothing was changed.");
+        }
+    }
+    let mut next_meta = kept_meta.clone();
     if previous_key.trim() != key.trim() {
         forget_last_copy(store, &mut next_meta, user, &previous_key);
     }
@@ -772,7 +790,7 @@ where
             .map(|saved| saved.trim() == key.trim())
             .unwrap_or(false);
     if !key_confirmed {
-        let rollback = restore_wizard_key(store, user, &previous_key, &previous_meta);
+        let rollback = restore_wizard_key(store, user, &previous_key, &previous_meta, &kept_meta, displaced);
         return Err(anyhow!(match rollback {
             Ok(()) => "The API key could not be saved; the previous key was restored.",
             Err(()) => "The API key could not be saved and rollback failed; the keychain may need review.",
@@ -780,7 +798,7 @@ where
     }
 
     if store.write_meta(&next_meta).is_err() {
-        let rollback = restore_wizard_key(store, user, &previous_key, &previous_meta);
+        let rollback = restore_wizard_key(store, user, &previous_key, &previous_meta, &kept_meta, displaced);
         return Err(anyhow!(match rollback {
             Ok(()) => "The API key could not be saved; the previous key was restored.",
             Err(()) => "The API key could not be saved and rollback failed; the keychain may need review.",
@@ -788,7 +806,7 @@ where
     }
 
     if let Err(_settings_error) = persist_settings(desired) {
-        let rollback = restore_wizard_key(store, user, &previous_key, &previous_meta);
+        let rollback = restore_wizard_key(store, user, &previous_key, &previous_meta, &kept_meta, displaced);
         return Err(anyhow!(match rollback {
             Ok(()) => "Remote STT settings could not be saved; the previous API key was restored.".to_string(),
             Err(()) => "Remote STT settings could not be saved and API-key rollback failed; the keychain may need review.".to_string(),
@@ -798,13 +816,22 @@ where
     Ok(())
 }
 
-/// Best-effort compensation for a wizard save. Errors deliberately omit store
+fn drop_displaced(store: &dyn RemoteSttKeyStore, displaced: Option<(&str, u32)>) {
+    if let Some((provider, slot)) = displaced {
+        shared::drop_unlisted_extra(store, provider, Some(slot));
+    }
+}
+
+/// Best-effort compensation for a wizard save. The copy of the previous key goes
+/// only once that key is back in its slot. Errors deliberately omit store
 /// diagnostics because a keychain error must never echo the submitted secret.
 fn restore_wizard_key(
     store: &dyn RemoteSttKeyStore,
     user: &str,
     previous_key: &str,
     previous_meta: &KeyMeta,
+    kept_meta: &KeyMeta,
+    displaced: Option<(&str, u32)>,
 ) -> std::result::Result<(), ()> {
     let restored = if previous_key.is_empty() {
         store.delete(user)
@@ -816,8 +843,9 @@ fn restore_wizard_key(
             .read(user)
             .map(|saved| saved == previous_key)
             .unwrap_or(false);
-    let meta_restored = store.write_meta(previous_meta).is_ok();
+    let meta_restored = store.write_meta(if restored { previous_meta } else { kept_meta }).is_ok();
     if restored && meta_restored {
+        drop_displaced(store, displaced);
         Ok(())
     } else {
         Err(())
@@ -1152,8 +1180,11 @@ fn migrate_previous_key(
     if let KeySlot::CustomOrigin { origin, .. } = &slot {
         meta.custom_origins.push(origin.clone());
     }
+    // Keys saved for other work do not count: the old key may belong to a server
+    // that never uses them.
     let duplicate = scoped_key_users(&meta)
         .iter()
+        .filter(|user| !shared::is_other_work_slot(user))
         .any(|user| store.read(user).is_ok_and(|saved| saved.trim() == key));
     if duplicate {
         store.delete(legacy_user)?;
@@ -1206,21 +1237,21 @@ pub fn get_remote_stt_api_key(settings: &RemoteSttSettings) -> Result<String> {
     get_remote_stt_api_key_for_request(settings).map(|api_key| api_key.value)
 }
 
-fn dedicated_provider(user: &str) -> Option<crate::secure_keys::KeyType> {
-    use crate::secure_keys::KeyType;
-    match user {
-        "soniox" => Some(KeyType::SonioxStt),
-        "deepgram" => Some(KeyType::DeepgramStt),
-        _ => None,
-    }
-}
-
 fn managed_slot(current: &RemoteSttSettings, preset: &str, url: &str) -> Result<KeySlot> {
     match preset {
         "soniox" | "deepgram" => Ok(KeySlot::Provider { scope: "dedicated", user: preset.into() }),
         LEGACY_CUSTOM_REUSE_SOURCE => Ok(KeySlot::Provider { scope: "legacy", user: legacy_custom_user() }),
         LEGACY_SHARED_REUSE_SOURCE => Ok(KeySlot::Provider { scope: "legacy", user: legacy_unscoped_user().into() }),
         _ => slot_for_context(current, preset, url, "updated"),
+    }
+}
+
+/// The provider of a main key slot that belongs to the shared key list.
+fn shared_provider(slot: &KeySlot) -> Option<&str> {
+    match slot {
+        KeySlot::Provider { scope: "dedicated", user } => Some(user),
+        KeySlot::Provider { scope, .. } if shared::is_shared(scope) => Some(scope),
+        _ => None,
     }
 }
 
@@ -1239,6 +1270,9 @@ pub fn save_named_key(
     let slot = save_slot(current, preset, url)?;
     if matches!(slot, KeySlot::Provider { scope: "legacy", .. }) {
         bail!("Previous-version keys cannot be replaced.");
+    }
+    if let Some(provider) = shared_provider(&slot) {
+        return shared::choose_key(&OsKeyStore, provider, shared::KeyUse::Stt, key, name);
     }
     save_to_slot(&OsKeyStore, slot, key, name)
 }
@@ -1282,22 +1316,28 @@ fn list_fallback_keys_in(
     let _guard = lock_credential_mutations();
     let mut meta = read_meta_or_refuse(store)?;
     let before = meta.last_number;
+    let mut added = false;
     let mut keys = Vec::new();
     for target in targets {
         let (_, scope) = fallback_target(target).context("Unknown fallback provider.")?;
+        added |= shared::add_missing_extras(store, &mut meta, scope)?;
         let extras = meta.extra_keys.iter().filter(|extra| extra.scope == scope).map(|extra| extra.slot);
         for slot in std::iter::once(None).chain(extras.map(Some)).collect::<Vec<_>>() {
-            let key = store.read(&slot.map_or_else(|| provider_user(scope), |slot| extra_user(scope, slot)))?;
+            let key = match slot {
+                None => shared::resolve_in(store, scope, shared::KeyUse::Stt)?,
+                Some(slot) => store.read(&extra_user(scope, slot))?,
+            };
             if !key.trim().is_empty() {
                 keys.push(FallbackKey { target: target.clone(), slot, label: meta.label(&key, None)? });
             }
         }
     }
-    if before != meta.last_number { store.write_meta(&meta)?; }
+    if added || before != meta.last_number { store.write_meta(&meta)?; }
     Ok(keys)
 }
 
 /// The main (`None`) or additional key slot of a fallback destination.
+#[cfg(test)]
 fn fallback_slot(current: &RemoteSttSettings, target: &str, slot: Option<u32>) -> Result<KeySlot> {
     let (_, scope) = fallback_target(target).context("Unknown fallback provider.")?;
     let main = save_slot(current, target, "")?;
@@ -1306,6 +1346,7 @@ fn fallback_slot(current: &RemoteSttSettings, target: &str, slot: Option<u32>) -
 
 /// Saves an additional key: a new one, or a replacement of `replace` (its slot
 /// and the label number the user saw).
+#[cfg(test)]
 fn save_extra_key_in(
     store: &dyn RemoteSttKeyStore, current: &RemoteSttSettings, target: &str,
     replace: Option<(u32, u32)>, key: &str, name: Option<&str>,
@@ -1339,28 +1380,6 @@ fn save_extra_key_in(
 
 pub fn list_fallback_keys(targets: &[String]) -> Result<Vec<FallbackKey>> {
     list_fallback_keys_in(&OsKeyStore, targets)
-}
-
-pub fn save_extra_key(
-    current: &RemoteSttSettings, target: &str, replace: Option<(u32, u32)>, key: &str, name: Option<&str>,
-) -> Result<FallbackKey> {
-    save_extra_key_in(&OsKeyStore, current, target, replace, key, name)
-}
-
-pub fn rename_fallback_key(
-    current: &RemoteSttSettings, target: &str, slot: Option<u32>, expected: u32, name: &str,
-) -> Result<()> {
-    manage_in(&OsKeyStore, fallback_slot(current, target, slot)?, Some(expected), Some(name), false).map(|_| ())
-}
-
-/// Removes an additional key and returns its provider's preset.
-pub fn remove_extra_key(
-    current: &RemoteSttSettings, target: &str, slot: u32, expected: u32,
-) -> Result<&'static str> {
-    let key_slot = fallback_slot(current, target, Some(slot))?;
-    let KeySlot::Extra { scope, .. } = key_slot else { bail!("Unknown fallback provider.") };
-    manage_in(&OsKeyStore, key_slot, Some(expected), None, true)?;
-    Ok(scope)
 }
 
 fn manage_in(
@@ -1432,22 +1451,22 @@ mod tests {
     /// In-memory key store with failure injection. Never touches real
     /// credentials. Every change asserts that it runs under the mutation lock.
     #[derive(Default)]
-    struct MemoryStore {
+    pub(super) struct MemoryStore {
         keys: Mutex<BTreeMap<String, String>>,
         /// Raw JSON of the bookkeeping file; `None` when it does not exist.
         meta: Mutex<Option<String>>,
-        failing_writes: Mutex<BTreeSet<String>>,
+        pub(super) failing_writes: Mutex<BTreeSet<String>>,
         /// Users whose next write mutates the value and then reports failure.
         partial_write_failures: Mutex<BTreeSet<String>>,
         failing_deletes: Mutex<BTreeSet<String>>,
         /// Users whose stored value reads back differently (a broken vault).
         corrupt_reads: Mutex<BTreeSet<String>>,
-        fail_meta_writes: Mutex<bool>,
+        pub(super) fail_meta_writes: Mutex<bool>,
         slow_reads: Mutex<BTreeSet<String>>,
     }
 
     impl MemoryStore {
-        fn with(entries: &[(&str, &str)]) -> Self {
+        pub(super) fn with(entries: &[(&str, &str)]) -> Self {
             let store = Self::default();
             for (user, key) in entries {
                 store
@@ -1459,11 +1478,11 @@ mod tests {
             store
         }
 
-        fn get(&self, user: &str) -> Option<String> {
+        pub(super) fn get(&self, user: &str) -> Option<String> {
             self.keys.lock().unwrap().get(user).cloned()
         }
 
-        fn raw_meta(&self) -> Option<String> {
+        pub(super) fn raw_meta(&self) -> Option<String> {
             self.meta.lock().unwrap().clone()
         }
 
@@ -1471,7 +1490,7 @@ mod tests {
             *self.meta.lock().unwrap() = Some(text.to_string());
         }
 
-        fn key_count(&self) -> usize {
+        pub(super) fn key_count(&self) -> usize {
             self.keys.lock().unwrap().len()
         }
     }
@@ -2441,6 +2460,16 @@ mod tests {
         assert_eq!(value(None).as_deref(), Some(OPENAI_KEY));
         assert_eq!(add("sk-fourth", "").unwrap().slot, Some(3));
         assert!(save_extra_key_in(&store, &openai(), target, None, "sk-fifth", None).is_err());
+    }
+
+    #[test]
+    fn an_old_key_is_no_duplicate_of_a_key_saved_for_other_work() {
+        for (other, removed) in [("post_process_api_key_openai", false), ("remote_stt_api_key_openai", true)] {
+            let legacy = legacy_custom_user();
+            let store = MemoryStore::with(&[(legacy.as_str(), "sk-old"), (other, "sk-old")]);
+            migrate_previous_release_keys_in(&store, &openai());
+            assert_eq!(store.get(&legacy).is_none(), removed, "{other}");
+        }
     }
 
     #[test]

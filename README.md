@@ -163,7 +163,7 @@ Use ElevenLabs for realtime dictation and Live Monitor.
 - **Files and recordings** — Completed recordings and file transcription use `scribe_v3` with word-level timestamps for Text, SRT, and VTT
 - **Custom Words** — Sent as keyterms for live use, recordings, and files (up to 100 terms); also applied locally after recording or file transcription
 - **Transcript options** — Optional toggles for removing filler words, writing numbers as digits, tagging sounds like (laughter), and asking ElevenLabs not to keep your data (zero retention, Enterprise plans only)
-- **Separate STT key** — Stored independently of your ElevenLabs text-to-speech key
+- **One saved key** — The same ElevenLabs key works for speech-to-text and text-to-speech, or choose a different one for each
 
 **Setup:** Models
 

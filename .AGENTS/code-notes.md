@@ -25,6 +25,7 @@ Files that are added by this fork rather than upstream files that were modified.
 | `src-tauri/src/commands/remote_stt.rs` | Commands for remote STT & keys. |
 | `src-tauri/src/managers/deepgram_stt.rs` | Deepgram non-live/live-finalize transcription manager. |
 | `src-tauri/src/secure_keys.rs` | API key storage: Credential Manager on Windows; on Linux/macOS a `provider_api_keys` entry in the owner-only settings store file (`save_store_privately`). |
+| `src-tauri/src/managers/remote_stt_keys/shared.rs`, `commands/api_keys.rs` | One key list per provider for all kinds of work: a view over the per-use slots plus extra keys, not a separate store. Custom-server keys stay out: a key never goes to a host it was not saved for. |
 | `src-tauri/src/autostart.rs` | Launch at login: `SMAppService` login item on macOS 13+, `tauri-plugin-autostart` elsewhere. |
 | `src-tauri/src/plus_overlay_state.rs` | Extended overlay states. Delayed Gemini sending/finalizing transitions reserve their generation atomically, so a newer provider error keeps its presentation and auto-hide timer. |
 | `src-tauri/src/region_capture.rs` | Native region capture overlay. |

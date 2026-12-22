@@ -6045,22 +6045,8 @@ pub fn change_post_process_api_key_setting(
     let settings = settings::get_settings(&app);
     validate_provider_exists(&settings, &provider_id)?;
 
-    // On Windows, store in secure storage
-    #[cfg(target_os = "windows")]
-    {
-        crate::secure_keys::set_post_process_api_key(&provider_id, &api_key)
-            .map_err(|e| format!("Failed to store API key: {}", e))?;
-    }
-
-    // On non-Windows, store in JSON settings (original behavior)
-    #[cfg(not(target_os = "windows"))]
-    {
-        let mut settings = settings;
-        settings.post_process_api_keys.insert(provider_id, api_key);
-        settings::write_settings(&app, settings);
-    }
-
-    Ok(())
+    crate::secure_keys::set_post_process_api_key(&provider_id, &api_key)
+        .map_err(|e| format!("Failed to store API key: {}", e))
 }
 
 #[tauri::command]
@@ -7178,16 +7164,7 @@ pub async fn fetch_post_process_models(
         }
     }
 
-    // Get API key - on Windows, use secure storage
-    #[cfg(target_os = "windows")]
     let api_key = crate::secure_keys::get_post_process_api_key(&provider_id);
-
-    #[cfg(not(target_os = "windows"))]
-    let api_key = settings
-        .post_process_api_keys
-        .get(&provider_id)
-        .cloned()
-        .unwrap_or_default();
 
     // Skip fetching if no API key for providers that typically need one
     if api_key.trim().is_empty() && provider.id != "custom" {
@@ -7268,14 +7245,7 @@ pub async fn get_model_reasoning_status(
         .ok_or_else(|| format!("Provider '{}' not found", provider_id))?;
     let status = crate::llm_client::model_reasoning_status(provider, &model)?;
 
-    #[cfg(target_os = "windows")]
     let api_key = crate::secure_keys::get_post_process_api_key(&provider_id);
-    #[cfg(not(target_os = "windows"))]
-    let api_key = settings
-        .post_process_api_keys
-        .get(&provider_id)
-        .cloned()
-        .unwrap_or_default();
     if !api_key.trim().is_empty() && !model.trim().is_empty() {
         let provider = provider.clone();
         tauri::async_runtime::spawn(async move {
@@ -7536,6 +7506,7 @@ pub fn set_ai_replace_provider(app: AppHandle, provider_id: Option<String>) -> R
     }
     settings.ai_replace_provider_id = provider_id;
     settings::write_settings(&app, settings);
+    crate::commands::api_keys::notify(&app);
     Ok(())
 }
 
@@ -7549,22 +7520,8 @@ pub fn change_ai_replace_api_key_setting(
     let settings = settings::get_settings(&app);
     validate_provider_exists(&settings, &provider_id)?;
 
-    // On Windows, store in secure storage
-    #[cfg(target_os = "windows")]
-    {
-        crate::secure_keys::set_ai_replace_api_key(&provider_id, &api_key)
-            .map_err(|e| format!("Failed to store API key: {}", e))?;
-    }
-
-    // On non-Windows, store in JSON settings (original behavior)
-    #[cfg(not(target_os = "windows"))]
-    {
-        let mut settings = settings;
-        settings.ai_replace_api_keys.insert(provider_id, api_key);
-        settings::write_settings(&app, settings);
-    }
-
-    Ok(())
+    crate::secure_keys::set_ai_replace_api_key(&provider_id, &api_key)
+        .map_err(|e| format!("Failed to store API key: {}", e))
 }
 
 #[tauri::command]
@@ -7597,6 +7554,7 @@ pub fn set_voice_command_provider(
     }
     settings.voice_command_provider_id = provider_id;
     settings::write_settings(&app, settings);
+    crate::commands::api_keys::notify(&app);
     Ok(())
 }
 
@@ -7610,22 +7568,8 @@ pub fn change_voice_command_api_key_setting(
     let settings = settings::get_settings(&app);
     validate_provider_exists(&settings, &provider_id)?;
 
-    // On Windows, store in secure storage
-    #[cfg(target_os = "windows")]
-    {
-        crate::secure_keys::set_voice_command_api_key(&provider_id, &api_key)
-            .map_err(|e| format!("Failed to store API key: {}", e))?;
-    }
-
-    // On non-Windows, store in JSON settings
-    #[cfg(not(target_os = "windows"))]
-    {
-        let mut settings = settings;
-        settings.voice_command_api_keys.insert(provider_id, api_key);
-        settings::write_settings(&app, settings);
-    }
-
-    Ok(())
+    crate::secure_keys::set_voice_command_api_key(&provider_id, &api_key)
+        .map_err(|e| format!("Failed to store API key: {}", e))
 }
 
 #[tauri::command]
