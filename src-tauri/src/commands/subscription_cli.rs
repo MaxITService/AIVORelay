@@ -59,6 +59,15 @@ pub fn set_astra_codex_path(app: AppHandle, path: Option<String>, profile: Optio
 
 #[tauri::command]
 #[specta::specta]
+pub fn set_antigravity_stt_path(app: AppHandle, path: Option<String>) -> Result<(), String> {
+    let mut settings = get_settings(&app);
+    selected(&settings, CliSurface::GeminiStt, CliKind::Antigravity).map_err(|_| "disabled")?;
+    settings.post_process_cli.antigravity.path = path_option(path)?;
+    save(&app, settings)
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn discover_subscription_cli(
     app: AppHandle, surface: CliSurface, kind: CliKind,
 ) -> Result<(Vec<String>, Vec<String>), String> {
@@ -82,6 +91,7 @@ pub async fn check_subscription_cli(
         auth_restored(kind, match surface {
             CliSurface::Astra => Owner::Astra,
             CliSurface::PostProcessing => Owner::PostProcess,
+            CliSurface::GeminiStt => Owner::GeminiStt,
         });
     }
     Ok(report)

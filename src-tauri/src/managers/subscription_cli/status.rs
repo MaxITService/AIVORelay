@@ -15,6 +15,7 @@ use tokio_util::sync::CancellationToken;
 pub enum CliSurface {
     PostProcessing,
     Astra,
+    GeminiStt,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize, specta::Type)]
@@ -241,6 +242,10 @@ pub(crate) fn selected(s: &AppSettings, surface: CliSurface, kind: CliKind) -> R
         CliSurface::Astra => kind == CliKind::Codex
             && s.transcription_provider == TranscriptionProvider::RemoteOpenAiCompatible
             && s.remote_stt.provider_preset == "codex",
+        // Independent of the post-processing provider and its opt-in, like the route itself.
+        CliSurface::GeminiStt => kind == CliKind::Antigravity && catalog::released(kind)
+            && s.transcription_provider == TranscriptionProvider::RemoteOpenAiCompatible
+            && s.remote_stt.provider_preset == "antigravity",
     };
     if !allowed {
         return Err(CliError::Disabled);
@@ -456,6 +461,20 @@ mod tests {
                 _ => panic!("unexpected args"),
             })
         }
+    }
+
+    #[test]
+    fn gemini_stt_setup_needs_only_the_antigravity_route() {
+        let mut s = get_default_settings();
+        s.beta_cli_post_processing_enabled = false;
+        s.post_process_provider_id = "openai".into();
+        s.transcription_provider = TranscriptionProvider::RemoteOpenAiCompatible;
+        s.remote_stt.provider_preset = "antigravity".into();
+        assert!(selected(&s, GeminiStt, Antigravity).is_ok());
+        assert!(selected(&s, GeminiStt, Codex).is_err());
+        assert!(selected(&s, PostProcessing, Antigravity).is_err());
+        s.remote_stt.provider_preset = "codex".into();
+        assert!(selected(&s, GeminiStt, Antigravity).is_err());
     }
 
     #[tokio::test(start_paused = true)]

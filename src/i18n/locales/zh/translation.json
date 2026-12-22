@@ -3950,8 +3950,6 @@
         "antigravity": {
           "title": "Antigravity 登录",
           "description": "{{model}} 通过 Antigravity CLI（agy）使用您的登录状态，不会存储 API 密钥。",
-          "openSetup": "打开后处理中的 Antigravity CLI 设置",
-          "check": "检查登录状态",
           "checkInDefault": "请在“默认”配置方案中选择 Antigravity 以检查登录状态。"
         },
         "geminiLlm": {

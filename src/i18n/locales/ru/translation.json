@@ -4151,8 +4151,6 @@
         "antigravity": {
           "title": "Вход через Antigravity",
           "description": "{{model}} использует ваш вход в Antigravity CLI (agy). API-ключ не сохраняется.",
-          "openSetup": "Открыть настройку Antigravity CLI в постобработке",
-          "check": "Проверить вход",
           "checkInDefault": "Выберите Antigravity в профиле по умолчанию, чтобы проверить вход."
         },
         "geminiLlm": {

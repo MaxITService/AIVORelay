@@ -4078,8 +4078,6 @@
         "antigravity": {
           "title": "Antigravity sign-in",
           "description": "{{model}} uses your sign-in in the Antigravity CLI (agy). No API key is stored.",
-          "openSetup": "Open Antigravity CLI setup in Post-processing",
-          "check": "Check sign-in",
           "checkInDefault": "Select Antigravity in the Default profile to check sign-in."
         },
         "geminiLlm": {

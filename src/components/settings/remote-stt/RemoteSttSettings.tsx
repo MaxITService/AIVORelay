@@ -14,8 +14,7 @@ import {
   type TranscriptionProfile,
   type UpdateTranscriptionProfilePayload,
 } from "@/bindings";
-import { AstraCliSettings, openCliSettings } from "../post-processing/CliStatusPanel";
-import { installHints } from "@/lib/subscriptionCli";
+import { SttCliSettings } from "../post-processing/CliStatusPanel";
 import { CliProcessMode } from "../post-processing/CliProcessMode";
 import {
   navigateToSettingsAnchor,
@@ -5155,33 +5154,10 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
               grouped={grouped}
               layout="stacked"
             >
-              <div className="flex flex-col items-start gap-2 rounded-lg border border-mid-gray/30 bg-mid-gray/5 p-3 text-xs text-text/80">
-                <p>
-                  {t("settings.postProcessing.cli.signIn")}{" "}
-                  <code>{installHints(false).antigravity.login}</code>
-                </p>
-                <button type="button" className="text-left underline underline-offset-2"
-                  onClick={() => openCliSettings("postprocessing")}>
-                  {t(
-                    "settings.advanced.remoteStt.antigravity.openSetup",
-                    "Open Antigravity CLI setup in Post-processing",
-                  )}
-                </button>
-                {canEditCredentials ? (
-                  <>
-                    <Button variant="secondary" size="sm" onClick={handleTestConnection}
-                      disabled={connectionStatus === "checking"}>
-                      {connectionStatus === "checking"
-                        ? t("settings.advanced.remoteStt.connection.testing")
-                        : t("settings.advanced.remoteStt.antigravity.check", "Check sign-in")}
-                    </Button>
-                    {connectionMessage && (
-                      <span role="status" className={connectionStatus === "success"
-                        ? "text-green-400" : "text-red-400"}>
-                        {connectionMessage}
-                      </span>
-                    )}
-                  </>
+              <div className="flex flex-col gap-2 rounded-lg border border-mid-gray/30 bg-mid-gray/5 p-3 text-xs text-text/80">
+                {canEditCredentials && remoteContext.globalProvider === "remote_openai_compatible" &&
+                  remoteContext.globalRemotePreset === "antigravity" ? (
+                  <SttCliSettings key="gemini_stt" surface="gemini_stt" />
                 ) : (
                   <button type="button" onClick={handleOpenDefaultProfile}
                     className="text-left text-amber-100 underline underline-offset-2 hover:text-white">
@@ -5207,7 +5183,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
               <div className="flex flex-col gap-2 rounded-lg border border-mid-gray/30 bg-mid-gray/5 p-3 text-xs text-text/80">
                 {canEditCredentials && remoteContext.globalProvider === "remote_openai_compatible" &&
                   remoteContext.globalRemotePreset === "codex" ? (
-                  <AstraCliSettings />
+                  <SttCliSettings key="astra" surface="astra" />
                 ) : (
                   <button type="button" onClick={handleOpenDefaultProfile}
                     className="text-left text-amber-100 underline underline-offset-2 hover:text-white">

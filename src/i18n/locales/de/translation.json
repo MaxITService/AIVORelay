@@ -4078,8 +4078,6 @@
         "antigravity": {
           "title": "Antigravity-Anmeldung",
           "description": "{{model}} verwendet Ihre Anmeldung in der Antigravity CLI (agy). Es wird kein API-Schlüssel gespeichert.",
-          "openSetup": "Antigravity-CLI-Einrichtung in der Nachbearbeitung öffnen",
-          "check": "Anmeldung prüfen",
           "checkInDefault": "Wählen Sie Antigravity im Standardprofil, um die Anmeldung zu prüfen."
         },
         "geminiLlm": {

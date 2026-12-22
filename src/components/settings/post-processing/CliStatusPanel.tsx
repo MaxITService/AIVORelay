@@ -5,7 +5,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { type } from "@tauri-apps/plugin-os";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useSettings } from "@/hooks/useSettings";
-import { checkCli, cliSettings, discoverCli, installHints, probeSequence, reportKey, saveAstraPath,
+import { checkCli, cliSettings, discoverCli, installHints, probeSequence, reportKey, saveAntigravitySttPath, saveAstraPath,
   useCliReports, type CliKind, type Surface } from "@/lib/subscriptionCli";
 import { navigateToSettingsAnchor } from "@/lib/anchorNavigation";
 import { useNavigationStore } from "@/stores/navigationStore";
@@ -26,6 +26,7 @@ export const CliStatusPanel = ({ kind, surface, path, draft, change, profile, fo
 }) => {
   const { t } = useTranslation(undefined, { keyPrefix: "settings.postProcessing.cli" });
   const windows = type() === "windows";
+  const stt = surface !== "post_processing";
   const hints = installHints(windows)[kind];
   const next = useMemo(probeSequence, []);
   const key = reportKey(kind, surface, path, profile);
@@ -98,8 +99,8 @@ export const CliStatusPanel = ({ kind, surface, path, draft, change, profile, fo
   </>);
   const { t: translate } = useTranslation();
   return <div className="space-y-2 text-sm">
-    {kind === "antigravity" && <p>{t("userMessageOnly")}</p>}
-    <SttDetails inline={surface !== "astra"} label={translate("settings.advanced.remoteStt.sections.cli")}>
+    {kind === "antigravity" && !stt && <p>{t("userMessageOnly")}</p>}
+    <SttDetails inline={!stt} label={translate("settings.advanced.remoteStt.sections.cli")}>
     {kind !== "antigravity" && picker(draft, choices[0], change, t("installation"), choices[0][0])}
     <label className="block">{t("path")}
       <input id={surface === "astra" ? "settings-astra-cli-path" : undefined}
@@ -116,12 +117,12 @@ export const CliStatusPanel = ({ kind, surface, path, draft, change, profile, fo
       <button type="button" className="underline" disabled={checking || pending}
         onClick={() => void probe(true)}>{t("recheck")}</button>
     </div>
-      {surface === "astra" && !pending && <div className="select-text break-all">{details}</div>}
+      {stt && !pending && <div className="select-text break-all">{details}</div>}
     </SttDetails>
     <div role="status" className="select-text break-all">
       {pending ? t("pending") : report?.reason === "profile_unavailable" ? t("profileUnavailable")
         : checking ? t("checking") : report ? t(`status.${report.status}`) : t("unchecked")}
-      {surface !== "astra" && !pending && details}
+      {!stt && !pending && details}
     </div>
     {!checking && !pending && report?.reason !== "profile_unavailable" && report?.status !== "ready" && <div className="space-y-1 select-text break-words text-xs">
       <code>{hints.install}</code>
@@ -135,12 +136,14 @@ export const CliStatusPanel = ({ kind, surface, path, draft, change, profile, fo
   </div>;
 };
 
-export const AstraCliSettings = () => {
+/** CLI setup for a speech-to-text sign-in route; it shares the executable with post-processing. */
+export const SttCliSettings = ({ surface }: { surface: Exclude<Surface, "post_processing"> }) => {
+  const kind = surface === "astra" ? "codex" : "antigravity";
   const { settings, refreshSettings } = useSettings();
   const { t } = useTranslation(undefined, { keyPrefix: "settings.postProcessing.cli" });
-  const codex = cliSettings(settings)?.post_process_cli?.codex;
-  const path = codex?.path ?? null;
-  const profile = codex?.profile ?? null;
+  const saved = cliSettings(settings)?.post_process_cli?.[kind];
+  const path = saved?.path ?? null;
+  const profile = saved?.profile ?? null;
   const [folder, setFolder] = useState(profile ?? "");
   useEffect(() => setFolder(profile ?? ""), [profile]);
   const [draft, setDraft] = useState(path ?? "");
@@ -151,16 +154,17 @@ export const AstraCliSettings = () => {
     setBusy(true);
     setFailed(false);
     try {
-      await saveAstraPath(draft.trim() || null, folder.trim() || null);
+      await (surface === "astra" ? saveAstraPath(draft.trim() || null, folder.trim() || null)
+        : saveAntigravitySttPath(draft.trim() || null));
       await refreshSettings();
     } catch { setFailed(true); } finally { setBusy(false); }
   };
   return <fieldset disabled={busy} className="min-w-0 space-y-3">
-    <CliStatusPanel kind="codex" surface="astra" path={path} draft={draft} change={setDraft}
+    <CliStatusPanel kind={kind} surface={surface} path={path} draft={draft} change={setDraft}
       profile={profile} folder={folder} changeFolder={setFolder} />
     <button type="button" className="underline" disabled={draft.trim() === (path ?? "") && folder.trim() === (profile ?? "")} onClick={save}>{t("save")}</button>
     {failed && <p role="alert">{t("saveFailed")}</p>}
-    {settings?.post_process_providers?.some(p => p.id === "cli_codex") &&
+    {settings?.post_process_providers?.some(p => p.id === `cli_${kind}`) &&
       <button type="button" className="ml-4 underline" onClick={() => openCliSettings("postprocessing")}>{t("openProvider")}</button>}
   </fieldset>;
 };

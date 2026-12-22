@@ -4,7 +4,7 @@ import type { AppSettings } from "@/bindings";
 import { create } from "zustand";
 
 export type CliKind = "codex" | "claude" | "antigravity";
-export type Surface = "post_processing" | "astra";
+export type Surface = "post_processing" | "astra" | "gemini_stt";
 export type Mode = "on_press" | "idle_timeout" | "always";
 export type Fallback = { provider_id: string; model: string };
 export type CliOptions = {
@@ -61,6 +61,8 @@ export const saveOptions = (kind: CliKind, options: CliOptions) =>
   invoke<void>("set_post_process_cli_options", { kind, options });
 export const saveAstraPath = (path: string | null, profile: string | null) =>
   invoke<void>("set_astra_codex_path", { path, profile });
+export const saveAntigravitySttPath = (path: string | null) =>
+  invoke<void>("set_antigravity_stt_path", { path });
 export const discoverCli = (kind: CliKind, surface: Surface) =>
   invoke<[string[], string[]]>("discover_subscription_cli", { kind, surface });
 export const checkCli = (kind: CliKind, surface: Surface, force: boolean) =>
