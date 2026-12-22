@@ -4088,7 +4088,7 @@
               "noneConfiguredBefore": "Nur das Codex-Hauptprofil wird genutzt. Bei einem Limit oder Fehler schlagen Anfragen fehl. Öffne",
               "noneConfiguredAfter": "und füge ein Codex-Profil hinzu oder aktiviere oben das Senden von Audio an die API und füge eine API hinzu.",
               "notActiveToggleOff": "Bei einem Limit oder Fehler erfolgt kein Wechsel zu {{routes}}. Aktiviere oben das Senden von Audio an die API.",
-              "notReadyMissingKey": "Für den Wechsel zu {{routes}} bei einem Limit oder Fehler fehlt der API-Schlüssel. Speichere ihn unten in der Schlüsselverwaltung.",
+              "notReadyMissingKey": "Für den Wechsel zu {{routes}} bei einem Limit oder Fehler fehlt der API-Schlüssel. Speichere ihn unten unter „API-Schlüssel“.",
               "notReadyUnavailableBefore": "Bei einem Limit oder Fehler des Hauptprofils ist keine Ausweichroute verfügbar. Öffne",
               "notReadyUnavailableAfter": "und korrigiere oder ersetze nicht verfügbare Routen.",
               "link": "die Routenliste"
@@ -4132,7 +4132,7 @@
               "noneConfiguredBefore": "Nur Antigravity wird genutzt. Bei einem Limit oder Fehler schlagen Anfragen fehl. Öffne",
               "noneConfiguredAfter": "und füge eine API-Route hinzu; aktiviere dazu oben das Senden von Audio an die API.",
               "notActiveToggleOff": "Bei einem Limit oder Fehler erfolgt kein Wechsel zu {{routes}}. Aktiviere oben das Senden von Audio an die API.",
-              "notReadyMissingKey": "Für den Wechsel zu {{routes}} bei einem Limit oder Fehler fehlt der API-Schlüssel. Speichere ihn unten in der Schlüsselverwaltung.",
+              "notReadyMissingKey": "Für den Wechsel zu {{routes}} bei einem Limit oder Fehler fehlt der API-Schlüssel. Speichere ihn unten unter „API-Schlüssel“.",
               "notReadyUnavailableBefore": "Bei einem Limit oder Fehler von Antigravity ist keine Ausweichroute verfügbar. Öffne"
             }
           },

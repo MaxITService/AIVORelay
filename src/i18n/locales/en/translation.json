@@ -4088,7 +4088,7 @@
               "noneConfiguredBefore": "No fallback configured — requests use only your primary Codex profile and will fail if it hits a limit or errors. Open",
               "noneConfiguredAfter": "to add another Codex profile, or turn on sending audio to API above and add an API route.",
               "notActiveToggleOff": "Fallback is off — if primary Codex hits a limit or fails, requests will not switch to {{routes}}. Turn on sending audio to API above to enable it.",
-              "notReadyMissingKey": "Fallback is not ready — if primary Codex hits a limit or fails, requests cannot switch to {{routes}} without an API key. Save a key in API key management below.",
+              "notReadyMissingKey": "Fallback is not ready — if primary Codex hits a limit or fails, requests cannot switch to {{routes}} without an API key. Save a key under API keys below.",
               "notReadyUnavailableBefore": "Fallback is not ready — if primary Codex hits a limit or fails, there is no available backup route. Open",
               "notReadyUnavailableAfter": "to fix or replace unavailable routes.",
               "link": "the list of routes"
@@ -4132,7 +4132,7 @@
               "noneConfiguredBefore": "No fallback configured — requests use only Antigravity and will fail if it hits a limit or errors. Open",
               "noneConfiguredAfter": "to add an API route, and turn on sending audio to API above.",
               "notActiveToggleOff": "Fallback is off — if Antigravity hits a limit or fails, requests will not switch to {{routes}}. Turn on sending audio to API above to enable it.",
-              "notReadyMissingKey": "Fallback is not ready — if Antigravity hits a limit or fails, requests cannot switch to {{routes}} without an API key. Save a key in API key management below.",
+              "notReadyMissingKey": "Fallback is not ready — if Antigravity hits a limit or fails, requests cannot switch to {{routes}} without an API key. Save a key under API keys below.",
               "notReadyUnavailableBefore": "Fallback is not ready — if Antigravity hits a limit or fails, there is no available backup route. Open"
             }
           },

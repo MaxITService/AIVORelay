@@ -3958,7 +3958,7 @@
               "noneConfiguredBefore": "未配置备用路由——请求只使用 主 Codex 配置，达到限制或出错时将失败。请打开",
               "noneConfiguredAfter": "添加另一个 Codex 配置，或在上方打开“发送音频到 API”并添加 API 路由。",
               "notActiveToggleOff": "备用切换已关闭——如果 主 Codex 配置 达到限制或失败，请求不会切换到 {{routes}}。请在上方打开“发送音频到 API”。",
-              "notReadyMissingKey": "备用切换未就绪——如果 主 Codex 配置 达到限制或失败，没有 API 密钥就无法切换到 {{routes}}。请在下方的密钥管理中保存密钥。",
+              "notReadyMissingKey": "备用切换未就绪——如果 主 Codex 配置 达到限制或失败，没有 API 密钥就无法切换到 {{routes}}。请在下方的“API 密钥”中保存密钥。",
               "notReadyUnavailableBefore": "备用切换未就绪——如果 主 Codex 配置 达到限制或失败，没有可用的备用路由。请打开",
               "notReadyUnavailableAfter": "修复或替换不可用的路由。",
               "link": "路由列表"
@@ -4031,7 +4031,7 @@
               "noneConfiguredBefore": "未配置备用路由——请求只使用 Antigravity，达到限制或出错时将失败。请打开",
               "noneConfiguredAfter": "添加 API 路由，并在上方打开“发送音频到 API”。",
               "notActiveToggleOff": "备用切换已关闭——如果 Antigravity 达到限制或失败，请求不会切换到 {{routes}}。请在上方打开“发送音频到 API”。",
-              "notReadyMissingKey": "备用切换未就绪——如果 Antigravity 达到限制或失败，没有 API 密钥就无法切换到 {{routes}}。请在下方的密钥管理中保存密钥。",
+              "notReadyMissingKey": "备用切换未就绪——如果 Antigravity 达到限制或失败，没有 API 密钥就无法切换到 {{routes}}。请在下方的“API 密钥”中保存密钥。",
               "notReadyUnavailableBefore": "备用切换未就绪——如果 Antigravity 达到限制或失败，没有可用的备用路由。请打开",
               "notReadyUnavailableAfter": "修复或替换不可用的路由。"
             }
