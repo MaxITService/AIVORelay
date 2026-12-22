@@ -6,8 +6,9 @@ Before starting a new `main` -> branch sync, verify the target branch directly w
 
 ## release/microsoft-store
 
-Last synced commit from `main` is `53b4fe3c8` — feat(keys): use one list of API keys for the whole app.
+Last synced commit from `main` is `f61b5d4b2` — feat(keys): let a deleted API key leave its features without a key.
 
+Current alignment (2026-12-22): main f61b5d4b2 maps to Store e0166c8c0 (API key deletion without fallback). Shared sources match. TypeScript passed; no Store-side build.
 Current alignment (2026-12-22): main 53b4fe3c8 maps to Store cbd02361f (one app-wide list of API keys). Shared sources match. TypeScript passed; no Store-side build.
 Current alignment (2026-12-22): main bb3d280d9 maps to Store a75efe9e7 (short model descriptions in the footer menu). Shared sources match. TypeScript passed; no Store-side build.
 Current alignment (2026-12-22): main 2673bf792 maps to Store 3f83f2506 (version 1.0.66 and its What's New). Shared sources match. No Store-side build or tests.
