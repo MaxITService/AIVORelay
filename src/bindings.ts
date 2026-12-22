@@ -1995,6 +1995,14 @@ async setAstraCodexPath(path: string | null, profile: string | null) : Promise<R
     else return { status: "error", error: e  as any };
 }
 },
+async setAntigravitySttPath(path: string | null) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("set_antigravity_stt_path", { path }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async discoverSubscriptionCli(surface: CliSurface, kind: CliKind) : Promise<Result<[string[], string[]], string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("discover_subscription_cli", { surface, kind }) };
@@ -6002,7 +6010,7 @@ export type CliReport = { kind: CliKind; status: CliStatus; path: string | null;
 export type CliSettings = { codex: CliOptions; claude: CliOptions; antigravity: CliOptions }
 export type CliSource = "manual" | "path" | "npm" | "pnpm" | "bun" | "vendor" | "vs_code"
 export type CliStatus = "not_found" | "found_not_runnable" | "found_not_signed_in" | "version_too_old" | "ready"
-export type CliSurface = "post_processing" | "astra"
+export type CliSurface = "post_processing" | "astra" | "gemini_stt"
 export type ClipboardHandling =
 /**
  * Do nothing after pasting: the transcript stays in the clipboard and

@@ -548,6 +548,9 @@ impl Pool {
 
 pub(crate) fn text_auth_failed(kind: CliKind) {
     super::CHECKS.invalidate(super::status::CliSurface::PostProcessing);
+    if kind == CliKind::Antigravity {
+        super::CHECKS.invalidate(super::status::CliSurface::GeminiStt);
+    }
     state(kind, |p| p.text_signed_out = true);
 }
 

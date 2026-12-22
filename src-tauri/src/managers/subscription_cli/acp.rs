@@ -118,10 +118,11 @@ pub(crate) fn is_quota_notice(answer: &str) -> bool {
         return false;
     }
     let answer = answer.to_lowercase();
-    // One marker alone can be real dictated text.
+    // Dictated text can hold the same words, so the start must look like the notice too.
     let markers = ["quota reached", "upgrade your subscription", "resets in "];
     let found = markers.iter().filter(|marker| answer.contains(*marker)).count();
-    found >= 2 || (found == 1 && answer.starts_with('\u{26A0}'))
+    (found >= 1 && answer.starts_with('\u{26A0}'))
+        || (found >= 2 && answer.starts_with("individual quota reached"))
 }
 
 /// True for a well-formed option list, flat or with one level of groups.
@@ -392,6 +393,7 @@ mod tests {
         assert!(!is_quota_notice("\u{26A0} Check the oven."));
         assert!(!is_quota_notice("We reached the quota for this month."));
         assert!(!is_quota_notice("Tell them: quota reached, we stop today."));
+        assert!(!is_quota_notice("We hit quota reached again, it resets in two hours."));
         let phrase = "\u{26A0}quota reached";
         let under = format!("{phrase}{}", "\u{44F}".repeat(QUOTA_NOTICE_MAX_CHARS - phrase.chars().count() - 1));
         assert!(is_quota_notice(&under));

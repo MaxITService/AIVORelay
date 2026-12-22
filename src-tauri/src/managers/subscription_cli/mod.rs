@@ -107,6 +107,7 @@ pub(crate) fn configure(s: &AppSettings) {
             if initial { pool::Trigger::AppStart } else { pool::Trigger::SettingsChange });
     }
     if agy_changed {
+        CHECKS.invalidate(CliSurface::GeminiStt);
         pool::invalidate_path(CliKind::Antigravity);
     }
     if claude_changed {
