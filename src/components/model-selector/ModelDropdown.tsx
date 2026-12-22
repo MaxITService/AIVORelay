@@ -191,7 +191,7 @@ const ModelDropdown: React.FC<ModelDropdownProps> = ({
                     <div>
                       <div className="text-sm">{row.title}</div>
                       <div className="text-xs text-text/40 italic">
-                        {row.description}
+                        {row.shortDescription ?? row.description}
                       </div>
                     </div>
                   </div>

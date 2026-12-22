@@ -24,6 +24,8 @@ export type RemoteApiRow = {
   id: RemoteApiRowId;
   title: string;
   description: string;
+  /** One line for the compact model menu; the card shows the full description. */
+  shortDescription?: string;
   notRecommended?: boolean;
   preset: RemoteSttPreset;
   modelId?: string;
@@ -59,6 +61,7 @@ export const getRemoteApiRows = (t: TFunction): RemoteApiRow[] => [
     id: "reson8",
     title: t("modelSelector.remoteApiRows.reson8.title"),
     description: t("modelSelector.remoteApiRows.reson8.description"),
+    shortDescription: t("modelSelector.remoteApiRows.reson8.shortDescription", "Live dictation and files"),
     preset: "reson8",
     modelId: "rumble-2",
     iconClassName: "text-emerald-300",
@@ -73,6 +76,7 @@ export const getRemoteApiRows = (t: TFunction): RemoteApiRow[] => [
       "modelSelector.remoteApiRows.elevenlabs.description",
       "Live dictation and Live Monitor use Scribe v3 Live. Files use Scribe v3 with SRT/VTT subtitles. Speaker separation is available in Live Monitor.",
     ),
+    shortDescription: t("modelSelector.remoteApiRows.elevenlabs.shortDescription", "Live dictation and files, with subtitles"),
     preset: "elevenlabs",
     modelId: "scribe_v3_live",
     iconClassName: "text-fuchsia-300",
@@ -81,6 +85,7 @@ export const getRemoteApiRows = (t: TFunction): RemoteApiRow[] => [
     id: "astra",
     title: t("modelSelector.remoteApiRows.astra.title", "Remote via GPT-6.3 Astra"),
     description: t("modelSelector.remoteApiRows.astra.description", "Prototype. Completed recordings and files only. Choose the route inside the card: Codex sign-in (no API key), OpenAI API key or OpenRouter API key."),
+    shortDescription: t("modelSelector.remoteApiRows.astra.shortDescription", "Prototype. Recordings and files"),
     preset: "codex",
     modelId: "gpt-6.3-astra",
     iconClassName: "text-teal-300",
@@ -89,6 +94,7 @@ export const getRemoteApiRows = (t: TFunction): RemoteApiRow[] => [
     id: "gemini_neon",
     title: t("modelSelector.remoteApiRows.geminiNeon.title", "Remote via Gemini 4 Neon"),
     description: t("modelSelector.remoteApiRows.geminiNeon.description", "Completed recordings and files only, up to 7 minutes. Choose the route inside the card: Antigravity sign-in (no API key), or a Google Gemini, Vertex AI (untested), Vercel AI Gateway or OpenRouter API key. The most accurate Gemini option and robust to heavy noise, about 4-5 s. Recommended for most dictation. Always runs at the lowest thinking level: the best choice for speed."),
+    shortDescription: t("modelSelector.remoteApiRows.geminiNeon.shortDescription", "Most accurate Gemini, handles noise. About 4-5 s"),
     preset: "antigravity",
     modelId: "gemini-4-neon",
     iconClassName: "text-sky-300",
@@ -97,6 +103,7 @@ export const getRemoteApiRows = (t: TFunction): RemoteApiRow[] => [
     id: "gemini_helium",
     title: t("modelSelector.remoteApiRows.geminiHelium.title", "Remote via Gemini Helium"),
     description: t("modelSelector.remoteApiRows.geminiHelium.description", "Completed recordings and files only, up to 7 minutes. Choose the route inside the card: Antigravity sign-in (no API key), or a Google Gemini, Vertex AI (untested), Vercel AI Gateway or OpenRouter API key. The fastest and cheapest (about 1.7 s), but may add words from background speech in very noisy audio. Recommended when speed or price matters most. Always runs at the lowest thinking level: the best choice for speed."),
+    shortDescription: t("modelSelector.remoteApiRows.geminiHelium.shortDescription", "Fastest and cheapest Gemini. About 1.7 s"),
     preset: "antigravity",
     modelId: "gemini-helium",
     iconClassName: "text-cyan-300",

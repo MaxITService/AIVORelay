@@ -2145,23 +2145,28 @@
       },
       "reson8": {
         "title": "Remote via Reson8 (rumble-2)",
-        "description": "Live dictation and Live Monitor stream interim previews and finalized speech chunks over WebSocket. Also supports prerecorded file transcription."
+        "description": "Live dictation and Live Monitor stream interim previews and finalized speech chunks over WebSocket. Also supports prerecorded file transcription.",
+        "shortDescription": "Live dictation and files"
       },
       "elevenlabs": {
         "title": "Remote via ElevenLabs (Scribe v3 Live)",
-        "description": "Live dictation and Live Monitor use Scribe v3 Live. Files use Scribe v3 with SRT/VTT subtitles. Speaker separation is available in Live Monitor."
+        "description": "Live dictation and Live Monitor use Scribe v3 Live. Files use Scribe v3 with SRT/VTT subtitles. Speaker separation is available in Live Monitor.",
+        "shortDescription": "Live dictation and files, with subtitles"
       },
       "astra": {
         "title": "Remote via GPT-6.3 Astra",
-        "description": "Prototype. Completed recordings and files only. Choose the route inside the card: Codex sign-in (no API key), OpenAI API key or OpenRouter API key."
+        "description": "Prototype. Completed recordings and files only. Choose the route inside the card: Codex sign-in (no API key), OpenAI API key or OpenRouter API key.",
+        "shortDescription": "Prototype. Recordings and files"
       },
       "geminiNeon": {
         "title": "Remote via Gemini 4 Neon",
-        "description": "Completed recordings and files only, up to 7 minutes. Choose the route inside the card: Antigravity sign-in (no API key), or a Google Gemini, Vertex AI (untested), Vercel AI Gateway or OpenRouter API key. The most accurate Gemini option and robust to heavy noise, about 4-5 s. Recommended for most dictation. Always runs at the lowest thinking level: the best choice for speed."
+        "description": "Completed recordings and files only, up to 7 minutes. Choose the route inside the card: Antigravity sign-in (no API key), or a Google Gemini, Vertex AI (untested), Vercel AI Gateway or OpenRouter API key. The most accurate Gemini option and robust to heavy noise, about 4-5 s. Recommended for most dictation. Always runs at the lowest thinking level: the best choice for speed.",
+        "shortDescription": "Most accurate Gemini, handles noise. About 4-5 s"
       },
       "geminiHelium": {
         "title": "Remote via Gemini Helium",
-        "description": "Completed recordings and files only, up to 7 minutes. Choose the route inside the card: Antigravity sign-in (no API key), or a Google Gemini, Vertex AI (untested), Vercel AI Gateway or OpenRouter API key. The fastest and cheapest (about 1.7 s), but may add words from background speech in very noisy audio. Recommended when speed or price matters most. Always runs at the lowest thinking level: the best choice for speed."
+        "description": "Completed recordings and files only, up to 7 minutes. Choose the route inside the card: Antigravity sign-in (no API key), or a Google Gemini, Vertex AI (untested), Vercel AI Gateway or OpenRouter API key. The fastest and cheapest (about 1.7 s), but may add words from background speech in very noisy audio. Recommended when speed or price matters most. Always runs at the lowest thinking level: the best choice for speed.",
+        "shortDescription": "Fastest and cheapest Gemini. About 1.7 s"
       },
       "custom": {
         "title": "Remote via Custom API",

@@ -2058,23 +2058,28 @@
       },
       "reson8": {
         "title": "通过 Reson8 (rumble-2) 远程转录",
-        "description": "实时听写与实时监听通过 WebSocket 流式传输临时预览和最终语音分段。同时支持预录文件转录。"
+        "description": "实时听写与实时监听通过 WebSocket 流式传输临时预览和最终语音分段。同时支持预录文件转录。",
+        "shortDescription": "实时听写和文件"
       },
       "elevenlabs": {
         "title": "通过 ElevenLabs (Scribe v3 Live) 远程转录",
-        "description": "实时听写与实时监听使用 Scribe v3 Live。文件转录使用 Scribe v3 并支持 SRT/VTT 字幕。实时监听支持说话人分离。"
+        "description": "实时听写与实时监听使用 Scribe v3 Live。文件转录使用 Scribe v3 并支持 SRT/VTT 字幕。实时监听支持说话人分离。",
+        "shortDescription": "实时听写和文件，支持字幕"
       },
       "astra": {
         "title": "通过 GPT-6.3 Astra 远程转录",
-        "description": "原型版本。仅支持已完成的录音和文件。请在卡片内选择路由：Codex 登录（无需 API 密钥）、OpenAI API 密钥或 OpenRouter API 密钥。"
+        "description": "原型版本。仅支持已完成的录音和文件。请在卡片内选择路由：Codex 登录（无需 API 密钥）、OpenAI API 密钥或 OpenRouter API 密钥。",
+        "shortDescription": "原型版本。录音和文件"
       },
       "geminiNeon": {
         "title": "通过 Gemini 4 Neon 远程转录",
-        "description": "仅支持已完成的录音和文件，最长 7 分钟。请在卡片内选择途径：Antigravity 登录（无需 API 密钥），或 Google Gemini、Vertex AI（未经测试）、Vercel AI Gateway 或 OpenRouter 的 API 密钥。Gemini 中最准确的选项，抗强噪声，约 4–5 秒。推荐用于大多数听写。始终使用最低思考级别，速度最佳。"
+        "description": "仅支持已完成的录音和文件，最长 7 分钟。请在卡片内选择途径：Antigravity 登录（无需 API 密钥），或 Google Gemini、Vertex AI（未经测试）、Vercel AI Gateway 或 OpenRouter 的 API 密钥。Gemini 中最准确的选项，抗强噪声，约 4–5 秒。推荐用于大多数听写。始终使用最低思考级别，速度最佳。",
+        "shortDescription": "最准确的 Gemini，抗噪声。约 4–5 秒"
       },
       "geminiHelium": {
         "title": "通过 Gemini Helium 远程转录",
-        "description": "仅支持已完成的录音和文件，最长 7 分钟。请在卡片内选择途径：Antigravity 登录（无需 API 密钥），或 Google Gemini、Vertex AI（未经测试）、Vercel AI Gateway 或 OpenRouter 的 API 密钥。速度最快、费用最低（约 1.7 秒），但在嘈杂音频中可能加入背景人声的词语。最看重速度或价格时推荐。始终使用最低思考级别，速度最佳。"
+        "description": "仅支持已完成的录音和文件，最长 7 分钟。请在卡片内选择途径：Antigravity 登录（无需 API 密钥），或 Google Gemini、Vertex AI（未经测试）、Vercel AI Gateway 或 OpenRouter 的 API 密钥。速度最快、费用最低（约 1.7 秒），但在嘈杂音频中可能加入背景人声的词语。最看重速度或价格时推荐。始终使用最低思考级别，速度最佳。",
+        "shortDescription": "最快、最便宜的 Gemini。约 1.7 秒"
       },
       "custom": {
         "title": "通过自定义 API 远程转录",
