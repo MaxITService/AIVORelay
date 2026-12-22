@@ -3914,18 +3914,18 @@
             "shared": "直接使用该服务商进行语音识别时也会使用此密钥。",
             "readonly": "请在默认配置中管理密钥。",
             "title": "允许 API 备用路由",
-            "description": "允许在备用切换规则中明确添加的 API 路由。Codex 暂停期间，所选 API 路由可能会处理录音并产生 API 费用。"
+            "description": "允许使用您在备用切换规则中添加的 API 路由。如果 Codex 失败或处于暂停状态，录音会发送到这类路由，可能产生费用。未添加路由时，已保存的 API 密钥不会用于备用切换。"
           },
           "fallbackRules": {
             "title": "备用切换规则",
-            "description": "Astra 会先尝试主要 Codex 配置，然后按此处顺序尝试其他路由。路由失败后会暂停一段时间再重试；设为 0 可关闭暂停。Codex 配置暂停期间，下一个请求可以使用下一个可用路由。明确选择的 API 路由可能会在暂停期间处理录音并产生 API 费用。",
+            "description": "AivoRelay 先尝试主要 Codex 配置，再从上到下尝试下面的路由。\n• 如果某个路由失败，同一段录音会转到下一个路由。\n• 失败的路由随后会被暂停：在您设置的小时数内，AivoRelay 会跳过它，新的录音直接发送到下一个路由。\n• 如果服务告知了限额重置时间，则暂停到该时间为止。\n• 暂停结束后，该路由会重新使用。0 = 不暂停，每次都会尝试该路由。\n如果录音发送到 API 路由，可能产生费用。",
             "keyCheckFailed": "无法检查 API 密钥是否可用。",
             "retry": "重试",
             "primary": "主要 Codex 配置",
-            "primaryCooldown": "主要 Codex 暂停时间（小时）",
-            "chainTimeoutMinutes": "整条链的超时（分钟）",
-            "chainTimeoutHelp": "设为 0 可保留当前的单路由超时。设为非零值后，整条链共用一个截止时间；过期后不会启动新路由。",
-            "cooldownHours": "暂停时间（小时）",
+            "primaryCooldown": "如果主要 Codex 失败，跳过它（小时）",
+            "chainTimeoutMinutes": "所有尝试的总时限（分钟）",
+            "chainTimeoutHelp": "如果时间用完，AivoRelay 会停止，不再尝试剩余路由。0 = 没有总时限，每个路由使用各自的时限。",
+            "cooldownHours": "如果失败，跳过（小时）",
             "codexProfile": "Codex 配置",
             "open_ai": "OpenAI API",
             "open_router": "OpenRouter API",
@@ -3973,13 +3973,14 @@
             "idleDescription": "没有听写多少分钟后停止 Antigravity 进程（1–240）。"
           },
           "apiFallback": {
-            "description": "当 Antigravity 失败或暂停时，允许备用切换规则中的 API 路由（默认依次为 Google Gemini、Vertex AI、Vercel AI Gateway、OpenRouter）使用已保存的密钥。这可能产生 API 费用。",
+            "description": "允许备用切换规则中的 API 路由（默认依次为 Google Gemini、Vertex AI、Vercel AI Gateway、OpenRouter）使用已保存的密钥。如果 Antigravity 失败或处于暂停状态，录音会发送到这类路由，可能产生费用。",
             "missing": "未保存 API 密钥。没有密钥就没有备用路由。"
           },
           "fallbackRules": {
-            "description": "AivoRelay 会先尝试 Antigravity，然后按此处顺序用同一个 Gemini 模型尝试其他路由。达到用量限制或没有可用容量的路由会暂停一段时间再重试；设为 0 可关闭暂停。Antigravity 暂停期间，下一个请求可以使用下一个可用路由。API 路由可能会在暂停期间处理录音并产生 API 费用。",
+            "description": "AivoRelay 先尝试 Antigravity，再用同一个 Gemini 模型从上到下尝试下面的路由。\n• 如果某个路由失败，同一段录音会转到下一个路由。\n• 如果失败原因是用量限制或没有可用容量，该路由还会被暂停：AivoRelay 会跳过它，最长不超过您设置的小时数，新的录音直接发送到下一个路由。\n• 暂停结束后，该路由会重新使用。0 = 不暂停，每次都会尝试该路由。\n如果录音发送到 API 路由，可能产生费用。",
             "primary": "Antigravity 登录",
-            "primaryCooldown": "Antigravity 暂停时间（小时）",
+            "primaryCooldown": "如果 Antigravity 达到限制，跳过它（小时）",
+            "cooldownHours": "如果达到限制，跳过（小时）",
             "google": "Google API",
             "vertex": "Vertex AI API（未经测试）",
             "vercel": "Vercel AI Gateway API",

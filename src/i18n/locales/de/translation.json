@@ -4014,7 +4014,7 @@
           },
           "codexApiFallback": {
             "title": "API-Ausweichrouten erlauben",
-            "description": "Nur ausdrücklich hinzugefügte API-Routen dürfen gespeicherte Schlüssel als Ausweichlösung nutzen. Eine ausgewählte API kann während einer Codex-Pause Aufnahmen verarbeiten und Kosten verursachen.",
+            "description": "Erlaubt die API-Routen, die du zu den Ausweichrouten hinzufügst. Wenn Codex fehlschlägt oder pausiert, geht die Aufnahme an eine solche Route, und das kann Geld kosten. Ohne hinzugefügte Route werden gespeicherte API-Schlüssel dafür nie verwendet.",
             "selected": "Gespeicherter API-Schlüssel: {{provider}}",
             "missing": "Kein API-Schlüssel gespeichert. Eingerichtete Codex-Ersatzprofile können weiterhin verwendet werden.",
             "failed": "Gespeicherte API-Schlüssel konnten nicht geprüft werden.",
@@ -4044,14 +4044,14 @@
           },
           "fallbackRules": {
             "title": "Ausweichrouten",
-            "description": "Astra versucht zuerst das Hauptprofil von Codex und dann diese Routen in der angegebenen Reihenfolge. Nach einem Fehler pausiert die Route für die eingestellte Dauer (0 deaktiviert die Pause). Während einer Pause kann die nächste verfügbare Route übernehmen. Eine ausdrücklich gewählte API kann dabei Aufnahmen kostenpflichtig verarbeiten.",
+            "description": "AivoRelay versucht zuerst das Codex-Hauptprofil, dann die Routen unten von oben nach unten.\n• Wenn eine Route fehlschlägt, geht dieselbe Aufnahme an die nächste Route.\n• Die fehlgeschlagene Route pausiert dann: AivoRelay überspringt sie für die eingestellte Anzahl Stunden, und neue Aufnahmen gehen direkt an die nächste Route.\n• Wenn der Dienst mitteilt, wann sein Limit zurückgesetzt wird, dauert die Pause bis dahin.\n• Nach der Pause wird die Route wieder verwendet. 0 = keine Pause: Die Route wird jedes Mal versucht.\nWenn eine Aufnahme an eine API-Route geht, kann das Geld kosten.",
             "keyCheckFailed": "API-Schlüssel konnten nicht geprüft werden.",
             "retry": "Wiederholen",
             "primary": "Codex-Hauptprofil",
-            "primaryCooldown": "Pause des Codex-Hauptprofils (Stunden)",
-            "chainTimeoutMinutes": "Zeitlimit für alle Versuche (Minuten)",
-            "chainTimeoutHelp": "0 lässt das Zeitlimit pro Route bestehen. Andere Werte gelten für alle Versuche zusammen. Nach Ablauf starten keine weiteren Routen.",
-            "cooldownHours": "Pause (Stunden)",
+            "primaryCooldown": "Wenn das Codex-Hauptprofil fehlschlägt, überspringen für (Stunden)",
+            "chainTimeoutMinutes": "Gemeinsames Zeitlimit für alle Versuche (Minuten)",
+            "chainTimeoutHelp": "Wenn diese Zeit abläuft, stoppt AivoRelay und versucht die übrigen Routen nicht mehr. 0 = kein gemeinsames Limit: Jede Route hat ihr eigenes.",
+            "cooldownHours": "Bei Fehler überspringen für (Stunden)",
             "codexProfile": "Codex-Profil",
             "open_ai": "OpenAI API",
             "open_router": "OpenRouter API",
@@ -4101,13 +4101,14 @@
             "idleDescription": "Minuten ohne Diktat, bevor der Antigravity-Prozess beendet wird (1–240)."
           },
           "apiFallback": {
-            "description": "Die API-Routen aus den Ausweichregeln (standardmäßig Google Gemini, Vertex AI, Vercel AI Gateway, dann OpenRouter) dürfen gespeicherte Schlüssel nutzen, wenn Antigravity ausfällt oder pausiert. Dabei können API-Kosten entstehen.",
+            "description": "Erlaubt gespeicherte Schlüssel für die API-Routen in den Ausweichrouten (standardmäßig Google Gemini, Vertex AI, Vercel AI Gateway, dann OpenRouter). Wenn Antigravity fehlschlägt oder pausiert, geht die Aufnahme an eine solche Route, und das kann Geld kosten.",
             "missing": "Kein API-Schlüssel gespeichert. Ohne Schlüssel gibt es keine Ausweichroute."
           },
           "fallbackRules": {
-            "description": "AivoRelay versucht zuerst Antigravity und dann diese Routen in der angegebenen Reihenfolge mit demselben Gemini-Modell. Eine Route mit erreichtem Limit oder fehlender Kapazität pausiert für die eingestellte Dauer (0 deaktiviert die Pause). Während Antigravity pausiert, kann die nächste verfügbare Route übernehmen. Eine API kann dabei Aufnahmen kostenpflichtig verarbeiten.",
+            "description": "AivoRelay versucht zuerst Antigravity, dann die Routen unten von oben nach unten, mit demselben Gemini-Modell.\n• Wenn eine Route fehlschlägt, geht dieselbe Aufnahme an die nächste Route.\n• Wenn ein Nutzungslimit oder fehlende Kapazität der Grund war, pausiert die Route außerdem: AivoRelay überspringt sie höchstens für die eingestellte Anzahl Stunden, und neue Aufnahmen gehen direkt an die nächste Route.\n• Nach der Pause wird die Route wieder verwendet. 0 = keine Pause: Die Route wird jedes Mal versucht.\nWenn eine Aufnahme an eine API-Route geht, kann das Geld kosten.",
             "primary": "Antigravity-Anmeldung",
-            "primaryCooldown": "Antigravity-Pause (Stunden)",
+            "primaryCooldown": "Wenn Antigravity ein Limit erreicht, überspringen für (Stunden)",
+            "cooldownHours": "Bei erreichtem Limit überspringen für (Stunden)",
             "google": "Google API",
             "vertex": "Vertex AI API (ungetestet)",
             "vercel": "Vercel AI Gateway API",
