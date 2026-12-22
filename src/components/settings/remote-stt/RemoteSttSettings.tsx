@@ -3261,7 +3261,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                         )}{" "}
                         {t(
                           "settings.advanced.remoteStt.astra.prompt.variables",
-                          "Variables: ${language} → “Language: Russian.” (empty for Auto; keyboard-layout language is resolved), ${custom_words} → “Vocabulary: word1, word2.” (empty if Custom Words is off or empty), ${current_app} → “Active app: <name>.” (empty if unknown).",
+                          "Variables: ${language} → “Language: Russian.” (empty for Auto; keyboard-layout language is resolved), ${custom_words} → “Vocabulary: word1, word2.” (empty if Custom Words is off or empty), ${current_app} → “Current application: [window title].” (empty if unknown).",
                         )}{" "}
                         <button
                           type="button"
