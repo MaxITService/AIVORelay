@@ -2145,23 +2145,28 @@
       },
       "reson8": {
         "title": "Cloud-Dienst über Reson8 (Rumble-2)",
-        "description": "Live-Diktat und Live-Monitor Stream Interim-Vorschaus und fertige Sprachstücke über WebSocket. Unterstützt auch voraufgenommene Dateitranskription."
+        "description": "Live-Diktat und Live-Monitor Stream Interim-Vorschaus und fertige Sprachstücke über WebSocket. Unterstützt auch voraufgenommene Dateitranskription.",
+        "shortDescription": "Live-Diktat und Dateien"
       },
       "elevenlabs": {
         "title": "Cloud-Dienst über ElevenLabs (Scribe v3 Live)",
-        "description": "Live-Diktat und Live-Monitor verwenden Scribe v3 Live. Dateien verwenden Scribe v3 mit SRT/VTT Untertiteln. Lautsprechertrennung ist in Live-Monitor verfügbar."
+        "description": "Live-Diktat und Live-Monitor verwenden Scribe v3 Live. Dateien verwenden Scribe v3 mit SRT/VTT Untertiteln. Lautsprechertrennung ist in Live-Monitor verfügbar.",
+        "shortDescription": "Live-Diktat und Dateien, mit Untertiteln"
       },
       "astra": {
         "title": "Cloud-Dienst über GPT-6.3 Astra",
-        "description": "Prototyp. Nur fertige Aufnahmen und Dateien. Wählen Sie die Route innerhalb der Karte: Codex Anmeldung (keinen API-Schlüssel), OpenAI API-Schlüssel oder OpenRouter API-Schlüssel."
+        "description": "Prototyp. Nur fertige Aufnahmen und Dateien. Wählen Sie die Route innerhalb der Karte: Codex Anmeldung (keinen API-Schlüssel), OpenAI API-Schlüssel oder OpenRouter API-Schlüssel.",
+        "shortDescription": "Prototyp. Aufnahmen und Dateien"
       },
       "geminiNeon": {
         "title": "Cloud-Dienst über Gemini 4 Neon",
-        "description": "Nur fertige Aufnahmen und Dateien, bis zu 7 Minuten. Route in der Karte wählen: Antigravity-Anmeldung (ohne API-Schlüssel) oder API-Schlüssel für Google Gemini, Vertex AI (ungetestet), Vercel AI Gateway oder OpenRouter. Die genaueste Gemini-Option, robust bei starkem Rauschen, ca. 4–5 s. Empfohlen für die meisten Diktate. Läuft immer auf der niedrigsten Denkstufe: die beste Wahl für Geschwindigkeit."
+        "description": "Nur fertige Aufnahmen und Dateien, bis zu 7 Minuten. Route in der Karte wählen: Antigravity-Anmeldung (ohne API-Schlüssel) oder API-Schlüssel für Google Gemini, Vertex AI (ungetestet), Vercel AI Gateway oder OpenRouter. Die genaueste Gemini-Option, robust bei starkem Rauschen, ca. 4–5 s. Empfohlen für die meisten Diktate. Läuft immer auf der niedrigsten Denkstufe: die beste Wahl für Geschwindigkeit.",
+        "shortDescription": "Genauestes Gemini, robust bei Rauschen. Ca. 4–5 s"
       },
       "geminiHelium": {
         "title": "Cloud-Dienst über Gemini Helium",
-        "description": "Nur fertige Aufnahmen und Dateien, bis zu 7 Minuten. Route in der Karte wählen: Antigravity-Anmeldung (ohne API-Schlüssel) oder API-Schlüssel für Google Gemini, Vertex AI (ungetestet), Vercel AI Gateway oder OpenRouter. Am schnellsten und günstigsten (ca. 1,7 s), kann aber bei sehr lauter Umgebung Wörter aus Hintergrundgesprächen ergänzen. Empfohlen, wenn Geschwindigkeit oder Preis am wichtigsten sind. Läuft immer auf der niedrigsten Denkstufe: die beste Wahl für Geschwindigkeit."
+        "description": "Nur fertige Aufnahmen und Dateien, bis zu 7 Minuten. Route in der Karte wählen: Antigravity-Anmeldung (ohne API-Schlüssel) oder API-Schlüssel für Google Gemini, Vertex AI (ungetestet), Vercel AI Gateway oder OpenRouter. Am schnellsten und günstigsten (ca. 1,7 s), kann aber bei sehr lauter Umgebung Wörter aus Hintergrundgesprächen ergänzen. Empfohlen, wenn Geschwindigkeit oder Preis am wichtigsten sind. Läuft immer auf der niedrigsten Denkstufe: die beste Wahl für Geschwindigkeit.",
+        "shortDescription": "Schnellstes und günstigstes Gemini. Ca. 1,7 s"
       },
       "custom": {
         "title": "Cloud-Dienst über eigene API",
