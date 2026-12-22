@@ -693,7 +693,7 @@ function FallbackRules({ family: familyId }: { family: FallbackFamilyId }) {
       {renderFallbackStatusBanner()}
       <SttDetails label={text(".title")} open={rulesOpen} onToggle={setRulesOpen}>
       <div className="mx-4 mb-3 space-y-3 rounded-lg border border-mid-gray/30 p-3 text-sm">
-        <p className="text-xs text-text/70">{text(".description")}</p>
+        <p className="text-xs text-text/70 whitespace-pre-line">{text(".description")}</p>
         {apiKeysCheckFailed && (
           <p role="status" className="flex flex-wrap items-center gap-2 text-xs text-amber-500">
             {text(".keyCheckFailed")}
