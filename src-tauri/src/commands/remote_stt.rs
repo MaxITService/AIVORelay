@@ -175,6 +175,67 @@ pub fn remote_stt_key_label(
         expected, name.as_deref(), false).map_err(|e| e.to_string())
 }
 
+/// Saved keys of the given fallback providers: the main key and the additional
+/// ones. Never returns the keys themselves.
+#[tauri::command]
+#[specta::specta]
+pub fn fallback_keys_list(targets: Vec<String>) -> Result<Vec<remote_stt_keys::FallbackKey>, String> {
+    remote_stt_keys::list_fallback_keys(&targets).map_err(|e| e.to_string())
+}
+
+/// Saves an additional key of a fallback provider. With `slot` and `expected`
+/// (the key number the user saw) it replaces that key.
+#[tauri::command]
+#[specta::specta]
+pub fn fallback_key_save_extra(
+    app: AppHandle,
+    target: String,
+    slot: Option<u32>,
+    expected: Option<u32>,
+    api_key: String,
+    name: Option<String>,
+) -> Result<remote_stt_keys::FallbackKey, String> {
+    let replace = match (slot, expected) {
+        (Some(slot), Some(expected)) => Some((slot, expected)),
+        (None, None) => None,
+        _ => return Err("The saved key changed. Review it and try again.".into()),
+    };
+    remote_stt_keys::save_extra_key(&get_settings(&app).remote_stt, &target, replace, &api_key, name.as_deref())
+        .map_err(|e| e.to_string())
+}
+
+/// Renames the main (`slot` is null) or an additional key of a fallback provider.
+#[tauri::command]
+#[specta::specta]
+pub fn fallback_key_rename(
+    app: AppHandle,
+    target: String,
+    slot: Option<u32>,
+    expected: u32,
+    name: String,
+) -> Result<(), String> {
+    remote_stt_keys::rename_fallback_key(&get_settings(&app).remote_stt, &target, slot, expected, &name)
+        .map_err(|e| e.to_string())
+}
+
+/// Removes an additional key together with the fallback steps that use it.
+#[tauri::command]
+#[specta::specta]
+pub fn fallback_key_remove_extra(
+    app: AppHandle,
+    target: String,
+    slot: u32,
+    expected: u32,
+) -> Result<(), String> {
+    let _guard = crate::settings::lock_settings_mutation("removing a fallback API key")?;
+    let mut settings = get_settings(&app);
+    let preset = remote_stt_keys::remove_extra_key(&settings.remote_stt, &target, slot, expected)
+        .map_err(|e| e.to_string())?;
+    crate::managers::astra_stt::fallback::forget_key(&mut settings, preset, slot);
+    crate::managers::gemini_llm_stt::forget_key(&mut settings, preset, slot);
+    crate::settings::write_settings_checked(&app, settings)
+}
+
 /// When the current provider or Custom server has no key but a saved key could
 /// be used for it (another Custom server's key, or an old shared key), returns
 /// all available choices. Never returns the key itself.

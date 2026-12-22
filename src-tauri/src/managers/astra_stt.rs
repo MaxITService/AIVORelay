@@ -108,7 +108,7 @@ pub(super) fn failure_kind(message: &str) -> CliError {
 }
 use crate::managers::provider_error::parse_provider_error;
 use crate::managers::remote_stt::redact_remote_stt_api_key;
-use crate::managers::remote_stt_keys::get_remote_stt_api_key_for_request;
+use crate::managers::remote_stt_keys::{get_fallback_api_key, get_remote_stt_api_key_for_request};
 use crate::settings::{
     AppSettings, AstraFallbackRoute, LlmAudioCompression, RemoteSttSettings,
 };
@@ -223,6 +223,8 @@ struct Stage {
     step_id: String,
     cooldown_hours: u32,
     initial_key_id: Option<String>,
+    /// Additional API key of the route; `None` is the provider's main key.
+    key_slot: Option<u32>,
 }
 
 #[derive(Clone)]
@@ -438,21 +440,22 @@ fn configured_fallback_stages(settings: &AppSettings) -> Vec<Stage> {
     let steps = settings.astra_fallback_chain.clone().unwrap_or_default();
 
     let mut seen = HashSet::new();
-    let mut seen_routes: Vec<AstraFallbackRoute> = Vec::new();
+    let mut seen_steps: Vec<(AstraFallbackRoute, Option<u32>)> = Vec::new();
     steps.into_iter().filter_map(|step| {
-        if seen_routes.iter().any(|route| fallback_route_matches(route, &step.route)) {
+        if seen_steps.iter().any(|(route, key)| *key == step.key && fallback_route_matches(route, &step.route)) {
             return None;
         }
-        let step_id = fallback::step_id(settings, &step.route);
+        let step_id = fallback::step_id(settings, &step.route, step.key);
         if !seen.insert(step_id.clone()) {
             return None;
         }
-        seen_routes.push(step.route.clone());
+        seen_steps.push((step.route.clone(), step.key));
         let target = StageTarget::Fallback(step.route);
         Some(Stage {
             target,
             step_id,
             initial_key_id: None,
+            key_slot: step.key,
             cooldown_hours: crate::settings::clamp_astra_fallback_cooldown_hours(step.cooldown_hours),
         })
     }).collect()
@@ -504,11 +507,12 @@ fn stage_enabled(stage: &Stage, settings: &AppSettings, remote: &RemoteSttSettin
         return false;
     }
     match &settings.astra_fallback_chain {
-        Some(chain) => chain.iter().any(|entry| fallback_route_matches(&entry.route, route)),
+        Some(chain) => chain.iter()
+            .any(|entry| entry.key == stage.key_slot && fallback_route_matches(&entry.route, route)),
         None => match route {
             AstraFallbackRoute::CodexProfile { .. } => false,
             AstraFallbackRoute::OpenAi | AstraFallbackRoute::OpenRouter => {
-                api_fallback_for_route(remote, route).is_some()
+                api_fallback_for_route(remote, route, stage.key_slot).is_some()
             }
         },
     }
@@ -535,7 +539,8 @@ fn stage_cooldown_hours(stage: &Stage, settings: &AppSettings) -> u32 {
             settings.astra_codex_fallback_cooldown_hours,
         ),
         StageTarget::Fallback(route) => settings.astra_fallback_chain.as_ref()
-            .and_then(|chain| chain.iter().find(|step| fallback_route_matches(&step.route, route)))
+            .and_then(|chain| chain.iter()
+                .find(|step| step.key == stage.key_slot && fallback_route_matches(&step.route, route)))
             .map(|step| crate::settings::clamp_astra_fallback_cooldown_hours(step.cooldown_hours))
             .unwrap_or(stage.cooldown_hours),
     }
@@ -596,6 +601,7 @@ pub(crate) fn fallback_status(app: &AppHandle) -> Vec<fallback::FallbackStatus> 
     let mut stages = vec![Stage {
         target: StageTarget::PrimaryCodex,
         initial_key_id: None,
+        key_slot: None,
         step_id: fallback::primary_step_id(&settings),
         cooldown_hours: crate::settings::clamp_astra_fallback_cooldown_hours(
             settings.astra_codex_fallback_cooldown_hours,
@@ -629,7 +635,7 @@ pub(crate) fn fallback_status(app: &AppHandle) -> Vec<fallback::FallbackStatus> 
                 StageTarget::Fallback(route @ (AstraFallbackRoute::OpenAi | AstraFallbackRoute::OpenRouter)) => {
                     if !enabled {
                         (false, Some(CliError::Disabled))
-                    } else if api_fallback_for_route(remote, route).is_some() {
+                    } else if api_fallback_for_route(remote, route, stage.key_slot).is_some() {
                         (true, None)
                     } else {
                         (false, Some(CliError::NotFound))
@@ -651,6 +657,7 @@ pub(crate) fn fallback_status(app: &AppHandle) -> Vec<fallback::FallbackStatus> 
             fallback::FallbackStatus {
                 step_id: stage.step_id.clone(),
                 kind: stage_kind(stage).to_owned(),
+                key: stage.key_slot,
                 available,
                 remaining_ms,
                 reason,
@@ -759,6 +766,7 @@ async fn transcribe_codex_chain(
     let mut stages = vec![Stage {
         target: StageTarget::PrimaryCodex,
         initial_key_id: None,
+        key_slot: None,
         step_id: primary_id,
         cooldown_hours: crate::settings::clamp_astra_fallback_cooldown_hours(
             initial_settings.astra_codex_fallback_cooldown_hours,
@@ -770,7 +778,7 @@ async fn transcribe_codex_chain(
     if initial_settings.astra_codex_api_fallback {
         for stage in &mut stages {
             if let StageTarget::Fallback(route) = &stage.target {
-                stage.initial_key_id = api_fallback_for_route(remote, route)
+                stage.initial_key_id = api_fallback_for_route(remote, route, stage.key_slot)
                     .map(|(_, _, key)| super::remote_stt_keys::key_id(&key));
             }
         }
@@ -1119,13 +1127,14 @@ fn checked_api_fallback(
     route: &AstraFallbackRoute,
 ) -> Option<(Route, RemoteSttSettings, String)> {
     let initial = stage.initial_key_id.as_deref()?;
-    api_fallback_for_route(settings, route)
+    api_fallback_for_route(settings, route, stage.key_slot)
         .filter(|(_, _, key)| fallback_key_matches(Some(initial), key))
 }
 
 fn api_fallback_for_route(
     settings: &RemoteSttSettings,
     route: &AstraFallbackRoute,
+    key_slot: Option<u32>,
 ) -> Option<(Route, RemoteSttSettings, String)> {
     let (route, preset, base_url, model) = match route {
         AstraFallbackRoute::OpenAi => (
@@ -1148,7 +1157,7 @@ fn api_fallback_for_route(
         model_id: model.to_string(),
         ..settings.clone()
     };
-    get_remote_stt_api_key_for_request(&candidate).ok().map(|key| (route, candidate, key.value))
+    get_fallback_api_key(&candidate, key_slot).ok().map(|key| (route, candidate, key.value))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1466,14 +1475,20 @@ mod tests {
     fn explicit_fallback_order_is_preserved_and_duplicate_steps_run_once() {
         let mut app_settings = crate::settings::get_default_settings();
         app_settings.astra_fallback_chain = Some(vec![
-            AstraFallbackStep { route: AstraFallbackRoute::OpenRouter, cooldown_hours: 5 },
-            AstraFallbackStep { route: AstraFallbackRoute::OpenAi, cooldown_hours: 0 },
-            AstraFallbackStep { route: AstraFallbackRoute::OpenRouter, cooldown_hours: 2 },
+            AstraFallbackStep { route: AstraFallbackRoute::OpenRouter, key: None, cooldown_hours: 5 },
+            AstraFallbackStep { route: AstraFallbackRoute::OpenAi, key: None, cooldown_hours: 0 },
+            AstraFallbackStep { route: AstraFallbackRoute::OpenAi, key: Some(2), cooldown_hours: 7 },
+            AstraFallbackStep { route: AstraFallbackRoute::OpenRouter, key: None, cooldown_hours: 2 },
         ]);
         let stages = configured_fallback_stages(&app_settings);
         let kinds = stages.iter().map(stage_kind).collect::<Vec<_>>();
-        assert_eq!(kinds, ["open_router", "open_ai"]);
+        assert_eq!(kinds, ["open_router", "open_ai", "open_ai"]);
         assert_eq!(stages[0].cooldown_hours, 5);
+        // Each key of one provider is a route with its own pause.
+        assert_eq!(stages[1].step_id, "api-openai");
+        assert_eq!(stages[2].step_id, "api-openai#2");
+        assert_eq!(stage_cooldown_hours(&stages[1], &app_settings), 0);
+        assert_eq!(stage_cooldown_hours(&stages[2], &app_settings), 7);
     }
 
     #[test]
@@ -1497,12 +1512,14 @@ mod tests {
         let primary = Stage {
             target: StageTarget::PrimaryCodex,
             initial_key_id: None,
+            key_slot: None,
             step_id: "primary".into(),
             cooldown_hours: 5,
         };
         let fallback = Stage {
             target: StageTarget::Fallback(AstraFallbackRoute::OpenAi),
             initial_key_id: None,
+            key_slot: None,
             step_id: "api-openai".into(),
             cooldown_hours: 5,
         };

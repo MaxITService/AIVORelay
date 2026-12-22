@@ -17,7 +17,7 @@ use tokio_util::sync::CancellationToken;
 mod fallback;
 mod route;
 use route::Wire;
-pub(crate) use fallback::{fallback_status, validate_chain};
+pub(crate) use fallback::{fallback_status, forget_key, validate_chain};
 
 use super::astra_stt::{
     chat_audio_payload, parse_chat_completion, read_bounded, request_timeout, MAX_ERROR_BODY_BYTES, MAX_RESPONSE_BYTES, USER_INSTRUCTION,

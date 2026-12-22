@@ -1,5 +1,5 @@
 import { t as uiText } from "i18next";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SttAudioCompression } from "./SttAudioCompression";
 import { SttDetails } from "./SttDetails";
 import { LlmSttPromptUpdate } from "./LlmSttPromptUpdate";
@@ -153,82 +153,188 @@ const FALLBACK_FAMILIES = {
 
 type FallbackFamilyId = keyof typeof FALLBACK_FAMILIES;
 
-const fallbackKeyReadiness = (api: readonly FallbackApi[]) =>
-  commands.sttModelSelectionsReadiness(api.map(entry => buildOpenAiReadinessSelection({
-    remotePreset: entry.preset,
-    effectiveRemoteModelId: entry.model,
-  }))).then(results => Object.fromEntries(
-    api.map((entry, index) => [entry.preset, results[index].ready]),
-  ) as Partial<Record<FallbackPreset, boolean>>);
+/** A saved key of a fallback provider; `slot` is null for its main key. */
+type FallbackKey = { target: string; slot: number | null; label: KeyLabel };
+
+const FALLBACK_KEY_CHANGE_EVENT = "astra-fallback-key-change";
+
+const keyLabelName = (label: KeyLabel) => label.name || `unnamed key ${label.number}`;
+
+/** Saved keys of a chain's providers, refreshed whenever one of them changes. */
+function useFallbackKeys(familyId: FallbackFamilyId) {
+  const [keys, setKeys] = useState<FallbackKey[]>();
+  const [failed, setFailed] = useState(false);
+  const refresh = useCallback(async () => {
+    const family = FALLBACK_FAMILIES[familyId];
+    try {
+      setKeys(await invoke<FallbackKey[]>("fallback_keys_list", {
+        targets: family.api.map(entry => family.keyTarget + entry.preset),
+      }));
+      setFailed(false);
+    } catch {
+      setKeys(undefined);
+      setFailed(true);
+    }
+  }, [familyId]);
+  useEffect(() => {
+    void refresh();
+    const onChange = () => void refresh();
+    window.addEventListener(FALLBACK_KEY_CHANGE_EVENT, onChange);
+    return () => window.removeEventListener(FALLBACK_KEY_CHANGE_EVENT, onChange);
+  }, [refresh]);
+  return { keys, failed, refresh };
+}
 
 function FallbackKeys({ editable, family: familyId }: { editable: boolean; family: FallbackFamilyId }) {
   const { t } = useTranslation();
+  const { refreshSettings } = useSettings();
   const family = FALLBACK_FAMILIES[familyId];
   const text = (key: string, options?: Record<string, unknown>) =>
     String(t([family.keysPrefix + key, ASTRA_FALLBACK_KEYS_PREFIX + key], options as any));
-  const [stored, setStored] = useState<Partial<Record<FallbackPreset, boolean>>>();
-  const [editing, setEditing] = useState<FallbackPreset>();
+  const { keys, failed } = useFallbackKeys(familyId);
+  // `replace` is the key being replaced; without it a key is added: the main
+  // one if the provider has none, an additional one otherwise.
+  const [editing, setEditing] = useState<{ preset: FallbackPreset; replace?: FallbackKey }>();
   const [draft, setDraft] = useState("");
+  const [nameDraft, setNameDraft] = useState("");
   const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [removing, setRemoving] = useState<FallbackKey | null>(null);
 
-  useEffect(() => {
-    let disposed = false;
-    void fallbackKeyReadiness(family.api).then(value => {
-      if (!disposed) setStored(value);
-    }).catch(() => { if (!disposed) setFailed(true); });
-    return () => { disposed = true; };
-  }, []);
+  const keysOf = (preset: FallbackPreset) =>
+    keys?.filter(key => key.target === family.keyTarget + preset) ?? [];
+  const mainKeyOf = (preset: FallbackPreset) => keysOf(preset).find(key => key.slot === null);
 
-  const reset = () => { setEditing(undefined); setDraft(""); };
-  const save = async () => {
-    if (!editable || !editing || !stored || !draft.trim() || saving) return;
+  const startEditing = (preset: FallbackPreset, replace?: FallbackKey) => {
+    setEditing({ preset, replace });
+    setDraft("");
+    setNameDraft(replace?.label.name ?? "");
+  };
+  const reset = () => { setEditing(undefined); setDraft(""); setNameDraft(""); };
+  const run = async (action: () => Promise<unknown>) => {
+    if (!editable || saving) return false;
     setSaving(true);
     try {
-      const result = await commands.remoteSttSetApiKey(
-        draft.trim(), family.keyTarget + editing, "", null,
-      );
-      if (result.status === "error") throw new Error(result.error);
-      setStored({ ...stored, [editing]: true });
-      window.dispatchEvent(new Event("astra-fallback-key-change"));
-      reset();
+      await action();
+      return true;
     } catch (error) {
       toast.error(String(error));
+      return false;
     } finally {
       setSaving(false);
+      window.dispatchEvent(new Event(FALLBACK_KEY_CHANGE_EVENT));
     }
   };
 
-  const selected = family.api.find(entry => stored?.[entry.preset])?.preset;
+  const save = async () => {
+    if (!editing || !keys || !draft.trim()) return;
+    const { preset, replace } = editing;
+    const target = family.keyTarget + preset;
+    const isMain = replace ? replace.slot === null : !mainKeyOf(preset);
+    const saved = await run(async () => {
+      if (isMain) {
+        const result = await commands.remoteSttSetApiKey(draft.trim(), target, "", nameDraft.trim() || null);
+        if (result.status === "error") throw new Error(result.error);
+      } else {
+        await invoke("fallback_key_save_extra", {
+          target,
+          slot: replace?.slot ?? null,
+          expected: replace?.label.number ?? null,
+          apiKey: draft.trim(),
+          name: nameDraft.trim() || null,
+        });
+      }
+    });
+    if (saved) reset();
+  };
+  const rename = (key: FallbackKey, name: string) => run(() => invoke("fallback_key_rename", {
+    target: key.target, slot: key.slot, expected: key.label.number, name: name.trim(),
+  }));
+  const remove = (key: FallbackKey) => run(async () => {
+    await invoke("fallback_key_remove_extra", {
+      target: key.target, slot: key.slot, expected: key.label.number,
+    });
+    // The routes that used this key are gone from the chains too.
+    await refreshSettings();
+  });
+
+  const editor = (preset: FallbackPreset, placeholderKey: string) => (
+    <div className="space-y-2">
+      <Input value={nameDraft} onChange={event => setNameDraft(event.target.value)}
+        aria-label={t("settings.advanced.remoteStt.apiKey.name")}
+        placeholder={t("settings.advanced.remoteStt.apiKey.name")}
+        autoComplete="off" maxLength={64} disabled={saving} className="w-full" />
+      <ApiKeyEditor value={draft} onChange={setDraft} loading={saving}
+        placeholder={t(placeholderKey)} onSave={() => void save()} onCancel={reset} showCancel
+        hint={text(editing?.replace ? (editing.replace.slot === null ? ".shared" : ".extraHint")
+          : mainKeyOf(preset) ? ".extraHint" : ".shared")} />
+    </div>
+  );
+
+  const selected = family.api.find(entry => mainKeyOf(entry.preset))?.preset;
   return (
     <div className="mx-4 mb-3 space-y-2 rounded-lg border border-mid-gray/30 p-3 text-sm">
       <p className={selected ? "font-medium" : "text-amber-500"}>
-        {failed ? text(".failed") : !stored ? "…" : selected
+        {failed ? text(".failed") : !keys ? "…" : selected
           ? text(".selected", { provider: REMOTE_STT_PRESETS[selected].label })
           : text(".missing")}
       </p>
       <SttDetails label={t("settings.advanced.remoteStt.sections.keys")}>
-      {stored && family.api.map(({ preset, placeholderKey }) => (
-        <div key={preset} className="space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span>{REMOTE_STT_PRESETS[preset].label} · {t(stored[preset]
-              ? "settings.advanced.remoteStt.apiKey.statusStored"
-              : "settings.advanced.remoteStt.apiKey.statusMissing")}</span>
+      {keys && family.api.map(({ preset, placeholderKey }) => {
+        const label = REMOTE_STT_PRESETS[preset].label;
+        const hasMain = Boolean(mainKeyOf(preset));
+        const adding = editing?.preset === preset && !editing.replace;
+        return (
+          <div key={preset} className="space-y-2">
+            {!hasMain && (
+              <p>{label} · {t("settings.advanced.remoteStt.apiKey.statusMissing")}</p>
+            )}
+            {keysOf(preset).map(key => editable && editing?.replace
+              && editing.replace.target === key.target && editing.replace.slot === key.slot ? (
+              <React.Fragment key={String(key.slot)}>{editor(preset, placeholderKey)}</React.Fragment>
+            ) : !editable ? (
+              <p key={String(key.slot)}>{label} · {keyLabelName(key.label)}</p>
+            ) : (
+              <KeyNameLine
+                key={`${key.slot}:${key.label.number}:${key.label.name}`}
+                prefix={`${label} · `}
+                label={key.label}
+                busy={saving}
+                onRename={name => rename(key, name)}
+                actions={!editing && (
+                  <>
+                    <Button size="sm" variant="ghost" disabled={saving} onClick={() => startEditing(preset, key)}>
+                      {t("settings.advanced.remoteStt.apiKey.replace")}
+                    </Button>
+                    {key.slot !== null && (
+                      <Button size="sm" variant="ghost" disabled={saving} onClick={() => setRemoving(key)}>
+                        {t("settings.advanced.remoteStt.apiKey.delete")}
+                      </Button>
+                    )}
+                  </>
+                )}
+              />
+            ))}
+            {editable && adding && editor(preset, placeholderKey)}
             {editable && !editing && (
-              <Button size="sm" variant="secondary" onClick={() => setEditing(preset)}>
-                {stored[preset] ? t("settings.advanced.remoteStt.apiKey.replace") : text(".add")}
+              <Button size="sm" variant="secondary" disabled={saving} onClick={() => startEditing(preset)}>
+                {text(hasMain ? ".addAnother" : ".add")}
               </Button>
             )}
           </div>
-          {editable && editing === preset && (
-            <ApiKeyEditor value={draft} onChange={setDraft} loading={saving}
-              placeholder={t(placeholderKey)}
-              onSave={save} onCancel={reset} showCancel hint={text(".shared")} />
-          )}
-        </div>
-      ))}
+        );
+      })}
       </SttDetails>
       {!editable && <p className="text-xs text-text/70">{text(".readonly")}</p>}
+      <ConfirmationModal
+        isOpen={removing !== null}
+        variant="danger"
+        title={t("settings.advanced.remoteStt.apiKey.removeTitle")}
+        message={removing ? text(".removeExtraMessage", { name: keyLabelName(removing.label) }) : ""}
+        confirmText={t("settings.advanced.remoteStt.apiKey.delete")}
+        cancelText={t("common.cancel")}
+        onClose={() => setRemoving(null)}
+        onConfirm={() => { if (removing) void remove(removing); }}
+      />
     </div>
   );
 }
@@ -239,12 +345,15 @@ type AstraFallbackRouteValue =
 
 type AstraFallbackStepValue = {
   route: AstraFallbackRouteValue;
+  /** Slot of an additional key of the provider; empty means its main key. */
+  key?: number | null;
   cooldown_hours: number;
 };
 
 type AstraFallbackStatusValue = {
   step_id: string;
   kind: "primary_codex" | "primary_antigravity" | "codex_profile" | FallbackApiRouteType;
+  key: number | null;
   available: boolean;
   remaining_ms: number | null;
   reason: string | null;
@@ -259,18 +368,18 @@ const normalizeFallbackProfile = (profile: string) => {
     : normalized;
 };
 
-const fallbackRouteKey = (route: AstraFallbackRouteValue) =>
+const fallbackStepKey = ({ route, key }: Pick<AstraFallbackStepValue, "route" | "key">) =>
   route.type === "codex_profile"
     ? `codex_profile:${normalizeFallbackProfile(route.profile)}`
-    : route.type;
+    : key == null ? route.type : `${route.type}#${key}`;
 
-const fallbackRouteLabel = (route: AstraFallbackRouteValue, text: (key: string) => string) => {
+const fallbackRouteLabel = (route: AstraFallbackRouteValue, text: (key: string) => string, keyName = "") => {
   if (route.type === "codex_profile") {
     const segments = route.profile.replace(/[\\/]+$/, "").split(/[\\/]/);
     const profileName = segments[segments.length - 1] || route.profile;
     return `${text(".codexProfile")} · ${profileName}`;
   }
-  return text(`.${route.type}`);
+  return text(`.${route.type}`) + (keyName && ` · ${keyName}`);
 };
 
 const clampFallbackHours = (value: string, fallback = 5) => {
@@ -307,8 +416,7 @@ function FallbackRules({ family: familyId }: { family: FallbackFamilyId }) {
   const apiFallbackEnabled = settingsValue?.[family.apiEnabledField] ?? false;
   const globalCooldownHours = Number(settingsValue?.[family.primaryHoursField] ?? 5);
   const globalChainTimeoutMinutes = Number(settingsValue?.[family.chainTimeoutField] ?? 0);
-  const [apiKeys, setApiKeys] = useState<Partial<Record<FallbackPreset, boolean>>>();
-  const [apiKeysCheckFailed, setApiKeysCheckFailed] = useState(false);
+  const { keys: apiKeys, failed: apiKeysCheckFailed, refresh: refreshApiKeys } = useFallbackKeys(familyId);
   const [profiles, setProfiles] = useState<string[]>([]);
   const [profilesReady, setProfilesReady] = useState(false);
   const [statuses, setStatuses] = useState<AstraFallbackStatusValue[]>([]);
@@ -322,26 +430,14 @@ function FallbackRules({ family: familyId }: { family: FallbackFamilyId }) {
   const [chainTimeoutDraft, setChainTimeoutDraft] = useState(String(globalChainTimeoutMinutes));
   const [stepHoursDrafts, setStepHoursDrafts] = useState<Record<string, string>>({});
 
-  const refreshApiKeys = async () => {
-    try {
-      setApiKeys(await fallbackKeyReadiness(family.api));
-      setApiKeysCheckFailed(false);
-    } catch {
-      setApiKeys(undefined);
-      setApiKeysCheckFailed(true);
-    }
-  };
-
   useEffect(() => {
-    void refreshApiKeys();
     const refresh = () => {
-      void refreshApiKeys();
       if (!savingRef.current) {
         void fetchLatestStatuses();
       }
     };
-    window.addEventListener("astra-fallback-key-change", refresh);
-    return () => window.removeEventListener("astra-fallback-key-change", refresh);
+    window.addEventListener(FALLBACK_KEY_CHANGE_EVENT, refresh);
+    return () => window.removeEventListener(FALLBACK_KEY_CHANGE_EVENT, refresh);
   }, []);
 
   useEffect(() => {
@@ -402,11 +498,26 @@ function FallbackRules({ family: familyId }: { family: FallbackFamilyId }) {
 
   const visibleChain: AstraFallbackStepValue[] = explicitChain
     ?? family.defaultChain.map(type => ({ route: { type }, cooldown_hours: 5 }));
-  const usedRoutes = new Set(visibleChain.map(step => fallbackRouteKey(step.route)));
-  const availableProfiles = profiles.filter(profile => !usedRoutes.has(fallbackRouteKey({
-    type: "codex_profile",
-    profile,
+  const usedRoutes = new Set(visibleChain.map(fallbackStepKey));
+  const availableProfiles = profiles.filter(profile => !usedRoutes.has(fallbackStepKey({
+    route: { type: "codex_profile", profile },
   })));
+  const savedKeysOf = (type: string) => {
+    const preset = family.api.find(entry => entry.route === type)?.preset;
+    return (preset && apiKeys?.filter(entry => entry.target === family.keyTarget + preset)) || [];
+  };
+  // The key's name is shown when it has one or the provider has several keys.
+  const stepLabel = ({ route, key = null }: Pick<AstraFallbackStepValue, "route" | "key">) => {
+    const saved = savedKeysOf(route.type);
+    const label = saved.find(entry => entry.slot === key)?.label;
+    return fallbackRouteLabel(route, text,
+      label && (saved.length > 1 ? keyLabelName(label) : label.name));
+  };
+  // One route per saved key; the main one is offered even before a key is saved.
+  const apiRouteChoices = family.api.flatMap(({ route: type }) => [
+    null,
+    ...savedKeysOf(type).flatMap(entry => entry.slot === null ? [] : [entry.slot]),
+  ].map(key => ({ route: { type } as AstraFallbackRouteValue, key })));
   const chainReady = Boolean(settings) && profilesReady;
   const chainAtLimit = visibleChain.length >= MAX_ASTRA_FALLBACK_ROUTES;
 
@@ -480,16 +591,16 @@ function FallbackRules({ family: familyId }: { family: FallbackFamilyId }) {
       const next = [...visibleChain];
       next.splice(firstApi < 0 ? next.length : firstApi, 0, step);
       void saveChain(next);
-    } else if (isApiKind(choice)) {
-      const route: AstraFallbackRouteValue = { type: choice as FallbackApiRouteType };
-      if (!usedRoutes.has(fallbackRouteKey(route))) {
-        void saveChain([...visibleChain, { route, cooldown_hours: 5 }]);
+    } else {
+      const step = apiRouteChoices.find(entry => fallbackStepKey(entry) === choice);
+      if (step && !usedRoutes.has(choice)) {
+        void saveChain([...visibleChain, { ...step, cooldown_hours: 5 }]);
       }
     }
   };
 
   const updateStepHours = (index: number, step: AstraFallbackStepValue, value: string) => {
-    const key = fallbackRouteKey(step.route);
+    const key = fallbackStepKey(step);
     const hours = clampFallbackHours(value, step.cooldown_hours);
     setStepHoursDrafts(current => ({ ...current, [key]: String(hours) }));
     if (hours !== step.cooldown_hours) {
@@ -535,7 +646,8 @@ function FallbackRules({ family: familyId }: { family: FallbackFamilyId }) {
   const codexProfileStatuses = statuses.filter(status => status.kind === "codex_profile");
   const resolveStepStatus = (step: AstraFallbackStepValue, index: number) => {
     if (step.route.type !== "codex_profile") {
-      return statuses.find(status => status.kind === step.route.type);
+      return statuses.find(status => status.kind === step.route.type
+        && status.key === (step.key ?? null));
     }
     const codexIndex = visibleChain
       .slice(0, index)
@@ -544,12 +656,12 @@ function FallbackRules({ family: familyId }: { family: FallbackFamilyId }) {
   };
   const stepStates = visibleChain.map((step, index) => ({
     step,
-    label: fallbackRouteLabel(step.route, text),
+    label: stepLabel(step),
     status: resolveStepStatus(step, index),
   }));
-  const savedApiRouteLabels = family.api
-    .filter(entry => apiKeys?.[entry.preset])
-    .map(entry => text(`.${entry.route}`));
+  const savedApiRouteLabels = apiRouteChoices
+    .filter(({ route, key }) => savedKeysOf(route.type).some(entry => entry.slot === key))
+    .map(stepLabel);
 
   const renderFallbackStatusBanner = () => {
     const openRulesButton = (
@@ -740,12 +852,12 @@ function FallbackRules({ family: familyId }: { family: FallbackFamilyId }) {
           </li>
           {visibleChain.map((step, index) => {
             const routeStatus = resolveStepStatus(step, index);
-            const routeKey = fallbackRouteKey(step.route);
+            const routeKey = fallbackStepKey(step);
             const hours = stepHoursDrafts[routeKey] ?? String(step.cooldown_hours);
             return (
               <li key={routeKey} className="flex flex-wrap items-center gap-2 rounded-md bg-mid-gray/5 px-2 py-2">
                 <span className="min-w-36 flex-1 font-medium" title={step.route.type === "codex_profile" ? step.route.profile : undefined}>
-                  {index + 2}. {fallbackRouteLabel(step.route, text)}
+                  {index + 2}. {stepLabel(step)}
                 </span>
                 <span className="text-xs text-text/70">{statusSummary(routeStatus)}</span>
                 {(routeStatus?.remaining_ms ?? 0) > 0 && (
@@ -796,8 +908,11 @@ function FallbackRules({ family: familyId }: { family: FallbackFamilyId }) {
                 {text(".codexProfile")} · {profileName}
               </option>;
             })}
-            {family.api.map(({ route }) => !usedRoutes.has(route)
-              && <option key={route} value={route}>{text(`.${route}`)}</option>)}
+            {apiRouteChoices.map(entry => {
+              const value = fallbackStepKey(entry);
+              return !usedRoutes.has(value)
+                && <option key={value} value={value}>{stepLabel(entry)}</option>;
+            })}
           </select>
         </label>
       </div>
@@ -891,7 +1006,7 @@ const KeyNameLine: React.FC<{
   const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(label.name);
-  const shownName = label.name || `unnamed key ${label.number}`;
+  const shownName = keyLabelName(label);
   const cancel = () => {
     setDraft(label.name);
     setEditing(false);
@@ -1412,7 +1527,6 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
     : remotePreset === "custom" ? customKeyOrigin : REMOTE_STT_PRESETS[remotePreset].label;
   const activeKey = keyRows.find((row) => row.preset === keyPreset && row.url === keyUrl);
   const oldKeys = keyRows.filter((row) => row.preset.startsWith("legacy_"));
-  const displayName = (label: KeyLabel) => label.name || `unnamed key ${label.number}`;
   // ConfirmationModal calls onConfirm and then onClose; this flag keeps the
   // confirm path from also being treated as "Enter another".
   const customKeyReuseConfirmedRef = useRef(false);
@@ -5322,7 +5436,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                 message={removing ? t(removing.preset.startsWith("legacy_")
                   ? "settings.advanced.remoteStt.apiKey.removeOldMessage"
                   : "settings.advanced.remoteStt.apiKey.removeMessage", {
-                  name: displayName(removing.label), target: removing.target,
+                  name: keyLabelName(removing.label), target: removing.target,
                 }) : ""}
                 confirmText={removing?.preset.startsWith("legacy_")
                   ? t("settings.advanced.remoteStt.apiKey.delete")

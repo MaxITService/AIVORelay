@@ -11,6 +11,8 @@ const COOLDOWN_HOUR_MS: i64 = 60 * 60 * 1000;
 pub(crate) struct FallbackStatus {
     pub step_id: String,
     pub kind: String,
+    /// Slot of the additional API key this route uses; `None` is the main key.
+    pub key: Option<u32>,
     pub available: bool,
     pub remaining_ms: Option<u64>,
     pub reason: Option<CliError>,
@@ -29,14 +31,15 @@ pub(crate) fn primary_step_id(settings: &AppSettings) -> String {
     fingerprint(&format!("primary\0{}\0{}", normalize_identity(path), normalize_identity(&profile)))
 }
 
-pub(crate) fn step_id(settings: &AppSettings, route: &AstraFallbackRoute) -> String {
+pub(crate) fn step_id(settings: &AppSettings, route: &AstraFallbackRoute, key: Option<u32>) -> String {
+    let suffix = key.map(|slot| format!("#{slot}")).unwrap_or_default();
     match route {
         AstraFallbackRoute::CodexProfile { profile } => {
             let path = settings.post_process_cli.codex.path.as_deref().unwrap_or_default();
             fingerprint(&format!("codex-profile\0{}\0{}", normalize_identity(path), normalize_identity(profile)))
         }
-        AstraFallbackRoute::OpenAi => "api-openai".into(),
-        AstraFallbackRoute::OpenRouter => "api-openrouter".into(),
+        AstraFallbackRoute::OpenAi => format!("api-openai{suffix}"),
+        AstraFallbackRoute::OpenRouter => format!("api-openrouter{suffix}"),
     }
 }
 
@@ -148,6 +151,20 @@ pub(crate) fn reset(app: &AppHandle, step_id: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Drops the steps and pauses of a removed additional key.
+pub(crate) fn forget_key(settings: &mut AppSettings, preset: &str, slot: u32) {
+    let route = match preset {
+        crate::url_security::REMOTE_STT_PRESET_OPENAI => AstraFallbackRoute::OpenAi,
+        "openrouter" => AstraFallbackRoute::OpenRouter,
+        _ => return,
+    };
+    let id = step_id(settings, &route, Some(slot));
+    settings.astra_fallback_cooldowns.retain(|entry| entry.step_id != id);
+    if let Some(chain) = &mut settings.astra_fallback_chain {
+        chain.retain(|step| step.route != route || step.key != Some(slot));
+    }
+}
+
 pub(crate) fn validate_chain(settings: &AppSettings, chain: &[AstraFallbackStep]) -> Result<(), String> {
     use std::collections::HashSet;
     use std::path::Path;
@@ -172,6 +189,9 @@ pub(crate) fn validate_chain(settings: &AppSettings, chain: &[AstraFallbackStep]
         let identity = match &step.route {
             AstraFallbackRoute::CodexProfile { profile } => {
                 let path = Path::new(profile);
+                if step.key.is_some() {
+                    return Err("A Codex fallback profile cannot use an API key".into());
+                }
                 if profile.trim().is_empty() || !path.is_absolute() {
                     return Err("A Codex fallback profile must be an absolute folder path".into());
                 }
@@ -184,8 +204,8 @@ pub(crate) fn validate_chain(settings: &AppSettings, chain: &[AstraFallbackStep]
                 }
                 format!("codex:{normalized}")
             }
-            AstraFallbackRoute::OpenAi => "api:openai".into(),
-            AstraFallbackRoute::OpenRouter => "api:openrouter".into(),
+            AstraFallbackRoute::OpenAi => format!("api:openai:{:?}", step.key),
+            AstraFallbackRoute::OpenRouter => format!("api:openrouter:{:?}", step.key),
         };
         if !seen.insert(identity) {
             return Err("Astra fallback chain cannot contain duplicate routes".into());
@@ -242,10 +262,10 @@ mod tests {
     fn route_fingerprints_do_not_store_codex_profile_paths() {
         let settings = get_default_settings();
         let route = AstraFallbackRoute::CodexProfile { profile: r"C:\Users\person\.codex_personal".into() };
-        let id = step_id(&settings, &route);
+        let id = step_id(&settings, &route, None);
         assert!(id.starts_with("route-"));
         assert!(!id.contains("person"));
-        assert_eq!(id, step_id(&settings, &route));
+        assert_eq!(id, step_id(&settings, &route, None));
     }
 
     #[test]
@@ -253,10 +273,21 @@ mod tests {
         let settings = get_default_settings();
         assert!(validate_chain(&settings, &[]).is_ok());
         let duplicate = [
-            AstraFallbackStep { route: AstraFallbackRoute::OpenAi, cooldown_hours: 5 },
-            AstraFallbackStep { route: AstraFallbackRoute::OpenAi, cooldown_hours: 0 },
+            AstraFallbackStep { route: AstraFallbackRoute::OpenAi, key: None, cooldown_hours: 5 },
+            AstraFallbackStep { route: AstraFallbackRoute::OpenAi, key: None, cooldown_hours: 0 },
         ];
         assert!(validate_chain(&settings, &duplicate).is_err());
+        let mut keys = duplicate;
+        keys[1].key = Some(1);
+        assert!(validate_chain(&settings, &keys).is_ok());
+        assert_eq!(step_id(&settings, &keys[0].route, None), "api-openai");
+        assert_eq!(step_id(&settings, &keys[1].route, Some(1)), "api-openai#1");
+    }
+
+    #[test]
+    fn a_step_saved_before_additional_keys_uses_the_main_key() {
+        let step: AstraFallbackStep = serde_json::from_str(r#"{"route":{"type":"open_ai"}}"#).unwrap();
+        assert_eq!(step.key, None);
     }
 
     #[test]
@@ -268,6 +299,7 @@ mod tests {
             route: AstraFallbackRoute::CodexProfile {
                 profile: profile.path().to_string_lossy().into_owned(),
             },
+            key: None,
             cooldown_hours: 5,
         }];
         assert!(validate_chain(&settings, &duplicate).is_err());

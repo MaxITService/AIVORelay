@@ -188,12 +188,14 @@ mod tests {
                 target: StageTarget::Fallback(AstraFallbackRoute::CodexProfile { profile: "secondary".into() }),
                 step_id: "secondary".into(),
                 initial_key_id: None,
+                key_slot: None,
                 cooldown_hours: 0,
             },
             Stage {
                 target: StageTarget::Fallback(AstraFallbackRoute::OpenAi),
                 step_id: "api-openai".into(),
                 initial_key_id: None,
+                key_slot: None,
                 cooldown_hours: 0,
             },
         ];

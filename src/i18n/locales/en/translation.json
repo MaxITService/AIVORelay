@@ -4021,6 +4021,9 @@
             "missing": "No API key saved. Configured Codex fallback profiles can still be tried.",
             "failed": "Couldn’t check the saved API keys.",
             "add": "Add key",
+            "addAnother": "Add another key",
+            "extraHint": "Each key is its own fallback route with its own pause: add it to the route list above. Keys of one account usually share the same limits.",
+            "removeExtraMessage": "Remove “{{name}}”? Fallback routes that use this key will be removed too.",
             "shared": "This key is also used for direct speech-to-text requests to this provider.",
             "readonly": "Manage keys in the Default profile."
           },

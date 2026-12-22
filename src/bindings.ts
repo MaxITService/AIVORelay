@@ -3408,6 +3408,52 @@ async remoteSttKeyLabel(providerPreset: string, baseUrl: string, expected: numbe
 }
 },
 /**
+ * Saved keys of the given fallback providers: the main key and the additional
+ * ones. Never returns the keys themselves.
+ */
+async fallbackKeysList(targets: string[]) : Promise<Result<FallbackKey[], string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("fallback_keys_list", { targets }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Saves an additional key of a fallback provider. With `slot` and `expected`
+ * (the key number the user saw) it replaces that key.
+ */
+async fallbackKeySaveExtra(target: string, slot: number | null, expected: number | null, apiKey: string, name: string | null) : Promise<Result<FallbackKey, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("fallback_key_save_extra", { target, slot, expected, apiKey, name }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Renames the main (`slot` is null) or an additional key of a fallback provider.
+ */
+async fallbackKeyRename(target: string, slot: number | null, expected: number, name: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("fallback_key_rename", { target, slot, expected, name }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Removes an additional key together with the fallback steps that use it.
+ */
+async fallbackKeyRemoveExtra(target: string, slot: number, expected: number) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("fallback_key_remove_extra", { target, slot, expected }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * When the current provider or Custom server has no key but a saved key could
  * be used for it (another Custom server's key, or an old shared key), returns
  * all available choices. Never returns the key itself.
@@ -5980,7 +6026,11 @@ export type AstraFallbackCooldown = { step_id: string; failed_at_ms: number; res
  * A user-selected Astra route after the primary Codex profile.
  */
 export type AstraFallbackRoute = { type: "codex_profile"; profile: string } | { type: "open_ai" } | { type: "open_router" }
-export type AstraFallbackStep = { route: AstraFallbackRoute; cooldown_hours?: number }
+export type AstraFallbackStep = { route: AstraFallbackRoute;
+/**
+ * Slot of an additional API key of this provider; `None` is its main key.
+ */
+key?: number | null; cooldown_hours?: number }
 export type AstraPromptMode = "inherit" | "preset" | "custom"
 export type AudioDevice = { index: string; name: string; is_default: boolean }
 export type AutoSubmitKey = "enter" | "ctrl_enter" | "cmd_enter"
@@ -6124,7 +6174,19 @@ export type ExtensionStatus =
  * Server is starting up, status unknown
  */
 "unknown"
-export type FallbackStatus = { step_id: string; kind: string; available: boolean; remaining_ms: number | null; reason: CliError | null }
+/**
+ * A saved key of a fallback destination, without its value.
+ */
+export type FallbackKey = { target: string;
+/**
+ * `None` is the provider's main key.
+ */
+slot: number | null; label: KeyLabel }
+export type FallbackStatus = { step_id: string; kind: string;
+/**
+ * Slot of the additional API key this route uses; `None` is the main key.
+ */
+key: number | null; available: boolean; remaining_ms: number | null; reason: CliError | null }
 export type FileTranscriptionChunkTraceEntry = { chunkIndex: number; startSecs: number; endSecs: number; durationSecs: number; reason: string }
 export type FileTranscriptionChunkingMode = "auto" | "off" | "custom"
 /**
@@ -6169,7 +6231,11 @@ export type FileTranscriptionSpeakerSession = { artifact_path: string; provider:
  * An API route of the Gemini Neon/Helium chain behind the Antigravity route.
  */
 export type GeminiLlmFallbackRoute = { type: "google" } | { type: "vertex" } | { type: "vercel" } | { type: "open_router" }
-export type GeminiLlmFallbackStep = { route: GeminiLlmFallbackRoute; cooldown_hours?: number }
+export type GeminiLlmFallbackStep = { route: GeminiLlmFallbackRoute;
+/**
+ * Slot of an additional API key of this provider; `None` is its main key.
+ */
+key?: number | null; cooldown_hours?: number }
 export type GeminiTranscriptionMode = "smart" | "verbatim"
 export type GpuDeviceOption = { id: string; legacy_id: string | null; device_uuid: string | null; pci_id: string | null; name: string; total_vram_mb: number }
 export type GpuVramStatus = { is_supported: boolean; adapter_name: string | null; used_bytes: number; budget_bytes: number; system_used_bytes: number; system_free_bytes: number; total_vram_bytes: number; updated_at_unix_ms: number; error: string | null }
