@@ -46,12 +46,17 @@ export const openLivePreviewSettings = (): void => {
 export const getLlmSttPromptAnchorId = (model: LlmSttModel): string =>
   `settings-llm-stt-prompt-${model}`;
 
+/** The collapsed "Edit system prompts" block inside that anchor. */
+export const getLlmSttPromptEditorId = (model: LlmSttModel): string =>
+  `${getLlmSttPromptAnchorId(model)}-editor`;
+
 /** Navigate to Models settings and focus the model's system prompt editor (or its card if inactive). */
 export const openLlmSttPromptSettings = (model: LlmSttModel): void => {
   navigateToSettingsAnchor({
     activateSection: () => useNavigationStore.getState().setSection("models"),
     targetId: getLlmSttPromptAnchorId(model),
     readyId: "settings-section-models",
+    expandId: getLlmSttPromptEditorId(model),
     fallbackId: `settings-${model.replace("_", "-")}-stt`,
     block: "center",
     updateHash: false,

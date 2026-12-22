@@ -87,7 +87,7 @@ import {
   selectLlmSttPromptUpdate,
 } from "@/lib/astraPrompt";
 import { useSettingsStore } from "@/stores/settingsStore";
-import { getLlmSttPromptAnchorId } from "@/lib/transcriptionProfileNavigation";
+import { getLlmSttPromptAnchorId, getLlmSttPromptEditorId } from "@/lib/transcriptionProfileNavigation";
 import {
   ProfileScopedSttSettingsNotice,
   type ProfileScopedSttFeature,
@@ -3118,6 +3118,96 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                 </SettingContainer>
               )}
 
+              {isAntigravityPreset && (
+                <SettingContainer
+                  title={t("settings.advanced.remoteStt.antigravity.title", "Antigravity sign-in")}
+                  description={t(
+                    "settings.advanced.remoteStt.antigravity.description",
+                    "{{model}} uses your sign-in in the Antigravity CLI (agy). No API key is stored.",
+                    { model: geminiLlm?.name ?? "Gemini" },
+                  )}
+                  descriptionMode={descriptionMode}
+                  grouped={grouped}
+                  layout="stacked"
+                >
+                  <div className="flex flex-col gap-2 rounded-lg border border-mid-gray/30 bg-mid-gray/5 p-3 text-xs text-text/80">
+                    {canEditCredentials && remoteContext.globalProvider === "remote_openai_compatible" &&
+                      remoteContext.globalRemotePreset === "antigravity" ? (
+                      <SttCliSettings key="gemini_stt" surface="gemini_stt" />
+                    ) : (
+                      <button type="button" onClick={handleOpenDefaultProfile}
+                        className="text-left text-amber-100 underline underline-offset-2 hover:text-white">
+                        {t(
+                          "settings.advanced.remoteStt.antigravity.checkInDefault",
+                          "Select Antigravity in the Default profile to check sign-in.",
+                        )}
+                      </button>
+                    )}
+                  </div>
+                </SettingContainer>
+              )}
+
+              {geminiLlm?.route === "antigravity" && (
+                <SttDetails label={t("settings.advanced.remoteStt.sections.processAntigravity")}>
+                <CliProcessMode
+                  gemini grouped={grouped} descriptionMode={descriptionMode}
+                  mode={geminiProcessMode} minutes={geminiIdleTimeoutInput}
+                  disabled={isUpdating("gemini_llm_antigravity_process_mode")}
+                  onMode={(value) => void updateSetting("gemini_llm_antigravity_process_mode" as any, value as any,
+                    { throwOnError: true }).catch((error) => toast.error(String(error)))}
+                  onMinutes={setGeminiIdleTimeoutInput}
+                  onBlur={() => commitCliIdleTimeout(
+                    geminiIdleTimeoutInput,
+                    geminiIdleTimeoutMinutes,
+                    setGeminiIdleTimeoutInput,
+                    "gemini_llm_antigravity_idle_timeout_minutes",
+                  )}
+                />
+                </SttDetails>
+              )}
+
+              {isCodexPreset && (
+                <SettingContainer
+                  title={t("settings.advanced.remoteStt.codex.title", "Codex sign-in")}
+                  description={t(
+                    "settings.advanced.remoteStt.codex.description",
+                    "GPT-6.3 Astra uses your ChatGPT sign-in through the Codex CLI. No API key is stored.",
+                  )}
+                  descriptionMode={descriptionMode}
+                  grouped={grouped}
+                  layout="stacked"
+                >
+                  <div className="flex flex-col gap-2 rounded-lg border border-mid-gray/30 bg-mid-gray/5 p-3 text-xs text-text/80">
+                    {canEditCredentials && remoteContext.globalProvider === "remote_openai_compatible" &&
+                      remoteContext.globalRemotePreset === "codex" ? (
+                      <SttCliSettings key="astra" surface="astra" />
+                    ) : (
+                      <button type="button" onClick={handleOpenDefaultProfile}
+                        className="text-left text-amber-100 underline underline-offset-2 hover:text-white">
+                        {t(
+                          "settings.advanced.remoteStt.codex.checkInDefault",
+                          "Select Codex in the Default profile to check sign-in.",
+                        )}
+                      </button>
+                    )}
+                  </div>
+                </SettingContainer>
+              )}
+
+              {currentRemoteInterface === "astra_codex" && (
+                <SttDetails label={t("settings.advanced.remoteStt.sections.process")}>
+                <CliProcessMode
+                  astra grouped={grouped} descriptionMode={descriptionMode}
+                  mode={astraCodexProcessMode} minutes={astraCodexIdleTimeoutInput}
+                  disabled={isUpdating("astra_codex_process_mode")}
+                  onMode={(value) => void updateSetting("astra_codex_process_mode" as any, value as any,
+                    { throwOnError: true }).catch((error) => toast.error(String(error)))}
+                  onMinutes={setAstraCodexIdleTimeoutInput}
+                  onBlur={handleAstraCodexIdleTimeoutBlur}
+                />
+                </SttDetails>
+              )}
+
               {currentRemoteInterface.startsWith("astra_") && (
                 <SettingContainer
                   title={uiText("uiText.Astra_thinking_level_b8164fb")}
@@ -3192,24 +3282,10 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
               )}
 
               {currentRemoteInterface === "astra_codex" && (
-                <SttDetails label={t("settings.advanced.remoteStt.sections.process")}>
-                <CliProcessMode
-                  astra grouped={grouped} descriptionMode={descriptionMode}
-                  mode={astraCodexProcessMode} minutes={astraCodexIdleTimeoutInput}
-                  disabled={isUpdating("astra_codex_process_mode")}
-                  onMode={(value) => void updateSetting("astra_codex_process_mode" as any, value as any,
-                    { throwOnError: true }).catch((error) => toast.error(String(error)))}
-                  onMinutes={setAstraCodexIdleTimeoutInput}
-                  onBlur={handleAstraCodexIdleTimeoutBlur}
-                />
-                </SttDetails>
-              )}
-
-              {currentRemoteInterface === "astra_codex" && (
                 <ToggleSwitch
                   label={t(
                     "settings.advanced.remoteStt.astra.codexApiFallback.title",
-                    "Fall back to API key",
+                    "If Codex fails for some reason, send audio to API for transcription",
                   )}
                   description={t(
                     "settings.advanced.remoteStt.astra.codexApiFallback.description",
@@ -3237,27 +3313,8 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
               )}
 
               {geminiLlm?.route === "antigravity" && (
-                <SttDetails label={t("settings.advanced.remoteStt.sections.processAntigravity")}>
-                <CliProcessMode
-                  gemini grouped={grouped} descriptionMode={descriptionMode}
-                  mode={geminiProcessMode} minutes={geminiIdleTimeoutInput}
-                  disabled={isUpdating("gemini_llm_antigravity_process_mode")}
-                  onMode={(value) => void updateSetting("gemini_llm_antigravity_process_mode" as any, value as any,
-                    { throwOnError: true }).catch((error) => toast.error(String(error)))}
-                  onMinutes={setGeminiIdleTimeoutInput}
-                  onBlur={() => commitCliIdleTimeout(
-                    geminiIdleTimeoutInput,
-                    geminiIdleTimeoutMinutes,
-                    setGeminiIdleTimeoutInput,
-                    "gemini_llm_antigravity_idle_timeout_minutes",
-                  )}
-                />
-                </SttDetails>
-              )}
-
-              {geminiLlm?.route === "antigravity" && (
                 <ToggleSwitch
-                  label={t("settings.advanced.remoteStt.astra.codexApiFallback.title", "Allow API fallback routes")}
+                  label={t("settings.advanced.remoteStt.geminiLlm.apiFallback.title")}
                   description={t("settings.advanced.remoteStt.geminiLlm.apiFallback.description")}
                   checked={geminiApiFallback}
                   onChange={(enabled) =>
@@ -3283,8 +3340,9 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
               {llmSttModel && (
                 <div key={llmSttModel} id={getLlmSttPromptAnchorId(llmSttModel)} tabIndex={-1}>
                   <LlmSttPromptUpdate model={llmSttModel} />
+                  <SttDetails id={getLlmSttPromptEditorId(llmSttModel)}
+                    label={t("settings.advanced.remoteStt.sections.prompt")}>
                   <PromptEditor
-                    collapseInstructions
                     title={`${t("settings.advanced.remoteStt.astra.prompt.title", "LLM STT system prompt")} · ${LLM_STT_MODEL_NAMES[llmSttModel]}`}
                     description={t(
                       "settings.advanced.remoteStt.astra.prompt.description",
@@ -3351,6 +3409,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                       await refreshSettings();
                     }}
                   />
+                  </SttDetails>
                 </div>
               )}
 
@@ -3926,6 +3985,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                       <p className="mt-1">
                         {uiText("uiText.The_prompt_is_meaningful_here_12d28b7")}
                       </p>
+                      <SttDetails label={t("settings.advanced.remoteStt.sections.prompt")}>
                       <div className="mt-3 rounded-lg border border-blue-400/20 bg-black/20 p-3">
                         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                           <div>
@@ -3983,7 +4043,6 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                             </Button>
                           </div>
                         </div>
-                        <SttDetails label={t("settings.advanced.remoteStt.sections.prompt")}>
                         <Textarea
                           value={realtimeAgentPromptDraft}
                           onChange={(event) =>
@@ -3999,7 +4058,6 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                           disabled={isSavingRealtimeAgentPrompt}
                           onOpen={setRealtimeAgentPromptDraft}
                         />
-                        </SttDetails>
                         {!realtimeAgentPromptDraft.trim() && (
                           <div className="mt-2 rounded-md border border-amber-400/40 bg-amber-400/10 p-2 text-[11px] text-amber-100">
                             {uiText("uiText.Empty_prompt_means_use_the_758bfe2")}
@@ -4025,6 +4083,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                           />
                         </details>
                       </div>
+                      </SttDetails>
                       <details className="mt-2">
                         <summary className="cursor-pointer text-blue-300">
                           {uiText("uiText.What_this_mode_actually_does_ee9d64c")}
@@ -5193,60 +5252,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
             </>
           )}
 
-          {isAntigravityPreset ? (
-            <SettingContainer
-              title={t("settings.advanced.remoteStt.antigravity.title", "Antigravity sign-in")}
-              description={t(
-                "settings.advanced.remoteStt.antigravity.description",
-                "{{model}} uses your sign-in in the Antigravity CLI (agy). No API key is stored.",
-                { model: geminiLlm?.name ?? "Gemini" },
-              )}
-              descriptionMode={descriptionMode}
-              grouped={grouped}
-              layout="stacked"
-            >
-              <div className="flex flex-col gap-2 rounded-lg border border-mid-gray/30 bg-mid-gray/5 p-3 text-xs text-text/80">
-                {canEditCredentials && remoteContext.globalProvider === "remote_openai_compatible" &&
-                  remoteContext.globalRemotePreset === "antigravity" ? (
-                  <SttCliSettings key="gemini_stt" surface="gemini_stt" />
-                ) : (
-                  <button type="button" onClick={handleOpenDefaultProfile}
-                    className="text-left text-amber-100 underline underline-offset-2 hover:text-white">
-                    {t(
-                      "settings.advanced.remoteStt.antigravity.checkInDefault",
-                      "Select Antigravity in the Default profile to check sign-in.",
-                    )}
-                  </button>
-                )}
-              </div>
-            </SettingContainer>
-          ) : isCodexPreset ? (
-            <SettingContainer
-              title={t("settings.advanced.remoteStt.codex.title", "Codex sign-in")}
-              description={t(
-                "settings.advanced.remoteStt.codex.description",
-                "GPT-6.3 Astra uses your ChatGPT sign-in through the Codex CLI. No API key is stored.",
-              )}
-              descriptionMode={descriptionMode}
-              grouped={grouped}
-              layout="stacked"
-            >
-              <div className="flex flex-col gap-2 rounded-lg border border-mid-gray/30 bg-mid-gray/5 p-3 text-xs text-text/80">
-                {canEditCredentials && remoteContext.globalProvider === "remote_openai_compatible" &&
-                  remoteContext.globalRemotePreset === "codex" ? (
-                  <SttCliSettings key="astra" surface="astra" />
-                ) : (
-                  <button type="button" onClick={handleOpenDefaultProfile}
-                    className="text-left text-amber-100 underline underline-offset-2 hover:text-white">
-                    {t(
-                      "settings.advanced.remoteStt.codex.checkInDefault",
-                      "Select Codex in the Default profile to check sign-in.",
-                    )}
-                  </button>
-                )}
-              </div>
-            </SettingContainer>
-          ) : (
+          {!isCliSignInPreset && (
           <SettingContainer
             title={
               isSonioxProvider

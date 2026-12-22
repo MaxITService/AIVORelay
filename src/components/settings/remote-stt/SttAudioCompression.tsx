@@ -52,6 +52,9 @@ export const SttAudioCompression: React.FC<{
         isClearable={false}
         className="w-full"
       />
+      <p className="mt-2 text-xs text-text/60">
+        {t(settings?.llm_stt_audio_compression === "original" ? `${prefix}.codecOriginal` : `${prefix}.codec`)}
+      </p>
       {!codex && (
         <p className="mt-2 text-xs text-text/60">
           {t(antigravity ? `${prefix}.antigravityHint` : `${prefix}.hint`)}
