@@ -1,4 +1,5 @@
 use anyhow::{bail, Result};
+use crate::managers::stt_audio::AudioClip;
 use crate::managers::subscription_cli::codex::{check_login_with, check_login_with_resolved, Session};
 use crate::managers::subscription_cli::discovery::ResolvedExe;
 pub(crate) use crate::managers::subscription_cli::codex::{check_login, codex_path};
@@ -6,13 +7,13 @@ pub(crate) use crate::managers::subscription_cli::codex::{check_login, codex_pat
 /// One-shot transcription: fresh app-server, one ephemeral thread, then shutdown.
 /// Used outside dictation (file transcription, benchmark, retries).
 pub(super) async fn transcribe(
-    wav: &[u8],
+    clip: &AudioClip,
     prompt: &str,
     effort: &str,
     fast: bool,
     fallback_ready: bool,
 ) -> Result<String> {
-    if wav.is_empty() {
+    if clip.bytes().is_empty() {
         bail!("Audio input is empty");
     }
 
@@ -22,7 +23,7 @@ pub(super) async fn transcribe(
     let mut session = Session::start(&checked, None).await?;
     let result = async {
         let thread_id = session.start_thread(prompt).await?;
-        let audio_path = session.attach_audio(wav)?;
+        let audio_path = session.attach_audio(clip)?;
         session
             .run_turn(&thread_id, &audio_path, effort, fast, fallback_ready)
             .await
@@ -37,13 +38,13 @@ pub(super) async fn transcribe(
 /// profile pool. Its resolved executable and CODEX_HOME remain request-local.
 pub(super) async fn transcribe_with_profile(
     exe: &ResolvedExe,
-    wav: &[u8],
+    clip: &AudioClip,
     prompt: &str,
     effort: &str,
     fast: bool,
     fallback_ready: bool,
 ) -> Result<String> {
-    if wav.is_empty() {
+    if clip.bytes().is_empty() {
         bail!("Audio input is empty");
     }
 
@@ -51,7 +52,7 @@ pub(super) async fn transcribe_with_profile(
     let mut session = Session::start_for_profile(exe).await?;
     let result = async {
         let thread_id = session.start_thread(prompt).await?;
-        let audio_path = session.attach_audio(wav)?;
+        let audio_path = session.attach_audio(clip)?;
         session.run_turn(&thread_id, &audio_path, effort, fast, fallback_ready).await
     }
     .await;

@@ -3,6 +3,7 @@ use anyhow::{anyhow, Result};
 use std::future::Future;
 use tokio_util::sync::CancellationToken;
 
+use crate::managers::stt_audio::AudioClip;
 use crate::managers::subscription_cli::pool::{self, Owner, SessionSpec, StartReason, Trigger, WarmKey};
 use crate::settings::CliKind;
 pub(crate) use crate::managers::subscription_cli::pool::{
@@ -71,7 +72,7 @@ pub(crate) fn current_recording() -> Option<u64> {
 /// future (timeout, cancel) aborts the task, which kills the process.
 pub(super) async fn transcribe_dictation(
     recording_id: u64,
-    wav: Vec<u8>,
+    clip: AudioClip,
     prompt: String,
     effort: &'static str,
     fast: bool,
@@ -79,7 +80,7 @@ pub(super) async fn transcribe_dictation(
 ) -> Result<String> {
     let task = tauri::async_runtime::spawn(run_dictation(
         recording_id,
-        wav,
+        clip,
         prompt,
         effort,
         fast,
@@ -100,7 +101,7 @@ impl Drop for AbortOnDrop {
 
 async fn run_dictation(
     recording_id: u64,
-    wav: Vec<u8>,
+    clip: AudioClip,
     prompt: String,
     effort: &'static str,
     fast: bool,
@@ -109,7 +110,7 @@ async fn run_dictation(
     let reason = StartReason { owner: Owner::Astra, trigger: Trigger::OnDemand, profile: None };
     let mut lease = pool::acquire(Some(key(recording_id)), spec(prompt), reason, CancellationToken::new()).await?;
     let (session, thread_id) = lease.audio()?;
-    let path = session.attach_audio(&wav)?;
+    let path = session.attach_audio(&clip)?;
     let text = session.run_turn(thread_id, &path, effort, fast, fallback_ready).await?;
     session.release_audio();
     tauri::async_runtime::spawn(pool::recycle(lease));

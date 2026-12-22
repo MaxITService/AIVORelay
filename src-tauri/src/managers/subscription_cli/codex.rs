@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use super::child::{self, OwnedChild, Purpose, StatusRunner};
 use super::status::Runner;
 use super::{catalog::CliError, pool::SessionSpec};
+use crate::managers::stt_audio::AudioClip;
 use crate::settings::CliKind;
 use tokio::sync::mpsc;
 
@@ -294,13 +295,13 @@ impl Session {
     }
 
     /// Writes the recording to a fresh temporary directory and returns its path.
-    pub(crate) fn attach_audio(&mut self, wav: &[u8]) -> Result<String> {
+    pub(crate) fn attach_audio(&mut self, clip: &AudioClip) -> Result<String> {
         let dir = tempfile::Builder::new()
             .prefix("aivorelay-codex-audio-")
             .tempdir_in(&self.child.workdir)
             .map_err(|err| anyhow!("Failed to create temporary directory ({:?})", err.kind()))?;
-        let audio_path = dir.path().join("audio.wav");
-        std::fs::write(&audio_path, wav)
+        let audio_path = dir.path().join(clip.file_name());
+        std::fs::write(&audio_path, clip.bytes())
             .map_err(|err| anyhow!("Failed to write temporary audio file ({:?})", err.kind()))?;
         let audio_path = audio_path
             .to_str()

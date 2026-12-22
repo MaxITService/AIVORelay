@@ -1,6 +1,7 @@
 use super::{catalog::{self, CliError}, child, discovery::Identity};
-use crate::managers::astra_stt::{wav_base64, USER_INSTRUCTION};
+use crate::managers::astra_stt::USER_INSTRUCTION;
 use crate::settings::CliKind;
+use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
 use serde_json::{json, Value};
 use std::{path::Path, time::Instant};
 use tokio::{io::{AsyncBufRead, AsyncWrite, BufReader}, process::{ChildStdin, ChildStdout}, sync::mpsc};
@@ -12,6 +13,11 @@ const TEXT_LIMIT: usize = 4 * 1024 * 1024;
 const AUDIO_LIMIT: usize = 24 * 1024 * 1024;
 // agy thinks at "high" by default, which only slows a transcription down.
 const AUDIO_THOUGHT_LEVEL: &str = "low";
+
+/// Antigravity takes the uncompressed recording only.
+fn wav_base64(wav: &[u8]) -> String {
+    BASE64_STANDARD.encode(wav)
+}
 
 pub(super) struct Session {
     child: child::OwnedChild,

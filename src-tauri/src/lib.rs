@@ -1515,6 +1515,7 @@ pub fn run(cli_args: CliArgs) {
         shortcut::change_astra_codex_fallback_cooldown_setting,
         shortcut::change_astra_fallback_chain_timeout_setting,
         shortcut::change_astra_fast_mode_setting,
+        shortcut::change_llm_stt_audio_compression_setting,
         shortcut::change_astra_codex_api_fallback_setting,
         shortcut::change_astra_fallback_chain_setting,
         shortcut::get_astra_fallback_status,

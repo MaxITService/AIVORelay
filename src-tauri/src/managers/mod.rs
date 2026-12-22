@@ -23,6 +23,7 @@ pub(crate) mod model_storage;
 pub(crate) mod moonshine_streaming_shim;
 mod native_streaming_latency;
 pub mod notes;
+pub(crate) mod ogg_opus;
 pub mod openai_realtime_whisper;
 pub mod preview_output_mode;
 pub(crate) mod provider_error;
@@ -35,6 +36,7 @@ pub mod send_selected_text_history;
 pub mod soniox_realtime;
 pub(crate) mod soniox_auth;
 pub mod soniox_stt;
+pub(crate) mod stt_audio;
 #[cfg(test)]
 mod stt_paid_tests;
 pub(crate) mod subscription_cli;

@@ -1,6 +1,6 @@
 //! Minimal safe wrapper around the statically linked official Xiph libopus.
 //!
-//! Keeping the FFI surface here makes the TTS encoder independent of a system
+//! Keeping the FFI surface here makes the encoders independent of a system
 //! codec while avoiding a second, separately maintained Opus implementation.
 
 use std::ffi::{c_char, c_int, CStr};
@@ -12,6 +12,7 @@ const OPUS_OK: c_int = 0;
 const OPUS_APPLICATION_AUDIO: c_int = 2_049;
 const OPUS_SET_BITRATE_REQUEST: c_int = 4_002;
 const OPUS_SET_VBR_REQUEST: c_int = 4_006;
+const OPUS_SET_COMPLEXITY_REQUEST: c_int = 4_010;
 const OPUS_GET_LOOKAHEAD_REQUEST: c_int = 4_027;
 const OPUS_SET_LSB_DEPTH_REQUEST: c_int = 4_036;
 
@@ -154,6 +155,18 @@ impl Encoder {
                 self.inner.as_ptr(),
                 OPUS_SET_VBR_REQUEST,
                 if enabled { 1 as c_int } else { 0 as c_int },
+            )
+        };
+        check(result)
+    }
+
+    pub(crate) fn set_complexity(&mut self, complexity: i32) -> Result<(), String> {
+        // SAFETY: the encoder is alive, and this request takes one promoted int.
+        let result = unsafe {
+            opus_encoder_ctl(
+                self.inner.as_ptr(),
+                OPUS_SET_COMPLEXITY_REQUEST,
+                complexity as c_int,
             )
         };
         check(result)

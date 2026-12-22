@@ -20,16 +20,15 @@ use route::Wire;
 pub(crate) use fallback::{fallback_status, validate_chain};
 
 use super::astra_stt::{
-    chat_audio_payload, parse_chat_completion, read_bounded, request_timeout, wav_base64,
-    MAX_ERROR_BODY_BYTES, MAX_RESPONSE_BYTES, USER_INSTRUCTION,
+    chat_audio_payload, parse_chat_completion, read_bounded, request_timeout, MAX_ERROR_BODY_BYTES, MAX_RESPONSE_BYTES, USER_INSTRUCTION,
 };
 use super::history::RequestRoute;
 use super::provider_error::{parse_provider_error, parse_provider_error_value};
 use super::remote_stt::{record_astra_remote_stt_debug, redact_remote_stt_api_key};
 use super::remote_stt_keys::get_remote_stt_api_key_for_request;
+use super::stt_audio::{AudioClip, RequestAudio};
 use super::subscription_cli::{catalog::CliError, codex::TextError, is_quota_notice, pool};
-use crate::audio_toolkit::encode_wav_bytes;
-use crate::settings::{AppSettings, CliKind, GeminiLlmFallbackRoute, RemoteSttSettings};
+use crate::settings::{AppSettings, CliKind, GeminiLlmFallbackRoute, LlmAudioCompression, RemoteSttSettings};
 use crate::url_security::{is_gemini_llm_stt, REMOTE_STT_PRESET_ANTIGRAVITY};
 
 const SAMPLE_RATE: usize = 16_000;
@@ -54,14 +53,14 @@ fn validate_duration(audio_samples: &[f32]) -> Result<()> {
 }
 
 /// Gemini API `generateContent` request body.
-fn google_payload(wav: &[u8], prompt: &str) -> Value {
+fn google_payload(clip: &AudioClip, prompt: &str) -> Value {
     json!({
         "systemInstruction": { "parts": [{ "text": prompt }] },
         "contents": [{
             "role": "user",
             "parts": [
                 { "text": USER_INSTRUCTION },
-                { "inlineData": { "mimeType": "audio/wav", "data": wav_base64(wav) } },
+                { "inlineData": { "mimeType": clip.mime(), "data": clip.base64() } },
             ],
         }],
         "generationConfig": {
@@ -71,8 +70,8 @@ fn google_payload(wav: &[u8], prompt: &str) -> Value {
 }
 
 /// Vercel AI Gateway request body. The gateway rejects `input_audio`, so the
-/// WAV goes as a file part.
-fn vercel_payload(model: &str, wav: &[u8], prompt: &str) -> Value {
+/// clip goes as a file part.
+fn vercel_payload(model: &str, clip: &AudioClip, prompt: &str) -> Value {
     json!({
         "model": model,
         "messages": [
@@ -84,9 +83,9 @@ fn vercel_payload(model: &str, wav: &[u8], prompt: &str) -> Value {
                     {
                         "type": "file",
                         "file": {
-                            "data": wav_base64(wav),
-                            "media_type": "audio/wav",
-                            "filename": "audio.wav",
+                            "data": clip.base64(),
+                            "media_type": clip.mime(),
+                            "filename": clip.file_name(),
                         },
                     },
                 ],
@@ -342,7 +341,7 @@ fn api_request(
     route: GeminiLlmFallbackRoute,
     model: &str,
     key: &str,
-    wav: &[u8],
+    clip: &AudioClip,
     prompt: &str,
 ) -> reqwest::RequestBuilder {
     let base_url = route.base_url();
@@ -350,21 +349,21 @@ fn api_request(
         Wire::GenerateContent => client
             .post(format!("{base_url}/models/{model}:generateContent"))
             .header("x-goog-api-key", key)
-            .json(&google_payload(wav, prompt)),
+            .json(&google_payload(clip, prompt)),
         Wire::ChatCompletions => client
             .post(format!("{base_url}/chat/completions"))
             .headers(crate::llm_client::openrouter_attribution_headers())
             .bearer_auth(key)
             .json(&chat_audio_payload(
                 model,
-                wav,
+                clip,
                 CHAT_REASONING_EFFORT,
                 prompt,
             )),
         Wire::VercelChat => client
             .post(format!("{base_url}/chat/completions"))
             .bearer_auth(key)
-            .json(&vercel_payload(model, wav, prompt)),
+            .json(&vercel_payload(model, clip, prompt)),
     }
 }
 
@@ -387,24 +386,36 @@ async fn transcribe_api(
     route: GeminiLlmFallbackRoute,
     settings: &RemoteSttSettings,
     key: &str,
-    wav: &[u8],
+    audio: &RequestAudio<'_>,
     prompt: &str,
     timeout: std::time::Duration,
 ) -> Result<String, RouteFailure> {
     let model = settings.model_id.trim();
     let label = route.label();
-    let request = api_request(client, route, model, key, wav, prompt);
 
     let mut reason = CliError::ApiFailed;
     let result = async {
-        let response = request.timeout(timeout).send().await.map_err(|error| {
-            if error.is_timeout() {
-                reason = CliError::Timeout;
-                anyhow!("Gemini request to {label} timed out.")
-            } else {
-                anyhow!("Gemini request to {label} failed: {error}")
+        let started = std::time::Instant::now();
+        let mut clip = audio.best()?;
+        let response = loop {
+            log::debug!("Gemini audio sent to {label}: {}", clip.summary());
+            let response = api_request(client, route, model, key, clip, prompt)
+                .timeout(timeout.saturating_sub(started.elapsed()))
+                .send()
+                .await
+                .map_err(|error| {
+                    if error.is_timeout() {
+                        reason = CliError::Timeout;
+                        anyhow!("Gemini request to {label} timed out.")
+                    } else {
+                        anyhow!("Gemini request to {label} failed: {error}")
+                    }
+                })?;
+            match audio.wav_after_rejection(clip, response.status()) {
+                Some(wav) => clip = wav,
+                None => break response,
             }
-        })?;
+        };
         let status = response.status();
         if !status.is_success() {
             let body = read_bounded(response, MAX_ERROR_BODY_BYTES, NAME)
@@ -461,6 +472,7 @@ pub(crate) async fn transcribe(
     app_handle: &AppHandle,
     settings: &RemoteSttSettings,
     audio_samples: &[f32],
+    compression: LlmAudioCompression,
     prompt: &str,
 ) -> Result<String> {
     let model = settings.model_id.trim();
@@ -475,14 +487,13 @@ pub(crate) async fn transcribe(
         return Ok(String::new());
     }
 
-    let wav = encode_wav_bytes(audio_samples)
-        .map_err(|error| anyhow!("Failed to encode audio for Gemini: {error}"))?;
+    let audio = RequestAudio::new(audio_samples, compression);
     if settings.provider_preset == REMOTE_STT_PRESET_ANTIGRAVITY {
         return fallback::transcribe_chain(
             client,
             app_handle,
             settings,
-            &wav,
+            &audio,
             audio_samples.len(),
             prompt,
         )
@@ -502,7 +513,7 @@ pub(crate) async fn transcribe(
         route,
         settings,
         &key,
-        &wav,
+        &audio,
         prompt,
         request_timeout(audio_samples.len()),
     )
@@ -537,18 +548,18 @@ mod tests {
 
     #[test]
     fn payloads_carry_the_prompt_and_wav() {
-        let google = google_payload(b"wav", "PROMPT");
+        let google = google_payload(&AudioClip::wav_for_test(b"wav"), "PROMPT");
         assert_eq!(google["systemInstruction"]["parts"][0]["text"], "PROMPT");
         let parts = &google["contents"][0]["parts"];
         assert_eq!(parts[0]["text"], USER_INSTRUCTION);
         assert_eq!(parts[1]["inlineData"]["mimeType"], "audio/wav");
-        assert_eq!(parts[1]["inlineData"]["data"], wav_base64(b"wav"));
+        assert_eq!(parts[1]["inlineData"]["data"], "d2F2");
         // Google and Vertex AI share this body.
         assert_eq!(google["generationConfig"]["thinkingConfig"]["thinkingLevel"], "LOW");
 
         let router = chat_audio_payload(
             crate::url_security::ROUTER_GEMINI_NEON_MODEL,
-            b"wav",
+            &AudioClip::wav_for_test(b"wav"),
             CHAT_REASONING_EFFORT,
             "PROMPT",
         );
@@ -558,6 +569,19 @@ mod tests {
         assert_eq!(router["reasoning"]["effort"], "low");
         assert_eq!(router["stream"], false);
         assert!(router.get("service_tier").is_none());
+    }
+
+    #[test]
+    fn payloads_name_the_format_of_a_compressed_clip() {
+        let clip = AudioClip::ogg_for_test(b"OggS");
+        let google = google_payload(&clip, "PROMPT");
+        let inline = &google["contents"][0]["parts"][1]["inlineData"];
+        assert_eq!(inline["mimeType"], "audio/ogg");
+        assert_eq!(inline["data"], "T2dnUw==");
+        let vercel = vercel_payload("google/gemini-helium", &clip, "PROMPT");
+        let file = &vercel["messages"][1]["content"][1]["file"];
+        assert_eq!(file["media_type"], "audio/ogg");
+        assert_eq!(file["filename"], "audio.ogg");
     }
 
     #[test]
@@ -589,7 +613,7 @@ mod tests {
     fn vertex_requests_go_to_the_vertex_endpoint_with_the_api_key_header() {
         let client = reqwest::Client::new();
         let request = |route| {
-            api_request(&client, route, "gemini-4-neon", "test-key", b"wav", "PROMPT")
+            api_request(&client, route, "gemini-4-neon", "test-key", &AudioClip::wav_for_test(b"wav"), "PROMPT")
                 .build()
                 .unwrap()
         };
@@ -616,7 +640,7 @@ mod tests {
             GeminiLlmFallbackRoute::Vercel,
             crate::url_security::ROUTER_GEMINI_HELIUM_MODEL,
             "test-key",
-            b"wav",
+            &AudioClip::wav_for_test(b"wav"),
             "PROMPT",
         )
         .build()
@@ -629,7 +653,7 @@ mod tests {
         assert_eq!(body["messages"][0]["content"], "PROMPT");
         let audio = &body["messages"][1]["content"][1];
         assert_eq!(audio["type"], "file");
-        assert_eq!(audio["file"]["data"], wav_base64(b"wav"));
+        assert_eq!(audio["file"]["data"], "d2F2");
         assert_eq!(audio["file"]["media_type"], "audio/wav");
         assert_eq!(audio["file"]["filename"], "audio.wav");
         assert!(!body.to_string().contains("input_audio"));
