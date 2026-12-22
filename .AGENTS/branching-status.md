@@ -6,8 +6,9 @@ Before starting a new `main` -> branch sync, verify the target branch directly w
 
 ## release/microsoft-store
 
-Last synced commit from `main` is `cb944f572` — fix(ui): add an API key from one row, then choose its provider.
+Last synced commit from `main` is `2673bf792` — chore: bump version to 1.0.66.
 
+Current alignment (2026-12-22): main 2673bf792 maps to Store 3f83f2506 (version 1.0.66 and its What's New). Shared sources match. No Store-side build or tests.
 Current alignment (2026-12-22): main cb944f572 maps to Store f18336128 (one row to add an API key, provider chosen after). Shared sources match. No Store-side build or tests.
 Current alignment (2026-12-22): main 436f4d2ea maps to Store ab9acf8c2 (several API keys per provider, plain-language setting names). Shared sources match. No Store-side build or tests.
 Current alignment (2026-12-22): main c56c69d9e maps to Store ec9ef44ac (fallback pause hours inside the sentence). Shared sources match. No Store-side build or tests.
