@@ -6,8 +6,9 @@ Before starting a new `main` -> branch sync, verify the target branch directly w
 
 ## release/microsoft-store
 
-Last synced commit from `main` is `bb3d280d9` — fix(ui): shorten model descriptions in the footer model menu.
+Last synced commit from `main` is `53b4fe3c8` — feat(keys): use one list of API keys for the whole app.
 
+Current alignment (2026-12-22): main 53b4fe3c8 maps to Store cbd02361f (one app-wide list of API keys). Shared sources match. TypeScript passed; no Store-side build.
 Current alignment (2026-12-22): main bb3d280d9 maps to Store a75efe9e7 (short model descriptions in the footer menu). Shared sources match. TypeScript passed; no Store-side build.
 Current alignment (2026-12-22): main 2673bf792 maps to Store 3f83f2506 (version 1.0.66 and its What's New). Shared sources match. No Store-side build or tests.
 Current alignment (2026-12-22): main cb944f572 maps to Store f18336128 (one row to add an API key, provider chosen after). Shared sources match. No Store-side build or tests.
