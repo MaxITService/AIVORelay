@@ -13,6 +13,7 @@ Rules:
 
 | Propagation Date | Target Branch | Main SHA | Main Message | Branch SHA | Branch Message | Issues |
 | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-22 | `release/microsoft-store` | `53b4fe3c8` | feat(keys): use one list of API keys for the whole app | `cbd02361f` | feat(keys): use one list of API keys for the whole app | Conflicts only in main-only docs (release notes, code notes), kept as in Store. Source identical to main. TypeScript passed; 541/542 frontend tests (known GigaAM catalog failure). |
 | 2026-12-22 | `release/microsoft-store` | `bb3d280d9` | fix(ui): shorten model descriptions in the footer model menu | `a75efe9e7` | fix(ui): shorten model descriptions in the footer model menu | Clean pick. Source identical to main. TypeScript passed; 541/542 frontend tests (known GigaAM catalog failure). |
 | 2026-12-22 | `release/microsoft-store` | `2673bf792` | chore: bump version to 1.0.66 | `3f83f2506` | chore: bump version to 1.0.66 | Clean pick. Source identical to main. No Store-side build/tests. |
 | 2026-12-22 | `release/microsoft-store` | `cb944f572` | fix(ui): add an API key from one row, then choose its provider | `f18336128` | fix(ui): add an API key from one row, then choose its provider | Clean pick. Source identical to main. No Store-side build/tests. |
@@ -22,7 +23,6 @@ Rules:
 | 2026-12-22 | `release/microsoft-store` | `c56c69d9e` | fix(ui): put the fallback pause hours inside the sentence | `ec9ef44ac` | fix(ui): put the fallback pause hours inside the sentence | Clean pick. Source identical to main. No Store-side build/tests. |
 | 2026-12-22 | `release/microsoft-store` | `efedb9eab` | fix(ui): explain fallback pauses in plain words | `fd6ad871c` | fix(ui): explain fallback pauses in plain words | Clean picks, with 8f77b4dbc -> 71c18a7b5 (profile payload type fix). Source identical to main. No Store-side build/tests. |
 | 2026-12-22 | `release/microsoft-store` | `d0ebac534` | feat(stt): compress recordings while they are made | `b8e87ce78` | feat(stt): compress recordings while they are made | Code-notes hunk excluded. Source identical to main. Main passed 1801 Rust library tests; no Store-side build/tests. |
-| 2026-12-22 | `release/microsoft-store` | `2b9354955` | feat(stt): compress recordings sent to the audio LLMs, with a level choice | `2f3308287` | feat(stt): compress recordings sent to the audio LLMs, with a level choice | Code-notes hunk excluded. Source identical to main. Main passed 1796 Rust library tests; no Store-side build/tests. |
 
 Entry template:
 
