@@ -4021,6 +4021,9 @@
             "missing": "Kein API-Schlüssel gespeichert. Eingerichtete Codex-Ersatzprofile können weiterhin verwendet werden.",
             "failed": "Gespeicherte API-Schlüssel konnten nicht geprüft werden.",
             "add": "Schlüssel hinzufügen",
+            "addAnother": "Weiteren Schlüssel hinzufügen",
+            "extraHint": "Jeder Schlüssel ist eine eigene Ausweichroute mit eigener Pause: Fügen Sie ihn oben zur Routenliste hinzu. Schlüssel eines Kontos teilen sich meist dieselben Limits.",
+            "removeExtraMessage": "„{{name}}“ entfernen? Ausweichrouten mit diesem Schlüssel werden ebenfalls entfernt.",
             "shared": "Dieser Schlüssel dient auch zur direkten Transkription mit diesem Anbieter.",
             "readonly": "Verwalte Schlüssel im Standardprofil."
           },

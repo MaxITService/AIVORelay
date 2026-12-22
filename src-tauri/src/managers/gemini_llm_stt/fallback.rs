@@ -13,7 +13,7 @@ use crate::managers::astra_stt::{
 };
 use crate::managers::history::RequestRoute;
 use crate::managers::remote_stt::record_astra_remote_stt_debug;
-use crate::managers::remote_stt_keys::{get_remote_stt_api_key_for_request, key_id, request_key_name};
+use crate::managers::remote_stt_keys::{get_fallback_api_key, key_id, request_key_name};
 use crate::managers::stt_audio::RequestAudio;
 use crate::managers::subscription_cli::{self, catalog::CliError};
 use crate::settings::{
@@ -29,6 +29,14 @@ struct Stage {
     cooldown_hours: u32,
     /// Request-local fingerprint of the key that existed when the chain started.
     initial_key_id: Option<String>,
+    /// Additional API key of the route; `None` is the provider's main key.
+    key_slot: Option<u32>,
+}
+
+impl Stage {
+    fn is_step(&self, step: &GeminiLlmFallbackStep) -> bool {
+        self.route == Some(step.route) && self.key_slot == step.key
+    }
 }
 
 fn configured_chain(settings: &AppSettings) -> Vec<GeminiLlmFallbackStep> {
@@ -37,6 +45,7 @@ fn configured_chain(settings: &AppSettings) -> Vec<GeminiLlmFallbackStep> {
             .into_iter()
             .map(|route| GeminiLlmFallbackStep {
                 route,
+                key: None,
                 cooldown_hours: crate::settings::default_astra_fallback_cooldown_hours(),
             })
             .collect()
@@ -47,6 +56,7 @@ fn configured_chain(settings: &AppSettings) -> Vec<GeminiLlmFallbackStep> {
 fn api_candidate(
     remote: &RemoteSttSettings,
     route: GeminiLlmFallbackRoute,
+    key_slot: Option<u32>,
 ) -> Option<(RemoteSttSettings, String)> {
     let candidate = RemoteSttSettings {
         provider_preset: route.preset().to_string(),
@@ -54,18 +64,18 @@ fn api_candidate(
         model_id: route.model_id(remote.model_id.trim())?.to_string(),
         ..remote.clone()
     };
-    get_remote_stt_api_key_for_request(&candidate)
+    get_fallback_api_key(&candidate, key_slot)
         .ok()
         .map(|key| (candidate, key.value))
 }
 
 /// Cooldown id of an API route. A replaced key gets a new id, so a limit of the
 /// old account does not pause the new one.
-fn api_step_id(route: GeminiLlmFallbackRoute, key_id: Option<&str>) -> String {
+fn api_step_id(route: GeminiLlmFallbackRoute, key_slot: Option<u32>, key_id: Option<&str>) -> String {
     let name = route.step_name();
     match key_id {
         Some(id) => format!("gemini:{name}:{}", cooldowns::fingerprint(id)),
-        None => format!("gemini:{name}"),
+        None => key_slot.map_or_else(|| format!("gemini:{name}"), |slot| format!("gemini:{name}#{slot}")),
     }
 }
 
@@ -77,21 +87,23 @@ fn chain_stages(settings: &AppSettings, remote: &RemoteSttSettings) -> Vec<Stage
             settings.gemini_llm_antigravity_fallback_cooldown_hours,
         ),
         initial_key_id: None,
+        key_slot: None,
     }];
     for step in configured_chain(settings) {
-        if stages.iter().any(|stage| stage.route == Some(step.route)) {
+        if stages.iter().any(|stage| stage.is_step(&step)) {
             continue;
         }
         let initial_key_id = settings
             .gemini_llm_antigravity_api_fallback
-            .then(|| api_candidate(remote, step.route))
+            .then(|| api_candidate(remote, step.route, step.key))
             .flatten()
             .map(|(_, key)| key_id(&key));
         stages.push(Stage {
             route: Some(step.route),
-            step_id: api_step_id(step.route, initial_key_id.as_deref()),
+            step_id: api_step_id(step.route, step.key, initial_key_id.as_deref()),
             cooldown_hours: crate::settings::clamp_astra_fallback_cooldown_hours(step.cooldown_hours),
             initial_key_id,
+            key_slot: step.key,
         });
     }
     stages
@@ -103,14 +115,13 @@ fn checked_candidate(
     remote: &RemoteSttSettings,
 ) -> Option<(RemoteSttSettings, String)> {
     let initial = stage.initial_key_id.as_deref()?;
-    api_candidate(remote, stage.route?).filter(|(_, key)| key_id(key) == initial)
+    api_candidate(remote, stage.route?, stage.key_slot).filter(|(_, key)| key_id(key) == initial)
 }
 
 fn stage_enabled(stage: &Stage, settings: &AppSettings) -> bool {
-    stage.route.is_none_or(|route| {
-        settings.gemini_llm_antigravity_api_fallback
-            && configured_chain(settings).iter().any(|step| step.route == route)
-    })
+    stage.route.is_none()
+        || (settings.gemini_llm_antigravity_api_fallback
+            && configured_chain(settings).iter().any(|step| stage.is_step(step)))
 }
 
 fn stage_usable(
@@ -126,9 +137,9 @@ fn stage_usable(
 fn stage_cooldown_hours(stage: &Stage, settings: &AppSettings) -> u32 {
     let hours = match stage.route {
         None => settings.gemini_llm_antigravity_fallback_cooldown_hours,
-        Some(route) => configured_chain(settings)
+        Some(_) => configured_chain(settings)
             .iter()
-            .find(|step| step.route == route)
+            .find(|step| stage.is_step(step))
             .map_or(stage.cooldown_hours, |step| step.cooldown_hours),
     };
     crate::settings::clamp_astra_fallback_cooldown_hours(hours)
@@ -403,6 +414,7 @@ pub(crate) fn fallback_status(app: &AppHandle) -> Vec<FallbackStatus> {
                     .route
                     .map_or("primary_antigravity", GeminiLlmFallbackRoute::status_kind)
                     .to_string(),
+                key: stage.key_slot,
                 step_id: stage.step_id,
                 available,
                 remaining_ms,
@@ -412,12 +424,19 @@ pub(crate) fn fallback_status(app: &AppHandle) -> Vec<FallbackStatus> {
         .collect()
 }
 
+/// Drops the steps of a removed additional key.
+pub(crate) fn forget_key(settings: &mut AppSettings, preset: &str, slot: u32) {
+    if let Some(chain) = &mut settings.gemini_llm_fallback_chain {
+        chain.retain(|step| step.route.preset() != preset || step.key != Some(slot));
+    }
+}
+
 pub(crate) fn validate_chain(chain: &[GeminiLlmFallbackStep]) -> Result<(), String> {
     for (index, step) in chain.iter().enumerate() {
         if step.cooldown_hours > crate::settings::ASTRA_FALLBACK_COOLDOWN_HOURS_MAX {
             return Err("Gemini fallback cooldown is out of range".into());
         }
-        if chain[..index].iter().any(|earlier| earlier.route == step.route) {
+        if chain[..index].iter().any(|earlier| earlier.route == step.route && earlier.key == step.key) {
             return Err("Gemini fallback chain cannot contain duplicate routes".into());
         }
     }
@@ -455,6 +474,32 @@ mod tests {
     }
 
     #[test]
+    fn each_key_of_a_provider_is_its_own_step() {
+        let mut settings = get_default_settings();
+        let step = |key, cooldown_hours| GeminiLlmFallbackStep {
+            route: GeminiLlmFallbackRoute::OpenRouter, key, cooldown_hours,
+        };
+        settings.gemini_llm_fallback_chain = Some(vec![step(None, 5), step(Some(1), 2), step(Some(1), 9)]);
+        let stages = chain_stages(&settings, &settings.remote_stt);
+        assert_eq!(stages.len(), 3);
+        assert_ne!(stages[1].step_id, stages[2].step_id);
+        assert_eq!(stage_cooldown_hours(&stages[1], &settings), 5);
+        assert_eq!(stage_cooldown_hours(&stages[2], &settings), 2);
+        assert!(validate_chain(&[step(None, 5), step(Some(1), 5)]).is_ok());
+        assert!(validate_chain(&[step(Some(1), 5), step(Some(1), 5)]).is_err());
+
+        settings.astra_fallback_chain = Some(vec![
+            crate::settings::AstraFallbackStep {
+                route: crate::settings::AstraFallbackRoute::OpenRouter, key: Some(1), cooldown_hours: 5,
+            },
+        ]);
+        forget_key(&mut settings, "openrouter", 1);
+        cooldowns::forget_key(&mut settings, "openrouter", 1);
+        assert_eq!(settings.gemini_llm_fallback_chain, Some(vec![step(None, 5)]));
+        assert_eq!(settings.astra_fallback_chain, Some(Vec::new()));
+    }
+
+    #[test]
     fn api_stages_need_the_opt_in() {
         let settings = get_default_settings();
         let stages = chain_stages(&settings, &settings.remote_stt);
@@ -488,29 +533,29 @@ mod tests {
     fn chain_rejects_duplicate_routes() {
         assert!(validate_chain(&[]).is_ok());
         let duplicate = [
-            GeminiLlmFallbackStep { route: GeminiLlmFallbackRoute::Google, cooldown_hours: 5 },
-            GeminiLlmFallbackStep { route: GeminiLlmFallbackRoute::Google, cooldown_hours: 0 },
+            GeminiLlmFallbackStep { route: GeminiLlmFallbackRoute::Google, key: None, cooldown_hours: 5 },
+            GeminiLlmFallbackStep { route: GeminiLlmFallbackRoute::Google, key: None, cooldown_hours: 0 },
         ];
         assert!(validate_chain(&duplicate).is_err());
     }
 
     #[test]
     fn api_step_ids_follow_the_key_without_storing_it() {
-        let id = api_step_id(GeminiLlmFallbackRoute::Google, Some(&key_id("secret-key")));
+        let id = api_step_id(GeminiLlmFallbackRoute::Google, None, Some(&key_id("secret-key")));
         assert!(id.starts_with("gemini:google:"));
-        assert_eq!(api_step_id(GeminiLlmFallbackRoute::Vertex, None), "gemini:vertex");
-        assert_eq!(api_step_id(GeminiLlmFallbackRoute::OpenRouter, None), "gemini:openrouter");
+        assert_eq!(api_step_id(GeminiLlmFallbackRoute::Vertex, None, None), "gemini:vertex");
+        assert_eq!(api_step_id(GeminiLlmFallbackRoute::OpenRouter, None, None), "gemini:openrouter");
         assert_eq!(
             history_ids(Some(GeminiLlmFallbackRoute::Vertex)),
             ("api_gemini_vertex", "Vertex AI")
         );
-        assert_eq!(api_step_id(GeminiLlmFallbackRoute::Vercel, None), "gemini:vercel");
+        assert_eq!(api_step_id(GeminiLlmFallbackRoute::Vercel, None, None), "gemini:vercel");
         assert_eq!(
             history_ids(Some(GeminiLlmFallbackRoute::Vercel)),
             ("api_gemini_vercel", "Vercel AI Gateway")
         );
         assert!(!id.contains("secret"));
-        assert_ne!(id, api_step_id(GeminiLlmFallbackRoute::Google, Some(&key_id("other-key"))));
+        assert_ne!(id, api_step_id(GeminiLlmFallbackRoute::Google, None, Some(&key_id("other-key"))));
     }
 
     #[test]

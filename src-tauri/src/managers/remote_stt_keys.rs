@@ -8,6 +8,9 @@
 //!   `remote_stt_api_key_custom@https://example.com:443`. A key is therefore never
 //!   sent to a host it was not saved for. Reusing a key for another host requires
 //!   an explicit user action (see [`reuse_saved_api_key`]).
+//! - A provider can have additional keys, `remote_stt_api_key_<preset>#<slot>`.
+//!   They are only used by fallback steps that name the slot; slot numbers are
+//!   never reused.
 //! - The old single Custom key is only offered for explicit reuse.
 //! - `remote_stt_api_key` is the old unscoped key from before per-provider slots.
 //!   Its vendor cannot be proven, so it is never used automatically; it is only
@@ -101,6 +104,17 @@ pub(crate) struct KeyMeta {
     labels: std::collections::BTreeMap<String, KeyLabel>,
     #[serde(default)]
     last_number: u32,
+    /// Additional provider keys, in the order they were added.
+    #[serde(default)]
+    extra_keys: Vec<ExtraKey>,
+    #[serde(default)]
+    last_extra_slot: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct ExtraKey {
+    scope: String,
+    slot: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -168,6 +182,17 @@ impl KeyMeta {
     fn touch_origin(&mut self, origin: &str) {
         self.custom_origins.retain(|existing| existing != origin);
         self.custom_origins.push(origin.to_string());
+    }
+
+    fn touch_extra(&mut self, scope: &str, slot: u32) {
+        if !self.has_extra(scope, slot) {
+            self.extra_keys.push(ExtraKey { scope: scope.to_string(), slot });
+        }
+        self.last_extra_slot = self.last_extra_slot.max(slot);
+    }
+
+    fn has_extra(&self, scope: &str, slot: u32) -> bool {
+        self.extra_keys.iter().any(|extra| extra.scope == scope && extra.slot == slot)
     }
 
     fn forget_origin(&mut self, origin: &str) -> bool {
@@ -434,6 +459,10 @@ fn provider_user(scope: &str) -> String {
     format!("{}_{}", REMOTE_STT_USER_PREFIX, scope)
 }
 
+fn extra_user(scope: &str, slot: u32) -> String {
+    format!("{}#{}", provider_user(scope), slot)
+}
+
 /// The old single slot shared by every Custom server.
 fn legacy_custom_user() -> String {
     provider_user(REMOTE_STT_PRESET_CUSTOM)
@@ -448,6 +477,8 @@ fn legacy_unscoped_user() -> &'static str {
 enum KeySlot {
     Provider { scope: &'static str, user: String },
     CustomOrigin { origin: String, user: String },
+    /// An additional key of a provider, used only by fallback steps naming it.
+    Extra { scope: &'static str, slot: u32, user: String },
     /// Custom preset without a usable base URL: no key can be read or written.
     CustomInvalid,
 }
@@ -519,7 +550,8 @@ pub(crate) fn check_test_destination(
 #[cfg(test)]
 pub(crate) fn remote_stt_api_key_user(settings: &RemoteSttSettings) -> Option<String> {
     match key_slot(settings) {
-        KeySlot::Provider { user, .. } | KeySlot::CustomOrigin { user, .. } => Some(user),
+        KeySlot::Provider { user, .. } | KeySlot::CustomOrigin { user, .. }
+        | KeySlot::Extra { user, .. } => Some(user),
         KeySlot::CustomInvalid => None,
     }
 }
@@ -552,7 +584,7 @@ fn missing_remote_stt_api_key_message(settings: &RemoteSttSettings) -> String {
             "The {} base URL is missing or invalid, so no API key can be used. Set it in Settings -> Models -> Remote via {}.",
             label, label
         ),
-        KeySlot::Provider { .. } => format!(
+        KeySlot::Provider { .. } | KeySlot::Extra { .. } => format!(
             "Remote API key is missing for {}. Add it in Settings -> Models -> Remote via {}.",
             label, label
         ),
@@ -574,10 +606,21 @@ pub(crate) fn get_api_key_for_request_in(
     store: &dyn RemoteSttKeyStore,
     settings: &RemoteSttSettings,
 ) -> Result<RemoteSttApiKey> {
+    get_api_key_in(store, settings, None)
+}
+
+/// The provider's main key, or exactly the additional key in slot `extra`.
+/// One is never substituted for the other.
+fn get_api_key_in(
+    store: &dyn RemoteSttKeyStore,
+    settings: &RemoteSttSettings,
+    extra: Option<u32>,
+) -> Result<RemoteSttApiKey> {
     let missing = || anyhow!(missing_remote_stt_api_key_message(settings));
-    let user = match key_slot(settings) {
-        KeySlot::CustomInvalid => return Err(missing()),
-        KeySlot::CustomOrigin { user, .. } | KeySlot::Provider { user, .. } => user,
+    let user = match (key_slot(settings), extra) {
+        (KeySlot::Provider { scope, .. }, Some(slot)) => extra_user(scope, slot),
+        (KeySlot::CustomOrigin { user, .. } | KeySlot::Provider { user, .. }, None) => user,
+        _ => return Err(missing()),
     };
     let key = store.read(&user)?;
     let key = key.trim();
@@ -629,12 +672,13 @@ fn write_meta_after_key_change(store: &dyn RemoteSttKeyStore, meta: &KeyMeta) {
 // ============================================================================
 
 /// Every slot a key can be saved in on purpose: dedicated providers, one slot
-/// per built-in provider and one per known Custom origin.
-fn scoped_key_users(custom_origins: &[String]) -> Vec<String> {
+/// per built-in provider, one per known Custom origin and the additional keys.
+fn scoped_key_users(meta: &KeyMeta) -> Vec<String> {
     let mut users = vec!["soniox".to_string(), "deepgram".to_string()];
     users.extend(["groq", "openai", "vercel", "google", "vertex", "reson8", "elevenlabs", "openrouter"]
         .map(provider_user));
-    users.extend(custom_origins.iter().map(|origin| custom_origin_user(origin)));
+    users.extend(meta.custom_origins.iter().map(|origin| custom_origin_user(origin)));
+    users.extend(meta.extra_keys.iter().map(|extra| extra_user(&extra.scope, extra.slot)));
     users
 }
 
@@ -645,7 +689,7 @@ fn forget_last_copy(store: &dyn RemoteSttKeyStore, meta: &mut KeyMeta, user: &st
     let id = key_id(key);
     if !meta.labels.contains_key(&id) { return; }
     let mut users = vec![legacy_custom_user(), legacy_unscoped_user().into()];
-    users.extend(scoped_key_users(&meta.custom_origins));
+    users.extend(scoped_key_users(meta));
     for other in users {
         if other == user { continue; }
         match store.read(&other) {
@@ -667,7 +711,11 @@ fn save_to_slot(
         forget_last_copy(store, &mut meta, user, &old);
     }
     let label = meta.label(key, name.filter(|n| !n.trim().is_empty()))?;
-    if let KeySlot::CustomOrigin { origin, .. } = &slot { meta.touch_origin(origin); }
+    match &slot {
+        KeySlot::CustomOrigin { origin, .. } => meta.touch_origin(origin),
+        KeySlot::Extra { scope, slot, .. } => meta.touch_extra(scope, *slot),
+        _ => {}
+    }
     store.write_meta(&meta)?;
     if let Err(error) = store.write(user, key) {
         store.write_meta(&previous).context("Failed to restore key names after a failed key save")?;
@@ -801,7 +849,13 @@ fn clear_slot(store: &dyn RemoteSttKeyStore, slot: KeySlot) -> Result<()> {
     if key.is_empty() { return Ok(()); }
     let mut meta = read_meta_or_refuse(store)?;
     forget_last_copy(store, &mut meta, user, &key);
-    if let KeySlot::CustomOrigin { origin, .. } = &slot { meta.forget_origin(origin); }
+    match &slot {
+        KeySlot::CustomOrigin { origin, .. } => { meta.forget_origin(origin); }
+        KeySlot::Extra { scope, slot, .. } => {
+            meta.extra_keys.retain(|extra| extra.scope != *scope || extra.slot != *slot);
+        }
+        _ => {}
+    }
     store.delete(user)?;
     store.write_meta(&meta).context("The key was removed, but the list of key names could not be updated")
 }
@@ -894,7 +948,7 @@ fn may_offer_legacy_shared(slot: &KeySlot) -> bool {
             matches!(*scope, REMOTE_STT_PRESET_GROQ | REMOTE_STT_PRESET_OPENAI)
         }
         KeySlot::CustomOrigin { .. } => true,
-        KeySlot::CustomInvalid => false,
+        KeySlot::Extra { .. } | KeySlot::CustomInvalid => false,
     }
 }
 
@@ -906,7 +960,7 @@ pub(crate) fn key_reuse_offers_in(
 ) -> Result<Vec<RemoteSttKeyReuseOffer>> {
     let slot = key_slot(settings);
     let (user, origin) = match &slot {
-        KeySlot::CustomInvalid => return Ok(Vec::new()),
+        KeySlot::Extra { .. } | KeySlot::CustomInvalid => return Ok(Vec::new()),
         KeySlot::Provider { user, .. } => (user.clone(), None),
         KeySlot::CustomOrigin { origin, user } => (user.clone(), Some(origin.clone())),
     };
@@ -1094,11 +1148,11 @@ fn migrate_previous_key(
         return Ok(());
     }
     let slot = key_slot(settings);
-    let mut origins = store.read_meta().map(|meta| meta.custom_origins).unwrap_or_default();
+    let mut meta = store.read_meta().unwrap_or_default();
     if let KeySlot::CustomOrigin { origin, .. } = &slot {
-        origins.push(origin.clone());
+        meta.custom_origins.push(origin.clone());
     }
-    let duplicate = scoped_key_users(&origins)
+    let duplicate = scoped_key_users(&meta)
         .iter()
         .any(|user| store.read(user).is_ok_and(|saved| saved.trim() == key));
     if duplicate {
@@ -1140,6 +1194,14 @@ pub(crate) fn get_remote_stt_api_key_for_request(
     get_api_key_for_request_in(&OsKeyStore, settings)
 }
 
+/// Key of a fallback step: the main key, or the additional key in slot `extra`.
+pub(crate) fn get_fallback_api_key(
+    settings: &RemoteSttSettings,
+    extra: Option<u32>,
+) -> Result<RemoteSttApiKey> {
+    get_api_key_in(&OsKeyStore, settings, extra)
+}
+
 pub fn get_remote_stt_api_key(settings: &RemoteSttSettings) -> Result<String> {
     get_remote_stt_api_key_for_request(settings).map(|api_key| api_key.value)
 }
@@ -1164,7 +1226,8 @@ fn managed_slot(current: &RemoteSttSettings, preset: &str, url: &str) -> Result<
 
 fn slot_user(slot: &KeySlot) -> Result<&str> {
     match slot {
-        KeySlot::Provider { user, .. } | KeySlot::CustomOrigin { user, .. } => Ok(user),
+        KeySlot::Provider { user, .. } | KeySlot::CustomOrigin { user, .. }
+        | KeySlot::Extra { user, .. } => Ok(user),
         KeySlot::CustomInvalid => bail!("Enter a valid server address."),
     }
 }
@@ -1180,21 +1243,124 @@ pub fn save_named_key(
     save_to_slot(&OsKeyStore, slot, key, name)
 }
 
-// Explicit fallback destinations keep ordinary provider edits bound to their original context.
-fn save_slot(current: &RemoteSttSettings, preset: &str, url: &str) -> Result<KeySlot> {
-    let (primary, scope) = match preset {
+/// Primary preset and key provider of a fallback destination.
+fn fallback_target(target: &str) -> Option<(&'static str, &'static str)> {
+    Some(match target {
         "astra_fallback_openai" => ("codex", REMOTE_STT_PRESET_OPENAI),
         "astra_fallback_openrouter" => ("codex", "openrouter"),
         "gemini_fallback_google" => ("antigravity", "google"),
         "gemini_fallback_vertex" => ("antigravity", "vertex"),
         "gemini_fallback_vercel" => ("antigravity", "vercel"),
         "gemini_fallback_openrouter" => ("antigravity", "openrouter"),
-        _ => return managed_slot(current, preset, url),
+        _ => return None,
+    })
+}
+
+// Explicit fallback destinations keep ordinary provider edits bound to their original context.
+fn save_slot(current: &RemoteSttSettings, preset: &str, url: &str) -> Result<KeySlot> {
+    let Some((primary, scope)) = fallback_target(preset) else {
+        return managed_slot(current, preset, url);
     };
     if current.provider_preset != primary || !url.is_empty() {
         bail!("The primary route changed. Review the fallback destination and try again.");
     }
     Ok(KeySlot::Provider { scope, user: provider_user(scope) })
+}
+
+/// A saved key of a fallback destination, without its value.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type)]
+pub struct FallbackKey {
+    pub target: String,
+    /// `None` is the provider's main key.
+    pub slot: Option<u32>,
+    pub label: KeyLabel,
+}
+
+fn list_fallback_keys_in(
+    store: &dyn RemoteSttKeyStore, targets: &[String],
+) -> Result<Vec<FallbackKey>> {
+    let _guard = lock_credential_mutations();
+    let mut meta = read_meta_or_refuse(store)?;
+    let before = meta.last_number;
+    let mut keys = Vec::new();
+    for target in targets {
+        let (_, scope) = fallback_target(target).context("Unknown fallback provider.")?;
+        let extras = meta.extra_keys.iter().filter(|extra| extra.scope == scope).map(|extra| extra.slot);
+        for slot in std::iter::once(None).chain(extras.map(Some)).collect::<Vec<_>>() {
+            let key = store.read(&slot.map_or_else(|| provider_user(scope), |slot| extra_user(scope, slot)))?;
+            if !key.trim().is_empty() {
+                keys.push(FallbackKey { target: target.clone(), slot, label: meta.label(&key, None)? });
+            }
+        }
+    }
+    if before != meta.last_number { store.write_meta(&meta)?; }
+    Ok(keys)
+}
+
+/// The main (`None`) or additional key slot of a fallback destination.
+fn fallback_slot(current: &RemoteSttSettings, target: &str, slot: Option<u32>) -> Result<KeySlot> {
+    let (_, scope) = fallback_target(target).context("Unknown fallback provider.")?;
+    let main = save_slot(current, target, "")?;
+    Ok(slot.map_or(main, |slot| KeySlot::Extra { scope, slot, user: extra_user(scope, slot) }))
+}
+
+/// Saves an additional key: a new one, or a replacement of `replace` (its slot
+/// and the label number the user saw).
+fn save_extra_key_in(
+    store: &dyn RemoteSttKeyStore, current: &RemoteSttSettings, target: &str,
+    replace: Option<(u32, u32)>, key: &str, name: Option<&str>,
+) -> Result<FallbackKey> {
+    let _guard = lock_credential_mutations();
+    if key.trim().is_empty() { bail!("Enter an API key."); }
+    let meta = read_meta_or_refuse(store)?;
+    let slot = match replace {
+        Some((slot, _)) => slot,
+        None => meta.last_extra_slot.checked_add(1).context("No key slots available")?,
+    };
+    let key_slot = fallback_slot(current, target, Some(slot))?;
+    let KeySlot::Extra { scope, .. } = &key_slot else { bail!("Unknown fallback provider.") };
+    if let Some((_, expected)) = replace {
+        let old = store.read(slot_user(&key_slot)?)?;
+        if !meta.has_extra(scope, slot) || meta.labels.get(&key_id(&old)).map(|l| l.number) != Some(expected) {
+            bail!("The saved key changed. Review it and try again.");
+        }
+    }
+    let others = meta.extra_keys.iter()
+        .filter(|extra| extra.scope == *scope && extra.slot != slot)
+        .map(|extra| extra_user(scope, extra.slot));
+    for user in std::iter::once(provider_user(scope)).chain(others) {
+        if store.read(&user)?.trim() == key.trim() {
+            bail!("This key is already saved for this provider.");
+        }
+    }
+    let label = save_to_slot(store, key_slot, key.trim(), name)?;
+    Ok(FallbackKey { target: target.into(), slot: Some(slot), label })
+}
+
+pub fn list_fallback_keys(targets: &[String]) -> Result<Vec<FallbackKey>> {
+    list_fallback_keys_in(&OsKeyStore, targets)
+}
+
+pub fn save_extra_key(
+    current: &RemoteSttSettings, target: &str, replace: Option<(u32, u32)>, key: &str, name: Option<&str>,
+) -> Result<FallbackKey> {
+    save_extra_key_in(&OsKeyStore, current, target, replace, key, name)
+}
+
+pub fn rename_fallback_key(
+    current: &RemoteSttSettings, target: &str, slot: Option<u32>, expected: u32, name: &str,
+) -> Result<()> {
+    manage_in(&OsKeyStore, fallback_slot(current, target, slot)?, Some(expected), Some(name), false).map(|_| ())
+}
+
+/// Removes an additional key and returns its provider's preset.
+pub fn remove_extra_key(
+    current: &RemoteSttSettings, target: &str, slot: u32, expected: u32,
+) -> Result<&'static str> {
+    let key_slot = fallback_slot(current, target, Some(slot))?;
+    let KeySlot::Extra { scope, .. } = key_slot else { bail!("Unknown fallback provider.") };
+    manage_in(&OsKeyStore, key_slot, Some(expected), None, true)?;
+    Ok(scope)
 }
 
 fn manage_in(
@@ -2239,6 +2405,52 @@ mod tests {
             assert!(save_slot(&primary, &target, "https://example.org").is_err());
             assert!(save_slot(&primary, preset, "").is_err());
         }
+    }
+
+    #[test]
+    fn additional_keys_are_separate_and_their_slots_are_never_reused() {
+        let store = MemoryStore::with(&[("remote_stt_api_key_openai", OPENAI_KEY)]);
+        let codex = settings("codex", "");
+        let target = "astra_fallback_openai";
+        let slot = |n| fallback_slot(&codex, target, Some(n)).unwrap();
+        let add = |key: &str, name: &str| save_extra_key_in(&store, &codex, target, None, key, Some(name));
+
+        let first = add("sk-second", "work").unwrap();
+        assert_eq!((first.slot, first.label.name.as_str()), (Some(1), "work"));
+        assert!(add(OPENAI_KEY, "").is_err());
+        assert!(add("sk-second", "").is_err());
+        assert_eq!(add("sk-third", "").unwrap().slot, Some(2));
+
+        let value = |extra| get_api_key_in(&store, &openai(), extra).map(|key| key.value).ok();
+        assert_eq!(value(None).as_deref(), Some(OPENAI_KEY));
+        assert_eq!(value(Some(1)).as_deref(), Some("sk-second"));
+        assert_eq!(value(Some(9)), None);
+
+        assert!(save_extra_key_in(&store, &codex, target, Some((1, 99)), "sk-new", None).is_err());
+        let replaced = save_extra_key_in(
+            &store, &codex, target, Some((1, first.label.number)), "sk-new", Some("work"),
+        ).unwrap();
+        assert_eq!((replaced.slot, replaced.label.name.as_str()), (Some(1), "work"));
+        manage_in(&store, slot(1), Some(replaced.label.number), Some("office"), false).unwrap();
+        let keys = list_fallback_keys_in(&store, &[target.to_string()]).unwrap();
+        assert_eq!(keys.iter().map(|key| key.slot).collect::<Vec<_>>(), [None, Some(1), Some(2)]);
+        assert_eq!(keys[1].label.name, "office");
+
+        manage_in(&store, slot(2), Some(keys[2].label.number), None, true).unwrap();
+        assert_eq!(value(Some(2)), None);
+        assert_eq!(value(None).as_deref(), Some(OPENAI_KEY));
+        assert_eq!(add("sk-fourth", "").unwrap().slot, Some(3));
+        assert!(save_extra_key_in(&store, &openai(), target, None, "sk-fifth", None).is_err());
+    }
+
+    #[test]
+    fn a_failed_additional_key_save_leaves_no_entry() {
+        let store = MemoryStore::default();
+        store.failing_writes.lock().unwrap().insert("remote_stt_api_key_vertex#1".into());
+        let current = settings("antigravity", "");
+        assert!(save_extra_key_in(&store, &current, "gemini_fallback_vertex", None, "key", None).is_err());
+        assert!(store.read_meta().unwrap().extra_keys.is_empty());
+        assert_eq!(store.key_count(), 0);
     }
 
     #[test]

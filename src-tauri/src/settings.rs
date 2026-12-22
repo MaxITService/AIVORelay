@@ -270,6 +270,9 @@ pub enum AstraFallbackRoute {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Type)]
 pub struct AstraFallbackStep {
     pub route: AstraFallbackRoute,
+    /// Slot of an additional API key of this provider; `None` is its main key.
+    #[serde(default)]
+    pub key: Option<u32>,
     #[serde(default = "default_astra_fallback_cooldown_hours")]
     pub cooldown_hours: u32,
 }
@@ -287,6 +290,9 @@ pub enum GeminiLlmFallbackRoute {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Type)]
 pub struct GeminiLlmFallbackStep {
     pub route: GeminiLlmFallbackRoute,
+    /// Slot of an additional API key of this provider; `None` is its main key.
+    #[serde(default)]
+    pub key: Option<u32>,
     #[serde(default = "default_astra_fallback_cooldown_hours")]
     pub cooldown_hours: u32,
 }
