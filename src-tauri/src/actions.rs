@@ -16367,6 +16367,7 @@ fn describe_note_stt_status(app: &AppHandle, settings: &AppSettings) -> NoteSttS
                 "openai" => "OpenAI",
                 "vercel" => "Vercel",
                 "google" => "Google",
+                "vertex" => "Vertex AI",
                 crate::url_security::REMOTE_STT_PRESET_RESON8 => "Reson8",
                 "elevenlabs" => "ElevenLabs",
                 "codex" => "Codex",

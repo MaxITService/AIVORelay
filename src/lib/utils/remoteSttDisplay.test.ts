@@ -85,3 +85,24 @@ assert.equal(
   }),
   "Antigravity: Gemini Helium",
 );
+assert.equal(
+  getRemoteApiDisplayLabel({
+    provider_preset: "vertex",
+    model_id: "gemini-4-neon",
+  }),
+  "Vertex AI: Gemini 4 Neon",
+);
+assert.equal(
+  getRemoteApiDisplayLabel({
+    provider_preset: "vercel",
+    model_id: "google/gemini-helium",
+  }),
+  "Vercel: Gemini Helium",
+);
+assert.equal(
+  getRemoteApiDisplayLabel({
+    provider_preset: "vercel",
+    model_id: "google/gemini-3.5-transcribe",
+  }),
+  "Vercel: Gemini 3.5 Transcribe",
+);

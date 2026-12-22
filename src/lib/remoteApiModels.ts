@@ -179,7 +179,12 @@ export const getAstraRoute = (preset?: string | null) =>
   ASTRA_ROUTES.find((route) => route.preset === preset);
 
 export type GeminiLlmRowId = Extract<RemoteApiRowId, "gemini_neon" | "gemini_helium">;
-export type GeminiLlmRouteId = "antigravity" | "google" | "openrouter";
+export type GeminiLlmRouteId =
+  | "antigravity"
+  | "google"
+  | "vertex"
+  | "vercel"
+  | "openrouter";
 
 type GeminiLlmRoute = {
   id: GeminiLlmRouteId;
@@ -192,11 +197,15 @@ export const GEMINI_LLM_ROUTES: Record<GeminiLlmRowId, readonly GeminiLlmRoute[]
   gemini_neon: [
     { id: "antigravity", preset: "antigravity", modelId: "gemini-4-neon" },
     { id: "google", preset: "google", modelId: "gemini-4-neon" },
+    { id: "vertex", preset: "vertex", modelId: "gemini-4-neon" },
+    { id: "vercel", preset: "vercel", modelId: "google/gemini-4-neon" },
     { id: "openrouter", preset: "openrouter", modelId: "google/gemini-4-neon" },
   ],
   gemini_helium: [
     { id: "antigravity", preset: "antigravity", modelId: "gemini-helium" },
     { id: "google", preset: "google", modelId: "gemini-helium" },
+    { id: "vertex", preset: "vertex", modelId: "gemini-helium" },
+    { id: "vercel", preset: "vercel", modelId: "google/gemini-helium" },
     { id: "openrouter", preset: "openrouter", modelId: "google/gemini-helium" },
   ],
 };
@@ -205,6 +214,8 @@ export const GEMINI_LLM_ROUTES: Record<GeminiLlmRowId, readonly GeminiLlmRoute[]
 export const GEMINI_LLM_ROUTE_NAMES: Record<GeminiLlmRouteId, string> = {
   antigravity: "Antigravity",
   google: "Google",
+  vertex: "Vertex AI",
+  vercel: "Vercel",
   openrouter: "OpenRouter",
 };
 

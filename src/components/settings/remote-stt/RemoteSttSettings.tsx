@@ -86,8 +86,8 @@ import {
 const ASTRA_DEFAULT_PROMPT_ID = "astra_default_prompt";
 const REMOTE_STT_API_KEY_INPUT_ID = "remote-stt-api-key-input";
 
-type FallbackPreset = "openai" | "google" | "openrouter";
-type FallbackApiRouteType = "open_ai" | "google" | "open_router";
+type FallbackPreset = "openai" | "google" | "vertex" | "vercel" | "openrouter";
+type FallbackApiRouteType = "open_ai" | "google" | "vertex" | "vercel" | "open_router";
 
 const ASTRA_FALLBACK_KEYS_PREFIX = "settings.advanced.remoteStt.astra.codexApiFallback";
 const ASTRA_FALLBACK_RULES_PREFIX = "settings.advanced.remoteStt.astra.fallbackRules";
@@ -127,10 +127,12 @@ const FALLBACK_FAMILIES = {
     codexProfiles: false,
     api: [
       { route: "google", preset: "google", model: "gemini-4-neon", placeholderKey: "settings.advanced.remoteStt.geminiLlm.route.google" },
+      { route: "vertex", preset: "vertex", model: "gemini-4-neon", placeholderKey: "settings.advanced.remoteStt.geminiLlm.route.vertex" },
+      { route: "vercel", preset: "vercel", model: "google/gemini-4-neon", placeholderKey: "settings.advanced.remoteStt.geminiLlm.route.vercel" },
       { route: "open_router", preset: "openrouter", model: "google/gemini-4-neon", placeholderKey: "settings.advanced.remoteStt.astra.route.openrouter" },
     ] as FallbackApi[],
-    // Mirrors the backend: an unsaved chain means Google, then OpenRouter.
-    defaultChain: ["google", "open_router"] as FallbackApiRouteType[],
+    // Mirrors the backend: an unsaved chain means Google, Vertex AI, Vercel, then OpenRouter.
+    defaultChain: ["google", "vertex", "vercel", "open_router"] as FallbackApiRouteType[],
     chainField: "gemini_llm_fallback_chain",
     apiEnabledField: "gemini_llm_antigravity_api_fallback",
     primaryHoursField: "gemini_llm_antigravity_fallback_cooldown_hours",
@@ -1189,6 +1191,8 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
       ? "Vercel AI Gateway API Key"
       : remotePreset === "google"
         ? "Google Gemini API Key"
+    : remotePreset === "vertex"
+      ? "Vertex AI API Key"
     : currentRemoteInterface === "reson8"
       ? "Reson8 API Key"
     : currentRemoteInterface === "elevenlabs"
@@ -1208,6 +1212,8 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
       ? "Stored separately for Vercel AI Gateway in Windows Credential Manager."
       : remotePreset === "google"
         ? "Stored separately for Google Gemini API in Windows Credential Manager."
+    : remotePreset === "vertex"
+      ? "Stored separately for Vertex AI in Windows Credential Manager."
     : currentRemoteInterface === "reson8"
       ? "Stored separately for Reson8 in Windows Credential Manager."
     : currentRemoteInterface === "elevenlabs"
@@ -1905,9 +1911,13 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
         "Prototype. GPT-6.3 Astra through OpenRouter. Completed recordings and files only.",
       gemini_neon_antigravity: geminiNeonHint,
       gemini_neon_google: geminiNeonHint,
+      gemini_neon_vertex: geminiNeonHint,
+      gemini_neon_vercel: geminiNeonHint,
       gemini_neon_openrouter: geminiNeonHint,
       gemini_helium_antigravity: geminiHeliumHint,
       gemini_helium_google: geminiHeliumHint,
+      gemini_helium_vertex: geminiHeliumHint,
+      gemini_helium_vercel: geminiHeliumHint,
       gemini_helium_openrouter: geminiHeliumHint,
       openai_transcribe:
         "Recommended for completed recordings, file transcription, and batch workloads.",
@@ -3012,7 +3022,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                   title={t("settings.advanced.remoteStt.geminiLlm.route.title", "{{model}} route", { model: geminiLlm.name })}
                   description={t(
                     "settings.advanced.remoteStt.geminiLlm.route.description",
-                    "Choose how AivoRelay reaches {{model}}: through your Antigravity sign-in (no API key), with your Google Gemini API key or with your OpenRouter API key. Each route keeps its own credentials.",
+                    "Choose how AivoRelay reaches {{model}}: through your Antigravity sign-in (no API key), or with a Google Gemini, Vertex AI, Vercel AI Gateway or OpenRouter API key. Keys are stored per provider; the Vercel key is the one Gemini 3.5 Transcribe uses.",
                     { model: geminiLlm.name },
                   )}
                   descriptionMode={descriptionMode}
@@ -3029,6 +3039,14 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                       {
                         value: "google",
                         label: t("settings.advanced.remoteStt.geminiLlm.route.google", "Google Gemini API key"),
+                      },
+                      {
+                        value: "vertex",
+                        label: t("settings.advanced.remoteStt.geminiLlm.route.vertex", "Vertex AI (Google Cloud API key, untested)"),
+                      },
+                      {
+                        value: "vercel",
+                        label: t("settings.advanced.remoteStt.geminiLlm.route.vercel", "Vercel AI Gateway API key"),
                       },
                       {
                         value: "openrouter",
@@ -5216,6 +5234,29 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
             layout="stacked"
           >
             <div className="flex flex-col gap-3 rounded-lg border border-mid-gray/30 bg-mid-gray/5 p-3">
+              {geminiLlm?.route === "vertex" && (
+                <>
+                  <p className="text-xs text-text/60">
+                    {t("settings.advanced.remoteStt.geminiLlm.vertex.keyHint", "Needs a Google Cloud API key with Vertex AI access.")}{" "}
+                    <a
+                      href="https://console.cloud.google.com/apis/credentials"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="underline underline-offset-2 hover:text-text"
+                    >
+                      {t("settings.advanced.remoteStt.geminiLlm.vertex.keyLink", "Create it in the Google Cloud console")}
+                    </a>
+                  </p>
+                  <div className="rounded-md border border-amber-400/35 bg-amber-400/10 p-2.5 text-xs text-amber-100">
+                    {t("settings.advanced.remoteStt.geminiLlm.vertex.untested", "Not tested with a real Vertex AI key yet. Use at your own risk.")}
+                  </div>
+                </>
+              )}
+              {geminiLlm?.route === "vercel" && (
+                <p className="text-xs text-text/60">
+                  {t("settings.advanced.remoteStt.geminiLlm.vercel.keyHint", "Needs purchased AI Gateway credits: Vercel does not offer this model on the free tier.")}
+                </p>
+              )}
               {isRemoteOpenAiProvider && !canMutateOpenAiCredentials && (
                 <div className="rounded-md border border-amber-400/35 bg-amber-400/10 p-2.5 text-xs text-amber-100">
                   <p>

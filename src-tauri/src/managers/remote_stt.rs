@@ -18,10 +18,11 @@ use crate::subtitle::{
     timed_tokens_to_subtitle_segments, SubtitleSegment, TimedTranscriptToken,
 };
 use crate::url_security::{
-    validate_remote_stt_base_url, REMOTE_STT_GOOGLE_BASE_URL,
+    is_gemini_llm_stt, validate_remote_stt_base_url, GEMINI_NEON_MODEL, REMOTE_STT_GOOGLE_BASE_URL,
     REMOTE_STT_GOOGLE_DEFAULT_MODEL, REMOTE_STT_OPENAI_BASE_URL,
     REMOTE_STT_PRESET_GOOGLE,
-    REMOTE_STT_PRESET_RESON8, REMOTE_STT_PRESET_VERCEL, REMOTE_STT_RESON8_BASE_URL,
+    REMOTE_STT_PRESET_RESON8, REMOTE_STT_PRESET_VERCEL, REMOTE_STT_PRESET_VERTEX,
+    REMOTE_STT_RESON8_BASE_URL,
     REMOTE_STT_RESON8_DEFAULT_MODEL, REMOTE_STT_VERCEL_BASE_URL, REMOTE_STT_VERCEL_DEFAULT_MODEL,
 };
 pub use crate::url_security::{
@@ -1571,9 +1572,11 @@ impl RemoteSttManager {
         }
 
         // Must stay ahead of the Gemini 3.5 Transcribe check for the `google` preset.
-        // Antigravity has no HTTP API, so an unsupported model must not fall through.
+        // Antigravity has no HTTP API and Vertex AI serves only these models, so an
+        // unsupported model must not fall through.
         if crate::settings::is_gemini_llm_remote_stt(settings)
             || settings.provider_preset == "antigravity"
+            || settings.provider_preset == REMOTE_STT_PRESET_VERTEX
         {
             if translate_to_english {
                 return Err(anyhow!(
@@ -3083,6 +3086,11 @@ impl RemoteSttManager {
                 status, elapsed_ms, snippet
             );
             self.record_error(settings, diagnostic);
+            if target.auth == RemoteSttTestAuth::VertexCountTokens
+                && status == reqwest::StatusCode::UNAUTHORIZED
+            {
+                return Err(anyhow!(super::gemini_llm_stt::VERTEX_KEY_REJECTED));
+            }
             return Err(anyhow!(redact_remote_stt_api_key(
                 &parse_provider_error(&body, status),
                 &api_key.value,
@@ -3097,6 +3105,8 @@ impl RemoteSttManager {
 enum RemoteSttTestAuth {
     Bearer,
     GoogleApiKey,
+    /// The Google key header on a POST: Vertex AI is tested with `countTokens`.
+    VertexCountTokens,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -3175,6 +3185,18 @@ fn build_test_connection_target(
         };
     }
 
+    // Vertex AI has no model list for API keys; `countTokens` is free.
+    if settings.provider_preset == REMOTE_STT_PRESET_VERTEX {
+        let model = match settings.model_id.trim() {
+            model if is_gemini_llm_stt(REMOTE_STT_PRESET_VERTEX, model) => model,
+            _ => GEMINI_NEON_MODEL,
+        };
+        return RemoteSttTestConnectionTarget {
+            url: format!("{}/models/{}:countTokens", normalized_base_url, model),
+            auth: RemoteSttTestAuth::VertexCountTokens,
+        };
+    }
+
     if settings.provider_preset == REMOTE_STT_PRESET_GOOGLE {
         return RemoteSttTestConnectionTarget {
             url: format!("{}/models", normalized_base_url),
@@ -3239,6 +3261,12 @@ fn build_test_connection_request(
         RemoteSttTestAuth::GoogleApiKey => {
             client.get(&target.url).header("x-goog-api-key", api_key)
         }
+        RemoteSttTestAuth::VertexCountTokens => client
+            .post(&target.url)
+            .header("x-goog-api-key", api_key)
+            .json(&serde_json::json!({
+                "contents": [{ "role": "user", "parts": [{ "text": "hi" }] }],
+            })),
     };
     Ok((target, request))
 }
@@ -4251,6 +4279,31 @@ mod tests {
                 auth: RemoteSttTestAuth::GoogleApiKey,
             }
         );
+    }
+
+    #[test]
+    fn test_connection_request_counts_tokens_on_vertex() {
+        let client = reqwest::Client::new();
+        let base_url = crate::url_security::REMOTE_STT_VERTEX_BASE_URL;
+        let mut settings = remote_settings(crate::url_security::REMOTE_STT_PRESET_VERTEX);
+        for (model, tested) in [
+            (crate::url_security::GEMINI_HELIUM_MODEL, "gemini-helium"),
+            ("whisper-1", "gemini-4-neon"),
+        ] {
+            settings.model_id = model.to_string();
+            let (_, builder) =
+                build_test_connection_request(&client, &settings, base_url, "test-key").unwrap();
+            let request = builder.build().unwrap();
+            assert_eq!(request.method(), reqwest::Method::POST);
+            assert_eq!(
+                request.url().as_str(),
+                format!("{base_url}/models/{tested}:countTokens")
+            );
+            assert_eq!(request.headers()["x-goog-api-key"], "test-key");
+            assert!(request.headers().get("authorization").is_none());
+            let body = request.body().and_then(|body| body.as_bytes()).unwrap();
+            assert_eq!(serde_json::from_slice::<serde_json::Value>(body).unwrap()["contents"][0]["role"], "user");
+        }
     }
 
     #[test]

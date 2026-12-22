@@ -13,7 +13,8 @@ use crate::url_security::{
     REMOTE_STT_OPENAI_DEFAULT_MODEL, REMOTE_STT_PRESET_ANTIGRAVITY, REMOTE_STT_PRESET_CUSTOM,
     REMOTE_STT_PRESET_GOOGLE,
     REMOTE_STT_PRESET_GROQ, REMOTE_STT_PRESET_OPENAI, REMOTE_STT_PRESET_RESON8,
-    REMOTE_STT_PRESET_VERCEL, REMOTE_STT_RESON8_DEFAULT_MODEL, REMOTE_STT_VERCEL_DEFAULT_MODEL,
+    REMOTE_STT_PRESET_VERCEL, REMOTE_STT_PRESET_VERTEX, REMOTE_STT_RESON8_DEFAULT_MODEL,
+    REMOTE_STT_VERCEL_DEFAULT_MODEL,
 };
 use crate::{commands::audio, settings};
 use log::{debug, error, info, trace, warn};
@@ -1192,6 +1193,7 @@ fn build_model_menu_label(inputs: &MenuInputs, fallback_label: &str) -> String {
                 REMOTE_STT_PRESET_OPENAI => "OpenAI",
                 REMOTE_STT_PRESET_VERCEL => "Vercel",
                 REMOTE_STT_PRESET_GOOGLE => "Google",
+                REMOTE_STT_PRESET_VERTEX => "Vertex AI",
                 REMOTE_STT_PRESET_RESON8 => "Reson8",
                 "elevenlabs" => "ElevenLabs",
                 REMOTE_STT_PRESET_CUSTOM => TRAY_MODEL_CUSTOM_SUFFIX,
@@ -1401,6 +1403,26 @@ fn append_remote_openai_model_items(
             REMOTE_STT_PRESET_GOOGLE.to_string(),
             GEMINI_HELIUM_MODEL.to_string(),
             "Google: Gemini Helium".to_string(),
+        ),
+        (
+            REMOTE_STT_PRESET_VERTEX.to_string(),
+            GEMINI_NEON_MODEL.to_string(),
+            "Vertex AI: Gemini 4 Neon".to_string(),
+        ),
+        (
+            REMOTE_STT_PRESET_VERTEX.to_string(),
+            GEMINI_HELIUM_MODEL.to_string(),
+            "Vertex AI: Gemini Helium".to_string(),
+        ),
+        (
+            REMOTE_STT_PRESET_VERCEL.to_string(),
+            ROUTER_GEMINI_NEON_MODEL.to_string(),
+            "Vercel: Gemini 4 Neon".to_string(),
+        ),
+        (
+            REMOTE_STT_PRESET_VERCEL.to_string(),
+            ROUTER_GEMINI_HELIUM_MODEL.to_string(),
+            "Vercel: Gemini Helium".to_string(),
         ),
         (
             "openrouter".to_string(),

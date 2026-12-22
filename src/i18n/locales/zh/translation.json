@@ -2073,11 +2073,11 @@
       },
       "geminiNeon": {
         "title": "通过 Gemini 4 Neon 远程转录",
-        "description": "仅支持已完成的录音和文件，最长 7 分钟。请在卡片内选择途径：Antigravity 登录（无需 API 密钥）、Google Gemini API 密钥或 OpenRouter API 密钥。Gemini 中最准确的选项，抗强噪声，约 4–5 秒。"
+        "description": "仅支持已完成的录音和文件，最长 7 分钟。请在卡片内选择途径：Antigravity 登录（无需 API 密钥），或 Google Gemini、Vertex AI（未经测试）、Vercel AI Gateway 或 OpenRouter 的 API 密钥。Gemini 中最准确的选项，抗强噪声，约 4–5 秒。"
       },
       "geminiHelium": {
         "title": "通过 Gemini Helium 远程转录",
-        "description": "仅支持已完成的录音和文件，最长 7 分钟。请在卡片内选择途径：Antigravity 登录（无需 API 密钥）、Google Gemini API 密钥或 OpenRouter API 密钥。速度最快、费用最低（约 1.7 秒），但在嘈杂音频中可能加入背景人声的词语。"
+        "description": "仅支持已完成的录音和文件，最长 7 分钟。请在卡片内选择途径：Antigravity 登录（无需 API 密钥），或 Google Gemini、Vertex AI（未经测试）、Vercel AI Gateway 或 OpenRouter 的 API 密钥。速度最快、费用最低（约 1.7 秒），但在嘈杂音频中可能加入背景人声的词语。"
       },
       "custom": {
         "title": "通过自定义 API 远程转录",
@@ -3959,7 +3959,7 @@
             "idleDescription": "没有听写多少分钟后停止 Antigravity 进程（1–240）。"
           },
           "apiFallback": {
-            "description": "当 Antigravity 失败或暂停时，允许备用切换规则中的 API 路由（默认先 Google Gemini，再 OpenRouter）使用已保存的密钥。这可能产生 API 费用。",
+            "description": "当 Antigravity 失败或暂停时，允许备用切换规则中的 API 路由（默认依次为 Google Gemini、Vertex AI、Vercel AI Gateway、OpenRouter）使用已保存的密钥。这可能产生 API 费用。",
             "missing": "未保存 API 密钥。没有密钥就没有备用路由。"
           },
           "fallbackRules": {
@@ -3967,6 +3967,8 @@
             "primary": "Antigravity 登录",
             "primaryCooldown": "Antigravity 暂停时间（小时）",
             "google": "Google API",
+            "vertex": "Vertex AI API（未经测试）",
+            "vercel": "Vercel AI Gateway API",
             "unavailableApiDisabled": "已停用——请打开“允许 API 备用路由”",
             "unavailableMissingApiKey": "缺少 API 密钥——请在下方添加",
             "unavailableNotSignedIn": "未登录 Antigravity",
@@ -3979,7 +3981,7 @@
               "allPausedAfter": "并点击“现在尝试”。",
               "notActiveAddSavedKeyBefore": "备用切换尚未生效——如果 Antigravity 达到限制或失败，请求将停止，而不会使用 {{routes}}。请打开",
               "notActiveAddSavedKeyAfter": "并将 {{routes}} 添加到链中。",
-              "notReadyNeedKeyAndRouteBefore": "备用切换未就绪——如果 Antigravity 达到限制或失败，请求无处可切换。请在下方保存 Google Gemini 或 OpenRouter API 密钥，然后打开",
+              "notReadyNeedKeyAndRouteBefore": "备用切换未就绪——如果 Antigravity 达到限制或失败，请求无处可切换。请在下方保存 Google Gemini、Vertex AI、Vercel AI Gateway 或 OpenRouter API 密钥，然后打开",
               "notReadyNeedKeyAndRouteAfter": "并将其添加到链中。",
               "noneConfiguredBefore": "未配置备用路由——请求只使用 Antigravity，达到限制或出错时将失败。请打开",
               "noneConfiguredAfter": "添加 API 路由，并打开“允许 API 备用路由”。",
@@ -3994,9 +3996,19 @@
           "heliumHint": "仅支持已完成的录音和文件，最长 7 分钟。Gemini Helium 速度最快、费用最低（约 1.7 秒），但在嘈杂音频中可能加入背景人声的词语。",
           "route": {
             "title": "{{model}} 访问途径",
-            "description": "选择 AivoRelay 访问 {{model}} 的方式：通过 Antigravity 登录（无需 API 密钥）、使用您的 Google Gemini API 密钥或 OpenRouter API 密钥。每种途径均独立保存凭据。",
+            "description": "选择 AivoRelay 访问 {{model}} 的方式：通过 Antigravity 登录（无需 API 密钥），或使用您的 Google Gemini、Vertex AI、Vercel AI Gateway 或 OpenRouter API 密钥。密钥按提供商分别保存；Vercel 密钥与 Gemini 3.5 Transcribe 共用。",
             "google": "Google Gemini API 密钥",
+            "vertex": "Vertex AI（Google Cloud API 密钥，未经测试）",
+            "vercel": "Vercel AI Gateway API 密钥",
             "antigravity": "Antigravity 登录（无需 API 密钥）"
+          },
+          "vertex": {
+            "keyHint": "需要具有 Vertex AI 访问权限的 Google Cloud API 密钥。",
+            "keyLink": "在 Google Cloud 控制台中创建",
+            "untested": "尚未使用真实的 Vertex AI 密钥测试。风险自负。"
+          },
+          "vercel": {
+            "keyHint": "需要购买 AI Gateway 额度：Vercel 免费层不提供此模型。"
           }
         },
         "elevenlabs": {

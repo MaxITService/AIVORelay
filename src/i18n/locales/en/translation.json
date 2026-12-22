@@ -2157,11 +2157,11 @@
       },
       "geminiNeon": {
         "title": "Remote via Gemini 4 Neon",
-        "description": "Completed recordings and files only, up to 7 minutes. Choose the route inside the card: Antigravity sign-in (no API key), Google Gemini API key or OpenRouter API key. The most accurate Gemini option and robust to heavy noise, about 4-5 s."
+        "description": "Completed recordings and files only, up to 7 minutes. Choose the route inside the card: Antigravity sign-in (no API key), or a Google Gemini, Vertex AI (untested), Vercel AI Gateway or OpenRouter API key. The most accurate Gemini option and robust to heavy noise, about 4-5 s."
       },
       "geminiHelium": {
         "title": "Remote via Gemini Helium",
-        "description": "Completed recordings and files only, up to 7 minutes. Choose the route inside the card: Antigravity sign-in (no API key), Google Gemini API key or OpenRouter API key. The fastest and cheapest (about 1.7 s), but may add words from background speech in very noisy audio."
+        "description": "Completed recordings and files only, up to 7 minutes. Choose the route inside the card: Antigravity sign-in (no API key), or a Google Gemini, Vertex AI (untested), Vercel AI Gateway or OpenRouter API key. The fastest and cheapest (about 1.7 s), but may add words from background speech in very noisy audio."
       },
       "custom": {
         "title": "Remote via Custom API",
@@ -4087,7 +4087,7 @@
             "idleDescription": "Minutes without dictation before the Antigravity process stops (1–240)."
           },
           "apiFallback": {
-            "description": "Allows the API routes listed in Fallback routing rules (by default Google Gemini, then OpenRouter) to use your saved keys when Antigravity fails or is paused. This can incur API charges.",
+            "description": "Allows the API routes listed in Fallback routing rules (by default Google Gemini, Vertex AI, Vercel AI Gateway, then OpenRouter) to use your saved keys when Antigravity fails or is paused. This can incur API charges.",
             "missing": "No API key saved. Without a key there is no backup route."
           },
           "fallbackRules": {
@@ -4095,6 +4095,8 @@
             "primary": "Antigravity sign-in",
             "primaryCooldown": "Antigravity pause (hours)",
             "google": "Google API",
+            "vertex": "Vertex AI API (untested)",
+            "vercel": "Vercel AI Gateway API",
             "unavailableNotSignedIn": "Not signed in to Antigravity",
             "summary": {
               "primaryPausedDirect": "Antigravity is paused ({{time}} left). Right now, requests go directly to {{firstRoute}}.",
@@ -4102,7 +4104,7 @@
               "ready": "Requests go to Antigravity first. If it hits a usage limit or fails, AivoRelay will automatically send the request to {{routes}}.",
               "allPausedBefore": "Requests go only to Antigravity right now — all fallback routes are paused (next available in {{time}}). If Antigravity hits a limit or fails, requests will fail until then, or open",
               "notActiveAddSavedKeyBefore": "Fallback is not active yet — if Antigravity hits a limit or fails, requests will stop instead of using {{routes}}. Open",
-              "notReadyNeedKeyAndRouteBefore": "Fallback is not ready — if Antigravity hits a limit or fails, requests have nowhere to switch. Save a Google Gemini or OpenRouter API key below, then open",
+              "notReadyNeedKeyAndRouteBefore": "Fallback is not ready — if Antigravity hits a limit or fails, requests have nowhere to switch. Save a Google Gemini, Vertex AI, Vercel AI Gateway or OpenRouter API key below, then open",
               "notReadyNeedKeyAndRouteAfter": "and add it to the chain.",
               "noneConfiguredBefore": "No fallback configured — requests use only Antigravity and will fail if it hits a limit or errors. Open",
               "noneConfiguredAfter": "to add an API route, and turn on \"Allow API fallback routes\".",
@@ -4116,9 +4118,19 @@
           "heliumHint": "Completed recordings and files only, up to 7 minutes. Gemini Helium is the fastest and cheapest (about 1.7 s), but may add words from background speech in very noisy audio.",
           "route": {
             "title": "{{model}} route",
-            "description": "Choose how AivoRelay reaches {{model}}: through your Antigravity sign-in (no API key), with your Google Gemini API key or with your OpenRouter API key. Each route keeps its own credentials.",
+            "description": "Choose how AivoRelay reaches {{model}}: through your Antigravity sign-in (no API key), or with a Google Gemini, Vertex AI, Vercel AI Gateway or OpenRouter API key. Keys are stored per provider; the Vercel key is the one Gemini 3.5 Transcribe uses.",
             "google": "Google Gemini API key",
+            "vertex": "Vertex AI (Google Cloud API key, untested)",
+            "vercel": "Vercel AI Gateway API key",
             "antigravity": "Antigravity sign-in (no API key)"
+          },
+          "vertex": {
+            "keyHint": "Needs a Google Cloud API key with Vertex AI access.",
+            "keyLink": "Create it in the Google Cloud console",
+            "untested": "Not tested with a real Vertex AI key yet. Use at your own risk."
+          },
+          "vercel": {
+            "keyHint": "Needs purchased AI Gateway credits: Vercel does not offer this model on the free tier."
           }
         },
         "elevenlabs": {

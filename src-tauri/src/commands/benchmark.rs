@@ -467,6 +467,7 @@ fn provider_and_model_labels(settings: &AppSettings) -> (String, String) {
                 "openai" => "OpenAI",
                 "groq" => "Groq",
                 "google" => "Google",
+                "vertex" => "Vertex AI",
                 "vercel" => "Vercel",
                 "reson8" => "Reson8",
                 "elevenlabs" => "ElevenLabs",

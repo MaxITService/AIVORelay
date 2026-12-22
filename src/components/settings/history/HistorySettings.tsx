@@ -2284,6 +2284,7 @@ const routeLabels: Record<string, string> = {
   api: "API", api_openai: "OpenAI API", api_openrouter: "OpenRouter API",
   cli_codex: "Codex", cli_claude: "Claude Code", cli_antigravity: "Antigravity",
   api_gemini_google: "Google API", api_gemini_openrouter: "OpenRouter API",
+  api_gemini_vertex: "Vertex AI API", api_gemini_vercel: "Vercel AI Gateway API",
 };
 
 /** Audio-LLM metadata is shared; Gemini is told apart by its route ids. */

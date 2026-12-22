@@ -2403,11 +2403,11 @@
       },
       "geminiNeon": {
         "title": "Удалённо через Gemini 4 Neon",
-        "description": "Только готовые записи и файлы, до 7 минут. Маршрут выбирается в карточке: вход через Antigravity (без API-ключа), API-ключ Google Gemini или OpenRouter. Самый точный из вариантов Gemini, устойчив к сильному шуму, около 4–5 с."
+        "description": "Только готовые записи и файлы, до 7 минут. Маршрут выбирается в карточке: вход через Antigravity (без API-ключа) или API-ключ Google Gemini, Vertex AI (не проверено), Vercel AI Gateway или OpenRouter. Самый точный из вариантов Gemini, устойчив к сильному шуму, около 4–5 с."
       },
       "geminiHelium": {
         "title": "Удалённо через Gemini Helium",
-        "description": "Только готовые записи и файлы, до 7 минут. Маршрут выбирается в карточке: вход через Antigravity (без API-ключа), API-ключ Google Gemini или OpenRouter. Самый быстрый и дешёвый (около 1,7 с), но при сильном шуме может добавлять слова из фоновой речи."
+        "description": "Только готовые записи и файлы, до 7 минут. Маршрут выбирается в карточке: вход через Antigravity (без API-ключа) или API-ключ Google Gemini, Vertex AI (не проверено), Vercel AI Gateway или OpenRouter. Самый быстрый и дешёвый (около 1,7 с), но при сильном шуме может добавлять слова из фоновой речи."
       },
       "custom": {
         "title": "Облачный сервис через собственный API",
@@ -4160,7 +4160,7 @@
             "idleDescription": "Сколько минут без диктовок ждать перед остановкой процесса Antigravity (1–240)."
           },
           "apiFallback": {
-            "description": "Разрешает API-маршрутам из правил резервного переключения (по умолчанию Google Gemini, затем OpenRouter) использовать сохранённые ключи, когда Antigravity не отвечает или на паузе. Это может привести к расходам на API.",
+            "description": "Разрешает API-маршрутам из правил резервного переключения (по умолчанию Google Gemini, Vertex AI, Vercel AI Gateway, затем OpenRouter) использовать сохранённые ключи, когда Antigravity не отвечает или на паузе. Это может привести к расходам на API.",
             "missing": "API-ключи не сохранены. Без ключа резервного маршрута нет."
           },
           "fallbackRules": {
@@ -4168,6 +4168,8 @@
             "primary": "Вход через Antigravity",
             "primaryCooldown": "Пауза Antigravity (часы)",
             "google": "API Google",
+            "vertex": "API Vertex AI (не проверено)",
+            "vercel": "API Vercel AI Gateway",
             "unavailableNotSignedIn": "Не выполнен вход в Antigravity",
             "summary": {
               "primaryPausedDirect": "Antigravity на паузе (осталось {{time}}). Сейчас запросы сразу отправляются в {{firstRoute}}.",
@@ -4175,7 +4177,7 @@
               "ready": "Запросы сначала идут в Antigravity. Если закончатся лимиты или произойдёт ошибка, AivoRelay автоматически отправит запрос в {{routes}}.",
               "allPausedBefore": "Сейчас запросы идут только в Antigravity — все резервные маршруты на паузе (следующий откроется через {{time}}). Если у Antigravity закончатся лимиты или произойдёт ошибка, переключения не будет до конца паузы, или откройте",
               "notActiveAddSavedKeyBefore": "Резервное переключение ещё не активно — если у Antigravity закончатся лимиты или произойдёт ошибка, запрос не перейдёт на {{routes}}. Откройте",
-              "notReadyNeedKeyAndRouteBefore": "Резервное переключение не готово — если у Antigravity закончатся лимиты или произойдёт ошибка, запросу некуда переключиться. Сохраните API-ключ Google Gemini или OpenRouter ниже, затем откройте",
+              "notReadyNeedKeyAndRouteBefore": "Резервное переключение не готово — если у Antigravity закончатся лимиты или произойдёт ошибка, запросу некуда переключиться. Сохраните API-ключ Google Gemini, Vertex AI, Vercel AI Gateway или OpenRouter ниже, затем откройте",
               "notReadyNeedKeyAndRouteAfter": "и добавьте его в цепочку.",
               "noneConfiguredBefore": "Резервное переключение не настроено — запросы идут только в Antigravity и завершатся ошибкой при исчерпании лимитов или сбое. Откройте",
               "noneConfiguredAfter": "чтобы добавить API-маршрут, и включите «Разрешить резервные маршруты API».",
@@ -4189,9 +4191,19 @@
           "heliumHint": "Только готовые записи и файлы, до 7 минут. Gemini Helium — самый быстрый и дешёвый (около 1,7 с), но при сильном шуме может добавлять слова из фоновой речи.",
           "route": {
             "title": "Маршрут {{model}}",
-            "description": "Выберите, как AivoRelay обращается к {{model}}: через вход в Antigravity (без API-ключа), с вашим API-ключом Google Gemini или OpenRouter. У каждого маршрута свои учётные данные.",
+            "description": "Выберите, как AivoRelay обращается к {{model}}: через вход в Antigravity (без API-ключа) или с вашим API-ключом Google Gemini, Vertex AI, Vercel AI Gateway или OpenRouter. Ключи хранятся отдельно для каждого провайдера; ключ Vercel тот же, что и у Gemini 3.5 Transcribe.",
             "google": "API-ключ Google Gemini",
+            "vertex": "Vertex AI (API-ключ Google Cloud, не проверено)",
+            "vercel": "API-ключ Vercel AI Gateway",
             "antigravity": "Вход через Antigravity (без API-ключа)"
+          },
+          "vertex": {
+            "keyHint": "Нужен API-ключ Google Cloud с доступом к Vertex AI.",
+            "keyLink": "Создать его в консоли Google Cloud",
+            "untested": "Ещё не проверено с настоящим ключом Vertex AI. Используйте на свой риск."
+          },
+          "vercel": {
+            "keyHint": "Нужны купленные кредиты AI Gateway: на бесплатном тарифе Vercel эта модель недоступна."
           }
         },
         "elevenlabs": {

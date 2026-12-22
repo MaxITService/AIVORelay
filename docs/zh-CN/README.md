@@ -27,7 +27,7 @@ AI Voice Relay
 
 ### 🎙️ GPT-6.3 Astra 语音转文字
 
-使用 OpenAI 的 GPT-6.3 Astra 进行语音听写。该模型原生处理音频输入，即便极轻的低语也能准确捕捉，对各类口音同样表现出色。可通过 Codex 应用登录 ChatGPT 账号使用，或使用 OpenAI API 密钥、OpenRouter 接入；支持可选的快速模式（Fast mode）以及按配置方案独立设置提示词（支持 `${language}`、`${custom_words}` 和 `${current_app}` 变量）。Gemini 4 Neon 和 Gemini Helium 同样是音频模型，并共用该系统提示词：可通过 `agy` CLI 使用 Antigravity 账号登录（无需 API 密钥；可选备用切换到您的 Google 和 OpenRouter 密钥），或直接使用这些密钥，转录已完成的录音和不超过 7 分钟的文件（不支持实时文字、翻译、时间戳和说话人标注）。
+使用 OpenAI 的 GPT-6.3 Astra 进行语音听写。该模型原生处理音频输入，即便极轻的低语也能准确捕捉，对各类口音同样表现出色。可通过 Codex 应用登录 ChatGPT 账号使用，或使用 OpenAI API 密钥、OpenRouter 接入；支持可选的快速模式（Fast mode）以及按配置方案独立设置提示词（支持 `${language}`、`${custom_words}` 和 `${current_app}` 变量）。Gemini 4 Neon 和 Gemini Helium 同样是音频模型，并共用该系统提示词：可通过 `agy` CLI 使用 Antigravity 账号登录（无需 API 密钥；可选备用切换到您的 Google、Vertex AI、Vercel AI Gateway 和 OpenRouter 密钥），或直接使用这些密钥（Vertex AI 未经测试；Vercel 需购买额度），转录已完成的录音和不超过 7 分钟的文件（不支持实时文字、翻译、时间戳和说话人标注）。
 
 **设置入口：** 模型（Models）
 

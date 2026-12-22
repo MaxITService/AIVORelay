@@ -252,6 +252,8 @@ pub struct AstraFallbackStep {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum GeminiLlmFallbackRoute {
     Google,
+    Vertex,
+    Vercel,
     OpenRouter,
 }
 
@@ -4228,7 +4230,7 @@ pub struct AppSettings {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub astra_fallback_cooldowns: Vec<AstraFallbackCooldown>,
     /// Allows the Gemini Neon/Helium Antigravity route to continue through the
-    /// Google or OpenRouter API (default off).
+    /// API routes of its fallback chain (default off).
     #[serde(default)]
     pub gemini_llm_antigravity_api_fallback: bool,
     /// Ordered API routes after Antigravity. None means Google, then OpenRouter.
@@ -5836,7 +5838,8 @@ pub fn is_astra_remote_stt(remote_stt: &RemoteSttSettings) -> bool {
             && remote_stt.model_id.trim() == crate::url_security::ASTRA_MODEL)
 }
 
-/// Returns true for the Gemini 4 Neon / Gemini Helium routes (Antigravity, Google or OpenRouter).
+/// Returns true for the Gemini 4 Neon / Gemini Helium routes (Antigravity, Google,
+/// Vertex AI, Vercel or OpenRouter).
 /// They share the Astra ("LLM STT") prompt.
 pub fn is_gemini_llm_remote_stt(remote_stt: &RemoteSttSettings) -> bool {
     crate::url_security::is_gemini_llm_stt(&remote_stt.provider_preset, &remote_stt.model_id)
@@ -9568,6 +9571,10 @@ mod tests {
             ("antigravity", crate::url_security::GEMINI_HELIUM_MODEL),
             ("google", crate::url_security::GEMINI_NEON_MODEL),
             ("google", crate::url_security::GEMINI_HELIUM_MODEL),
+            ("vertex", crate::url_security::GEMINI_NEON_MODEL),
+            ("vertex", crate::url_security::GEMINI_HELIUM_MODEL),
+            ("vercel", crate::url_security::ROUTER_GEMINI_NEON_MODEL),
+            ("vercel", crate::url_security::ROUTER_GEMINI_HELIUM_MODEL),
             ("openrouter", crate::url_security::ROUTER_GEMINI_NEON_MODEL),
             ("openrouter", crate::url_security::ROUTER_GEMINI_HELIUM_MODEL),
         ] {
