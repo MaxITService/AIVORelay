@@ -157,11 +157,19 @@ pub fn shared_api_key_replace(
 /// Deletes a saved key everywhere, together with the fallback steps that use it.
 #[tauri::command]
 #[specta::specta]
-pub fn shared_api_key_delete(app: AppHandle, provider: String, number: u32) -> Result<(), String> {
+pub fn shared_api_key_delete(
+    app: AppHandle,
+    provider: String,
+    number: u32,
+    without_fallback: bool,
+) -> Result<(), String> {
     let _guard = crate::settings::lock_settings_mutation("deleting an API key")?;
-    let removed = shared::delete(&provider, number).map_err(message)?;
+    let mut settings = get_settings(&app);
+    let removed = shared::delete(&provider, number, without_fallback, &|key_use, provider| {
+        effective_use(&settings, key_use, provider)
+    })
+    .map_err(message)?;
     if !removed.is_empty() {
-        let mut settings = get_settings(&app);
         for slot in removed {
             crate::managers::astra_stt::fallback::forget_key(&mut settings, &provider, slot);
             crate::managers::gemini_llm_stt::forget_key(&mut settings, &provider, slot);

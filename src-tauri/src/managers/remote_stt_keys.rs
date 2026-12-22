@@ -115,6 +115,10 @@ pub(crate) struct KeyMeta {
     /// Absent: the first saved key.
     #[serde(default)]
     default_keys: std::collections::BTreeMap<String, String>,
+    /// Slots whose key was deleted without a replacement: while empty, they do not
+    /// take the default key.
+    #[serde(default)]
+    no_default_slots: std::collections::BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -716,6 +720,7 @@ fn save_to_slot(
         forget_last_copy(store, &mut meta, user, &old);
     }
     let label = meta.label(key, name.filter(|n| !n.trim().is_empty()))?;
+    meta.no_default_slots.remove(user);
     match &slot {
         KeySlot::CustomOrigin { origin, .. } => meta.touch_origin(origin),
         KeySlot::Extra { scope, slot, .. } => meta.touch_extra(scope, *slot),
