@@ -24,8 +24,11 @@ pub(crate) use pool::{
 };
 pub(super) use pool::current_recording;
 
-use super::{history::RequestRoute, subscription_cli::catalog::CliError};
-use crate::audio_toolkit::encode_wav_bytes;
+use super::{
+    history::RequestRoute,
+    stt_audio::{AudioClip, RequestAudio},
+    subscription_cli::catalog::CliError,
+};
 
 tokio::task_local! {
     static HISTORY: std::cell::RefCell<Option<RequestRoute>>;
@@ -107,14 +110,13 @@ use crate::managers::provider_error::parse_provider_error;
 use crate::managers::remote_stt::redact_remote_stt_api_key;
 use crate::managers::remote_stt_keys::get_remote_stt_api_key_for_request;
 use crate::settings::{
-    AppSettings, AstraFallbackRoute, RemoteSttSettings,
+    AppSettings, AstraFallbackRoute, LlmAudioCompression, RemoteSttSettings,
 };
 use crate::url_security::{
     ASTRA_MODEL, LLM_OPENROUTER_BASE_URL, REMOTE_STT_OPENAI_BASE_URL, REMOTE_STT_PRESET_OPENAI,
     ROUTER_ASTRA_MODEL,
 };
 use anyhow::{anyhow, bail, Result};
-use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
 use serde_json::{json, Value};
 use std::{future::Future, time::{Duration, Instant}};
 use std::collections::HashSet;
@@ -309,6 +311,7 @@ pub(crate) async fn transcribe(
     app_handle: &AppHandle,
     settings: &RemoteSttSettings,
     audio_samples: &[f32],
+    compression: LlmAudioCompression,
     effort: &str,
     fast: bool,
     prompt: &str,
@@ -327,6 +330,7 @@ pub(crate) async fn transcribe(
         app_handle,
         settings,
         audio_samples,
+        compression,
         effort,
         fast,
         prompt,
@@ -377,6 +381,7 @@ async fn transcribe_inner(
     app_handle: &AppHandle,
     settings: &RemoteSttSettings,
     audio_samples: &[f32],
+    compression: LlmAudioCompression,
     effort: &str,
     fast: bool,
     prompt: &str,
@@ -390,8 +395,7 @@ async fn transcribe_inner(
         return Ok(String::new());
     }
 
-    let wav = encode_wav_bytes(audio_samples)
-        .map_err(|error| anyhow!("Failed to encode audio for Astra: {error}"))?;
+    let audio = RequestAudio::new(audio_samples, compression);
     let deadline = request_timeout(audio_samples.len());
     super::remote_stt::record_astra_remote_stt_debug(
         app_handle,
@@ -415,7 +419,7 @@ async fn transcribe_inner(
                 app_handle,
                 settings,
                 &app_settings,
-                &wav,
+                &audio,
                 effort,
                 fast,
                 prompt,
@@ -425,7 +429,7 @@ async fn transcribe_inner(
         }
         Route::OpenAi | Route::OpenRouter => {
             let key = get_remote_stt_api_key_for_request(settings)?.value;
-            transcribe_api(client, app_handle, route, "api", settings, key, &wav, effort, fast, prompt, deadline, None, None, vec![route_label(route).into()]).await
+            transcribe_api(client, app_handle, route, "api", settings, key, &audio, effort, fast, prompt, deadline, None, None, vec![route_label(route).into()]).await
         }
     }
 }
@@ -740,7 +744,7 @@ async fn transcribe_codex_chain(
     app: &AppHandle,
     remote: &RemoteSttSettings,
     initial_settings: &AppSettings,
-    wav: &[u8],
+    audio: &RequestAudio<'_>,
     effort: &'static str,
     fast: bool,
     prompt: &str,
@@ -881,7 +885,7 @@ async fn transcribe_codex_chain(
                 &route_id,
                 &api_settings,
                 key,
-                wav,
+                audio,
                 effort,
                 fast,
                 prompt,
@@ -969,14 +973,14 @@ async fn transcribe_codex_chain(
                     Some(recording_id) => {
                         pool::transcribe_dictation(
                             recording_id,
-                            wav.to_vec(),
+                            audio.best()?.clone(),
                             prompt.to_owned(),
                             effort,
                             fast,
                             fallback_ready,
                         ).await
                     }
-                    None => codex::transcribe(wav, prompt, effort, fast, fallback_ready).await,
+                    None => codex::transcribe(audio.best()?, prompt, effort, fast, fallback_ready).await,
                 },
                 StageTarget::Fallback(AstraFallbackRoute::CodexProfile { profile }) => {
                     let resolved = crate::managers::subscription_cli::resolve_codex_profile(
@@ -987,7 +991,7 @@ async fn transcribe_codex_chain(
                         return Err(anyhow!("Astra through {} timed out.", label));
                     }
                     notify_fallback_started(app, &stage.target, &mut fallback_notice_shown);
-                    codex::transcribe_with_profile(&resolved, wav, prompt, effort, fast, fallback_ready).await
+                    codex::transcribe_with_profile(&resolved, audio.best()?, prompt, effort, fast, fallback_ready).await
                 }
                 StageTarget::Fallback(AstraFallbackRoute::OpenAi | AstraFallbackRoute::OpenRouter) => {
                     unreachable!("API stages return through the API branch")
@@ -1155,7 +1159,7 @@ async fn transcribe_api(
     history_route: &str,
     settings: &RemoteSttSettings,
     api_key: String,
-    wav: &[u8],
+    audio: &RequestAudio<'_>,
     effort: &str,
     fast: bool,
     prompt: &str,
@@ -1167,18 +1171,11 @@ async fn transcribe_api(
     if absolute_deadline.is_some_and(|deadline| deadline <= tokio::time::Instant::now()) {
         bail!("The Astra request timed out before it started.");
     }
-    let (url, body, label) = match route {
-        Route::OpenAi => (
-            format!("{REMOTE_STT_OPENAI_BASE_URL}/responses"),
-            openai_payload(wav, effort, fast, prompt),
-            "OpenAI",
-        ),
-        _ => (
-            format!("{LLM_OPENROUTER_BASE_URL}/chat/completions"),
-            openrouter_payload(wav, effort, fast, prompt),
-            "OpenRouter",
-        ),
+    let (url, label) = match route {
+        Route::OpenAi => (format!("{REMOTE_STT_OPENAI_BASE_URL}/responses"), "OpenAI"),
+        _ => (format!("{LLM_OPENROUTER_BASE_URL}/chat/completions"), "OpenRouter"),
     };
+    let mut clip = audio.best()?;
     let mut history = RequestRoute::new(history_route, label);
     history.key_name = super::remote_stt_keys::request_key_name(&api_key);
     history.attempted_routes = attempted_routes;
@@ -1188,32 +1185,48 @@ async fn transcribe_api(
         failed.error = Some(code);
         record(failed, None);
     };
-    let mut request = client.post(&url);
-    if route == Route::OpenRouter {
-        request = request.headers(crate::llm_client::openrouter_attribution_headers());
-    }
-    let request = request
-        .bearer_auth(&api_key)
-        .timeout(deadline)
-        .json(&body);
+    let request = |clip: &AudioClip, timeout: Duration| {
+        let mut request = client.post(&url);
+        if route == Route::OpenRouter {
+            request = request.headers(crate::llm_client::openrouter_attribution_headers());
+        }
+        let body = match route {
+            Route::OpenAi => openai_payload(clip, effort, fast, prompt),
+            _ => openrouter_payload(clip, effort, fast, prompt),
+        };
+        request.bearer_auth(&api_key).timeout(timeout).json(&body)
+    };
     record(history.clone(), Some((app_handle, settings)));
     if absolute_deadline.is_some_and(|deadline| deadline <= tokio::time::Instant::now()) {
         record_failure(CliError::Timeout);
         bail!("Astra request to {label} timed out before it started.");
     }
-    let response = request
-        .send()
-        .await
-        .map_err(|error| {
-            let message = if error.is_timeout() {
-                record_failure(CliError::Timeout);
-                format!("Astra request to {label} timed out.")
-            } else {
-                record_failure(CliError::ApiFailed);
-                format!("Astra request to {label} failed: {error}")
-            };
-            anyhow!(redact_remote_stt_api_key(&message, &api_key))
-        })?;
+    let started = Instant::now();
+    let response = loop {
+        super::remote_stt::record_astra_remote_stt_debug(
+            app_handle,
+            settings,
+            format!("Astra audio sent to {label}: {}.", clip.summary()),
+            false,
+        );
+        let response = request(clip, deadline.saturating_sub(started.elapsed()))
+            .send()
+            .await
+            .map_err(|error| {
+                let message = if error.is_timeout() {
+                    record_failure(CliError::Timeout);
+                    format!("Astra request to {label} timed out.")
+                } else {
+                    record_failure(CliError::ApiFailed);
+                    format!("Astra request to {label} failed: {error}")
+                };
+                anyhow!(redact_remote_stt_api_key(&message, &api_key))
+            })?;
+        match audio.wav_after_rejection(clip, response.status()) {
+            Some(wav) => clip = wav,
+            None => break response,
+        }
+    };
 
     let status = response.status();
     if !status.is_success() {
@@ -1274,15 +1287,11 @@ pub(crate) async fn read_bounded(
     Ok(body)
 }
 
-pub(crate) fn wav_base64(wav: &[u8]) -> String {
-    BASE64_STANDARD.encode(wav)
-}
-
 /// Service tier requested by Fast mode (OpenAI and OpenRouter name it `priority`).
 const FAST_SERVICE_TIER: &str = "priority";
 
 /// OpenAI Responses API request body.
-fn openai_payload(wav: &[u8], effort: &str, fast: bool, prompt: &str) -> Value {
+fn openai_payload(clip: &AudioClip, effort: &str, fast: bool, prompt: &str) -> Value {
     let mut body = json!({
         "model": ASTRA_MODEL,
         "instructions": prompt,
@@ -1292,7 +1301,7 @@ fn openai_payload(wav: &[u8], effort: &str, fast: bool, prompt: &str) -> Value {
                 { "type": "input_text", "text": USER_INSTRUCTION },
                 {
                     "type": "input_audio",
-                    "audio_url": format!("data:audio/wav;base64,{}", wav_base64(wav)),
+                    "audio_url": format!("data:{};base64,{}", clip.mime(), clip.base64()),
                 },
             ],
         }],
@@ -1305,8 +1314,8 @@ fn openai_payload(wav: &[u8], effort: &str, fast: bool, prompt: &str) -> Value {
     body
 }
 
-/// Chat Completions request body with a system prompt and one WAV clip.
-pub(crate) fn chat_audio_payload(model: &str, wav: &[u8], effort: &str, prompt: &str) -> Value {
+/// Chat Completions request body with a system prompt and one audio clip.
+pub(crate) fn chat_audio_payload(model: &str, clip: &AudioClip, effort: &str, prompt: &str) -> Value {
     json!({
         "model": model,
         "messages": [
@@ -1317,7 +1326,7 @@ pub(crate) fn chat_audio_payload(model: &str, wav: &[u8], effort: &str, prompt: 
                     { "type": "text", "text": USER_INSTRUCTION },
                     {
                         "type": "input_audio",
-                        "input_audio": { "data": wav_base64(wav), "format": "wav" },
+                        "input_audio": { "data": clip.base64(), "format": clip.format() },
                     },
                 ],
             },
@@ -1328,8 +1337,8 @@ pub(crate) fn chat_audio_payload(model: &str, wav: &[u8], effort: &str, prompt: 
 }
 
 /// OpenRouter Chat Completions request body.
-fn openrouter_payload(wav: &[u8], effort: &str, fast: bool, prompt: &str) -> Value {
-    let mut body = chat_audio_payload(ROUTER_ASTRA_MODEL, wav, effort, prompt);
+fn openrouter_payload(clip: &AudioClip, effort: &str, fast: bool, prompt: &str) -> Value {
+    let mut body = chat_audio_payload(ROUTER_ASTRA_MODEL, clip, effort, prompt);
     if fast {
         body["service_tier"] = json!(FAST_SERVICE_TIER);
     }
@@ -1635,7 +1644,7 @@ mod tests {
 
     #[test]
     fn openai_payload_uses_responses_audio_url_and_no_storage() {
-        let body = openai_payload(b"RIFF", "high", false, "Custom Astra prompt");
+        let body = openai_payload(&AudioClip::wav_for_test(b"RIFF"), "high", false, "Custom Astra prompt");
         assert_eq!(body["model"], ASTRA_MODEL);
         assert_eq!(body["instructions"], "Custom Astra prompt");
         assert_eq!(body["store"], false);
@@ -1648,21 +1657,21 @@ mod tests {
 
     #[test]
     fn fast_mode_adds_priority_service_tier_only_when_on() {
-        let on = openai_payload(b"RIFF", "low", true, ASTRA_PROMPT);
+        let on = openai_payload(&AudioClip::wav_for_test(b"RIFF"), "low", true, ASTRA_PROMPT);
         assert_eq!(on["service_tier"], "priority");
-        assert!(openai_payload(b"RIFF", "low", false, ASTRA_PROMPT)
+        assert!(openai_payload(&AudioClip::wav_for_test(b"RIFF"), "low", false, ASTRA_PROMPT)
             .get("service_tier")
             .is_none());
-        let on = openrouter_payload(b"RIFF", "low", true, ASTRA_PROMPT);
+        let on = openrouter_payload(&AudioClip::wav_for_test(b"RIFF"), "low", true, ASTRA_PROMPT);
         assert_eq!(on["service_tier"], "priority");
-        assert!(openrouter_payload(b"RIFF", "low", false, ASTRA_PROMPT)
+        assert!(openrouter_payload(&AudioClip::wav_for_test(b"RIFF"), "low", false, ASTRA_PROMPT)
             .get("service_tier")
             .is_none());
     }
 
     #[test]
     fn openrouter_payload_uses_system_prompt_and_inline_wav() {
-        let body = openrouter_payload(b"RIFF", "xhigh", false, ASTRA_PROMPT);
+        let body = openrouter_payload(&AudioClip::wav_for_test(b"RIFF"), "xhigh", false, ASTRA_PROMPT);
         assert_eq!(body["model"], ROUTER_ASTRA_MODEL);
         assert_eq!(body["messages"][0]["role"], "system");
         assert_eq!(body["messages"][0]["content"], ASTRA_PROMPT);
@@ -1671,6 +1680,20 @@ mod tests {
         assert_eq!(audio["type"], "input_audio");
         assert_eq!(audio["input_audio"]["data"], "UklGRg==");
         assert_eq!(audio["input_audio"]["format"], "wav");
+    }
+
+    #[test]
+    fn payloads_name_the_format_of_a_compressed_clip() {
+        let clip = AudioClip::ogg_for_test(b"OggS");
+        let openai = openai_payload(&clip, "low", false, ASTRA_PROMPT);
+        assert_eq!(
+            openai["input"][0]["content"][1]["audio_url"],
+            "data:audio/ogg;base64,T2dnUw=="
+        );
+        let router = openrouter_payload(&clip, "low", false, ASTRA_PROMPT);
+        let audio = &router["messages"][1]["content"][1]["input_audio"];
+        assert_eq!(audio["data"], "T2dnUw==");
+        assert_eq!(audio["format"], "ogg");
     }
 
     #[test]

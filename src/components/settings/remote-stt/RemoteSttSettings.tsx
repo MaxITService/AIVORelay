@@ -1,5 +1,6 @@
 import { t as uiText } from "i18next";
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { SttAudioCompression } from "./SttAudioCompression";
 import { SttDetails } from "./SttDetails";
 import { LlmSttPromptUpdate } from "./LlmSttPromptUpdate";
 import { useTranslation } from "react-i18next";
@@ -3170,6 +3171,17 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                   isUpdating={isUpdating("astra_fast_mode")}
                   descriptionMode={descriptionMode}
                   grouped={grouped}
+                />
+              )}
+
+              {(currentRemoteInterface.startsWith("astra_") ||
+                geminiLlm ||
+                currentRemoteInterface === "gemini_transcribe") && (
+                <SttAudioCompression
+                  antigravity={geminiLlm?.route === "antigravity"}
+                  codex={currentRemoteInterface === "astra_codex"}
+                  grouped={grouped}
+                  descriptionMode={descriptionMode}
                 />
               )}
 

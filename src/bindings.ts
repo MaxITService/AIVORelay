@@ -1151,6 +1151,17 @@ async changeAstraFastModeSetting(enabled: boolean) : Promise<Result<null, string
 }
 },
 /**
+ * Global preference: how recordings are compressed before upload to the audio LLMs.
+ */
+async changeLlmSttAudioCompressionSetting(compression: LlmAudioCompression) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_llm_stt_audio_compression_setting", { compression }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Global permission for explicitly selected Astra API fallback routes.
  */
 async changeAstraCodexApiFallbackSetting(enabled: boolean) : Promise<Result<null, string>> {
@@ -5384,6 +5395,7 @@ astra_codex_idle_timeout_minutes?: number;
  * (global, default off).
  */
 astra_fast_mode?: boolean;
+llm_stt_audio_compression?: LlmAudioCompression;
 /**
  * Allows explicitly selected Astra API fallback routes (global, default off).
  */
@@ -6224,6 +6236,15 @@ export type LiveWindowStopAction = "history" | "preview" | "wait_for_window"
  * What happens to a waiting remainder when its time limit runs out.
  */
 export type LiveWindowWaitLimitAction = "preview" | "history"
+/**
+ * How recordings are compressed before upload to the audio LLMs: Astra, Gemini
+ * Neon/Helium and Gemini 3.5 Transcribe.
+ */
+export type LlmAudioCompression =
+/**
+ * Uncompressed 16 kHz WAV (256 kbps).
+ */
+"original" | "high" | "balanced" | "compact" | "smallest"
 /**
  * Which feature is requesting LLM access.
  * Used to resolve the correct provider/key/model configuration.

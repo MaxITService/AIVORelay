@@ -14,6 +14,7 @@ use crate::managers::astra_stt::{
 use crate::managers::history::RequestRoute;
 use crate::managers::remote_stt::record_astra_remote_stt_debug;
 use crate::managers::remote_stt_keys::{get_remote_stt_api_key_for_request, key_id, request_key_name};
+use crate::managers::stt_audio::RequestAudio;
 use crate::managers::subscription_cli::{self, catalog::CliError};
 use crate::settings::{
     AppSettings, GeminiLlmFallbackRoute, GeminiLlmFallbackStep, RemoteSttSettings,
@@ -194,7 +195,7 @@ pub(super) async fn transcribe_chain(
     client: &reqwest::Client,
     app: &AppHandle,
     remote: &RemoteSttSettings,
-    wav: &[u8],
+    audio: &RequestAudio<'_>,
     sample_count: usize,
     prompt: &str,
 ) -> Result<String> {
@@ -286,11 +287,17 @@ pub(super) async fn transcribe_chain(
             match stage.route.zip(candidate.as_ref()) {
                 Some((route, (settings, key))) => {
                     log_request(app, settings, label, sample_count);
-                    transcribe_api(client, route, settings, key, wav, prompt, timeout).await
+                    transcribe_api(client, route, settings, key, audio, prompt, timeout).await
                 }
                 None => {
                     log_request(app, remote, label, sample_count);
-                    transcribe_antigravity(remote.model_id.trim(), prompt, wav).await
+                    // ACP does not document Ogg Opus support.
+                    let wav = audio.wav().map_err(|error| RouteFailure {
+                        reason: CliError::ApiFailed,
+                        message: error.to_string(),
+                        reset_in_ms: None,
+                    })?;
+                    transcribe_antigravity(remote.model_id.trim(), prompt, wav.bytes()).await
                 }
             }
         };

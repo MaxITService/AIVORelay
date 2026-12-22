@@ -216,6 +216,33 @@ pub enum AstraCodexProcessMode {
     Always,
 }
 
+/// How recordings are compressed before upload to the audio LLMs: Astra, Gemini
+/// Neon/Helium and Gemini 3.5 Transcribe.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum LlmAudioCompression {
+    /// Uncompressed 16 kHz WAV (256 kbps).
+    Original,
+    High,
+    #[default]
+    Balanced,
+    Compact,
+    Smallest,
+}
+
+impl LlmAudioCompression {
+    /// Ogg Opus bitrate for the 16 kHz mono recording; `None` keeps the WAV.
+    pub fn bitrate_kbps(self) -> Option<u16> {
+        match self {
+            Self::Original => None,
+            Self::High => Some(96),
+            Self::Balanced => Some(64),
+            Self::Compact => Some(32),
+            Self::Smallest => Some(16),
+        }
+    }
+}
+
 pub const ASTRA_CODEX_IDLE_TIMEOUT_MINUTES_MIN: u32 = 1;
 pub const ASTRA_CODEX_IDLE_TIMEOUT_MINUTES_MAX: u32 = 240;
 
@@ -4284,6 +4311,8 @@ pub struct AppSettings {
     /// (global, default off).
     #[serde(default)]
     pub astra_fast_mode: bool,
+    #[serde(default)]
+    pub llm_stt_audio_compression: LlmAudioCompression,
     /// Allows explicitly selected Astra API fallback routes (global, default off).
     #[serde(default)]
     pub astra_codex_api_fallback: bool,
@@ -7293,6 +7322,7 @@ pub fn get_default_settings() -> AppSettings {
         astra_codex_process_mode: Some(AstraCodexProcessMode::OnPress),
         astra_codex_idle_timeout_minutes: default_astra_codex_idle_timeout_minutes(),
         astra_fast_mode: false,
+        llm_stt_audio_compression: LlmAudioCompression::default(),
         astra_codex_api_fallback: false,
         astra_fallback_chain: None,
         astra_fallback_chain_timeout_minutes: None,

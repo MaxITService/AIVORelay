@@ -3975,6 +3975,19 @@
             "clear": "Clear"
           }
         },
+        "audioCompression": {
+          "title": "Audio compression",
+          "description": "How strongly recordings are compressed before they are sent. Smaller files upload faster, most noticeably with long recordings or a slow connection. Applies to Astra, Gemini Neon, Gemini Helium and Gemini 3.5 Transcribe in all profiles.",
+          "hint": "If a provider refuses the compressed file, AivoRelay sends the recording again uncompressed.",
+          "antigravityHint": "The Antigravity sign-in always gets uncompressed audio. The chosen level applies to its backup API routes.",
+          "levels": {
+            "original": "Original: uncompressed WAV",
+            "high": "High quality: 96 kbps, practically lossless, about 3x smaller",
+            "balanced": "Balanced (default): 64 kbps, music quality, about 4x smaller",
+            "compact": "Compact: 32 kbps, clear speech, about 8x smaller",
+            "smallest": "Smallest: 16 kbps, about 16x smaller"
+          }
+        },
         "astra": {
           "route": {
             "title": "GPT-6.3 Astra route",

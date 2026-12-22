@@ -10,6 +10,7 @@ use crate::managers::openai_realtime_whisper::{
     OpenAiRealtimeWhisperManager, OpenAiRealtimeWhisperOptions, OPENAI_TRANSCRIBE_MODEL,
 };
 use crate::managers::provider_error::{parse_provider_error, parse_provider_error_value};
+use crate::managers::stt_audio::{AudioClip, RequestAudio};
 use crate::settings::{
     AppSettings, GeminiTranscriptionMode, RemoteSttDebugMode, RemoteSttSettings,
     TranscriptionProfile, TranscriptionProvider,
@@ -507,6 +508,7 @@ pub fn supports_subtitle_timestamps(model_id: &str) -> bool {
 
 fn build_vercel_gemini_request_body(
     audio_base64: String,
+    mime: &str,
     config: &EffectiveGeminiConfig,
 ) -> Value {
     let mut google_options = serde_json::Map::new();
@@ -535,7 +537,7 @@ fn build_vercel_gemini_request_body(
 
     let mut body = serde_json::json!({
         "audio": audio_base64,
-        "mediaType": "audio/wav"
+        "mediaType": mime
     });
     if !google_options.is_empty() {
         body["providerOptions"] = serde_json::json!({
@@ -547,6 +549,7 @@ fn build_vercel_gemini_request_body(
 
 fn build_google_gemini_request_body(
     audio_base64: String,
+    mime: &str,
     config: &EffectiveGeminiConfig,
 ) -> Value {
     let mut transcription_config = serde_json::Map::new();
@@ -583,7 +586,7 @@ fn build_google_gemini_request_body(
         "input": [{
             "type": "audio",
             "data": audio_base64,
-            "mime_type": "audio/wav"
+            "mime_type": mime
         }]
     });
     if !transcription_config.is_empty() {
@@ -959,20 +962,22 @@ fn validate_google_gemini_inline_request_byte_len(request_bytes: usize) -> Resul
 
 pub(crate) fn validate_google_gemini_inline_request_duration(
     duration_seconds: f64,
+    compression: crate::settings::LlmAudioCompression,
     config: &EffectiveGeminiConfig,
 ) -> Result<(), String> {
-    let sample_count = (duration_seconds * 16_000.0).ceil() as usize;
-    let wav_bytes = sample_count
-        .checked_mul(2)
-        .and_then(|bytes| bytes.checked_add(44))
+    // 256 kbps is the 16 kHz WAV itself.
+    let bytes_per_second = f64::from(compression.bitrate_kbps().unwrap_or(256)) * 125.0;
+    let audio_bytes = ((duration_seconds * bytes_per_second).ceil() as usize)
+        .checked_add(44)
         .ok_or_else(|| "The prepared Gemini audio size is too large to calculate safely.".to_string())?;
-    let base64_bytes = wav_bytes
+    let base64_bytes = audio_bytes
         .checked_add(2)
         .and_then(|bytes| bytes.checked_div(3))
         .and_then(|groups| groups.checked_mul(4))
         .ok_or_else(|| "The prepared Gemini request size is too large to calculate safely.".to_string())?;
     let json_overhead = serde_json::to_vec(&build_google_gemini_request_body(
         String::new(),
+        "audio/wav",
         config,
     ))
     .map_err(|error| format!("Google Gemini request size could not be estimated: {error}"))?
@@ -1562,6 +1567,7 @@ impl RemoteSttManager {
                 &self.app_handle,
                 settings,
                 audio_samples,
+                app_settings.llm_stt_audio_compression,
                 &app_settings.astra_reasoning_effort,
                 app_settings.astra_fast_mode,
                 &prompt,
@@ -1587,16 +1593,16 @@ impl RemoteSttManager {
                     "Gemini Neon/Helium support transcription only. Disable translation to English."
                 ));
             }
+            let app_settings = crate::settings::get_settings(&self.app_handle);
             let prompt = prompt
                 .filter(|value| !value.trim().is_empty())
-                .unwrap_or_else(|| {
-                    default_llm_stt_prompt(&crate::settings::get_settings(&self.app_handle))
-                });
+                .unwrap_or_else(|| default_llm_stt_prompt(&app_settings));
             return super::gemini_llm_stt::transcribe(
                 &self.client,
                 &self.app_handle,
                 settings,
                 audio_samples,
+                app_settings.llm_stt_audio_compression,
                 &prompt,
             )
             .await
@@ -1840,6 +1846,49 @@ impl RemoteSttManager {
                 });
         }
 
+        if gemini_expected_model.is_some() {
+            if prompt.as_deref().is_some_and(|value| !value.trim().is_empty()) {
+                self.record_info(
+                    settings,
+                    "Gemini 3.5 Transcribe does not accept a free-form STT prompt; AivoRelay omitted it from the request.".to_string(),
+                );
+            }
+            let effective = effective_gemini_config
+                .as_ref()
+                .expect("Gemini effective config was resolved");
+            if let Some(warning) = effective.language_warning.as_deref() {
+                self.record_info(settings, warning.to_string());
+            }
+            let audio = RequestAudio::new(
+                audio_samples,
+                crate::settings::get_settings(&self.app_handle).llm_stt_audio_compression,
+            );
+            let result = match settings.provider_preset.as_str() {
+                REMOTE_STT_PRESET_VERCEL => {
+                    self.transcribe_gemini_via_vercel(
+                        settings,
+                        &base_url,
+                        &audio,
+                        effective,
+                        &api_key.value,
+                    )
+                    .await
+                }
+                REMOTE_STT_PRESET_GOOGLE => {
+                    self.transcribe_gemini_via_google(
+                        settings,
+                        &base_url,
+                        &audio,
+                        effective,
+                        &api_key.value,
+                    )
+                    .await
+                }
+                _ => unreachable!("Gemini 3.5 Transcribe route was checked above"),
+            };
+            return result;
+        }
+
         let wav_bytes = encode_wav_bytes(audio_samples).map_err(|e| {
             let message = format!("Failed to encode WAV: {}", e);
             self.record_error(settings, message.clone());
@@ -1896,45 +1945,6 @@ impl RemoteSttManager {
                     custom_words_enabled,
                 )
                 .await;
-        }
-
-        if gemini_expected_model.is_some() {
-            if prompt.as_deref().is_some_and(|value| !value.trim().is_empty()) {
-                self.record_info(
-                    settings,
-                    "Gemini 3.5 Transcribe does not accept a free-form STT prompt; AivoRelay omitted it from the request.".to_string(),
-                );
-            }
-            let effective = effective_gemini_config
-                .as_ref()
-                .expect("Gemini effective config was resolved");
-            if let Some(warning) = effective.language_warning.as_deref() {
-                self.record_info(settings, warning.to_string());
-            }
-            let result = match settings.provider_preset.as_str() {
-                REMOTE_STT_PRESET_VERCEL => {
-                    self.transcribe_gemini_via_vercel(
-                        settings,
-                        &base_url,
-                        &wav_bytes,
-                        effective,
-                        &api_key.value,
-                    )
-                    .await
-                }
-                REMOTE_STT_PRESET_GOOGLE => {
-                    self.transcribe_gemini_via_google(
-                        settings,
-                        &base_url,
-                        &wav_bytes,
-                        effective,
-                        &api_key.value,
-                    )
-                    .await
-                }
-                _ => unreachable!("Gemini 3.5 Transcribe route was checked above"),
-            };
-            return result;
         }
 
         // Use /audio/translations endpoint if translate_to_english is enabled AND model supports it
@@ -2087,33 +2097,54 @@ impl RemoteSttManager {
         })
     }
 
+    /// `build` makes the request for one clip; a refused compressed clip is
+    /// sent once more as WAV.
     async fn send_gemini_json_request(
         &self,
         settings: &RemoteSttSettings,
         route: &str,
-        file_size: usize,
+        audio: &RequestAudio<'_>,
         api_key: &str,
-        request: reqwest::RequestBuilder,
+        build: impl Fn(&AudioClip) -> Result<reqwest::RequestBuilder>,
     ) -> Result<Vec<u8>> {
-        if settings.debug_mode == RemoteSttDebugMode::Verbose {
-            self.record_info(
-                settings,
-                format!(
-                    "Gemini 3.5 Transcribe request route={} model={} wav_bytes={}",
-                    route, settings.model_id, file_size
-                ),
-            );
-        }
-
-        let start = Instant::now();
-        let response = request.send().await.map_err(|error| {
-            let message = format!(
-                "Gemini 3.5 Transcribe request via {} failed: {}",
-                route, error
-            );
-            self.record_error(settings, message.clone());
-            anyhow!(message)
-        })?;
+        let mut clip = audio
+            .best()
+            .inspect_err(|error| self.record_error(settings, error.to_string()))?;
+        let mut request = build(clip)?;
+        let mut start = Instant::now();
+        let response = loop {
+            if settings.debug_mode == RemoteSttDebugMode::Verbose {
+                self.record_info(
+                    settings,
+                    format!(
+                        "Gemini 3.5 Transcribe request route={} model={} audio={}",
+                        route,
+                        settings.model_id,
+                        clip.summary()
+                    ),
+                );
+            }
+            let response = request.send().await.map_err(|error| {
+                let message = format!(
+                    "Gemini 3.5 Transcribe request via {} failed: {}",
+                    route, error
+                );
+                self.record_error(settings, message.clone());
+                anyhow!(message)
+            })?;
+            // A WAV over the route's size limit cannot be sent; the provider's own error stands.
+            let resend = audio
+                .wav_after_rejection(clip, response.status())
+                .and_then(|wav| Some((wav, build(wav).ok()?)));
+            match resend {
+                Some((wav, wav_request)) => {
+                    clip = wav;
+                    request = wav_request;
+                    start = Instant::now();
+                }
+                None => break response,
+            }
+        };
         let status = response.status();
         let body = response.bytes().await.map_err(|error| {
             let message = format!(
@@ -2162,23 +2193,21 @@ impl RemoteSttManager {
         &self,
         settings: &RemoteSttSettings,
         base_url: &str,
-        wav_bytes: &[u8],
+        audio: &RequestAudio<'_>,
         config: &EffectiveGeminiConfig,
         api_key: &str,
     ) -> Result<RemoteFileTranscription> {
-        let body = build_vercel_gemini_request_body(
-            BASE64_STANDARD.encode(wav_bytes),
-            config,
-        );
-        let request = build_vercel_gemini_request(&self.client, base_url, api_key, &body)
-            .timeout(gemini_file_request_timeout(config));
         let response_body = self
             .send_gemini_json_request(
                 settings,
                 "Vercel AI Gateway",
-                wav_bytes.len(),
+                audio,
                 api_key,
-                request,
+                |clip| {
+                    let body = build_vercel_gemini_request_body(clip.base64(), clip.mime(), config);
+                    Ok(build_vercel_gemini_request(&self.client, base_url, api_key, &body)
+                        .timeout(gemini_file_request_timeout(config)))
+                },
             )
             .await?;
         let parsed: VercelTranscriptionResponse = serde_json::from_slice(&response_body)
@@ -2212,35 +2241,34 @@ impl RemoteSttManager {
         &self,
         settings: &RemoteSttSettings,
         base_url: &str,
-        wav_bytes: &[u8],
+        audio: &RequestAudio<'_>,
         config: &EffectiveGeminiConfig,
         api_key: &str,
     ) -> Result<RemoteFileTranscription> {
-        let body = build_google_gemini_request_body(
-            BASE64_STANDARD.encode(wav_bytes),
-            config,
-        );
-        let serialized_body = serde_json::to_vec(&body).map_err(|error| {
-            anyhow!(
-                "Google Gemini 3.5 Transcribe request could not be prepared: {}",
-                error
-            )
-        })?;
-        let serialized_body = validate_google_gemini_inline_request_size(serialized_body)?;
-        let request = build_google_gemini_request(
-            &self.client,
-            base_url,
-            api_key,
-            serialized_body,
-        )
-        .timeout(gemini_file_request_timeout(config));
         let response_body = self
             .send_gemini_json_request(
                 settings,
                 "Google Gemini API",
-                wav_bytes.len(),
+                audio,
                 api_key,
-                request,
+                |clip| {
+                    let body = build_google_gemini_request_body(clip.base64(), clip.mime(), config);
+                    let serialized_body = serde_json::to_vec(&body).map_err(|error| {
+                        anyhow!(
+                            "Google Gemini 3.5 Transcribe request could not be prepared: {}",
+                            error
+                        )
+                    })?;
+                    let serialized_body =
+                        validate_google_gemini_inline_request_size(serialized_body)?;
+                    Ok(build_google_gemini_request(
+                        &self.client,
+                        base_url,
+                        api_key,
+                        serialized_body,
+                    )
+                    .timeout(gemini_file_request_timeout(config)))
+                },
             )
             .await?;
         let parsed: GoogleInteractionsTranscriptionResponse =
@@ -3566,6 +3594,7 @@ mod tests {
     fn vercel_gemini_request_matches_gateway_transcription_v4_contract() {
         let body = build_vercel_gemini_request_body(
             "AQIDBA==".to_string(),
+            "audio/wav",
             &gemini_config(GeminiRoute::VercelGateway),
         );
         assert_eq!(
@@ -3620,6 +3649,7 @@ mod tests {
     fn direct_google_gemini_request_matches_interactions_contract() {
         let body = build_google_gemini_request_body(
             "AQIDBA==".to_string(),
+            "audio/wav",
             &gemini_config(GeminiRoute::GoogleDirect),
         );
         assert_eq!(
@@ -3671,10 +3701,11 @@ mod tests {
     fn direct_google_inline_limit_checks_exact_serialized_request_boundaries() {
         let request_with_size = |target_size: usize| {
             let config = gemini_config(GeminiRoute::GoogleDirect);
-            let empty_body = build_google_gemini_request_body(String::new(), &config);
+            let empty_body = build_google_gemini_request_body(String::new(), "audio/wav", &config);
             let fixed_size = serde_json::to_vec(&empty_body).unwrap().len();
             let body = build_google_gemini_request_body(
                 "A".repeat(target_size - fixed_size),
+                "audio/wav",
                 &config,
             );
             let serialized = serde_json::to_vec(&body).unwrap();
@@ -3706,6 +3737,7 @@ mod tests {
     fn vercel_gemini_route_does_not_use_google_inline_request_limit() {
         let body = build_vercel_gemini_request_body(
             "A".repeat(GOOGLE_GEMINI_INLINE_REQUEST_LIMIT_BYTES),
+            "audio/wav",
             &gemini_config(GeminiRoute::VercelGateway),
         );
         let request = build_vercel_gemini_request(
@@ -3733,13 +3765,13 @@ mod tests {
             max_duration_seconds: 3_600,
             route: GeminiRoute::GoogleDirect,
         };
-        let vercel = build_vercel_gemini_request_body("AQID".to_string(), &config);
+        let vercel = build_vercel_gemini_request_body("AQID".to_string(), "audio/wav", &config);
         assert!(vercel["providerOptions"]["google"].get("languageCodes").is_none());
         assert!(vercel["providerOptions"]["google"].get("wordTimestamp").is_none());
         assert!(vercel["providerOptions"]["google"].get("diarization").is_none());
         assert_eq!(vercel["providerOptions"]["google"]["mode"], "SMART");
 
-        let google = build_google_gemini_request_body("AQID".to_string(), &config);
+        let google = build_google_gemini_request_body("AQID".to_string(), "audio/wav", &config);
         assert_eq!(google["generation_config"]["transcription_config"]["mode"], "smart");
     }
 
@@ -3758,6 +3790,7 @@ mod tests {
 
         let timestamps = build_google_gemini_request_body(
             "AQID".to_string(),
+            "audio/wav",
             &EffectiveGeminiConfig { word_timestamps: true, ..base.clone() },
         );
         assert_eq!(
@@ -3770,6 +3803,7 @@ mod tests {
 
         let diarization = build_google_gemini_request_body(
             "AQID".to_string(),
+            "audio/wav",
             &EffectiveGeminiConfig { diarization: true, ..base.clone() },
         );
         assert_eq!(
@@ -3782,6 +3816,7 @@ mod tests {
 
         let combined = build_google_gemini_request_body(
             "AQID".to_string(),
+            "audio/wav",
             &EffectiveGeminiConfig {
                 diarization: true,
                 word_timestamps: true,

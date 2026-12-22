@@ -47,7 +47,6 @@ use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
 use base64::Engine;
 use futures_util::StreamExt;
 use mp3lame_encoder::{Bitrate, Builder as LameBuilder, FlushGap, Mode, MonoPcm, Quality, VbrMode};
-use ogg::{PacketWriteEndInfo, PacketWriter};
 use parking_lot::RwLock;
 use reqwest::{header::RETRY_AFTER, StatusCode};
 use serde::{Deserialize, Serialize};
@@ -63,7 +62,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 
-use super::xiph_opus::{self, Encoder as XiphOpusEncoder, MAX_PACKET_BYTES};
+use super::ogg_opus::{encode_ogg_opus, OggOpusSpec};
 
 pub const TTS_EVENT_STATE: &str = "tts://state";
 pub const TTS_EVENT_CHUNK_READY: &str = "tts://chunk-ready";
@@ -6368,11 +6367,7 @@ fn mp3_encode_buffer_capacity(input_samples: usize, input_sample_rate: u32) -> u
 
 /// Encode the provider-normalized mono PCM as a standards-compliant Ogg Opus file.
 ///
-/// The official Xiph libopus release is statically linked, while the small
-/// RustAudio `ogg` crate supplies only the container framing. Saved `.opus` files
-/// therefore do not depend on FFmpeg, a system codec, or a runtime DLL. A 20 ms
-/// frame keeps normal Opus speech/audio mode selection available, while VBR
-/// avoids spending the target bitrate on silence.
+/// See `ogg_opus` for the codec and container details.
 fn encode_opus_file(
     raw_path: &Path,
     output: &mut impl Write,
@@ -6382,11 +6377,6 @@ fn encode_opus_file(
     if !SUPPORTED_OPUS_BITRATES.contains(&bitrate_kbps) {
         return Err(anyhow!("Unsupported Opus bitrate: {bitrate_kbps} kb/s"));
     }
-    if ![8_000, 12_000, 16_000, 24_000, 48_000].contains(&input_sample_rate) {
-        return Err(anyhow!(
-            "Unsupported Opus input sample rate: {input_sample_rate} Hz"
-        ));
-    }
 
     let raw_size = fs::metadata(raw_path)
         .with_context(|| format!("Failed to inspect partial PCM {}", raw_path.display()))?
@@ -6395,126 +6385,25 @@ fn encode_opus_file(
         return Err(anyhow!("Partial PCM has an invalid byte length"));
     }
 
-    let sample_rate = input_sample_rate as usize;
-    let frame_samples = sample_rate / 50;
-    let total_samples = (raw_size / 2) as usize;
-    let mut encoder = XiphOpusEncoder::new(input_sample_rate, 1)
-        .map_err(|error| anyhow!("Failed to create Opus encoder: {error}"))?;
-    encoder
-        .set_bitrate(i32::from(bitrate_kbps) * 1_000)
-        .map_err(|error| anyhow!("Failed to set Opus bitrate: {error}"))?;
-    encoder
-        .set_vbr(true)
-        .map_err(|error| anyhow!("Failed to enable Opus VBR: {error}"))?;
-    encoder
-        .set_lsb_depth(16)
-        .map_err(|error| anyhow!("Failed to set Opus input depth: {error}"))?;
-
-    let granule_ticks_per_sample = 48_000 / sample_rate;
-    let lookahead_samples = encoder
-        .lookahead()
-        .map_err(|error| anyhow!("Failed to read Opus lookahead: {error}"))?
-        as usize;
-    let pre_skip = lookahead_samples
-        .checked_mul(granule_ticks_per_sample)
-        .and_then(|samples| u16::try_from(samples).ok())
-        .ok_or_else(|| anyhow!("Opus pre-skip does not fit the Ogg Opus header"))?;
-    let frame_count = (total_samples + lookahead_samples).div_ceil(frame_samples);
-    let final_granule =
-        u64::from(pre_skip) + (total_samples.saturating_mul(granule_ticks_per_sample)) as u64;
-
-    const OGG_STREAM_SERIAL: u32 = 0x4156_4f52;
-    let mut writer = PacketWriter::new(output);
-    writer
-        .write_packet(
-            opus_identification_header(1, pre_skip, input_sample_rate),
-            OGG_STREAM_SERIAL,
-            PacketWriteEndInfo::EndPage,
-            0,
-        )
-        .map_err(|error| anyhow!("Failed to write Ogg Opus identification header: {error}"))?;
-    writer
-        .write_packet(
-            opus_comment_header(&format!("AivoRelay / {}", xiph_opus::version())),
-            OGG_STREAM_SERIAL,
-            PacketWriteEndInfo::EndPage,
-            0,
-        )
-        .map_err(|error| anyhow!("Failed to write Ogg Opus comment header: {error}"))?;
     let mut reader = BufReader::new(
         File::open(raw_path)
             .with_context(|| format!("Failed to reopen partial PCM {}", raw_path.display()))?,
     );
-    let mut source_bytes = vec![0_u8; frame_samples * 2];
-    let mut block = vec![0_i16; frame_samples];
-    let mut packet = vec![0_u8; MAX_PACKET_BYTES];
-    let mut source_samples_read = 0_usize;
-
-    for frame_index in 0..frame_count {
-        let real_samples = total_samples
-            .saturating_sub(source_samples_read)
-            .min(frame_samples);
-        if real_samples > 0 {
-            reader.read_exact(&mut source_bytes[..real_samples * 2])?;
-            for (sample, bytes) in block[..real_samples]
-                .iter_mut()
-                .zip(source_bytes[..real_samples * 2].chunks_exact(2))
-            {
-                *sample = i16::from_le_bytes([bytes[0], bytes[1]]);
-            }
-            source_samples_read += real_samples;
+    let mut source_bytes = Vec::new();
+    let spec = OggOpusSpec {
+        sample_rate: input_sample_rate,
+        bitrate_kbps,
+        complexity: None,
+        total_samples: (raw_size / 2) as usize,
+    };
+    encode_ogg_opus(&spec, output, |block| {
+        source_bytes.resize(block.len() * 2, 0);
+        reader.read_exact(&mut source_bytes)?;
+        for (sample, bytes) in block.iter_mut().zip(source_bytes.chunks_exact(2)) {
+            *sample = i16::from_le_bytes([bytes[0], bytes[1]]);
         }
-        block[real_samples..].fill(0);
-
-        let encoded_len = encoder
-            .encode_s16(&block, frame_samples, &mut packet)
-            .map_err(|error| anyhow!("Opus encoding failed: {error}"))?;
-        let is_final = frame_index + 1 == frame_count;
-        let granule = if is_final {
-            final_granule
-        } else {
-            ((frame_index + 1) * frame_samples * granule_ticks_per_sample) as u64
-        };
-        writer
-            .write_packet(
-                packet[..encoded_len].to_vec(),
-                OGG_STREAM_SERIAL,
-                if is_final {
-                    PacketWriteEndInfo::EndStream
-                } else {
-                    PacketWriteEndInfo::NormalPacket
-                },
-                granule,
-            )
-            .map_err(|error| anyhow!("Failed to write Ogg Opus packet: {error}"))?;
-    }
-    writer
-        .inner_mut()
-        .flush()
-        .map_err(|error| anyhow!("Failed to flush Ogg Opus stream: {error}"))?;
-    Ok(())
-}
-
-fn opus_identification_header(channels: u8, pre_skip: u16, input_sample_rate: u32) -> Vec<u8> {
-    let mut header = Vec::with_capacity(19);
-    header.extend_from_slice(b"OpusHead");
-    header.push(1);
-    header.push(channels);
-    header.extend_from_slice(&pre_skip.to_le_bytes());
-    header.extend_from_slice(&input_sample_rate.to_le_bytes());
-    header.extend_from_slice(&0_i16.to_le_bytes());
-    header.push(0);
-    header
-}
-
-fn opus_comment_header(vendor: &str) -> Vec<u8> {
-    let vendor = vendor.as_bytes();
-    let mut header = Vec::with_capacity(16 + vendor.len());
-    header.extend_from_slice(b"OpusTags");
-    header.extend_from_slice(&(vendor.len() as u32).to_le_bytes());
-    header.extend_from_slice(vendor);
-    header.extend_from_slice(&0_u32.to_le_bytes());
-    header
+        Ok(())
+    })
 }
 
 #[cfg(test)]

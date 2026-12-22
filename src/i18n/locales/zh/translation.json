@@ -3869,6 +3869,19 @@
             "clear": "清空"
           }
         },
+        "audioCompression": {
+          "title": "音频压缩",
+          "description": "发送前对录音的压缩程度。文件越小上传越快，录音较长或网络较慢时尤其明显。适用于所有配置方案中的 Astra、Gemini Neon、Gemini Helium 和 Gemini 3.5 Transcribe。",
+          "hint": "如果服务商拒绝压缩文件，AivoRelay 会以未压缩格式重新发送录音。",
+          "antigravityHint": "通过 Antigravity 登录时始终发送未压缩的音频。所选级别适用于其备用 API 路由。",
+          "levels": {
+            "original": "原始：未压缩 WAV",
+            "high": "高质量：96 kbps，几乎无损，体积约为 1/3",
+            "balanced": "均衡（默认）：64 kbps，音乐级音质，体积约为 1/4",
+            "compact": "紧凑：32 kbps，语音清晰，体积约为 1/8",
+            "smallest": "最小：16 kbps，体积约为 1/16"
+          }
+        },
         "astra": {
           "route": {
             "title": "GPT-6.3 Astra 访问途径",

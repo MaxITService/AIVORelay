@@ -4429,6 +4429,18 @@ pub fn change_astra_fast_mode_setting(app: AppHandle, enabled: bool) -> Result<(
     settings::write_settings_checked(&app, settings)
 }
 
+/// Global preference: how recordings are compressed before upload to the audio LLMs.
+#[tauri::command]
+#[specta::specta]
+pub fn change_llm_stt_audio_compression_setting(
+    app: AppHandle,
+    compression: settings::LlmAudioCompression,
+) -> Result<(), String> {
+    update_settings(&app, "changing the recording compression", |current| {
+        current.llm_stt_audio_compression = compression;
+    })
+}
+
 /// Global permission for explicitly selected Astra API fallback routes.
 #[tauri::command]
 #[specta::specta]

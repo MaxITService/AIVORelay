@@ -957,6 +957,7 @@ async fn transcribe_audio_file_inner(
         if config.route == crate::gemini_config::GeminiRoute::GoogleDirect {
             crate::managers::remote_stt::validate_google_gemini_inline_request_duration(
                 source_duration,
+                settings.llm_stt_audio_compression,
                 &config,
             )?;
         }
