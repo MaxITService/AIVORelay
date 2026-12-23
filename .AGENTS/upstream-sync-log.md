@@ -6,6 +6,18 @@ Small rolling log of upstream commits integrated into `main`.
 This file is maintained from `main` only.
 Non-`main` branches must not carry or update independent copies.
 
+Reviewed intake (2026-12-23)
+
+- Safe review cursor `cbde284ec` — fix: keep model table column headers inside
+  their columns (#2692). Reviewed the five ordinary commits after `da0efb5e43`;
+  no merges.
+- `589def054` (tao TaskbarCreated deadlock) and `ff5915b18` (tauri-build 2.7)
+  were adapted together in `4b2a25a08`. Cargo.lock was resolved locally and
+  pinned to upstream's tauri-build 2.7.0, tauri-utils 2.10.4 and tauri-winres
+  0.3.5. Not compiled.
+- Skipped `53d5f00ee` and `cbde284ec` (the fork has no shared ModelTable) and
+  `1726a6d5b` (sponsor).
+
 Reviewed intake (2026-12-20)
 
 - Safe review cursor `da0efb5e43` — fix: sign RPM packages for RPM 6 / Fedora 45
