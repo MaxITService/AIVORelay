@@ -20,6 +20,11 @@ const SAMPLE_RATE: u32 = 16_000;
 const COMPLEXITY: u8 = 5;
 /// The encoder is normally done within a millisecond of the end of the recording.
 const LIVE_FINISH_TIMEOUT: Duration = Duration::from_secs(2);
+/// Opus frames per Ogg page (100 ms) of a clip that is uploaded while it is made.
+const LIVE_UPLOAD_PAGE_FRAMES: usize = 5;
+
+/// Receives a clip's bytes while the recording is made; closed when it ends.
+pub(crate) type LiveAudioSink = tokio::sync::mpsc::UnboundedSender<Vec<u8>>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Format {
@@ -35,6 +40,8 @@ pub(crate) struct AudioClip {
 }
 
 impl AudioClip {
+    pub(crate) const OGG_MIME: &'static str = "audio/ogg";
+
     pub(crate) fn bytes(&self) -> &[u8] {
         &self.bytes
     }
@@ -46,7 +53,7 @@ impl AudioClip {
     pub(crate) fn mime(&self) -> &'static str {
         match self.format {
             Format::Wav => "audio/wav",
-            Format::OggOpus => "audio/ogg",
+            Format::OggOpus => Self::OGG_MIME,
         }
     }
 
@@ -95,6 +102,10 @@ impl<'a> RequestAudio<'a> {
             wav: OnceLock::new(),
             compressed: OnceLock::new(),
         }
+    }
+
+    pub(crate) fn seconds(&self) -> u64 {
+        self.samples.len() as u64 / u64::from(SAMPLE_RATE)
     }
 
     /// The clip at the user's level, for routes that accept Ogg Opus.
@@ -225,13 +236,13 @@ static LIVE_CLIP: Mutex<Option<LiveClip>> = Mutex::new(None);
 
 impl LiveEncoder {
     /// `None` when no thread can be started; the upload then encodes as usual.
-    pub(crate) fn start(bitrate_kbps: u16) -> Option<Self> {
+    pub(crate) fn start(bitrate_kbps: u16, upload: Option<LiveAudioSink>) -> Option<Self> {
         let (blocks, input) = mpsc::channel::<Vec<i16>>();
         let (output, result) = mpsc::sync_channel(1);
         std::thread::Builder::new()
             .name("stt-live-opus".into())
             .spawn(move || {
-                let _ = output.send(encode_live(&input, bitrate_kbps));
+                let _ = output.send(encode_live(&input, bitrate_kbps, upload));
             })
             .inspect_err(|error| log::warn!("Live audio compression did not start: {error}"))
             .ok()?;
@@ -257,12 +268,27 @@ impl LiveEncoder {
     }
 }
 
-fn encode_live(input: &mpsc::Receiver<Vec<i16>>, bitrate_kbps: u16) -> LiveResult {
+fn encode_live(
+    input: &mpsc::Receiver<Vec<i16>>,
+    bitrate_kbps: u16,
+    upload: Option<LiveAudioSink>,
+) -> LiveResult {
     let mut encoder = OggOpusEncoder::new(SAMPLE_RATE, bitrate_kbps, Some(COMPLEXITY), Vec::new())?;
+    if upload.is_some() {
+        encoder = encoder.with_page_frames(LIVE_UPLOAD_PAGE_FRAMES);
+    }
+    let mut uploaded = 0;
     let mut fingerprint = Fingerprint::EMPTY;
     while let Ok(block) = input.recv() {
         block.iter().for_each(|sample| fingerprint.add(*sample));
         encoder.push(&block)?;
+        if let Some(upload) = &upload {
+            let new = &encoder.output()[uploaded..];
+            if !new.is_empty() {
+                uploaded += new.len();
+                let _ = upload.send(new.to_vec());
+            }
+        }
     }
     let bytes = encoder.finish()?;
     Ok((AudioClip { bytes, format: Format::OggOpus }, fingerprint))
@@ -365,7 +391,11 @@ mod tests {
 
     /// A recording that grows by uneven blocks, as the capture pipeline delivers it.
     fn record(samples: &[f32], bitrate_kbps: u16) -> LiveClip {
-        let mut live = LiveEncoder::start(bitrate_kbps).unwrap();
+        record_and_upload(samples, bitrate_kbps, None)
+    }
+
+    fn record_and_upload(samples: &[f32], bitrate_kbps: u16, upload: Option<LiveAudioSink>) -> LiveClip {
+        let mut live = LiveEncoder::start(bitrate_kbps, upload).unwrap();
         let mut end = 0;
         for step in [0, 1, 159, 480, 481, 7_000].into_iter().cycle() {
             end = (end + step).min(samples.len());
@@ -391,6 +421,21 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn an_uploaded_clip_leaves_in_short_pages_and_keeps_the_same_audio() {
+        let samples = tone(3);
+        let (upload, mut uploaded) = tokio::sync::mpsc::unbounded_channel();
+        let clip = record_and_upload(&samples, 64, Some(upload)).into_clip(&samples).unwrap();
+        let mut bytes = Vec::new();
+        while let Some(part) = uploaded.blocking_recv() {
+            bytes.extend(part);
+        }
+        assert!(clip.bytes().starts_with(&bytes));
+        // Only the last pages, 200 ms at most, are left for the end.
+        assert!(bytes.len() * 15 > clip.bytes().len() * 14, "{}", bytes.len());
+        assert!(decode(&clip) == decode(&encode_opus(&samples, 64).unwrap()));
     }
 
     #[test]

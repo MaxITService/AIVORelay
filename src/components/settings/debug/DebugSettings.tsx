@@ -259,6 +259,17 @@ export const DebugSettings: React.FC = () => {
             <ShortcutEngineSelector />
           </>
         )}
+        <div id="settings-stt-stream-upload">
+          <ToggleSwitch
+            checked={(settings as any)?.llm_stt_stream_upload ?? false}
+            isUpdating={isUpdating("llm_stt_stream_upload")}
+            onChange={(enabled) => void updateSetting("llm_stt_stream_upload" as any, enabled)}
+            label={t("settings.debug.sttStreamUpload.title")}
+            description={t("settings.debug.sttStreamUpload.description")}
+            descriptionMode="inline"
+            grouped
+          />
+        </div>
         <div id="settings-shared-shortcut">
           <ToggleSwitch
             checked={settings?.allow_shared_profile_shortcuts ?? false}

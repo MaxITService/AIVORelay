@@ -5185,6 +5185,10 @@
         "confirm": "Textprotokollierung aktivieren",
         "cancel": "Text redacted halten"
       },
+      "sttStreamUpload": {
+        "title": "Audio während der Aufnahme senden",
+        "description": "Nur für GPT Astra mit einem OpenAI-API-Schlüssel und eingeschalteter Audiokomprimierung. Nach dem Stoppen bleibt weniger zu senden, was vor allem bei langsamer Verbindung hilft. Was Sie sagen, verlässt diesen Computer schon beim Sprechen, auch wenn Sie danach abbrechen. Schlägt dieser Versand fehl oder dauert die Antwort lange, wird die Aufnahme noch einmal auf dem üblichen Weg gesendet und möglicherweise doppelt berechnet."
+      },
       "experimentalFeatures": {
         "cliPostProcessing": {
           "title": "Experimentelle CLI Textverarbeitung",

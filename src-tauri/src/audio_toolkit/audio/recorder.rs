@@ -1068,7 +1068,7 @@ mod tests {
             AudioCaptureSource::Microphone, Arc::new(Mutex::new(1.0)),
             super::NoiseCancellationControl::default(),
         );
-        pipeline.live_encoder = super::LiveEncoder::start(64);
+        pipeline.live_encoder = super::LiveEncoder::start(64, None);
         for block in [100, 480, 1_000] {
             pipeline.process_raw_chunk(&vec![0.25; block], super::ChunkDisposition::Capture);
         }
@@ -1076,7 +1076,7 @@ mod tests {
         let clip = pipeline.live_encoder.take().unwrap().finish();
         assert!(samples.len() >= 1_580 && clip.into_clip(&samples).is_some());
 
-        pipeline.live_encoder = super::LiveEncoder::start(64);
+        pipeline.live_encoder = super::LiveEncoder::start(64, None);
         pipeline.process_raw_chunk(&[0.25; 960], super::ChunkDisposition::Capture);
         let _ = pipeline.flush(0, 0);
         assert!(pipeline.live_encoder.is_none());
