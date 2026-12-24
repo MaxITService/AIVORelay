@@ -174,6 +174,178 @@ pub struct LLMPrompt {
     pub prompt: String,
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Type)]
+pub struct CustomPromptVariable {
+    pub id: String,
+    pub name: String,
+    pub value: String,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+}
+
+pub const RESERVED_PROMPT_VARIABLE_NAMES: &[&str] = &[
+    "output",
+    "custom_words",
+    "instruction",
+    "selection",
+    "current_app",
+    "short_prev_transcript",
+    "language",
+    "profile_name",
+    "time_local",
+    "date_iso",
+    "translate_to_english",
+    "stable_context",
+    "editable_tail",
+    "new_chunk",
+    "current_preview",
+    "deterministic_notes",
+];
+
+pub fn is_valid_prompt_variable_name(name: &str) -> bool {
+    let mut bytes = name.bytes();
+    let Some(first) = bytes.next() else {
+        return false;
+    };
+    (first.is_ascii_alphabetic() || first == b'_')
+        && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+pub fn is_reserved_prompt_variable_name(name: &str) -> bool {
+    RESERVED_PROMPT_VARIABLE_NAMES
+        .iter()
+        .any(|reserved| reserved.eq_ignore_ascii_case(name))
+}
+
+pub fn validate_custom_prompt_variable_name(
+    raw_name: &str,
+    existing: &[CustomPromptVariable],
+    ignore_id: Option<&str>,
+) -> Result<String, String> {
+    let name = raw_name.trim();
+    if name.is_empty() {
+        return Err("Variable name cannot be empty.".to_string());
+    }
+    if !is_valid_prompt_variable_name(name) {
+        return Err(format!(
+            "Variable name '{}' must start with a letter or underscore and contain only letters, digits, and underscores.",
+            name
+        ));
+    }
+    if is_reserved_prompt_variable_name(name) {
+        return Err(format!(
+            "Variable name '{}' is reserved for a built-in variable.",
+            name
+        ));
+    }
+    if existing.iter().any(|var| {
+        ignore_id.map_or(true, |id| var.id != id)
+            && var.name.trim().eq_ignore_ascii_case(name)
+    }) {
+        return Err(format!("A variable named '{}' already exists.", name));
+    }
+    Ok(name.to_string())
+}
+
+const MAX_CUSTOM_PROMPT_VARIABLES: usize = 200;
+const MAX_CUSTOM_PROMPT_VARIABLE_CHARS: usize = 50_000;
+
+pub fn validate_custom_prompt_variables(
+    variables: &[CustomPromptVariable],
+) -> Result<Vec<CustomPromptVariable>, String> {
+    if variables.len() > MAX_CUSTOM_PROMPT_VARIABLES {
+        return Err(format!(
+            "Too many variables: the limit is {}.",
+            MAX_CUSTOM_PROMPT_VARIABLES
+        ));
+    }
+    let mut validated: Vec<CustomPromptVariable> = Vec::with_capacity(variables.len());
+    for var in variables {
+        let id = var.id.trim();
+        if id.is_empty() {
+            return Err("Variable id cannot be empty.".to_string());
+        }
+        if validated.iter().any(|existing| existing.id == id) {
+            return Err(format!("Duplicate variable id '{}'.", id));
+        }
+        let name = validate_custom_prompt_variable_name(&var.name, &validated, None)?;
+        if var.value.chars().count() > MAX_CUSTOM_PROMPT_VARIABLE_CHARS {
+            return Err(format!(
+                "Variable '{}' is too long: the limit is {} characters.",
+                name, MAX_CUSTOM_PROMPT_VARIABLE_CHARS
+            ));
+        }
+        validated.push(CustomPromptVariable {
+            id: id.to_string(),
+            name,
+            value: var.value.clone(),
+            enabled: var.enabled,
+        });
+    }
+    Ok(validated)
+}
+
+/// Resolves a custom prompt variable by placeholder name (without `${}`).
+/// Ignores invalid or reserved variable names so hand-edited settings can never
+/// shadow built-in variables. Disabled variables resolve to `Some("")`.
+pub fn resolve_custom_prompt_variable<'a>(
+    custom_variables: &'a [CustomPromptVariable],
+    name: &str,
+) -> Option<&'a str> {
+    if !is_valid_prompt_variable_name(name) || is_reserved_prompt_variable_name(name) {
+        return None;
+    }
+    custom_variables
+        .iter()
+        .find(|var| {
+            let trimmed = var.name.trim();
+            is_valid_prompt_variable_name(trimmed)
+                && !is_reserved_prompt_variable_name(trimmed)
+                && trimmed.eq_ignore_ascii_case(name)
+        })
+        .map(|var| if var.enabled { var.value.as_str() } else { "" })
+}
+
+/// Performs single-pass `${name}` substitution against built-in variables first,
+/// then user-defined custom prompt variables. Inserted values are never re-scanned.
+pub(crate) fn expand_template_vars_once(
+    template: &str,
+    built_ins: &[(&str, &str)],
+    custom_variables: &[CustomPromptVariable],
+) -> String {
+    let mut rendered = String::with_capacity(template.len());
+    let mut cursor = 0;
+
+    while let Some(relative_start) = template[cursor..].find("${") {
+        let start = cursor + relative_start;
+        rendered.push_str(&template[cursor..start]);
+
+        let name_start = start + 2;
+        let Some(relative_end) = template[name_start..].find('}') else {
+            rendered.push_str(&template[start..]);
+            return rendered;
+        };
+        let end = name_start + relative_end;
+        let name = &template[name_start..end];
+
+        let resolved = built_ins
+            .iter()
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| *value)
+            .or_else(|| resolve_custom_prompt_variable(custom_variables, name));
+
+        if let Some(value) = resolved {
+            rendered.push_str(value);
+        } else {
+            rendered.push_str(&template[start..=end]);
+        }
+        cursor = end + 1;
+    }
+
+    rendered.push_str(&template[cursor..]);
+    rendered
+}
+
 /// Per-profile LLM post-processing settings.
 /// Used as a parameter struct for update_transcription_profile to reduce argument count.
 #[derive(Serialize, Deserialize, Debug, Clone, Type)]
@@ -4851,6 +5023,8 @@ pub struct AppSettings {
     #[serde(default = "default_post_process_prompts")]
     pub post_process_prompts: Vec<LLMPrompt>,
     #[serde(default)]
+    pub custom_prompt_variables: Vec<CustomPromptVariable>,
+    #[serde(default)]
     pub post_process_selected_prompt_id: Option<String>,
     #[serde(default = "default_post_process_benchmark_collapsed")]
     pub post_process_benchmark_collapsed: bool,
@@ -6124,15 +6298,19 @@ fn prompt_language_name(code: &str) -> String {
     }
 }
 
-/// Fills `${language}`, `${custom_words}` and `${current_app}` in an LLM
-/// speech-to-text prompt. A variable without a value is dropped with the space
-/// after it. Values are inserted as they are: a variable inside one is not filled.
-/// `language` is a language code; `auto` and an unresolved `os_input` have no value.
+/// Fills `${language}`, `${custom_words}`, `${current_app}` and user-defined
+/// custom prompt variables in an LLM speech-to-text prompt in a single pass.
+/// Built-in variables always take precedence. A variable without a value (or a
+/// disabled custom variable) is dropped with a single following space when
+/// adjacent to whitespace. Values are inserted as they are: placeholders inside
+/// a value are never expanded. `language` is a language code; `auto` and an
+/// unresolved `os_input` have no value.
 pub fn render_llm_stt_prompt(
     template: &str,
     language: Option<&str>,
     custom_words: &[String],
     current_app: &str,
+    custom_variables: &[CustomPromptVariable],
 ) -> String {
     let language = language
         .map(str::trim)
@@ -6154,18 +6332,32 @@ pub fn render_llm_stt_prompt(
         "" => String::new(),
         name => format!("Current application: {name}."),
     };
-    let values = [("${language}", language), ("${custom_words}", words), ("${current_app}", app)];
+    let values = [
+        ("language", language.as_str()),
+        ("custom_words", words.as_str()),
+        ("current_app", app.as_str()),
+    ];
     let mut rendered = String::with_capacity(template.len());
     let mut rest = template;
     while let Some(start) = rest.find("${") {
         rendered.push_str(&rest[..start]);
         rest = &rest[start..];
-        let Some((name, value)) = values.iter().find(|(name, _)| rest.starts_with(name)) else {
+        let Some(end) = rest[2..].find('}').map(|offset| offset + 2) else {
+            rendered.push_str(rest);
+            return rendered.trim_end().to_string();
+        };
+        let placeholder_name = &rest[2..end];
+        let resolved = values
+            .iter()
+            .find(|(name, _)| *name == placeholder_name)
+            .map(|(_, value)| *value)
+            .or_else(|| resolve_custom_prompt_variable(custom_variables, placeholder_name));
+        let Some(value) = resolved else {
             rendered.push_str("${");
             rest = &rest[2..];
             continue;
         };
-        rest = &rest[name.len()..];
+        rest = &rest[end + 1..];
         rendered.push_str(value);
         if value.is_empty() && (rendered.is_empty() || rendered.ends_with(char::is_whitespace)) {
             rest = rest.strip_prefix(' ').unwrap_or(rest);
@@ -6197,7 +6389,13 @@ pub fn render_llm_stt_template(
             &[]
         };
     let render = |template| {
-        render_llm_stt_prompt(template, language.as_deref(), custom_words, current_app)
+        render_llm_stt_prompt(
+            template,
+            language.as_deref(),
+            custom_words,
+            current_app,
+            &settings.custom_prompt_variables,
+        )
     };
     let rendered = render(template);
     if rendered.trim().is_empty() {
@@ -7606,6 +7804,7 @@ pub fn get_default_settings() -> AppSettings {
         post_process_api_keys: default_post_process_api_keys(),
         post_process_models: default_post_process_models(),
         post_process_prompts: default_post_process_prompts(),
+        custom_prompt_variables: Vec::new(),
         post_process_selected_prompt_id: None,
         post_process_benchmark_collapsed: default_post_process_benchmark_collapsed(),
         post_process_benchmark_system_prompt: default_post_process_benchmark_system_prompt(),
@@ -9439,6 +9638,7 @@ mod tests {
                 Some("ru"),
                 &words,
                 " Notepad ",
+                &[],
             ),
             "Go. Language: Russian. Vocabulary: AivoRelay, Tauri. Current application: Notepad."
         );
@@ -9449,11 +9649,14 @@ mod tests {
             ("pt-BR", "Portuguese"),
         ] {
             assert_eq!(
-                render_llm_stt_prompt("${language}", Some(code), &[], ""),
+                render_llm_stt_prompt("${language}", Some(code), &[], "", &[]),
                 format!("Language: {name}.")
             );
         }
-        assert_eq!(render_llm_stt_prompt("Plain", Some("ru"), &words, "Notepad"), "Plain");
+        assert_eq!(
+            render_llm_stt_prompt("Plain", Some("ru"), &words, "Notepad", &[]),
+            "Plain"
+        );
     }
 
     #[test]
@@ -9465,13 +9668,153 @@ mod tests {
                 None,
                 &words,
                 "a ${custom_words}",
+                &[],
             ),
             "Current application: a ${custom_words}. Vocabulary: Tauri. ${other} $"
         );
         // An empty variable leaves no double space.
         assert_eq!(
-            render_llm_stt_prompt("Go. ${language} ${custom_words} End.", None, &words, ""),
+            render_llm_stt_prompt("Go. ${language} ${custom_words} End.", None, &words, "", &[]),
             "Go. Vocabulary: Tauri. End."
+        );
+    }
+
+    fn custom_var(id: &str, name: &str, value: &str, enabled: bool) -> CustomPromptVariable {
+        CustomPromptVariable {
+            id: id.to_string(),
+            name: name.to_string(),
+            value: value.to_string(),
+            enabled,
+        }
+    }
+
+    #[test]
+    fn custom_prompt_variable_validation_rejects_invalid_reserved_and_duplicate_names() {
+        let valid = validate_custom_prompt_variables(&[
+            custom_var("v1", " about_me ", "Engineer", true),
+            custom_var("v2", "_style_rules2", "Concise\nActive voice", false),
+        ])
+        .unwrap();
+        assert_eq!(valid[0].name, "about_me");
+        assert_eq!(valid[1].name, "_style_rules2");
+
+        // Invalid names
+        for bad in ["", "   ", "1invalid", "has-dash", "has space", "dot.name", "привет"] {
+            assert!(
+                validate_custom_prompt_variable_name(bad, &[], None).is_err(),
+                "expected error for invalid name {bad:?}"
+            );
+        }
+
+        // Reserved built-in names (including different casing)
+        for reserved in RESERVED_PROMPT_VARIABLE_NAMES {
+            assert!(
+                validate_custom_prompt_variable_name(reserved, &[], None).is_err(),
+                "expected error for reserved name {reserved:?}"
+            );
+            assert!(
+                validate_custom_prompt_variable_name(&reserved.to_ascii_uppercase(), &[], None)
+                    .is_err(),
+                "expected error for uppercase reserved name {reserved:?}"
+            );
+        }
+
+        // Case-insensitive duplicate rejection, while editing the same id is allowed
+        let existing = vec![custom_var("v1", "About_Me", "Bio", true)];
+        assert!(validate_custom_prompt_variable_name("about_me", &existing, None).is_err());
+        assert!(validate_custom_prompt_variable_name("ABOUT_ME", &existing, Some("v2")).is_err());
+        assert_eq!(
+            validate_custom_prompt_variable_name("about_me", &existing, Some("v1")).unwrap(),
+            "about_me"
+        );
+
+        // Duplicate id rejection
+        assert!(validate_custom_prompt_variables(&[
+            custom_var("dup", "var_a", "1", true),
+            custom_var("dup", "var_b", "2", true),
+        ])
+        .is_err());
+    }
+
+    #[test]
+    fn expand_template_vars_once_supports_custom_vars_without_recursion_or_shadowing() {
+        let custom = vec![
+            custom_var("v1", "about_me", "Имя: Анна\nRef: ${output} ${style_rules}", true),
+            custom_var("v2", "style_rules", "Коротко и ясно — 中文", true),
+            custom_var("v3", "disabled_ctx", "SHOULD NOT APPEAR", false),
+            // Hand-edited reserved collision must never shadow built-in variables.
+            custom_var("v4", "output", "HIJACKED", true),
+            custom_var("v5", "LANGUAGE", "HIJACKED_LANG", true),
+        ];
+
+        let rendered = expand_template_vars_once(
+            "${output}|${about_me}|${STYLE_RULES}|[${disabled_ctx}]|${language}|${LANGUAGE}|${unknown}|${unfinished",
+            &[("output", "Transcript with ${style_rules}"), ("language", "ru")],
+            &custom,
+        );
+
+        assert_eq!(
+            rendered,
+            "Transcript with ${style_rules}|Имя: Анна\nRef: ${output} ${style_rules}|Коротко и ясно — 中文|[]|ru|${LANGUAGE}|${unknown}|${unfinished"
+        );
+
+        // An unknown placeholder stays literal as a whole, including text nested in it.
+        assert_eq!(
+            expand_template_vars_once("${bad ${output}} ${output}", &[("output", "X")], &custom),
+            "${bad ${output}} X"
+        );
+    }
+
+    #[test]
+    fn llm_stt_prompt_expands_custom_variables_single_pass_with_builtin_precedence() {
+        let words = ["AivoRelay".to_string()];
+        let custom = vec![
+            custom_var(
+                "v1",
+                "about_me",
+                "Line 1: Привет 世界\nLine 2: ${language} ${custom_words} ${other_var}",
+                true,
+            ),
+            custom_var("v2", "other_var", "NEVER_NESTED", true),
+            custom_var("v3", "disabled_var", "HIDDEN", false),
+            // Hand-edited reserved names must never override built-ins.
+            custom_var("v4", "language", "HIJACKED_LANG", true),
+            custom_var("v5", "custom_words", "HIJACKED_WORDS", true),
+        ];
+
+        assert_eq!(
+            render_llm_stt_prompt(
+                "Go. ${language} ${custom_words} ${about_me} ${disabled_var} ${unknown}",
+                Some("ru"),
+                &words,
+                "Editor ${other_var}",
+                &custom,
+            ),
+            "Go. Language: Russian. Vocabulary: AivoRelay. Line 1: Привет 世界\nLine 2: ${language} ${custom_words} ${other_var} ${unknown}"
+        );
+
+        // Built-in value containing a custom variable placeholder must not expand it.
+        assert_eq!(
+            render_llm_stt_prompt(
+                "${current_app} | Prefix${disabled_var}Suffix | ${other_var}",
+                None,
+                &[],
+                "App ${other_var}",
+                &custom,
+            ),
+            "Current application: App ${other_var}. | PrefixSuffix | NEVER_NESTED"
+        );
+
+        // End-to-end via resolve_llm_stt_prompt with AppSettings.
+        let mut settings = get_default_settings();
+        settings.astra_prompts[0].prompt = "Ctx: ${about_me} | ${disabled_var} | ${unknown}".to_string();
+        settings.custom_prompt_variables = vec![
+            custom_var("v1", "about_me", "Dev team: ${unknown}", true),
+            custom_var("v2", "disabled_var", "OFF", false),
+        ];
+        assert_eq!(
+            resolve_llm_stt_prompt(&settings, None, None, ""),
+            "Ctx: Dev team: ${unknown} | | ${unknown}"
         );
     }
 
@@ -9621,6 +9964,7 @@ mod tests {
                     language,
                     &[],
                     "  ",
+                    &[],
                 ),
                 "Go.",
                 "{language:?}"
@@ -9652,7 +9996,7 @@ mod tests {
 
     /// The built-in prompt as sent with Auto language, no custom words and no app.
     fn rendered_astra_prompt() -> String {
-        render_llm_stt_prompt(crate::managers::astra_stt::ASTRA_PROMPT, None, &[], "")
+        render_llm_stt_prompt(crate::managers::astra_stt::ASTRA_PROMPT, None, &[], "", &[])
     }
 
     #[test]

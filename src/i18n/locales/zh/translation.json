@@ -4691,6 +4691,47 @@
         "selectToEdit": "在上方选择一个提示词以查看和编辑其详细信息。",
         "createFirst": "点击上方的“创建新提示词”来创建您的第一个后处理提示词。"
       },
+      "customVariables": {
+        "title": "自定义提示词变量",
+        "cardTitle": "可复用提示词变量",
+        "cardDescription": "在一处集中维护个人背景、写作风格、项目信息或联系人名单。已禁用的变量会展开为空文本，内置变量始终优先。",
+        "scopeWithVoiceCommands": "只需定义一次文本块，即可在<prompts>后处理</prompts>、<aiReplace>AI 替换</aiReplace>、<voiceCommands>语音命令</voiceCommands>和 <llmStt>LLM STT</llmStt> 提示词中以 ${name} 引用。",
+        "scopeWindows": "只需定义一次文本块，即可在<prompts>后处理</prompts>、<aiReplace>AI 替换</aiReplace>和 <llmStt>LLM STT</llmStt> 提示词中以 ${name} 引用。",
+        "scopeCrossPlatform": "只需定义一次文本块，即可在<prompts>后处理</prompts>和 <llmStt>LLM STT</llmStt> 提示词中以 ${name} 引用。",
+        "addNew": "添加变量",
+        "emptyTitle": "还没有自定义变量。",
+        "emptyExamples": "可以创建如 ${about_me}、${style_rules}、${project_context} 或 ${contacts} 等变量，在一处维护共享说明。",
+        "toggleAria": "切换变量 {{name}}",
+        "disabledBadge": "已禁用（展开为空）",
+        "edit": "编辑变量",
+        "delete": "删除变量",
+        "deleteConfirm": "要删除变量 {{placeholder}} 吗？引用它的提示词将保留该占位符原文。",
+        "emptyValue": "（空值）",
+        "form": {
+          "nameLabel": "变量名",
+          "previewLabel": "占位符：",
+          "namePlaceholder": "about_me",
+          "valueLabel": "内容",
+          "valuePlaceholder": "输入可复用的背景信息、风格规则、项目说明或联系人（支持多行）...",
+          "addButton": "添加变量",
+          "saveButton": "保存更改"
+        },
+        "validation": {
+          "empty": "请输入变量名。",
+          "invalidChars": "只能使用英文字母、数字和下划线，且必须以字母或下划线开头（例如 about_me）。",
+          "reserved": "{{placeholder}} 为内置保留变量名。",
+          "duplicate": "已存在名为 {{name}} 的变量。"
+        },
+        "chips": {
+          "label": "自定义变量（点击复制）：",
+          "manage": "管理变量",
+          "emptyHint": "需要在多个提示词中复用上下文？",
+          "openSettings": "配置自定义提示词变量",
+          "copyTooltip": "点击复制 {{placeholder}}",
+          "copyWithPreview": "点击复制 {{placeholder}} — {{preview}}",
+          "disabledTooltip": "{{placeholder}} 已禁用（展开为空文本）。点击复制。"
+        }
+      },
       "benchmark": {
         "title": "基准测试",
         "description": "想看看您的模型处理纠错示例的速度如何？在此添加典型的识别错误，运行基准测试，即可对比不同模型的延迟与输出质量。",

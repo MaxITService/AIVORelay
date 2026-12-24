@@ -25,6 +25,7 @@ import { ToggleSwitch } from "../../ui/ToggleSwitch";
 import { TellMeMore } from "../../ui/TellMeMore";
 import { Collapse } from "../../ui/Collapse";
 import { LlmConfigSection } from "../PostProcessingSettingsApi/LlmConfigSection";
+import { PromptVariableChips } from "../post-processing/PromptVariableChips";
 import { useAiReplaceProviderState } from "../post-processing/useAiReplaceProviderState";
 import {
   getLlmBlockerActionLabel,
@@ -181,6 +182,9 @@ const PromptPairHelp: React.FC<{ mode: PromptHelpMode }> = ({ mode }) => {
             dim={mode === "no-selection"}
           />
           <CommonVars />
+          <div className="pt-2">
+            <PromptVariableChips showManageLink={true} />
+          </div>
           <ExamplePrompt label={t("settings.aiReplace.promptHelp.exampleLabel")}>
             {modeExample}
           </ExamplePrompt>

@@ -21,6 +21,7 @@ interface PromptEditorProps {
   fileName: string;
   instructionsPlaceholder: string;
   tip: React.ReactNode;
+  footer?: React.ReactNode;
   /** Text pre-filled into the draft when the user starts a new prompt. */
   createSeedText: string;
   canDelete: (promptId: string) => boolean;
@@ -44,6 +45,7 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
   fileName,
   instructionsPlaceholder,
   tip,
+  footer,
   createSeedText,
   canDelete,
   onSelect,
@@ -151,6 +153,7 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
           onOpen={setDraftText}
         />
         <p className="text-xs text-mid-gray/70">{tip}</p>
+        {footer}
       </div>
     </>
   );

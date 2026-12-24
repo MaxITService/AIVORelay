@@ -1151,6 +1151,7 @@ fn build_openai_realtime_agent_transcription_prompt(
     prompt: Option<String>,
     language: Option<String>,
     translate_to_english: bool,
+    custom_variables: &[crate::settings::CustomPromptVariable],
 ) -> String {
     let task = if translate_to_english {
         "Translate the user's spoken audio into English."
@@ -1172,6 +1173,7 @@ fn build_openai_realtime_agent_transcription_prompt(
             prompt_text.trim(),
             language_for_template.as_deref(),
             translate_to_english,
+            custom_variables,
         )
     );
 
@@ -1220,10 +1222,17 @@ fn apply_realtime_agent_prompt_vars(
     template: &str,
     language: Option<&str>,
     translate_to_english: bool,
+    custom_variables: &[crate::settings::CustomPromptVariable],
 ) -> String {
-    template
-        .replace("${language}", language.unwrap_or("auto"))
-        .replace("${translate_to_english}", &translate_to_english.to_string())
+    let translate = translate_to_english.to_string();
+    crate::settings::expand_template_vars_once(
+        template,
+        &[
+            ("language", language.unwrap_or("auto")),
+            ("translate_to_english", translate.as_str()),
+        ],
+        custom_variables,
+    )
 }
 
 fn resolve_explicit_realtime_language(language: Option<String>) -> Option<String> {
@@ -2562,10 +2571,12 @@ impl RemoteSttManager {
     ) -> Result<String> {
         let started = Instant::now();
         let pcm_bytes = resample_16khz_f32_to_24khz_pcm16(audio_samples);
+        let app_settings = crate::settings::get_settings(&self.app_handle);
         let instructions = build_openai_realtime_agent_transcription_prompt(
             prompt,
             language,
             translate_to_english,
+            &app_settings.custom_prompt_variables,
         );
 
         if settings.debug_mode == RemoteSttDebugMode::Verbose {
