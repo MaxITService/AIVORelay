@@ -4599,6 +4599,39 @@ fn save_failed_transcription_entry(
     }
 }
 
+/// Deletes the WAV written ahead of transcription when no history entry will use it.
+fn discard_pre_saved_recording(app: &AppHandle, file_name: &str) {
+    let path = app
+        .state::<Arc<HistoryManager>>()
+        .recordings_dir()
+        .join(file_name);
+    if let Err(error) = std::fs::remove_file(&path) {
+        warn!("Failed to delete a cancelled recording's audio file: {}", error);
+    }
+}
+
+fn maybe_save_cancelled_dictation_recording(
+    app: &AppHandle,
+    binding_id: &str,
+    pre_saved_file_name: Option<String>,
+    samples: Vec<f32>,
+) {
+    if !is_transcribe_binding_id(binding_id)
+        || !get_settings(app).save_cancelled_recordings_in_history
+        || !crate::managers::audio::has_meaningful_cancelled_audio(&samples)
+    {
+        if let Some(file_name) = pre_saved_file_name {
+            discard_pre_saved_recording(app, &file_name);
+        }
+        return;
+    }
+    if let Some(file_name) = pre_saved_file_name {
+        crate::utils::spawn_save_cancelled_recording_file(app, file_name);
+    } else {
+        crate::utils::spawn_save_cancelled_recording(app, samples);
+    }
+}
+
 async fn stop_recording_for_transcribe_action(
     app: &AppHandle,
     binding_id: &str,
@@ -4613,6 +4646,9 @@ async fn stop_recording_for_transcribe_action(
     // finish_capture_stop clears the callback before making the recorder reusable.
     let samples = rm.stop_recording_if_matches(binding_id, operation_id);
     if !session_manager::is_operation_current(app, operation_id) {
+        if let Ok(Some(samples)) = samples {
+            maybe_save_cancelled_dictation_recording(app, binding_id, None, samples);
+        }
         return Ok(None);
     }
     let samples = match samples {
@@ -4641,6 +4677,7 @@ async fn stop_recording_for_transcribe_action(
         return Ok(None);
     };
     if !session_manager::is_operation_current(app, operation_id) {
+        maybe_save_cancelled_dictation_recording(app, binding_id, None, samples);
         return Ok(None);
     }
 
@@ -4755,6 +4792,7 @@ async fn transcribe_stopped_recording_for_transcribe_action(
             if remote_retry_enabled {
                 clear_last_remote_recording_retry();
             }
+            maybe_save_cancelled_dictation_recording(app, binding_id, pre_saved_file_name, samples);
             None
         }
         TranscriptionOutcome::Error {
@@ -4867,6 +4905,7 @@ pub async fn retry_last_remote_transcription(app: AppHandle) -> Result<(), Strin
         ).without_key_actions();
         let final_text = match apply_post_processing_and_history(
             &app,
+            &request.binding_id,
             &request.recording_settings,
             transcription,
             request.samples,
@@ -8704,7 +8743,7 @@ fn close_preview_output_mode_workflow(app: &AppHandle, clear_text: bool) {
     crate::overlay::hide_live_preview_window(app);
 }
 
-fn is_transcribe_binding_id(binding_id: &str) -> bool {
+pub(crate) fn is_transcribe_binding_id(binding_id: &str) -> bool {
     binding_id == "transcribe" || binding_id.starts_with("transcribe_")
 }
 
@@ -10372,6 +10411,7 @@ fn finish_transcription_output(
 /// - When false: STT → LLM → Text Replacement → Output (default)
 async fn apply_post_processing_and_history(
     app: &AppHandle,
+    binding_id: &str,
     settings: &AppSettings,
     transcription: String,
     samples: Vec<f32>,
@@ -10384,7 +10424,7 @@ async fn apply_post_processing_and_history(
     live: Option<&mut LlmLiveInsert>,
     language_decision: Option<crate::language_detection::LanguageDecision>,
 ) -> Option<String> {
-    let mut processed = process_transcription_output_with_live_insert(
+    let processed = process_transcription_output_with_live_insert(
         app,
         settings,
         &transcription,
@@ -10395,7 +10435,15 @@ async fn apply_post_processing_and_history(
         false,
         operation_stamp.map(|stamp| stamp.operation_id),
     )
-    .await?;
+    .await;
+    // A caller that saved the audio beforehand also handles its cancellation.
+    let save_if_cancelled = operation_stamp.is_some() && pre_saved_file_name.is_none();
+    let Some(mut processed) = processed else {
+        if save_if_cancelled {
+            maybe_save_cancelled_dictation_recording(app, binding_id, None, samples);
+        }
+        return None;
+    };
 
     if let Some(stamp) = operation_stamp {
         if !stamp.is_current(app) || stamp.was_cancelled(app) {
@@ -10403,6 +10451,9 @@ async fn apply_post_processing_and_history(
                 "Discarding processed output for stale operation {} before history/output side effects",
                 stamp.operation_id
             );
+            if save_if_cancelled {
+                maybe_save_cancelled_dictation_recording(app, binding_id, None, samples);
+            }
             return None;
         }
     }
@@ -10415,12 +10466,19 @@ async fn apply_post_processing_and_history(
     }
     let hm = Arc::clone(&app.state::<Arc<HistoryManager>>());
     let history_app = app.clone();
+    let binding_id = binding_id.to_string();
     tauri::async_runtime::spawn(async move {
         if let Some(stamp) = operation_stamp {
             if stamp.was_cancelled(&history_app) {
                 debug!(
                     "Skipping queued history write for cancelled operation {}",
                     stamp.operation_id
+                );
+                maybe_save_cancelled_dictation_recording(
+                    &history_app,
+                    &binding_id,
+                    pre_saved_file_name,
+                    samples,
                 );
                 return;
             }
@@ -11964,6 +12022,7 @@ impl ShortcutAction for TranscribeAction {
                     } else {
                         elevenlabs_realtime_manager.cancel_if_matches(Some(recording_operation_id));
                     }
+                    maybe_save_cancelled_dictation_recording(&ah, &binding_id, None, samples);
                     return;
                 }
 
@@ -12197,6 +12256,7 @@ impl ShortcutAction for TranscribeAction {
                 // Buffered output takes the early-finalized text through the standard insertion below.
                 if early_gemini_deadline.is_some() && !buffered_output {
                     if !finish_guard.is_current() || operation_stamp.was_cancelled(&ah) {
+                        maybe_save_cancelled_dictation_recording(&ah, &binding_id, None, samples);
                         return;
                     }
                     let text = match transcription_result {
@@ -12293,7 +12353,7 @@ impl ShortcutAction for TranscribeAction {
                         before_dictation_final_output(&ah, &text);
                         let text = apply_profile_output_filters(&recording_settings, text, profile_id_for_postprocess.as_deref());
                         let _ = apply_post_processing_and_history(
-                            &ah, &recording_settings, text, samples, profile_id_for_postprocess,
+                            &ah, &binding_id, &recording_settings, text, samples, profile_id_for_postprocess,
                             &current_app, None, None, force_post_process, None, None, None,
                         ).await;
                     }
@@ -12308,16 +12368,19 @@ impl ShortcutAction for TranscribeAction {
                     && (operation_stamp.was_cancelled(&ah)
                         || (!gemini_finalization_is_background && !operation_stamp.is_current(&ah)))
                 {
+                    maybe_save_cancelled_dictation_recording(&ah, &binding_id, None, samples);
                     return;
                 }
                 if is_reson8_live_provider
                     && (operation_stamp.was_cancelled(&ah) || !operation_stamp.is_current(&ah))
                 {
+                    maybe_save_cancelled_dictation_recording(&ah, &binding_id, None, samples);
                     return;
                 }
                 if is_elevenlabs_live_provider
                     && (operation_stamp.was_cancelled(&ah) || !operation_stamp.is_current(&ah))
                 {
+                    maybe_save_cancelled_dictation_recording(&ah, &binding_id, None, samples);
                     return;
                 }
                 if gemini_finalization_is_background {
@@ -12401,6 +12464,7 @@ impl ShortcutAction for TranscribeAction {
                             if !text.is_empty() {
                                 let _ = apply_post_processing_and_history(
                                     &ah,
+                                    &binding_id,
                                     &recording_settings,
                                     text,
                                     samples,
@@ -12431,6 +12495,7 @@ impl ShortcutAction for TranscribeAction {
                         "Discarding finalized live output for stale operation {}",
                         recording_operation_id
                     );
+                    maybe_save_cancelled_dictation_recording(&ah, &binding_id, None, samples);
                     finish_guard.finish();
                     return;
                 }
@@ -12893,6 +12958,7 @@ impl ShortcutAction for TranscribeAction {
                     });
                 let final_text = match apply_post_processing_and_history(
                     &ah,
+                    &binding_id,
                     &post_process_settings,
                     transcription,
                     samples,
@@ -13310,6 +13376,12 @@ impl ShortcutAction for TranscribeAction {
             };
 
             if !finish_guard.is_current() {
+                maybe_save_cancelled_dictation_recording(
+                    &ah,
+                    &binding_id,
+                    stopped.pre_saved_file_name,
+                    stopped.samples,
+                );
                 return;
             }
             let mut committed_flush_audio = false;
@@ -13319,6 +13391,13 @@ impl ShortcutAction for TranscribeAction {
                 if !matches!(&*owner, session_manager::SessionState::Processing { operation_id, .. }
                     if *operation_id == recording_operation_id)
                 {
+                    drop(owner);
+                    maybe_save_cancelled_dictation_recording(
+                        &ah,
+                        &binding_id,
+                        stopped.pre_saved_file_name,
+                        stopped.samples,
+                    );
                     return;
                 }
                 match flush_result {
@@ -13441,6 +13520,12 @@ impl ShortcutAction for TranscribeAction {
                     "Discarding transcription result for stale operation {}",
                     recording_operation_id
                 );
+                maybe_save_cancelled_dictation_recording(
+                    &ah,
+                    &binding_id,
+                    pre_saved_file_name,
+                    samples,
+                );
                 finish_guard.finish();
                 return;
             }
@@ -13531,8 +13616,12 @@ impl ShortcutAction for TranscribeAction {
                         .and_then(|id| post_process_settings.transcription_profile(id)),
                 ))
             .then(|| LlmLiveInsert::new(&ah, operation_stamp, &post_process_settings));
+            let pre_saved_for_cancel = pre_saved_file_name.clone();
+            let has_meaningful_audio_for_cancel =
+                crate::managers::audio::has_meaningful_cancelled_audio(&samples);
             let final_text = match apply_post_processing_and_history(
                 &ah,
+                &binding_id,
                 &post_process_settings,
                 transcription,
                 samples,
@@ -13549,6 +13638,16 @@ impl ShortcutAction for TranscribeAction {
             {
                 Some(text) => text,
                 None => {
+                    if let Some(file_name) = pre_saved_for_cancel {
+                        if has_meaningful_audio_for_cancel
+                            && is_transcribe_binding_id(&binding_id)
+                            && get_settings(&ah).save_cancelled_recordings_in_history
+                        {
+                            crate::utils::spawn_save_cancelled_recording_file(&ah, file_name);
+                        } else {
+                            discard_pre_saved_recording(&ah, &file_name);
+                        }
+                    }
                     let llm_clipboard_session =
                         llm_live_insert.as_ref().is_some_and(|live| live.clipboard_session);
                     if (uses_streaming_insert && !preview_output_only_enabled) || llm_clipboard_session {
@@ -13782,6 +13881,7 @@ impl ShortcutAction for SendToExtensionAction {
             // Use default profile (None) for extension actions
             let final_text = match apply_post_processing_and_history(
                 &ah,
+                &binding_id,
                 &recording_settings,
                 transcription,
                 samples,
@@ -13947,6 +14047,7 @@ impl ShortcutAction for SendToExtensionWithSelectionAction {
                 // Use default profile (None) for extension actions
                 match apply_post_processing_and_history(
                     &ah,
+                    &binding_id,
                     &recording_settings,
                     transcription,
                     samples,
@@ -14918,7 +15019,7 @@ impl ShortcutAction for RepastLastAction {
 
             let hm = Arc::clone(&ah.state::<Arc<HistoryManager>>());
 
-            match hm.get_latest_entry() {
+            match hm.get_latest_repastable_entry() {
                 Ok(Some(entry)) => {
                     // Determine what text to paste based on action type
                     let text_to_paste = match entry.action_type.as_str() {

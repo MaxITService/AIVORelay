@@ -430,43 +430,62 @@ impl Drop for RecordingSession {
 // Session State Management Functions
 // ============================================================================
 
-/// Takes the current session out of managed state, returning to Idle.
-///
-/// Returns the session and binding_id if there was an active recording,
-/// or None if we were already Idle or Processing.
-///
-/// The returned session's Drop will handle cleanup if not explicitly finish()'d.
-pub fn take_session(app: &AppHandle) -> Option<(Arc<RecordingSession>, String)> {
-    let state = app.state::<ManagedSessionState>();
-    let mut state_guard = lock_session_state(&state, "take_session");
+/// Details of an active recording or processing session removed by cancellation.
+#[derive(Debug)]
+pub struct CancelledSession {
+    pub session: Option<Arc<RecordingSession>>,
+    pub binding_id: String,
+}
 
-    let previous = std::mem::replace(&mut *state_guard, SessionState::Idle);
-    drop(state_guard);
-    crate::recording_model_loading::notify_session_changed(app);
-    match previous {
+fn take_session_from_state(
+    state: &mut SessionState,
+) -> Option<(Option<Arc<RecordingSession>>, String, u64)> {
+    match std::mem::replace(state, SessionState::Idle) {
         SessionState::Recording {
             session,
             binding_id,
             operation_id,
             ..
         } => {
-            crate::clipboard::end_dictation_output_session_if_matches(operation_id);
             debug!("take_session: Took session for {}", binding_id);
-            Some((session, binding_id))
+            Some((Some(session), binding_id, operation_id))
+        }
+        SessionState::Processing {
+            binding_id,
+            operation_id,
+        } => {
+            debug!(
+                "take_session: Was in Processing state for {}, returning to Idle",
+                binding_id
+            );
+            Some((None, binding_id, operation_id))
         }
         SessionState::Idle => {
             debug!("take_session: No active session to take");
             None
         }
-        SessionState::Processing { binding_id, operation_id } => {
-            crate::clipboard::end_dictation_output_session_if_matches(operation_id);
-            debug!(
-                "take_session: Was in Processing state for {}, returning to Idle",
-                binding_id
-            );
-            None
-        }
     }
+}
+
+/// Takes the current session out of managed state, returning to Idle.
+///
+/// Returns the binding_id (and active recording guard, if still recording) for
+/// both Recording and Processing states, or None if already Idle.
+///
+/// The returned session's Drop will handle cleanup if not explicitly finish()'d.
+pub fn take_session(app: &AppHandle) -> Option<CancelledSession> {
+    let state = app.state::<ManagedSessionState>();
+    let mut state_guard = lock_session_state(&state, "take_session");
+
+    let taken = take_session_from_state(&mut state_guard);
+    drop(state_guard);
+    crate::recording_model_loading::notify_session_changed(app);
+    let (session, binding_id, operation_id) = taken?;
+    crate::clipboard::end_dictation_output_session_if_matches(operation_id);
+    Some(CancelledSession {
+        session,
+        binding_id,
+    })
 }
 
 /// Takes the session only if the binding_id matches.
@@ -512,22 +531,6 @@ pub fn take_session_if_matches(
         }
     }
     None
-}
-
-/// Exits the Processing state, returning to Idle.
-/// Call this when async processing completes (success or error).
-pub fn exit_processing(app: &AppHandle) {
-    let state = app.state::<ManagedSessionState>();
-    let mut state_guard = lock_session_state(&state, "exit_processing");
-
-    if let SessionState::Processing { binding_id, .. } = &*state_guard {
-        debug!("exit_processing: Exiting Processing for {}", binding_id);
-        *state_guard = SessionState::Idle;
-    } else {
-        debug!("exit_processing: Not in Processing state, ignoring");
-    }
-    drop(state_guard);
-    crate::recording_model_loading::notify_session_changed(app);
 }
 
 /// Exits Processing only when it still belongs to the expected operation.
@@ -579,7 +582,10 @@ fn exit_processing_state_if_matches(state: &mut SessionState, expected_operation
 
 #[cfg(test)]
 mod tests {
-    use super::{exit_processing_state_if_matches, is_idle_state, is_operation_current_state, SessionState};
+    use super::{
+        exit_processing_state_if_matches, is_idle_state, is_operation_current_state,
+        take_session_from_state, SessionState,
+    };
 
     #[test]
     fn startup_guard_blocks_replacement_until_local_cleanup_finishes() {
@@ -693,5 +699,28 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn take_session_preserves_binding_id_when_cancelling_processing() {
+        let mut state = SessionState::Processing {
+            binding_id: "transcribe".to_string(),
+            operation_id: 7,
+        };
+
+        let taken = take_session_from_state(&mut state);
+        assert!(matches!(state, SessionState::Idle));
+        let (session, binding_id, operation_id) = taken.expect("processing session should be returned");
+        assert!(session.is_none());
+        assert_eq!(binding_id, "transcribe");
+        assert_eq!(operation_id, 7);
+    }
+
+    #[test]
+    fn take_session_returns_none_when_idle() {
+        let mut state = SessionState::Idle;
+
+        assert!(take_session_from_state(&mut state).is_none());
+        assert!(matches!(state, SessionState::Idle));
     }
 }

@@ -233,6 +233,75 @@ unsafe fn process_integrity_level(
     Ok(*GetSidSubAuthority(sid, count.saturating_sub(1)))
 }
 
+/// Saves captured audio from a cancelled dictation recording into History on a
+/// background blocking thread so cancellation responsiveness is never blocked.
+pub(crate) fn spawn_save_cancelled_recording(app: &AppHandle, samples: Vec<f32>) {
+    let Some(samples) = crate::managers::audio::prepare_cancelled_recording_samples(samples) else {
+        debug!("Skipping cancelled recording history save: audio too short or silent");
+        return;
+    };
+    let Some(history_manager) = app.try_state::<Arc<crate::managers::history::HistoryManager>>()
+    else {
+        warn!("HistoryManager unavailable; skipping cancelled recording save");
+        return;
+    };
+    let hm = Arc::clone(&history_manager);
+    tauri::async_runtime::spawn(async move {
+        match tauri::async_runtime::spawn_blocking(move || {
+            hm.save_cancelled_recording_blocking(&samples)
+        })
+        .await
+        {
+            Ok(Ok(entry)) => {
+                info!(
+                    "Saved cancelled recording to history (id={}, file={})",
+                    entry.id, entry.file_name
+                );
+            }
+            Ok(Err(error)) => {
+                log::error!("Failed to save cancelled recording to history: {}", error);
+            }
+            Err(error) => {
+                log::error!("Cancelled recording history save task failed: {}", error);
+            }
+        }
+    });
+}
+
+/// Registers an already-written history WAV file as a cancelled recording on a
+/// background blocking thread.
+pub(crate) fn spawn_save_cancelled_recording_file(app: &AppHandle, file_name: String) {
+    if file_name.trim().is_empty() {
+        return;
+    }
+    let Some(history_manager) = app.try_state::<Arc<crate::managers::history::HistoryManager>>()
+    else {
+        warn!("HistoryManager unavailable; skipping cancelled recording save");
+        return;
+    };
+    let hm = Arc::clone(&history_manager);
+    tauri::async_runtime::spawn(async move {
+        match tauri::async_runtime::spawn_blocking(move || {
+            hm.save_cancelled_recording_entry(file_name)
+        })
+        .await
+        {
+            Ok(Ok(entry)) => {
+                info!(
+                    "Saved cancelled recording to history from pre-saved WAV (id={}, file={})",
+                    entry.id, entry.file_name
+                );
+            }
+            Ok(Err(error)) => {
+                log::error!("Failed to save cancelled recording to history: {}", error);
+            }
+            Err(error) => {
+                log::error!("Cancelled recording history save task failed: {}", error);
+            }
+        }
+    });
+}
+
 /// Centralized cancellation function that can be called from anywhere in the app.
 /// Handles cancelling both recording and transcription operations and updates UI state.
 /// This also cancels any ongoing Processing work (transcription, LLM, etc.).
@@ -241,6 +310,14 @@ pub fn cancel_current_operation(app: &AppHandle) {
         return;
     };
     cancel_current_operation_guarded(app, &guard);
+}
+
+fn should_save_cancelled_recording_for_binding(
+    cancelled_binding_id: Option<&str>,
+    save_cancelled_recordings_in_history: bool,
+) -> bool {
+    save_cancelled_recordings_in_history
+        && cancelled_binding_id.is_some_and(crate::actions::is_transcribe_binding_id)
 }
 
 pub(crate) fn cancel_current_operation_guarded(
@@ -257,24 +334,32 @@ pub(crate) fn cancel_current_operation_guarded(
     crate::recording_auto_stop::cancel_auto_stop_timer(app);
 
     // Take the active session if any - its Drop will handle cleanup
-    // (unregistering cancel shortcut, removing mute, etc.)
-    if let Some((session, binding_id)) = session_manager::take_session(app) {
-        debug!(
-            "Cancellation: took active session for binding '{}'",
-            binding_id
-        );
-        // Session's Drop will handle:
-        // - Unregistering cancel shortcut
-        // - Removing mute
-        // - Hiding overlay
-        // - Resetting tray icon
-        drop(session);
+    // (unregistering cancel shortcut, removing mute, etc.).
+    // Preserve the binding ID even when already in Processing so cancellation
+    // can still save the recording if the stop worker has not claimed audio yet.
+    let cancelled_binding_id = if let Some(cancelled) = session_manager::take_session(app) {
+        if let Some(session) = cancelled.session {
+            debug!(
+                "Cancellation: took active session for binding '{}'",
+                cancelled.binding_id
+            );
+            // Session's Drop will handle:
+            // - Unregistering cancel shortcut
+            // - Removing mute
+            // - Hiding overlay
+            // - Resetting tray icon
+            drop(session);
+        } else {
+            debug!(
+                "Cancellation: exited Processing state for binding '{}'",
+                cancelled.binding_id
+            );
+        }
+        Some(cancelled.binding_id)
     } else {
-        // No Recording session - maybe we're in Processing state
-        // exit_processing will set state to Idle if we were in Processing
-        session_manager::exit_processing(app);
-        debug!("Cancellation: no active recording session, checked for Processing state");
-    }
+        debug!("Cancellation: no active recording or processing session");
+        None
+    };
 
     // Reset all shortcut toggle states.
     // This is critical for non-push-to-talk mode where shortcuts toggle on/off
@@ -292,9 +377,19 @@ pub(crate) fn cancel_current_operation_guarded(
 
     crate::actions::clear_forced_post_processing();
 
-    // Cancel any ongoing recording (belt-and-suspenders, session should have done this)
+    // Cancel any ongoing recording (belt-and-suspenders, session should have done this).
+    // When opt-in history saving for cancelled dictation recordings is enabled, capture
+    // the stopped samples and persist them asynchronously without blocking cancellation.
+    let should_save_cancelled_recording = should_save_cancelled_recording_for_binding(
+        cancelled_binding_id.as_deref(),
+        crate::settings::get_settings(app).save_cancelled_recordings_in_history,
+    );
     let audio_manager = app.state::<Arc<AudioRecordingManager>>();
-    audio_manager.cancel_recording();
+    if let Some(cancelled_samples) =
+        audio_manager.cancel_recording_and_collect(should_save_cancelled_recording)
+    {
+        spawn_save_cancelled_recording(app, cancelled_samples);
+    }
 
     if let Some(notes_manager) = app.try_state::<Arc<crate::managers::notes::NotesManager>>() {
         notes_manager.cancel_active();
@@ -488,5 +583,26 @@ mod tests {
         assert!(!native_machine_is_arm64(Some(0x8664))); // AMD64
         assert!(!native_machine_is_arm64(Some(0x014c))); // I386
         assert!(!native_machine_is_arm64(None));
+    }
+
+    #[test]
+    fn cancelled_recording_save_respects_binding_and_setting() {
+        assert!(should_save_cancelled_recording_for_binding(
+            Some("transcribe"),
+            true,
+        ));
+        assert!(should_save_cancelled_recording_for_binding(
+            Some("transcribe_work"),
+            true,
+        ));
+        assert!(!should_save_cancelled_recording_for_binding(
+            Some("transcribe"),
+            false,
+        ));
+        assert!(!should_save_cancelled_recording_for_binding(
+            Some("note_record"),
+            true,
+        ));
+        assert!(!should_save_cancelled_recording_for_binding(None, true));
     }
 }

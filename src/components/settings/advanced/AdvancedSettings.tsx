@@ -10,6 +10,7 @@ import { AccelerationSelector } from "../AccelerationSelector";
 import { MuteWhileRecording } from "../MuteWhileRecording";
 import { PauseMediaWhileRecording } from "../PauseMediaWhileRecording";
 import { QueueRecordingDuringProcessing } from "../QueueRecordingDuringProcessing";
+import { SaveCancelledRecordingsInHistory } from "../SaveCancelledRecordingsInHistory";
 import { ChineseScriptSetting } from "../ChineseScript";
 import { NeverLaunchWebView } from "../NeverLaunchWebView";
 import { PortableStorageSettings } from "../PortableStorageSettings";
@@ -55,6 +56,7 @@ export const AdvancedSettings: React.FC = () => {
         <MuteWhileRecording descriptionMode="tooltip" grouped={true} />
         <PauseMediaWhileRecording descriptionMode="tooltip" grouped={true} />
         <QueueRecordingDuringProcessing descriptionMode="tooltip" grouped={true} />
+        <SaveCancelledRecordingsInHistory descriptionMode="inline" grouped={true} />
         <div className="px-6 pt-4">
           <TellMeMore
             title={t("settings.advanced.tellMeMore.modelUnload.title")}

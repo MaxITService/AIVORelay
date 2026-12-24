@@ -3431,6 +3431,11 @@
         "label": "排队下一次录音",
         "description": "如果在上一段录音仍在处理时请求新的录音，处理完成后会立即开始。若处理失败或预览窗口仍处于打开状态，则会跳过。关闭时，此类请求将被忽略。"
       },
+      "saveCancelledRecordingsInHistory": {
+        "label": "在历史记录中保存已取消的录音",
+        "description": "将已取消听写录音的音频保存到<historyLink>历史记录</historyLink>中，不进行转录或粘贴。您可以稍后播放或重新转录。",
+        "tooltipDescription": "将已取消听写录音的音频保存到历史记录中，不进行转录或粘贴。您可以稍后播放或重新转录。"
+      },
       "autoStop": {
         "title": "录音自动停止保护",
         "description": "限制录音的最长持续时间，以防忘记手动停止。达到时限后，AivoRelay 将根据下方选项处理或取消录音。",
@@ -4949,6 +4954,10 @@
       },
       "transcribing": "正在转录...",
       "transcriptionFailed": "转录失败。您可以点击重试图标重新转录。",
+      "cancelledRecording": {
+        "badge": "已取消",
+        "description": "录音已取消。您可以播放音频，或点击重试图标进行转录。"
+      },
       "shortcut": {
         "title": "快捷键"
       },

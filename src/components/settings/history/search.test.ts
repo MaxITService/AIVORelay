@@ -164,3 +164,17 @@ test("explicit post-processing status wins over inference and separates failed, 
   expect(isPostProcessInterrupted(entry({ post_process_requested: true }))).toBe(false);
   expect(postProcessStatus(entry({ action_type: "ai_replace", post_process_status: "failed" }))).toBeNull();
 });
+
+test("cancelled recording entries have empty display text and no post-processing metadata", () => {
+  const cancelled = entry({
+    action_type: "cancelled_recording",
+    transcription_text: "",
+    file_name: "aivorelay-cancelled-100-0.wav",
+  });
+  expect(historyDisplayText(cancelled)).toBe("");
+  expect(rawTranscriptToggle(cancelled)).toBe("none");
+  expect(hasLlmPostProcess(cancelled)).toBe(false);
+  expect(postProcessStatus(cancelled)).toBeNull();
+  expect(matchesHistorySearch(cancelled, "")).toBe(true);
+  expect(matchesHistorySearch(cancelled, "hello")).toBe(false);
+});

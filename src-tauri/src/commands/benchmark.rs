@@ -1043,7 +1043,11 @@ pub async fn benchmark_import_history_entry(
         .await
         .map_err(|err| err.to_string())?
         .ok_or_else(|| "History entry not found.".to_string())?;
-    if entry.action_type != "transcribe" || entry.file_name.trim().is_empty() {
+    if !matches!(
+        entry.action_type.as_str(),
+        "transcribe" | crate::managers::history::ACTION_TYPE_CANCELLED_RECORDING
+    ) || entry.file_name.trim().is_empty()
+    {
         return Err("This history entry has no recording to benchmark.".to_string());
     }
     let src_path = history_manager

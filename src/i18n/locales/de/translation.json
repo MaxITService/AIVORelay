@@ -3547,6 +3547,11 @@
         "label": "Warteliste nächste Aufnahme",
         "description": "Wenn eine neue Aufzeichnung angefordert wird, während die vorherige noch verarbeitet wird, starten Sie sie, sobald die Verarbeitung beendet ist. Sie wird übersprungen, wenn die Verarbeitung fehlschlägt oder Vorschau noch geöffnet ist. Wenn aus, werden solche Anfragen ignoriert."
       },
+      "saveCancelledRecordingsInHistory": {
+        "label": "Abgebrochene Aufnahmen im Verlauf speichern",
+        "description": "Audio von abgebrochenen Diktataufnahmen im <historyLink>Verlauf</historyLink> speichern, ohne sie zu transkribieren oder einzufügen. Sie können sie später anhören oder transkribieren.",
+        "tooltipDescription": "Audio von abgebrochenen Diktataufnahmen im Verlauf speichern, ohne sie zu transkribieren oder einzufügen. Sie können sie später anhören oder transkribieren."
+      },
       "autoStop": {
         "title": "Auto-Stop-Sicherheit aufzeichnen",
         "description": "Begrenzen Sie, wie lange eine Aufzeichnung laufen kann, wenn Sie vergessen haben, sie zu stoppen. Am Limit verarbeitet AivoRelay entweder die Aufnahme oder storniert sie entsprechend der unten stehenden Option.",
@@ -5143,6 +5148,10 @@
       },
       "transcribing": "Transkribieren...",
       "transcriptionFailed": "Die Transkription ist fehlgeschlagen. Sie können mit dem Retry-Symbol erneut umschreiben.",
+      "cancelledRecording": {
+        "badge": "Abgebrochen",
+        "description": "Aufnahme abgebrochen. Sie können sie anhören oder mit dem Wiederholen-Symbol transkribieren."
+      },
       "shortcut": {
         "title": "Tastenkürzel"
       },

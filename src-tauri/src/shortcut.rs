@@ -7346,6 +7346,21 @@ pub fn change_queue_recording_during_processing_setting(
 
 #[tauri::command]
 #[specta::specta]
+pub fn change_save_cancelled_recordings_in_history_setting(
+    app: AppHandle,
+    enabled: bool,
+) -> Result<(), String> {
+    update_settings(
+        &app,
+        "changing saving cancelled recordings in history",
+        |current| {
+            current.save_cancelled_recordings_in_history = enabled;
+        },
+    )
+}
+
+#[tauri::command]
+#[specta::specta]
 pub fn change_filter_silence_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
     let _settings_guard = settings::lock_settings_mutation("changing Filter Silence")?;
 
