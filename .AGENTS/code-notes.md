@@ -93,6 +93,9 @@ Files that are added by this fork rather than upstream files that were modified.
 | `src/components/settings/SonioxContextEditor.tsx` | Soniox context editor. |
 | `src/components/settings/ai-replace/AiReplaceSelectionSettings.tsx` | AI Replace config UI. |
 | `src/components/settings/post-processing/SkipShortDictationsSetting.tsx` | Opt-in toggle and minimum word-count threshold (`post_process_skip_short_enabled`, `post_process_skip_short_min_words`) for skipping automatic dictation LLM post-processing on short dictations. |
+| `src/lib/promptVariables.ts` | Shared validation, reserved built-in variable list, placeholder formatting, and anchor navigation helper for user-defined custom prompt variables. |
+| `src/components/settings/post-processing/CustomPromptVariablesSettings.tsx` | Custom Prompt Variables management card in LLM Post-Processing settings (add/edit/toggle/delete, live `${name}` copy chip, validation). |
+| `src/components/settings/post-processing/PromptVariableChips.tsx` | Reusable custom prompt variable chips bar with click-to-copy and cross-section navigation link surfaced across prompt editors. |
 | `src/components/settings/advanced/AiReplaceSettings.tsx` | Legacy AI Replace UI. |
 | `src/components/settings/browser-connector/ConnectorStatus.tsx` | Extension status UI. |
 | `src/components/icons/SendingIcon.tsx` | Upload arrow icon. |

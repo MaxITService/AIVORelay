@@ -4851,6 +4851,47 @@
         "selectToEdit": "Wählen Sie eine Prompt oben, um ihre Details anzuzeigen und zu bearbeiten.",
         "createFirst": "Klicken Sie oben auf 'Neuen Aufruf erstellen', um Ihre erste Prompt nach der Bearbeitung zu erstellen."
       },
+      "customVariables": {
+        "title": "Benutzerdefinierte Prompt-Variablen",
+        "cardTitle": "Wiederverwendbare Prompt-Variablen",
+        "cardDescription": "Speichern Sie persönlichen Kontext, Stilregeln, Projektdetails oder Kontakte an einem Ort. Deaktivierte Variablen werden zu leerem Text aufgelöst, und integrierte Variablen haben immer Vorrang.",
+        "scopeWithVoiceCommands": "Definieren Sie wiederverwendbare Textblöcke einmal und referenzieren Sie sie als ${name} in <prompts>Nachbearbeitung</prompts>, <aiReplace>KI-Ersetzen</aiReplace>, <voiceCommands>Sprachbefehlen</voiceCommands> und <llmStt>LLM-STT</llmStt>-Prompts.",
+        "scopeWindows": "Definieren Sie wiederverwendbare Textblöcke einmal und referenzieren Sie sie als ${name} in <prompts>Nachbearbeitung</prompts>, <aiReplace>KI-Ersetzen</aiReplace> und <llmStt>LLM-STT</llmStt>-Prompts.",
+        "scopeCrossPlatform": "Definieren Sie wiederverwendbare Textblöcke einmal und referenzieren Sie sie als ${name} in <prompts>Nachbearbeitung</prompts> und <llmStt>LLM-STT</llmStt>-Prompts.",
+        "addNew": "Variable hinzufügen",
+        "emptyTitle": "Noch keine benutzerdefinierten Variablen.",
+        "emptyExamples": "Erstellen Sie Variablen wie ${about_me}, ${style_rules}, ${project_context} oder ${contacts}, um gemeinsame Anweisungen zentral zu pflegen.",
+        "toggleAria": "Variable {{name}} umschalten",
+        "disabledBadge": "Deaktiviert (wird leer aufgelöst)",
+        "edit": "Variable bearbeiten",
+        "delete": "Variable löschen",
+        "deleteConfirm": "Variable {{placeholder}} löschen? Prompts, die sie verwenden, behalten den wörtlichen Platzhaltertext.",
+        "emptyValue": "(leerer Wert)",
+        "form": {
+          "nameLabel": "Variablenname",
+          "previewLabel": "Platzhalter:",
+          "namePlaceholder": "about_me",
+          "valueLabel": "Wert",
+          "valuePlaceholder": "Wiederverwendbaren Kontext, Stilregeln, Projektnotizen oder Kontakte eingeben (mehrzeilig möglich)...",
+          "addButton": "Variable hinzufügen",
+          "saveButton": "Änderungen speichern"
+        },
+        "validation": {
+          "empty": "Geben Sie einen Variablennamen ein.",
+          "invalidChars": "Nur Buchstaben, Ziffern und Unterstriche verwenden, beginnend mit einem Buchstaben oder Unterstrich (z. B. about_me).",
+          "reserved": "{{placeholder}} ist für eine integrierte Variable reserviert.",
+          "duplicate": "Eine Variable mit dem Namen {{name}} existiert bereits."
+        },
+        "chips": {
+          "label": "Benutzerdefinierte Variablen (zum Kopieren klicken):",
+          "manage": "Variablen verwalten",
+          "emptyHint": "Wiederverwendbaren Kontext für mehrere Prompts nutzen?",
+          "openSettings": "Benutzerdefinierte Prompt-Variablen einrichten",
+          "copyTooltip": "Klicken zum Kopieren von {{placeholder}}",
+          "copyWithPreview": "Klicken zum Kopieren von {{placeholder}} — {{preview}}",
+          "disabledTooltip": "{{placeholder}} ist deaktiviert (wird leer aufgelöst). Zum Kopieren klicken."
+        }
+      },
       "benchmark": {
         "title": "Benchmark",
         "description": "Wollen Sie sehen, wie schnell Ihr Modell Ihr eigenes Korrekturbeispiel verarbeitet? Fügen Sie hier typische Erkennungsfehler hinzu, führen Sie den Benchmark aus und vergleichen Sie Latenz und Ausgabequalität über Modelle hinweg.",

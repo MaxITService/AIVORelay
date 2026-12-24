@@ -20,6 +20,12 @@ import type { ProfileOutputSettings } from "@/lib/profileOutputSettings";
 
 export type ChineseScript = "as_transcribed" | "simplified" | "traditional" | "traditional_tw" | "traditional_hk";
 export type MicrophoneNoiseCancellationMethod = "rnnoise" | "dpdfnet4";
+export type CustomPromptVariable = {
+  id: string;
+  name: string;
+  value: string;
+  enabled: boolean;
+};
 export type Settings = GeneratedSettings & {
   allow_shared_profile_shortcuts?: boolean;
   shared_shortcut_show_profile?: boolean;
@@ -32,6 +38,7 @@ export type Settings = GeneratedSettings & {
   transcription_output_defaults?: ProfileOutputSettings;
   post_process_skip_short_enabled?: boolean;
   post_process_skip_short_min_words?: number;
+  custom_prompt_variables?: CustomPromptVariable[];
 };
 
 const withActiveProfilePostProcessingEnabled = (
@@ -671,6 +678,8 @@ settingUpdaters.error_overlay_auto_hide_ms = (value) =>
   });
 (settingUpdaters as any).dictation_stats_enabled = (value: any) =>
   invoke("change_dictation_stats_enabled_setting", { enabled: Boolean(value) });
+(settingUpdaters as any).custom_prompt_variables = (value: any) =>
+  invoke("change_custom_prompt_variables_setting", { variables: value });
 
 // Fork-specific settings not yet present in generated bindings.
 (settingUpdaters as any).recording_auto_stop_enabled = (value: any) =>

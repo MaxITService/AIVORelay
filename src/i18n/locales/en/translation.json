@@ -4851,6 +4851,47 @@
         "selectToEdit": "Select a prompt above to view and edit its details.",
         "createFirst": "Click 'Create New Prompt' above to create your first post-processing prompt."
       },
+      "customVariables": {
+        "title": "Custom Prompt Variables",
+        "cardTitle": "Reusable Prompt Variables",
+        "cardDescription": "Store personal context, style rules, project details, or contact names in one place. Disabled variables expand to empty text, and built-in variables always take precedence.",
+        "scopeWithVoiceCommands": "Define reusable text blocks once and reference them as ${name} across <prompts>Post-Processing</prompts>, <aiReplace>AI Replace</aiReplace>, <voiceCommands>Voice Commands</voiceCommands>, and <llmStt>LLM STT</llmStt> prompts.",
+        "scopeWindows": "Define reusable text blocks once and reference them as ${name} across <prompts>Post-Processing</prompts>, <aiReplace>AI Replace</aiReplace>, and <llmStt>LLM STT</llmStt> prompts.",
+        "scopeCrossPlatform": "Define reusable text blocks once and reference them as ${name} across <prompts>Post-Processing</prompts> and <llmStt>LLM STT</llmStt> prompts.",
+        "addNew": "Add Variable",
+        "emptyTitle": "No custom variables yet.",
+        "emptyExamples": "Create variables such as ${about_me}, ${style_rules}, ${project_context}, or ${contacts} to keep shared instructions in one place.",
+        "toggleAria": "Toggle variable {{name}}",
+        "disabledBadge": "Disabled (expands to empty)",
+        "edit": "Edit variable",
+        "delete": "Delete variable",
+        "deleteConfirm": "Delete variable {{placeholder}}? Prompts referencing it will keep the literal placeholder text.",
+        "emptyValue": "(empty value)",
+        "form": {
+          "nameLabel": "Variable Name",
+          "previewLabel": "Placeholder:",
+          "namePlaceholder": "about_me",
+          "valueLabel": "Value",
+          "valuePlaceholder": "Write reusable context, style rules, project notes, or contacts (supports multiple lines)...",
+          "addButton": "Add Variable",
+          "saveButton": "Save Changes"
+        },
+        "validation": {
+          "empty": "Enter a variable name.",
+          "invalidChars": "Use letters, digits, and underscores only, starting with a letter or underscore (e.g. about_me).",
+          "reserved": "{{placeholder}} is reserved for a built-in variable.",
+          "duplicate": "A variable named {{name}} already exists."
+        },
+        "chips": {
+          "label": "Custom variables (click to copy):",
+          "manage": "Manage variables",
+          "emptyHint": "Need reusable context across prompts?",
+          "openSettings": "Configure Custom Prompt Variables",
+          "copyTooltip": "Click to copy {{placeholder}}",
+          "copyWithPreview": "Click to copy {{placeholder}} — {{preview}}",
+          "disabledTooltip": "{{placeholder}} is disabled (expands to empty text). Click to copy."
+        }
+      },
       "benchmark": {
         "title": "Benchmark",
         "description": "Want to see how fast your model processes your own correction example? Add typical recognition mistakes here, run the benchmark, and compare latency and output quality across models.",

@@ -63,6 +63,7 @@ import { llmPromptOverrideFromInput } from "./profileSettingsPayload";
 import { LanguageDetectionSettings } from "./LanguageDetectionSettings";
 import { getProfileSpokenLanguageState } from "./profileSpokenLanguage";
 import { getLocalizedLanguageLabel } from "./models/ModelMetadataPanel";
+import { PromptVariableChips } from "./post-processing/PromptVariableChips";
 
 /** Open the shared provider, model, key, and prompt configuration. */
 const openPostProcessingSettings = () => {
@@ -2517,6 +2518,7 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                           await handleLlmPromptChange(text);
                         }}
                       />
+                      <PromptVariableChips showManageLink={true} className="pt-1" />
                     </div>
 
                     {/* Model Override */}

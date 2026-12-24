@@ -1633,6 +1633,7 @@ pub fn run(cli_args: CliArgs) {
         shortcut::update_post_process_prompt,
         shortcut::delete_post_process_prompt,
         shortcut::set_post_process_selected_prompt,
+        shortcut::change_custom_prompt_variables_setting,
         shortcut::change_post_process_benchmark_collapsed_setting,
         shortcut::change_post_process_benchmark_system_prompt_setting,
         shortcut::change_post_process_benchmark_user_message_setting,

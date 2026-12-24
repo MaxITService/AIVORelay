@@ -23,6 +23,8 @@ import {
 import { navigateToSettingsAnchor } from "@/lib/anchorNavigation";
 import { useNavigationStore } from "@/stores/navigationStore";
 import { openCliSettings } from "./CliStatusPanel";
+import { CustomPromptVariablesSettings } from "./CustomPromptVariablesSettings";
+import { PromptVariableChips } from "./PromptVariableChips";
 
 import { SettingsGroup } from "../../ui/SettingsGroup";
 import { TellMeMore } from "../../ui/TellMeMore";
@@ -677,6 +679,7 @@ const PostProcessingSettingsPromptsComponent: React.FC = () => {
           components={{ code: <code /> }}
         />
       }
+      footer={<PromptVariableChips className="pt-1" />}
       createSeedText={seedPrompt?.prompt ?? ""}
       canDelete={() => prompts.length > 1}
       onSelect={(promptId) =>
@@ -1679,6 +1682,8 @@ export const PostProcessingSettings: React.FC = () => {
         <SkipShortDictationsSetting grouped={true} />
         <PostProcessingSettingsPrompts />
       </SettingsGroup>
+
+      <CustomPromptVariablesSettings />
 
       <SettingsGroup id="settings-postprocess-api" title={t("settings.postProcessing.api.title")}>
         <PostProcessingSettingsApi />

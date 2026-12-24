@@ -17,6 +17,7 @@ import {
 } from "@/bindings";
 import { SttCliSettings } from "../post-processing/CliStatusPanel";
 import { CliProcessMode } from "../post-processing/CliProcessMode";
+import { PromptVariableChips } from "../post-processing/PromptVariableChips";
 import {
   navigateToSettingsAnchor,
   navigateToSettingsSearchTarget,
@@ -3324,6 +3325,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                         </button>
                       </>
                     }
+                    footer={<PromptVariableChips showManageLink={true} className="pt-1" />}
                     createSeedText={
                       getLlmSttPrompts(settings, llmSttModel).prompts.find(
                         (p) => p.id === ASTRA_DEFAULT_PROMPT_ID,

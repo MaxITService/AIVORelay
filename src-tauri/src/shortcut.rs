@@ -6202,6 +6202,18 @@ pub fn delete_post_process_prompt(app: AppHandle, id: String) -> Result<(), Stri
 
 #[tauri::command]
 #[specta::specta]
+pub fn change_custom_prompt_variables_setting(
+    app: AppHandle,
+    variables: Vec<settings::CustomPromptVariable>,
+) -> Result<(), String> {
+    let validated = settings::validate_custom_prompt_variables(&variables)?;
+    update_settings(&app, "updating custom prompt variables", |current| {
+        current.custom_prompt_variables = validated;
+    })
+}
+
+#[tauri::command]
+#[specta::specta]
 pub fn change_post_process_benchmark_collapsed_setting(
     app: AppHandle,
     collapsed: bool,

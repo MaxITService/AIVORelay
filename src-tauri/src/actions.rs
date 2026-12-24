@@ -209,6 +209,7 @@ struct LlmTemplateContext {
     time_local: String,
     date_iso: String,
     translate_to_english: String,
+    custom_variables: Vec<crate::settings::CustomPromptVariable>,
 }
 
 /// Tracks the frontmost app captured at recording start, keyed by binding_id.
@@ -276,7 +277,7 @@ struct SlidingLmWindowState {
     editable_start_char: usize,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 struct SlidingLmPromptContext {
     stable_context: String,
     editable_tail: String,
@@ -286,6 +287,7 @@ struct SlidingLmPromptContext {
     language: String,
     profile_name: String,
     current_app: String,
+    custom_variables: Vec<crate::settings::CustomPromptVariable>,
 }
 
 #[derive(Clone, Debug)]
@@ -1281,40 +1283,12 @@ fn build_llm_template_context(
         time_local: now.format("%A, %B %-d, %Y %-I:%M:%S %p").to_string(),
         date_iso: now.to_rfc3339(),
         translate_to_english: translate_to_english.to_string(),
+        custom_variables: settings.custom_prompt_variables.clone(),
     }
-}
-
-fn expand_template_vars_once(template: &str, variables: &[(&str, &str)]) -> String {
-    let mut rendered = String::with_capacity(template.len());
-    let mut cursor = 0;
-
-    while let Some(relative_start) = template[cursor..].find("${") {
-        let start = cursor + relative_start;
-        rendered.push_str(&template[cursor..start]);
-
-        let name_start = start + 2;
-        let Some(relative_end) = template[name_start..].find('}') else {
-            rendered.push_str(&template[start..]);
-            return rendered;
-        };
-        let end = name_start + relative_end;
-        let name = &template[name_start..end];
-
-        if let Some((_, value)) = variables.iter().find(|(key, _)| *key == name) {
-            rendered.push_str(value);
-        } else {
-            rendered.push_str(&template[start..=end]);
-        }
-
-        cursor = end + 1;
-    }
-
-    rendered.push_str(&template[cursor..]);
-    rendered
 }
 
 fn apply_llm_template_vars(template: &str, context: &LlmTemplateContext) -> String {
-    expand_template_vars_once(
+    crate::settings::expand_template_vars_once(
         template,
         &[
             ("output", &context.output),
@@ -1329,6 +1303,7 @@ fn apply_llm_template_vars(template: &str, context: &LlmTemplateContext) -> Stri
             ("date_iso", &context.date_iso),
             ("translate_to_english", &context.translate_to_english),
         ],
+        &context.custom_variables,
     )
 }
 
@@ -1370,6 +1345,51 @@ mod llm_template_regression_tests {
         assert_eq!(
             apply_llm_template_vars(&settings.ai_replace_user_prompt, &context),
             "INSTRUCTION:\nAdd a comment\n\nTEXT:\nconst label = \"${language}\";"
+        );
+    }
+
+    #[test]
+    fn llm_template_expands_custom_variables_single_pass_without_shadowing_builtins() {
+        let context = LlmTemplateContext {
+            output: "Dictated ${about_me} text".to_string(),
+            language: "en".to_string(),
+            custom_variables: vec![
+                crate::settings::CustomPromptVariable {
+                    id: "v1".to_string(),
+                    name: "about_me".to_string(),
+                    value: "Name: Alex\nLine 2: Привет 世界\nLiteral: ${output} ${style_rules}"
+                        .to_string(),
+                    enabled: true,
+                },
+                crate::settings::CustomPromptVariable {
+                    id: "v2".to_string(),
+                    name: "style_rules".to_string(),
+                    value: "Keep it brief".to_string(),
+                    enabled: true,
+                },
+                crate::settings::CustomPromptVariable {
+                    id: "v3".to_string(),
+                    name: "disabled_note".to_string(),
+                    value: "SECRET".to_string(),
+                    enabled: false,
+                },
+                // Hand-edited reserved collision must never shadow built-in variables.
+                crate::settings::CustomPromptVariable {
+                    id: "v4".to_string(),
+                    name: "output".to_string(),
+                    value: "HIJACKED".to_string(),
+                    enabled: true,
+                },
+            ],
+            ..Default::default()
+        };
+
+        assert_eq!(
+            apply_llm_template_vars(
+                "${about_me}|${style_rules}|[${disabled_note}]|${output}|${unknown}|${unfinished",
+                &context,
+            ),
+            "Name: Alex\nLine 2: Привет 世界\nLiteral: ${output} ${style_rules}|Keep it brief|[]|Dictated ${about_me} text|${unknown}|${unfinished"
         );
     }
 }
@@ -6589,7 +6609,7 @@ fn filter_local_preview_flush_text(existing: &str, incoming: &str) -> String {
 }
 
 fn apply_sliding_lm_template_vars(template: &str, context: &SlidingLmPromptContext) -> String {
-    expand_template_vars_once(
+    crate::settings::expand_template_vars_once(
         template,
         &[
             ("stable_context", &context.stable_context),
@@ -6601,6 +6621,7 @@ fn apply_sliding_lm_template_vars(template: &str, context: &SlidingLmPromptConte
             ("profile_name", &context.profile_name),
             ("current_app", &context.current_app),
         ],
+        &context.custom_variables,
     )
 }
 
@@ -7075,6 +7096,7 @@ async fn run_sliding_lm_request(app: AppHandle, request: SlidingLmRequest) -> Re
         language: resolve_effective_language(&app, settings, profile),
         profile_name: resolve_profile_name(profile),
         current_app: request.current_app.clone(),
+        custom_variables: settings.custom_prompt_variables.clone(),
     };
     let prompt = apply_sliding_lm_template_vars(
         &settings.soniox_live_preview_sliding_lm_window_prompt,
@@ -7507,16 +7529,30 @@ mod local_preview_text_tests {
             language: "en".to_string(),
             profile_name: "Default".to_string(),
             current_app: "Editor".to_string(),
+            custom_variables: vec![
+                crate::settings::CustomPromptVariable {
+                    id: "v1".to_string(),
+                    name: "style_rules".to_string(),
+                    value: "Use ${new_chunk} literally".to_string(),
+                    enabled: true,
+                },
+                crate::settings::CustomPromptVariable {
+                    id: "v2".to_string(),
+                    name: "off_var".to_string(),
+                    value: "hidden".to_string(),
+                    enabled: false,
+                },
+            ],
         };
 
         let rendered = apply_sliding_lm_template_vars(
-            "${stable_context}|${editable_tail}|${new_chunk}|${current_preview}|${deterministic_notes}|${language}|${profile_name}|${current_app}",
+            "${stable_context}|${editable_tail}|${new_chunk}|${current_preview}|${deterministic_notes}|${language}|${profile_name}|${current_app}|${style_rules}|[${off_var}]",
             &context,
         );
 
         assert_eq!(
             rendered,
-            "Stable sentence.|tail text|new chunk|Stable sentence tail text|merged with overlap|en|Default|Editor"
+            "Stable sentence.|tail text|new chunk|Stable sentence tail text|merged with overlap|en|Default|Editor|Use ${new_chunk} literally|[]"
         );
     }
 
@@ -7531,6 +7567,7 @@ mod local_preview_text_tests {
             language: "ru".to_string(),
             profile_name: "Default".to_string(),
             current_app: "Editor".to_string(),
+            custom_variables: Vec::new(),
         };
 
         assert_eq!(

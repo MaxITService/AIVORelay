@@ -31,6 +31,7 @@ import {
   openInheritedPostProcessTarget,
   useLlmFeatureReadiness,
 } from "../post-processing/useInheritedPostProcessStatus";
+import { PromptVariableChips } from "../post-processing/PromptVariableChips";
 import { navigateToSettingsAnchor } from "@/lib/anchorNavigation";
 import { COLLAPSE_MAX_DURATION_MS, prefersReducedMotion } from "@/lib/motion";
 import { getShortcutAnchorId } from "@/lib/shortcutAnchors";
@@ -934,6 +935,7 @@ export default function VoiceCommandSettings() {
                   ↺
                 </button>
               </div>
+              <PromptVariableChips showManageLink={true} className="mt-2" />
             </div>
           )}
 
