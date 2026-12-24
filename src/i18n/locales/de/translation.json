@@ -779,13 +779,12 @@
       }
     },
     "whatsNew": {
-      "since": "Seit Version 1.0.65",
+      "since": "Seit Version 1.0.66",
       "title": "Was ist neu?",
       "description": "Highlights seit der vorherigen Veröffentlichung hinzugefügt:",
       "items": {
-        "geminiSpeechModels": "Zwei neue Cloud-Modelle für Spracherkennung. Gemini 4 Neon ist genauer und kommt gut mit Lärm zurecht, Gemini Helium ist schneller und günstiger. Mit deiner Antigravity-Anmeldung brauchst du keinen API-Schlüssel.",
-        "severalApiKeys": "Eine Liste mit API-Schlüsseln für die ganze App: Schlüssel einmal eingeben, benennen und für Diktat, Nachbearbeitung, AI Replace oder Vorlesen auswählen. Deine gespeicherten Schlüssel sind schon da.",
-        "smallerUploads": "Aufnahmen für Cloud-Modelle wie Astra und Gemini sind jetzt kleiner und werden schneller hochgeladen. Wie stark sie komprimiert werden, kannst du wählen."
+        "cancelKeepsData": "„Abbrechen“ bricht jetzt wirklich ab. Bisher konnten Verlauf, Vorlagen und andere gespeicherte Daten trotzdem gelöscht werden.",
+        "loginFreeze": "Behoben: Direkt nach der Anmeldung bei Windows konnten das Tray-Symbol und die Tastenkürzel hängen bleiben und nicht mehr reagieren."
       }
     },
     "aboutLinkPrefix": "Version, Updates, Lizenzen und Projektinformationen:"
