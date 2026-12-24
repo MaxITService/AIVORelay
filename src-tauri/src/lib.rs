@@ -2495,3 +2495,12 @@ pub fn run(cli_args: CliArgs) {
         }
     });
 }
+
+/// App context for tests. `tauri::test` does not compile against the tauri-utils
+/// that tauri-build 2.7 needs. The identifier keeps tests off the real app data.
+#[cfg(test)]
+pub(crate) fn test_app_context() -> tauri::Context<tauri::Wry> {
+    let mut context = tauri::generate_context!(test = true);
+    context.config_mut().identifier = "fi.maxits.aivorelay.tests".into();
+    context
+}

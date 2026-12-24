@@ -54,7 +54,7 @@ fn app() -> &'static AppHandle {
         #[cfg(any(target_os = "windows", target_os = "linux"))]
         let builder = builder.any_thread();
         // The managers read settings, so give this app its own store, away from the real one.
-        let mut context = tauri::test::mock_context(tauri::test::noop_assets());
+        let mut context = crate::test_app_context();
         context.config_mut().identifier = "fi.maxits.aivorelay.paidtests".into();
         let app = builder
             .manage(std::sync::Mutex::new(crate::session_manager::SessionState::Idle))
