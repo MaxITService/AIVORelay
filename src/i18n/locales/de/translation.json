@@ -4711,6 +4711,15 @@
         "description": "Geben Sie die Antwort LLM in die Ziel-App ein, während das Modell sie noch schreibt, mit dem gleichen Fensterschutz und der gleichen Zwischenablage wie Live-Transkription. Modelle, die nicht streamen können, fügen die ganze Antwort auf einmal ein. Wenn die Antwort fehlschlägt, bevor ein Text ankommt, wird stattdessen die Transkription eingefügt.",
         "activeProfileDescription": "Geben Sie die LLM-Antwort in die Ziel-App ein, während das Modell sie noch schreibt. Modelle, die nicht streamen können, fügen die gesamte Antwort auf einmal ein. Gilt für das <profile>active Profil</profile>; jedes Profil behält seine eigene Wahl."
       },
+      "skipShort": {
+        "title": "LLM-Nachbearbeitung für kurze Diktate überspringen",
+        "description": "Automatische LLM-Nachbearbeitung überspringen, wenn ein Diktat weniger als {{minWords}} Wörter hat, und den transkribierten Text direkt ausgeben (nach Textersetzungen). Explizite LLM-Aktionen wie KI-Ersetzung, Sprachbefehle, Vorschau und Live-Audio bleiben unberührt.",
+        "minWords": {
+          "title": "Mindestwortanzahl",
+          "description": "Diktate mit weniger als {{minWords}} Wörtern überspringen die automatische LLM-Nachbearbeitung; Diktate mit {{minWords}} oder mehr Wörtern werden an das LLM gesendet (1–500).",
+          "unit": "Wörter"
+        }
+      },
       "disabledNotice": "Die Nachbearbeitung ist derzeit deaktiviert. Aktivieren Sie die Konfiguration in Debug-Einstellungen.",
       "api": {
         "title": "API Einrichtung",

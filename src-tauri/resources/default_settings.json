@@ -35,6 +35,8 @@
   "ai_replace_restore_on_error": true,
   "connector_password": "",
   "beta_voice_commands_enabled": false,
+  "post_process_skip_short_enabled": false,
+  "post_process_skip_short_min_words": 15,
   "beta_cli_post_processing_enabled": false,
   "post_process_cli": {
     "codex": {

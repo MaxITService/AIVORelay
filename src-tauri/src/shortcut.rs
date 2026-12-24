@@ -5637,6 +5637,41 @@ pub fn change_post_process_live_stream_insert_setting(
     settings::write_settings_checked(&app, settings)
 }
 
+/// Global preference: skip automatic LLM post-processing for dictations shorter
+/// than `post_process_skip_short_min_words`.
+#[tauri::command]
+#[specta::specta]
+pub fn change_post_process_skip_short_enabled_setting(
+    app: AppHandle,
+    enabled: bool,
+) -> Result<(), String> {
+    update_settings(
+        &app,
+        "changing skip LLM post-processing for short dictations",
+        |current| {
+            current.post_process_skip_short_enabled = enabled;
+        },
+    )
+}
+
+/// Global preference: minimum word count required to run automatic LLM
+/// post-processing when short-dictation skipping is enabled (clamped to 1..=500).
+#[tauri::command]
+#[specta::specta]
+pub fn change_post_process_skip_short_min_words_setting(
+    app: AppHandle,
+    min_words: u32,
+) -> Result<(), String> {
+    update_settings(
+        &app,
+        "changing minimum word count for LLM post-processing",
+        |current| {
+            current.post_process_skip_short_min_words =
+                settings::clamp_post_process_skip_short_min_words(min_words);
+        },
+    )
+}
+
 // ============================================================================
 // Extended Thinking / Reasoning Settings
 // ============================================================================

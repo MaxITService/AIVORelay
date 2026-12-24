@@ -92,6 +92,7 @@ Files that are added by this fork rather than upstream files that were modified.
 | `src/components/settings/MicrophoneAccessNotice.tsx` | Speech / Microphone banner shown only while Windows blocks microphone access; the wizard permission step is skippable and no longer gates the app. |
 | `src/components/settings/SonioxContextEditor.tsx` | Soniox context editor. |
 | `src/components/settings/ai-replace/AiReplaceSelectionSettings.tsx` | AI Replace config UI. |
+| `src/components/settings/post-processing/SkipShortDictationsSetting.tsx` | Opt-in toggle and minimum word-count threshold (`post_process_skip_short_enabled`, `post_process_skip_short_min_words`) for skipping automatic dictation LLM post-processing on short dictations. |
 | `src/components/settings/advanced/AiReplaceSettings.tsx` | Legacy AI Replace UI. |
 | `src/components/settings/browser-connector/ConnectorStatus.tsx` | Extension status UI. |
 | `src/components/icons/SendingIcon.tsx` | Upload arrow icon. |
