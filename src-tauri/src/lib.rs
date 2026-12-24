@@ -60,6 +60,7 @@ mod settings;
 mod shortcut;
 mod shortcut_handy_keys;
 mod signal_handle;
+mod smart_spacing;
 mod stream_chunk_processor;
 pub mod subtitle;
 mod text_output_hooks;
@@ -1758,6 +1759,9 @@ pub fn run(cli_args: CliArgs) {
         shortcut::change_text_replacement_decapitalize_standard_post_recording_monitor_ms_setting,
         shortcut::change_output_whitespace_leading_mode_setting,
         shortcut::change_output_whitespace_trailing_mode_setting,
+        shortcut::change_smart_spacing_enabled_setting,
+        shortcut::change_smart_spacing_fix_case_setting,
+        shortcut::change_smart_spacing_join_sentences_setting,
         shortcut::change_remember_window_size_setting,
         shortcut::change_remember_window_position_setting,
         shortcut::change_sidebar_pinned_setting,

@@ -1,5 +1,6 @@
 use crate::input::{self, EnigoState};
 use crate::settings::{get_settings, AutoSubmitKey, ClipboardHandling, OutputWhitespaceMode, PasteMethod, ResolvedOutputSettings};
+use crate::smart_spacing;
 use enigo::{Direction, Enigo, Key, Keyboard};
 use log::{debug, info, warn};
 use once_cell::sync::Lazy;
@@ -198,6 +199,181 @@ fn lock_dictation_output_sessions() -> MutexGuard<'static, DictationOutputSessio
         warn!("Dictation output session lock poisoned; recovering");
         error.into_inner()
     })
+}
+
+/// Smart Spacing state of the newest dictation. Kept apart from the output session,
+/// which is already consumed when held live text is finally delivered.
+struct DictationSpacing {
+    operation_id: u64,
+    language: String,
+    /// Whether the first live chunk has already been fitted.
+    started: bool,
+    /// Fit of the first live chunk until it reaches the target; a paused paste retries it.
+    pending: Option<(String, smart_spacing::Fitted)>,
+    /// Text after the caret, known once a live dictation was fitted to a readable field.
+    after: Option<String>,
+    /// Tail of the live text that reached the target; `None` when it is not fitted.
+    delivered: Option<String>,
+}
+
+static DICTATION_SPACING: Mutex<Option<DictationSpacing>> = Mutex::new(None);
+
+fn lock_dictation_spacing() -> MutexGuard<'static, Option<DictationSpacing>> {
+    DICTATION_SPACING.lock().unwrap_or_else(|error| error.into_inner())
+}
+
+/// Starts the Smart Spacing state of a new dictation.
+pub(crate) fn begin_dictation_spacing(operation_id: u64, language: String) {
+    *lock_dictation_spacing() = Some(DictationSpacing {
+        operation_id, language, started: false, pending: None, after: None, delivered: None,
+    });
+}
+
+/// Replaces the language of a dictation once the spoken one is detected.
+pub(crate) fn set_dictation_spacing_language(operation_id: u64, language: String) {
+    if let Some(spacing) = lock_dictation_spacing()
+        .as_mut()
+        .filter(|spacing| spacing.operation_id == operation_id)
+    {
+        spacing.language = language;
+    }
+}
+
+fn dictation_spacing_language(operation_id: u64) -> String {
+    lock_dictation_spacing()
+        .as_ref()
+        .filter(|spacing| spacing.operation_id == operation_id)
+        .map_or_else(|| "auto".to_string(), |spacing| spacing.language.clone())
+}
+
+/// Smart Spacing applies only where the text lands in the field that was read: not through
+/// a script, and not after a key that opens another field first.
+fn smart_spacing_applies(settings: &ResolvedOutputSettings) -> bool {
+    !matches!(settings.paste_method, PasteMethod::None | PasteMethod::ExternalScript)
+        && settings.before_insert_key.is_empty()
+        && settings.recording_start_key.is_empty()
+}
+
+/// Sends the keys a fit needs before its text. Each is sent once, so a paused live
+/// paste can be retried.
+fn send_smart_spacing_keys(app: &AppHandle, fitted: &mut smart_spacing::Fitted) -> Result<(), String> {
+    if fitted.erase_before > 0 && !smart_spacing::own_text_still_before_caret() {
+        if let Some(without_erase) = fitted.without_erase.take() {
+            *fitted = *without_erase;
+        }
+        fitted.erase_before = 0;
+    }
+    if fitted.erase_before > 0 {
+        send_output_key(app, "backspace")?;
+        fitted.erase_before = 0;
+    }
+    // With a modifier held, the space stays in the pasted text instead.
+    if fitted.type_leading_space && !input::modifiers_held() {
+        if let Some(rest) = fitted.text.strip_prefix(' ') {
+            send_output_key(app, "space")?;
+            fitted.text = rest.to_string();
+        }
+        fitted.type_leading_space = false;
+    }
+    Ok(())
+}
+
+/// The text to paste instead of the first live chunk of a dictation, if Smart Spacing
+/// changes it. Call with the output lock held, right before pasting.
+fn fit_first_live_chunk(
+    app: &AppHandle,
+    operation_id: u64,
+    settings: Option<&ResolvedOutputSettings>,
+    chunk: &str,
+) -> Result<Option<String>, String> {
+    let mut guard = lock_dictation_spacing();
+    let Some(spacing) = guard.as_mut().filter(|spacing| spacing.operation_id == operation_id) else {
+        return Ok(None);
+    };
+    if !spacing.started {
+        if chunk.trim().is_empty() {
+            return Ok(None);
+        }
+        spacing.started = true;
+        let app_settings = get_settings(app);
+        if !app_settings.smart_spacing_enabled {
+            return Ok(None);
+        }
+        if !settings.is_some_and(smart_spacing_applies) {
+            smart_spacing::forget_last_paste();
+            return Ok(None);
+        }
+        // A held hotkey would turn Backspace into "delete word".
+        let Some(first) = smart_spacing::prepare_stream_first_chunk_for_operation(
+            app, operation_id, chunk, !input::modifiers_held(),
+            &spacing.language, &app_settings.custom_words,
+        ) else {
+            return Ok(None);
+        };
+        if first.fitted.known && !smart_spacing::still_aimed_at_reading() {
+            smart_spacing::clear_pending_target();
+            return Ok(None);
+        }
+        spacing.delivered = Some(String::new());
+        if first.fitted.known {
+            spacing.after = Some(first.after);
+            spacing.pending = Some((chunk.to_string(), first.fitted));
+        }
+    }
+    let Some((raw, fitted)) = spacing.pending.as_mut() else {
+        return Ok(None);
+    };
+    if raw != chunk {
+        return Ok(None);
+    }
+    send_smart_spacing_keys(app, fitted)?;
+    Ok(Some(fitted.text.clone()))
+}
+
+/// Remembers what a fitted live dictation has inserted, for the next dictation.
+fn record_live_delivery(operation_id: u64, pasted: &str) {
+    let mut guard = lock_dictation_spacing();
+    let Some(spacing) = guard.as_mut().filter(|spacing| spacing.operation_id == operation_id) else {
+        return;
+    };
+    spacing.pending = None;
+    if let Some(delivered) = spacing.delivered.as_mut() {
+        delivered.push_str(pasted);
+        let excess = delivered.chars().count().saturating_sub(128);
+        if let Some((start, _)) = delivered.char_indices().nth(excess) {
+            delivered.drain(..start);
+        }
+        smart_spacing::remember_stream_paste(delivered);
+    }
+}
+
+/// A live dictation fitted into the middle of a sentence ends with a space only when a
+/// word follows the caret; otherwise the held whitespace stays as it is.
+fn fitted_live_trailing(
+    operation_id: u64,
+    mode: OutputWhitespaceMode,
+    final_text: &str,
+    held: String,
+) -> String {
+    let guard = lock_dictation_spacing();
+    let after = guard
+        .as_ref()
+        .filter(|spacing| spacing.operation_id == operation_id)
+        .and_then(|spacing| spacing.after.as_deref());
+    let Some(after) = after else {
+        return held;
+    };
+    // Line breaks are part of the dictation; in Preserve mode the chunks carried their own spaces.
+    if held.contains('\n')
+        || (mode == OutputWhitespaceMode::Preserve && final_text.ends_with(char::is_whitespace))
+    {
+        return held;
+    }
+    if smart_spacing::needs_trailing_space_after(final_text.trim_end(), after) {
+        " ".to_string()
+    } else {
+        String::new()
+    }
 }
 
 pub(crate) fn begin_dictation_output_session(
@@ -2967,7 +3143,8 @@ pub(crate) fn complete_dictation_output(
     }
     if settings.buffers_live_session_output() {
         crate::live_output_buffer::cancel_unfinished(operation_id);
-        return paste_with_output_settings(final_text.to_string(), app.clone(), &settings, can_continue);
+        return paste_dictation_output(final_text.to_string(), app.clone(), &settings, can_continue,
+            operation_id);
     }
     // Opening key pressed at recording start: live text went into the opened chat. Only
     // its delay and the after-insertion key remain. If the key was never pressed, nothing
@@ -3017,7 +3194,8 @@ pub(crate) fn complete_dictation_output(
         }
     }
     // Same route as chunks, and before `finish`, so ordering and window protection hold.
-    let trailing = held_whitespace.resolve(settings.trailing_whitespace_mode);
+    let trailing = fitted_live_trailing(operation_id, settings.trailing_whitespace_mode, final_text,
+        held_whitespace.resolve(settings.trailing_whitespace_mode));
     if !trailing.is_empty() && settings.paste_method != PasteMethod::None {
         let protected = route_live_buffer_chunk(live_buffer_required, ||
             crate::live_output_buffer::enqueue(app, operation_id, trailing.clone())).is_some();
@@ -3025,7 +3203,7 @@ pub(crate) fn complete_dictation_output(
             // Only trailing whitespace: the dictated text itself is already in, so a failure
             // here is logged and does not mark the dictation as undelivered.
             let output = streaming_fallback_output(&settings);
-            match paste_stream_chunk_with_output(trailing, app.clone(), Some(&output), Some(operation_id), None, || true) {
+            match paste_stream_chunk_with_output(trailing, app.clone(), Some(&output), Some(operation_id), None, None, || true) {
                 Ok(()) => delivered = true,
                 Err(error) => warn!("Trailing whitespace after live dictation was not inserted: {}", error),
             }
@@ -3085,6 +3263,43 @@ pub(crate) fn paste_with_output_settings(
     app_handle: AppHandle,
     settings: &ResolvedOutputSettings,
     can_continue: impl Fn() -> bool,
+) -> Result<bool, String> {
+    paste_fitted(text, app_handle, settings, can_continue, None)
+}
+
+/// [`paste_with_output_settings`] for a finished dictation: with Smart Spacing on, the
+/// inserted text is fitted to the text around the caret.
+pub(crate) fn paste_dictation_output(
+    text: String,
+    app_handle: AppHandle,
+    settings: &ResolvedOutputSettings,
+    can_continue: impl Fn() -> bool,
+    operation_id: u64,
+) -> Result<bool, String> {
+    let app_settings = get_settings(&app_handle);
+    let mut fitted = None;
+    if app_settings.smart_spacing_enabled && !text.trim().is_empty() {
+        if smart_spacing_applies(settings) {
+            // A held hotkey would turn Backspace into "delete word".
+            let can_erase = input::wait_for_modifiers_released(Duration::from_millis(300));
+            fitted = smart_spacing::prepare_for_operation(
+                &app_handle, operation_id, &text, can_erase,
+                &dictation_spacing_language(operation_id), &app_settings.custom_words,
+            );
+        } else {
+            smart_spacing::forget_last_paste();
+        }
+    }
+    paste_fitted(text, app_handle, settings, can_continue, fitted)
+}
+
+/// `fitted` reshapes only what goes into the field; clipboard copies keep `text`.
+fn paste_fitted(
+    text: String,
+    app_handle: AppHandle,
+    settings: &ResolvedOutputSettings,
+    can_continue: impl Fn() -> bool,
+    fitted: Option<smart_spacing::Fitted>,
 ) -> Result<bool, String> {
     if text.is_empty() || !can_continue() {
         return Ok(false);
@@ -3147,13 +3362,24 @@ pub(crate) fn paste_with_output_settings(
         }
     }
     if !output_can_continue() { return Ok(false); }
+    let remember = fitted.is_some();
+    let mut spaced = None;
+    if let Some(mut fitted) = fitted.filter(|fitted| fitted.known) {
+        if smart_spacing::still_aimed_at_reading() {
+            send_smart_spacing_keys(&app_handle, &mut fitted)?;
+            spaced = Some(fitted.text);
+        } else {
+            smart_spacing::clear_pending_target();
+        }
+    }
+    let paste_text = spaced.as_deref().unwrap_or(&text);
     // Perform the paste operation
     match paste_method {
         PasteMethod::None => {
             info!("PasteMethod::None selected - skipping paste action");
         }
         PasteMethod::Direct => {
-            paste_direct(&app_handle, &text)?;
+            paste_direct(&app_handle, paste_text)?;
         }
         PasteMethod::ExternalScript => {
             match paste_external_script(&app_handle, &text, &output_can_continue)? {
@@ -3166,22 +3392,37 @@ pub(crate) fn paste_with_output_settings(
             }
         }
         PasteMethod::CtrlV | PasteMethod::CtrlShiftV | PasteMethod::ShiftInsert => {
+            // A kept transcript must not carry the spacing made for this one field.
+            let keep_transcript =
+                paste_text != text && !restores_clipboard_contents(clipboard_handling);
             if !paste_via_clipboard_guarded(
-                &text,
+                paste_text,
                 &app_handle,
                 &paste_method,
                 paste_delay_ms,
                 settings.convert_lf_to_crlf,
                 clipboard_handling,
-                exclude_final_from_history,
+                exclude_final_from_history || keep_transcript,
                 &output_can_continue,
             )? {
                 return Ok(false);
+            }
+            if keep_transcript {
+                let transcript = convert_text_for_clipboard(&text, settings.convert_lf_to_crlf);
+                if let Err(error) =
+                    write_transcription_text(&app_handle, &transcript, exclude_final_from_history)
+                {
+                    warn!("Text was inserted, but the transcript was not left on the clipboard: {}", error);
+                }
             }
         }
     }
 
     settings.early_opening_key.mark_completed();
+    if remember {
+        smart_spacing::remember_paste(
+            paste_text, should_send_auto_submit(settings.auto_submit, paste_method));
+    }
     if should_send_auto_submit(settings.auto_submit, paste_method) {
         if !wait_for_output_delay(settings.auto_submit_delay_ms, &output_can_continue) {
             // Text already reached the target. Do not retain a preview buffer
@@ -3338,6 +3579,7 @@ pub fn paste_annotated_screenshot_and_text(
                 }
                 send_paste_shortcut(app_handle, &PasteMethod::CtrlV)?;
                 last_paste_sent_at = Some(Instant::now());
+                smart_spacing::forget_last_paste();
             }
             // The dictated text is still worth delivering.
             Err(error) => image_error = Some(error),
@@ -3358,6 +3600,7 @@ pub fn paste_annotated_screenshot_and_text(
             match text_method {
                 PasteMethod::Direct => {
                     paste_direct(app_handle, final_text)?;
+                    smart_spacing::forget_last_paste();
                 }
                 PasteMethod::CtrlV | PasteMethod::CtrlShiftV | PasteMethod::ShiftInsert => {
                     let converted =
@@ -3392,6 +3635,7 @@ pub fn paste_annotated_screenshot_and_text(
                     }
                     send_paste_shortcut(app_handle, &text_method)?;
                     last_paste_sent_at = Some(Instant::now());
+                    smart_spacing::forget_last_paste();
                 }
                 PasteMethod::None | PasteMethod::ExternalScript => {
                     unreachable!("resolved above")
@@ -3551,7 +3795,8 @@ fn paste_stream_chunk_for_output(
         }
     }
     let has_text = !text.is_empty();
-    let result = paste_stream_chunk_with_output(text, app_handle, output.as_ref().map(|(_, settings, _)| settings), operation_id, None, || true);
+    let spacing_operation = output.as_ref().map(|(id, _, _)| *id);
+    let result = paste_stream_chunk_with_output(text, app_handle, output.as_ref().map(|(_, settings, _)| settings), operation_id, spacing_operation, None, || true);
     if let Some((operation_id, _, _)) = output {
         if let Some(session) = lock_dictation_output_sessions().get_mut(operation_id) {
             session.record_chunk_result(&result, has_text);
@@ -3568,7 +3813,7 @@ pub(crate) fn paste_live_buffer_text(
     target_window: Option<usize>,
 ) -> Result<(), String> {
     let output = streaming_fallback_output(settings);
-    paste_stream_chunk_with_output(text, app, Some(&output), Some(operation_id), target_window,
+    paste_stream_chunk_with_output(text, app, Some(&output), Some(operation_id), Some(operation_id), target_window,
         || crate::live_output_buffer::allows_delivery(operation_id))
 }
 
@@ -3583,6 +3828,8 @@ fn paste_stream_chunk_with_output(
     app_handle: AppHandle,
     output: Option<&ResolvedOutputSettings>,
     operation_id: Option<u64>,
+    // The dictation this chunk may open, for Smart Spacing.
+    spacing_operation: Option<u64>,
     pinned_target_window: Option<usize>,
     can_continue: impl Fn() -> bool,
 ) -> Result<(), String> {
@@ -3634,6 +3881,10 @@ fn paste_stream_chunk_with_output(
     if !target_is_current() {
         return Err(TARGET_WINDOW_CHANGED_ERROR.to_string());
     }
+    let text = match spacing_operation {
+        Some(id) => fit_first_live_chunk(&app_handle, id, output, &text)?.unwrap_or(text),
+        None => text,
+    };
 
     if let Some((paste_method, paste_delay_ms, convert_lf_to_crlf, _)) = active_stream_config {
         match paste_method {
@@ -3761,6 +4012,9 @@ fn paste_stream_chunk_with_output(
     }
 
     drop(stream_session_guard);
+    if let Some(id) = spacing_operation {
+        record_live_delivery(id, &text);
+    }
 
     Ok(())
 }

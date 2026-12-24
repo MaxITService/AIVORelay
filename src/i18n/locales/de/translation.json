@@ -6686,6 +6686,16 @@
     "description": "Finden und ersetzen Sie Text in Transkriptionen mit Ihren gespeicherten Regeln. Verwenden Sie wörtliche Übereinstimmungen für bekannte Fehler oder reguläre Ausdrücke für Muster, die variieren.",
     "enable": "Textersatz aktivieren",
     "enableDescription": "Wenden Sie nach der Verarbeitung Ersatzregeln auf alle Transkriptionen an.",
+    "smartSpacing": {
+      "title": "Intelligente Leerzeichen und Großschreibung",
+      "description": "Fügt jedes Diktat natürlich an den Text rund um den Cursor an.",
+      "enable": "Diktat an den Text rund um den Cursor anpassen",
+      "enableDescription": "Setzt Leerzeichen nur dort, wo sie nötig sind, und ersetzt in lesbaren Feldern die Einstellungen „Ausgabe Weißraum“. Passwortfelder und Terminals werden nie gelesen. Nicht aktiv mit Öffnungstasten oder externem Skript.",
+      "fixCase": "Großschreibung korrigieren",
+      "fixCaseDescription": "Beim Fortsetzen eines Satzes klein beginnen und die Schreibweise ersetzten Texts übernehmen.",
+      "joinSentences": "Unvollendete Sätze verbinden",
+      "joinSentencesDescription": "Entfernt den Punkt am Ende des vorherigen Diktats, wenn du den Satz fortsetzt."
+    },
     "outputWhitespaceTitle": "Ausgabe Weißraum",
     "outputWhitespaceDescription": "Kontrolliere Leerzeichen am Anfang und Ende des letzten Transkripts. Verwenden Sie diese Optionen, um diktierten Text zu stoppen, indem Sie die Wörter daneben verbinden oder unerwünschte Lücken hinzufügen.",
     "outputWhitespaceLeadingRemoveLabel": "Führenden Platz entfernen, wenn der Anbieter einen zurückgibt",

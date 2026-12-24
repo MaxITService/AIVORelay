@@ -69,5 +69,8 @@
   "recording_silence_auto_stop_seconds": 2.5,
   "annotate_screenshot_enabled": false,
   "annotate_screenshot_push_to_talk": false,
-  "annotate_screenshot_paste_delay_ms": 300
+  "annotate_screenshot_paste_delay_ms": 300,
+  "smart_spacing_enabled": false,
+  "smart_spacing_fix_case": true,
+  "smart_spacing_join_sentences": true
 }

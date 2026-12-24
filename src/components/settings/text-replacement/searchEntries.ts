@@ -1,4 +1,13 @@
+import { type as getOsType } from "@tauri-apps/plugin-os";
 import type { SettingsSearchEntry } from "../settingsSearchTypes";
+
+const isWindows = (() => {
+  try {
+    return getOsType() === "windows";
+  } catch {
+    return false;
+  }
+})();
 
 export const textReplacementSearchEntries = [
   { id: "decapitalize-after-edit", section: "textReplacement", anchor: "decapitalize-after-edit-settings", labelKey: "settingsSearch.items.decapitalizeAfterEdit", fallbackLabel: "Decapitalize after manual edit", keywords: ["de", "dec", "decap", "decapitalize", "decapitalization", "lowercase", "lower case", "capitalization", "case", "декапитализация", "строчная буква", "нижний регистр", "регистр", "make first letter lowercase", "stop capitalizing after manual edits"] },
@@ -12,6 +21,9 @@ export const textReplacementSearchEntries = [
   { id: "fuzzy-word-correction", section: "textReplacement", anchor: "settings-fuzzy-word-correction", labelKey: "textReplacement.fuzzyWordCorrectionTitle", fallbackLabel: "Fuzzy Word Correction", keywords: ["phonetic correction","levenshtein","fuzzy matching","misheard words","фонетическая коррекция","нечеткая коррекция","fix similar sounding words","correct misrecognized words"] },
   { id: "multi-word-correction", section: "textReplacement", anchor: "settings-multi-word-correction", labelKey: "textReplacement.multiWordMatchingLabel", fallbackLabel: "Enable Multi-word Matching (N-grams)", keywords: ["ngram","n gram","multi word","phrases","многословное сопоставление","фразы","correct whole phrases","match several words together"] },
   { id: "word-correction-sensitivity", section: "textReplacement", anchor: "settings-word-correction-sensitivity", labelKey: "textReplacement.correctionSensitivityLabel", fallbackLabel: "How similar a word must be to replace it with my custom word", keywords: ["correction sensitivity", "correction threshold","fuzzy sensitivity","aggressive correction","порог коррекции","чувствительность исправлений"] },
+  { id: "smart-spacing", section: "textReplacement", anchor: "settings-smart-spacing", labelKey: "textReplacement.smartSpacing.enable", fallbackLabel: "Fit dictation to the text around the cursor", unavailableReasonKey: "settingsSearch.unavailable.windowsOnly", unavailableReasonFallback: "Available on Windows only.", isAvailable: () => isWindows, keywords: ["smart spacing","auto space","automatic space","capitalization","context aware","join dictations","умные пробелы","автопробел","регистр","заглавные буквы"] },
+  { id: "smart-spacing-fix-case", section: "textReplacement", anchor: "settings-smart-spacing-fix-case", fallbackAnchor: "settings-smart-spacing", labelKey: "textReplacement.smartSpacing.fixCase", fallbackLabel: "Fix capitalization", unavailableReasonKey: "settingsSearch.unavailable.windowsOnly", unavailableReasonFallback: "Available on Windows only.", isAvailable: () => isWindows, keywords: ["smart capitalization","capitalization","mid sentence lowercase","исправить регистр","заглавные буквы"] },
+  { id: "smart-spacing-join-sentences", section: "textReplacement", anchor: "settings-smart-spacing-join-sentences", fallbackAnchor: "settings-smart-spacing", labelKey: "textReplacement.smartSpacing.joinSentences", fallbackLabel: "Join unfinished sentences", unavailableReasonKey: "settingsSearch.unavailable.windowsOnly", unavailableReasonFallback: "Available on Windows only.", isAvailable: () => isWindows, keywords: ["join sentences","extra period","stray period","лишняя точка","объединить предложения"] },
   { id: "output-whitespace", section: "textReplacement", anchor: "settings-output-whitespace", labelKey: "textReplacement.outputWhitespaceTitle", fallbackLabel: "Output Whitespace", keywords: ["whitespace","leading space","trailing space","пробелы","начальный пробел","конечный пробел","spaces before and after dictated text","control spacing around inserted text"] },
   { id: "leading-space-remove", section: "textReplacement", anchor: "settings-leading-space-remove", labelKey: "textReplacement.outputWhitespaceLeadingRemoveLabel", fallbackLabel: "Remove leading space if provider returned one", keywords: ["remove leading space","trim start","удалить начальный пробел","пробел в начале"] },
   { id: "leading-space-add", section: "textReplacement", anchor: "settings-leading-space-add", labelKey: "textReplacement.outputWhitespaceLeadingAddLabel", fallbackLabel: "Add leading space if provider did not return one", keywords: ["add leading space","prepend space","добавить начальный пробел","пробел перед текстом"] },

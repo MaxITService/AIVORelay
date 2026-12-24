@@ -9567,6 +9567,36 @@ pub fn change_output_whitespace_trailing_mode_setting(
     Ok(())
 }
 
+#[tauri::command]
+#[specta::specta]
+pub fn change_smart_spacing_enabled_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let mut settings = settings::get_settings(&app);
+    settings.smart_spacing_enabled = enabled;
+    settings::write_settings(&app, settings);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn change_smart_spacing_fix_case_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let mut settings = settings::get_settings(&app);
+    settings.smart_spacing_fix_case = enabled;
+    settings::write_settings(&app, settings);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn change_smart_spacing_join_sentences_setting(
+    app: AppHandle,
+    enabled: bool,
+) -> Result<(), String> {
+    let mut settings = settings::get_settings(&app);
+    settings.smart_spacing_join_sentences = enabled;
+    settings::write_settings(&app, settings);
+    Ok(())
+}
+
 // ============================================================================
 // Window Geometry Settings
 // ============================================================================

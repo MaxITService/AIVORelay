@@ -2972,6 +2972,12 @@ fn start_recording_with_feedback_with_settings(
         crate::live_output_buffer::begin(operation_id, binding_id, captured_profile_id.clone(), output, target);
     }
     crate::notices::begin(app, "dictation", operation_id);
+    // Read the target field before an overlay or window of ours can take focus.
+    if output_settings.is_some() {
+        crate::smart_spacing::begin_for_operation(app, operation_id);
+        let language = if native_stream_translate { "en".to_string() } else { native_stream_language.clone() };
+        crate::clipboard::begin_dictation_spacing(operation_id, language);
+    }
     crate::clipboard::begin_dictation_output_session(operation_id, output_settings);
     // Rendered once: the warm session and the transcription must get the same text.
     let mut captured_settings = settings.clone();
@@ -4191,6 +4197,8 @@ fn prepare_stop_recording_with_options(
     )) = result
     {
         let current_app = take_recording_app_context(binding_id);
+        // Read the field again while the transcription runs: the caret may have moved.
+        crate::smart_spacing::refresh_for_operation(app, operation_id);
 
         // Explicitly finish the session to trigger cleanup
         // This unregisters the cancel shortcut exactly once
@@ -13938,6 +13946,18 @@ impl ShortcutAction for TranscribeAction {
                 start_preview_processing_before_insert(&ah);
             }
 
+            // Smart Spacing follows the detected language; translated text stays English.
+            let translated = profile_id_for_postprocess
+                .as_deref()
+                .and_then(|id| recording_settings.transcription_profile(id))
+                .map_or(recording_settings.translate_to_english, |profile| profile.translate_to_english);
+            if let Some(language) = language_decision.as_ref()
+                .and_then(|decision| decision.language.clone())
+                .filter(|_| !translated)
+            {
+                crate::clipboard::set_dictation_spacing_language(recording_operation_id, language);
+            }
+
             let post_process_settings = automatic_post_process_settings(
                 recording_settings,
                 profile_id_for_postprocess.as_deref(),
@@ -14078,8 +14098,8 @@ impl ShortcutAction for TranscribeAction {
                 // the operation-scoped session finalizer owns trailing whitespace and
                 // the clipboard.
                 if !uses_streaming_insert && !preview_output_only_enabled && !llm_live_inserted {
-                    let result = utils::paste_with_output_settings(final_text_for_ui.clone(), ah_clone.clone(),
-                        &output_settings, || !operation_stamp.was_cancelled(&ah_clone));
+                    let result = utils::paste_dictation_output(final_text_for_ui.clone(), ah_clone.clone(),
+                        &output_settings, || !operation_stamp.was_cancelled(&ah_clone), recording_operation_id);
                     if report_dictation_paste_result(&ah_clone, result,
                         !final_text_for_ui.trim().is_empty(), operation_stamp.was_cancelled(&ah_clone)) {
                         play_result_ready_sound(&ah_clone);

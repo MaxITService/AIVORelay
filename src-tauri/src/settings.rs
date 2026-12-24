@@ -5393,6 +5393,17 @@ pub struct AppSettings {
     /// - add_if_missing: suffix one trailing space when missing
     #[serde(default)]
     pub output_whitespace_trailing_mode: OutputWhitespaceMode,
+    /// Context-aware spacing and capitalization around the active cursor (opt-in, default OFF).
+    #[serde(default)]
+    pub smart_spacing_enabled: bool,
+    /// When Smart Spacing is enabled, fix first-word capitalization mid-sentence and match
+    /// replaced selection case.
+    #[serde(default = "default_true")]
+    pub smart_spacing_fix_case: bool,
+    /// When Smart Spacing is enabled, remove AivoRelay's own stray trailing period when
+    /// continuing an unfinished sentence.
+    #[serde(default = "default_true")]
+    pub smart_spacing_join_sentences: bool,
     // ==================== Audio Processing ====================
     /// Whether to filter filler words (uh, um, hmm, etc.) from transcriptions
     #[serde(default)]
@@ -8010,6 +8021,9 @@ pub fn get_default_settings() -> AppSettings {
             default_text_replacement_decapitalize_standard_post_recording_monitor_ms(),
         output_whitespace_leading_mode: OutputWhitespaceMode::default(),
         output_whitespace_trailing_mode: OutputWhitespaceMode::default(),
+        smart_spacing_enabled: false,
+        smart_spacing_fix_case: true,
+        smart_spacing_join_sentences: true,
         // Audio Processing
         filler_word_filter_enabled: false,
         custom_filler_words: None,
