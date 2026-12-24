@@ -16,7 +16,43 @@ const COMPOUND_KEY_DISPLAY: Record<string, string> = {
   pagedown: "Page Down",
   printscreen: "Print Screen",
   scrolllock: "Scroll Lock",
+  playpause: "Play/Pause",
+  mediaplaypause: "Play/Pause",
+  stop: "Media Stop",
+  mediastop: "Media Stop",
+  prevtrack: "Previous Track",
+  mediatrackprevious: "Previous Track",
+  mediatrackprev: "Previous Track",
+  nexttrack: "Next Track",
+  mediatracknext: "Next Track",
 };
+
+const MEDIA_KEY_NAMES = new Set([
+  "playpause",
+  "mediaplaypause",
+  "stop",
+  "mediastop",
+  "prevtrack",
+  "mediatrackprevious",
+  "mediatrackprev",
+  "nexttrack",
+  "mediatracknext",
+]);
+
+/** Returns true when a single normalized key token is a transport media key. */
+export const isMediaKeyToken = (token: string): boolean => {
+  const compact = token
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_-]+/g, "");
+  return MEDIA_KEY_NAMES.has(compact);
+};
+
+/** Returns true when a shortcut combination uses a transport media key. */
+export const isMediaKeyShortcut = (combination: string): boolean =>
+  combination
+    .split("+")
+    .some((part) => isMediaKeyToken(part));
 
 /**
  * Extract a consistent key name from a KeyboardEvent
@@ -27,8 +63,10 @@ export const getKeyName = (
   e: KeyboardEvent,
   osType: OSType = "unknown",
 ): string => {
-  // Handle special cases first
-  if (e.code) {
+  // Handle special cases first. Some injected Windows media-key events
+  // (e.g. Bluetooth headset Play/Pause with scanCode == 0) report an empty or
+  // "Unidentified" code while still populating e.key / e.keyCode.
+  if (e.code && e.code !== "Unidentified") {
     const code = e.code;
 
     // Handle function keys (F1-F24)
@@ -107,6 +145,10 @@ export const getKeyName = (
       NumpadDecimal: "numpad .",
       NumpadDivide: "numpad /",
       NumLock: "numlock",
+      MediaPlayPause: "mediaplaypause",
+      MediaStop: "mediastop",
+      MediaTrackPrevious: "mediatrackprevious",
+      MediaTrackNext: "mediatracknext",
     };
 
     if (modifierMap[code]) {
@@ -136,7 +178,7 @@ export const getKeyName = (
   }
 
   // Fallback to e.key if e.code is not available
-  if (e.key) {
+  if (e.key && e.key !== "Unidentified") {
     const key = e.key;
 
     // Handle special key names with OS-specific formatting
@@ -155,6 +197,10 @@ export const getKeyName = (
       ArrowRight: "right",
       Escape: "esc",
       " ": "space",
+      MediaPlayPause: "mediaplaypause",
+      MediaStop: "mediastop",
+      MediaTrackPrevious: "mediatrackprevious",
+      MediaTrackNext: "mediatracknext",
     };
 
     if (keyMap[key]) {
@@ -164,8 +210,20 @@ export const getKeyName = (
     return key.toLowerCase();
   }
 
+  // Fallback for Windows VK_MEDIA_* keyCodes when code/key are Unidentified.
+  const mediaKeyCodeMap: Record<number, string> = {
+    176: "mediatracknext",
+    177: "mediatrackprevious",
+    178: "mediastop",
+    179: "mediaplaypause",
+  };
+  const legacyKeyCode = e.keyCode || e.which || 0;
+  if (mediaKeyCodeMap[legacyKeyCode]) {
+    return mediaKeyCodeMap[legacyKeyCode];
+  }
+
   // Last resort fallback
-  return `unknown-${e.keyCode || e.which || 0}`;
+  return `unknown-${legacyKeyCode}`;
 };
 
 /**
@@ -269,6 +327,15 @@ export const canonicalizeHotkeyToken = (token: string): string => {
     case "meta":
     case "super":
       return "win";
+    case "playpause":
+      return "mediaplaypause";
+    case "stop":
+      return "mediastop";
+    case "prevtrack":
+    case "mediatrackprev":
+      return "mediatrackprevious";
+    case "nexttrack":
+      return "mediatracknext";
     default:
       return trimmed;
   }

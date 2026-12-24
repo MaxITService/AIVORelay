@@ -3,6 +3,8 @@ import {
   canonicalizeHotkeyToken,
   formatKeyCombination,
   getKeyName,
+  isMediaKeyShortcut,
+  isMediaKeyToken,
   isModifierOnlyShortcut,
   normalizeHotkeyString,
   normalizeKey,
@@ -146,4 +148,65 @@ it("builds canonical preview hotkeys from KeyboardEvent modifier flags and key c
   expect(
     buildPreviewHotkeyFromKeyboardEvent(emptyEvent, "windows"),
   ).toBeNull();
+});
+
+it("recognizes, normalizes, and formats transport media keys across browser and backend spellings", () => {
+  expect(
+    getKeyName({ code: "MediaPlayPause", key: "MediaPlayPause" } as KeyboardEvent, "windows"),
+  ).toBe("mediaplaypause");
+  // Bluetooth headset injected event on Windows often reports empty or Unidentified code
+  expect(
+    getKeyName({ code: "", key: "MediaPlayPause", keyCode: 179 } as KeyboardEvent, "windows"),
+  ).toBe("mediaplaypause");
+  expect(
+    getKeyName(
+      { code: "Unidentified", key: "MediaPlayPause", keyCode: 179 } as KeyboardEvent,
+      "windows",
+    ),
+  ).toBe("mediaplaypause");
+  expect(
+    getKeyName(
+      { code: "Unidentified", key: "Unidentified", keyCode: 179 } as KeyboardEvent,
+      "windows",
+    ),
+  ).toBe("mediaplaypause");
+  expect(
+    getKeyName({ code: "", key: "", keyCode: 176 } as KeyboardEvent, "windows"),
+  ).toBe("mediatracknext");
+  expect(
+    getKeyName({ code: "", key: "", keyCode: 177 } as KeyboardEvent, "windows"),
+  ).toBe("mediatrackprevious");
+  expect(
+    getKeyName({ code: "", key: "", keyCode: 178 } as KeyboardEvent, "windows"),
+  ).toBe("mediastop");
+
+  expect(isMediaKeyToken("playpause")).toBe(true);
+  expect(isMediaKeyToken("MediaPlayPause")).toBe(true);
+  expect(isMediaKeyToken("prevtrack")).toBe(true);
+  expect(isMediaKeyToken("MediaTrackPrevious")).toBe(true);
+  expect(isMediaKeyToken("nexttrack")).toBe(true);
+  expect(isMediaKeyToken("stop")).toBe(true);
+  expect(isMediaKeyToken("pause")).toBe(false);
+  expect(isMediaKeyShortcut("ctrl+playpause")).toBe(true);
+  expect(isMediaKeyShortcut("ctrl+space")).toBe(false);
+
+  expect(normalizeHotkeyString("playpause")).toBe("mediaplaypause");
+  expect(normalizeHotkeyString("Control+PlayPause")).toBe("ctrl+mediaplaypause");
+  expect(normalizeHotkeyString("prevtrack")).toBe("mediatrackprevious");
+  expect(normalizeHotkeyString("nexttrack")).toBe("mediatracknext");
+  expect(normalizeHotkeyString("stop")).toBe("mediastop");
+
+  expect(formatKeyCombination("playpause", "windows")).toBe("Play/Pause");
+  expect(formatKeyCombination("mediaplaypause", "windows")).toBe("Play/Pause");
+  expect(formatKeyCombination("ctrl_left+playpause", "windows")).toBe(
+    "Left Ctrl + Play/Pause",
+  );
+  expect(formatKeyCombination("stop", "windows")).toBe("Media Stop");
+  expect(formatKeyCombination("mediastop", "windows")).toBe("Media Stop");
+  expect(formatKeyCombination("prevtrack", "windows")).toBe("Previous Track");
+  expect(formatKeyCombination("mediatrackprevious", "windows")).toBe(
+    "Previous Track",
+  );
+  expect(formatKeyCombination("nexttrack", "windows")).toBe("Next Track");
+  expect(formatKeyCombination("mediatracknext", "windows")).toBe("Next Track");
 });

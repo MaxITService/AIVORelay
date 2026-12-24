@@ -541,6 +541,11 @@ fn is_binding_currently_registered(app: &AppHandle, binding: &ShortcutBinding) -
         }
     }
 
+    #[cfg(target_os = "windows")]
+    if crate::media_key_shortcuts::is_registered(app, &binding.id) {
+        return true;
+    }
+
     #[cfg(any(target_os = "windows", target_os = "macos"))]
     if shortcut_handy_keys::is_registered(app, &binding.id) {
         return true;
@@ -550,7 +555,9 @@ fn is_binding_currently_registered(app: &AppHandle, binding: &ShortcutBinding) -
         return false;
     }
 
-    match binding.current_binding.parse::<Shortcut>() {
+    let normalized_tauri =
+        crate::media_key_shortcuts::normalize_shortcut_for_tauri(&binding.current_binding);
+    match normalized_tauri.parse::<Shortcut>() {
         Ok(shortcut) => app.global_shortcut().is_registered(shortcut),
         Err(_) => false,
     }
@@ -848,7 +855,14 @@ fn setup_rdev_shortcut_handler(app: &AppHandle) {
 
 /// Handle a shortcut event from rdev (mirrors the tauri-plugin-global-shortcut handler logic)
 fn handle_rdev_shortcut_event(app: &AppHandle, event: ShortcutEvent) {
-    handle_shortcut_event(app, &event.id, &event.binding, event.pressed);
+    handle_shortcut_event_inner(
+        app,
+        &event.id,
+        &event.binding,
+        event.pressed,
+        true,
+        event.down_only_pulse,
+    );
 }
 
 pub(crate) fn handle_shortcut_event(
@@ -857,7 +871,25 @@ pub(crate) fn handle_shortcut_event(
     shortcut_string: &str,
     pressed: bool,
 ) {
-    handle_shortcut_event_inner(app, binding_id, shortcut_string, pressed, true);
+    handle_shortcut_event_inner(app, binding_id, shortcut_string, pressed, true, false);
+}
+
+#[cfg(target_os = "windows")]
+pub(crate) fn handle_media_key_shortcut_event(
+    app: &AppHandle,
+    binding_id: &str,
+    shortcut_string: &str,
+    pressed: bool,
+    is_down_only_pulse: bool,
+) {
+    handle_shortcut_event_inner(
+        app,
+        binding_id,
+        shortcut_string,
+        pressed,
+        true,
+        is_down_only_pulse,
+    );
 }
 
 /// Linux push-to-talk release handling. X11 key auto-repeat reports a held key
@@ -932,7 +964,14 @@ mod linux_ptt {
                 }
             };
             if still_pending {
-                super::handle_shortcut_event_inner(&app, &binding_id, &shortcut_string, false, false);
+                super::handle_shortcut_event_inner(
+                    &app,
+                    &binding_id,
+                    &shortcut_string,
+                    false,
+                    false,
+                    false,
+                );
             }
         });
         true
@@ -965,6 +1004,7 @@ fn handle_shortcut_event_inner(
     shortcut_string: &str,
     pressed: bool,
     defer_push_to_talk_release: bool,
+    is_down_only_pulse: bool,
 ) {
     #[cfg(not(target_os = "linux"))]
     let _ = defer_push_to_talk_release;
@@ -1049,7 +1089,7 @@ fn handle_shortcut_event_inner(
         settings = crate::actions::resolve_transcribe_settings(app, binding_id);
     }
 
-    let use_push_to_talk = match binding_id {
+    let mut use_push_to_talk = match binding_id {
         "send_to_extension" => settings.send_to_extension_push_to_talk,
         "send_to_extension_with_selection" => {
             settings.send_to_extension_with_selection_push_to_talk
@@ -1074,7 +1114,7 @@ fn handle_shortcut_event_inner(
         _ => settings.push_to_talk,
     };
 
-    let use_auto_shortcut_activation = match binding_id {
+    let mut use_auto_shortcut_activation = match binding_id {
         "transcribe" => {
             if settings.active_profile_id == "default" {
                 settings.auto_shortcut_activation
@@ -1091,6 +1131,20 @@ fn handle_shortcut_event_inner(
             .unwrap_or(false),
         _ => false,
     };
+
+    // Down-only media buttons (such as Bluetooth headset Play/Pause) never emit
+    // a physical key-up, so Push-to-Talk would abort on the synthetic pulse
+    // release. Treat non-shared down-only pulses as Toggle so each tap cleanly
+    // starts and stops dictation.
+    if is_down_only_pulse && shared.is_none() && (use_push_to_talk || use_auto_shortcut_activation)
+    {
+        log::debug!(
+            "Shortcut '{}' received down-only media pulse; using toggle activation",
+            binding_id
+        );
+        use_push_to_talk = false;
+        use_auto_shortcut_activation = false;
+    }
 
     let hold_threshold = std::time::Duration::from_millis(settings.shortcut_hold_threshold_ms.into());
     if crate::platform_shortcuts::is_transcribe_binding(binding_id) {
@@ -8642,6 +8696,10 @@ fn set_cancel_shortcut_registered(app: &AppHandle, registered: bool) {
             }
             if let Some(cancel_binding) = get_settings(&app_clone).bindings.get("cancel").cloned() {
                 if registered {
+                    #[cfg(target_os = "windows")]
+                    if crate::media_key_shortcuts::is_registered(&app_clone, &cancel_binding.id) {
+                        return;
+                    }
                     if shortcut_handy_keys::is_registered(&app_clone, &cancel_binding.id) {
                         return;
                     }
@@ -8679,9 +8737,17 @@ pub fn register_shortcut(app: &AppHandle, binding: ShortcutBinding) -> Result<()
                     warn!("{}", error_msg);
                     return Err(error_msg);
                 }
+                if crate::media_key_shortcuts::is_media_key_shortcut(&binding.current_binding) {
+                    return crate::media_key_shortcuts::register_shortcut(app, binding);
+                }
                 register_shortcut_tauri(app, binding)
             }
-            ShortcutEngine::HandyKeys => shortcut_handy_keys::register_shortcut(app, binding),
+            ShortcutEngine::HandyKeys => {
+                if crate::media_key_shortcuts::is_media_key_shortcut(&binding.current_binding) {
+                    return crate::media_key_shortcuts::register_shortcut(app, binding);
+                }
+                shortcut_handy_keys::register_shortcut(app, binding)
+            }
             ShortcutEngine::Rdev => register_shortcut_via_rdev(app, binding),
         }
     }
@@ -8734,8 +8800,9 @@ pub fn is_shortcut_tauri_compatible(shortcut: &str) -> bool {
         return false;
     }
 
-    // Try to parse with tauri-plugin to verify
-    normalized.parse::<Shortcut>().is_ok()
+    // Try to parse with tauri-plugin to verify (normalizing media-key aliases)
+    let tauri_normalized = crate::media_key_shortcuts::normalize_shortcut_for_tauri(&normalized);
+    tauri_normalized.parse::<Shortcut>().is_ok()
 }
 
 fn normalize_shortcut_binding(raw: &str) -> String {
@@ -8786,11 +8853,17 @@ fn shortcut_shape(raw: &str) -> Option<ShortcutShape> {
                 sides.extend(side);
             }
             None => {
-                shape.key = Some(match part {
-                    "esc" => "escape".to_string(),
-                    "return" => "enter".to_string(),
-                    other => other.to_string(),
-                });
+                shape.key = Some(
+                    if let Some(media) = crate::media_key_shortcuts::MediaKey::from_token(part) {
+                        media.canonical_shape_token().to_string()
+                    } else {
+                        match part {
+                            "esc" => "escape".to_string(),
+                            "return" => "enter".to_string(),
+                            other => other.to_string(),
+                        }
+                    },
+                );
             }
         }
     }
@@ -8986,7 +9059,9 @@ fn shortcut_conflict_error(raw: &str, other: &ShortcutBinding) -> String {
 #[cfg(target_os = "windows")]
 fn register_shortcut_tauri(app: &AppHandle, binding: ShortcutBinding) -> Result<(), String> {
     // Try to parse shortcut for tauri-plugin-global-shortcut
-    let shortcut_result = binding.current_binding.parse::<Shortcut>();
+    let normalized_tauri =
+        crate::media_key_shortcuts::normalize_shortcut_for_tauri(&binding.current_binding);
+    let shortcut_result = normalized_tauri.parse::<Shortcut>();
 
     // If tauri-plugin can't parse it, try rdev instead
     if shortcut_result.is_err() {
@@ -9067,6 +9142,11 @@ fn unregister_shortcut_legacy(app: &AppHandle, binding: ShortcutBinding) -> Resu
     }
 
     #[cfg(target_os = "windows")]
+    if crate::media_key_shortcuts::is_registered(app, &binding.id) {
+        return crate::media_key_shortcuts::unregister_shortcut(app, &binding.id);
+    }
+
+    #[cfg(target_os = "windows")]
     {
         if active_shortcut_engine(app) == ShortcutEngine::HandyKeys {
             return shortcut_handy_keys::unregister_shortcut(app, binding);
@@ -9084,7 +9164,9 @@ fn unregister_shortcut_legacy(app: &AppHandle, binding: ShortcutBinding) -> Resu
         return Ok(());
     }
 
-    let shortcut = match binding.current_binding.parse::<Shortcut>() {
+    let normalized_tauri =
+        crate::media_key_shortcuts::normalize_shortcut_for_tauri(&binding.current_binding);
+    let shortcut = match normalized_tauri.parse::<Shortcut>() {
         Ok(s) => s,
         Err(e) => {
             let error_msg = format!(
@@ -9850,10 +9932,26 @@ mod shortcut_conflict_tests {
         assert!(shortcuts_overlap("ctrl+f8", "F8+Control"));
         assert!(shortcuts_overlap("ctrl+f8", "ctrl_left+f8"));
         assert!(shortcuts_overlap("win+esc", "super+escape"));
+        assert!(shortcuts_overlap("playpause", "MediaPlayPause"));
+        assert!(shortcuts_overlap("ctrl+playpause", "Control+MediaPlayPause"));
+        assert!(shortcuts_overlap("prevtrack", "MediaTrackPrevious"));
+        assert!(shortcuts_overlap("nexttrack", "MediaTrackNext"));
+        assert!(shortcuts_overlap("stop", "MediaStop"));
         assert!(!shortcuts_overlap("ctrlleft+f8", "ctrlright+f8"));
         assert!(!shortcuts_overlap("ctrl+f8", "ctrl+shift+f8"));
         assert!(!shortcuts_overlap("ctrl+f8", "f8"));
         assert!(!shortcuts_overlap("", ""));
+    }
+
+    #[test]
+    fn tauri_compatibility_accepts_media_keys_in_all_spellings() {
+        assert!(super::is_shortcut_tauri_compatible("playpause"));
+        assert!(super::is_shortcut_tauri_compatible("MediaPlayPause"));
+        assert!(super::is_shortcut_tauri_compatible("ctrl+playpause"));
+        assert!(super::is_shortcut_tauri_compatible("stop"));
+        assert!(super::is_shortcut_tauri_compatible("prevtrack"));
+        assert!(super::is_shortcut_tauri_compatible("nexttrack"));
+        assert!(super::is_shortcut_tauri_compatible("MediaTrackNext"));
     }
 
     #[test]

@@ -34,6 +34,7 @@ mod llm_dispatch;
 mod llm_reasoning;
 mod llm_live_output;
 mod managers;
+mod media_key_shortcuts;
 mod memory;
 mod no_clobber;
 mod background_activity;
@@ -2190,6 +2191,8 @@ pub fn run(cli_args: CliArgs) {
         .manage(std::sync::Mutex::new(settings::ShortcutEngine::default())
             as shortcut::ActiveShortcutEngine)
         .setup(move |app| {
+            #[cfg(target_os = "windows")]
+            app.manage(media_key_shortcuts::WindowsMediaKeyState::default());
             background_activity::init(app.handle());
             output_dispatch::set_main_thread();
             secure_keys::init(app.handle());

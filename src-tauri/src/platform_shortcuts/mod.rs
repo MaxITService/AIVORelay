@@ -1395,6 +1395,41 @@ mod tests {
         let effect = send_key(&mut runtime, key(false, ShortcutActivation::PushToTalk, base + ms(600)), &recording(2), false);
         assert_eq!(runtime.machine.check_release(effect, base + ms(600)), stop());
     }
+
+    #[test]
+    fn down_only_media_pulses_toggle_repeatedly_even_when_captured_profile_is_push_to_talk() {
+        let (toggle, ptt) = (ShortcutActivation::Toggle, ShortcutActivation::PushToTalk);
+        let base = Instant::now();
+        let mut runtime = RuntimeState::new();
+
+        // Tap 1 (coerced to Toggle on press): starts recording.
+        assert!(matches!(
+            send_key(&mut runtime, key(true, toggle, base), &Snapshot::Idle, false),
+            Some(Effect::Start { .. })
+        ));
+        runtime.operation = Some(1);
+
+        // Synthetic release 40 ms later (even if captured activation reports PushToTalk):
+        // must be ignored so recording continues.
+        assert!(send_key(&mut runtime, key(false, ptt, base + ms(40)), &recording(1), false).is_none());
+        assert!(runtime.machine.grace_deadline().is_none());
+
+        // Tap 2 stops the locked recording, and its synthetic release is ignored.
+        assert_eq!(
+            send_key(&mut runtime, key(true, toggle, base + ms(500)), &recording(1), false),
+            stop()
+        );
+        let processing = Snapshot::Processing { operation: 1 };
+        runtime.reconcile_at(processing, false, || false, base + ms(510));
+        assert!(send_key(&mut runtime, key(false, toggle, base + ms(540)), &Snapshot::Processing { operation: 1 }, false).is_none());
+        assert!(runtime.reconcile_at(Snapshot::Idle, false, || false, base + ms(700)).is_none());
+
+        // Tap 3 starts a fresh recording cleanly.
+        assert!(matches!(
+            send_key(&mut runtime, key(true, toggle, base + ms(1000)), &Snapshot::Idle, false),
+            Some(Effect::Start { .. })
+        ));
+    }
 }
 
 #[test]

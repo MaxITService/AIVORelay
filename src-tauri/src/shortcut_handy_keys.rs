@@ -1,4 +1,4 @@
-use handy_keys::{Hotkey, HotkeyId, HotkeyManager, HotkeyState, KeyboardListener};
+use handy_keys::{Hotkey, HotkeyId, HotkeyManager, HotkeyState, Key, KeyboardListener};
 use log::{debug, error, info, warn};
 use serde::Serialize;
 use specta::Type;
@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::settings::{self, get_settings, ShortcutBinding};
@@ -329,6 +330,8 @@ impl HandyKeysState {
     }
 
     fn recording_loop(app: AppHandle, running: Arc<AtomicBool>) {
+        let mut media_release = RecordingMediaRelease::default();
+
         while running.load(Ordering::SeqCst) {
             let event = {
                 let Some(state) = app.try_state::<HandyKeysState>() else {
@@ -351,11 +354,20 @@ impl HandyKeysState {
                         .unwrap_or_default(),
                 };
 
+                media_release.observe(key_event.key, &frontend_event, Instant::now());
+
                 if let Err(err) = app.emit("handy-keys-event", &frontend_event) {
                     error!("Failed to emit handy-keys recording event: {}", err);
                 }
+            } else if let Some(synthetic_release) = media_release.poll_expired(Instant::now()) {
+                if let Err(err) = app.emit("handy-keys-event", &synthetic_release) {
+                    error!(
+                        "Failed to emit synthetic handy-keys media release event: {}",
+                        err
+                    );
+                }
             } else {
-                thread::sleep(std::time::Duration::from_millis(10));
+                thread::sleep(Duration::from_millis(10));
             }
         }
     }
@@ -435,15 +447,70 @@ fn parse_hotkey(raw: &str) -> Result<Hotkey, String> {
         .map_err(|e| format!("Invalid shortcut for HandyKeys '{}': {}", raw, e))
 }
 
+/// Auto-finalize delay during shortcut recording when a media key emits
+/// key-down without a matching key-up (e.g. Windows Bluetooth headset buttons).
+const RECORDING_MEDIA_KEY_AUTO_RELEASE_DELAY: Duration = Duration::from_millis(250);
+
+fn is_handy_media_key(key: Key) -> bool {
+    matches!(
+        key,
+        Key::PlayPause | Key::Stop | Key::PrevTrack | Key::NextTrack
+    )
+}
+
+#[derive(Default)]
+struct RecordingMediaRelease {
+    pending: Option<(FrontendKeyEvent, Instant)>,
+}
+
+impl RecordingMediaRelease {
+    fn observe(&mut self, key: Option<Key>, event: &FrontendKeyEvent, now: Instant) {
+        if !event.is_key_down {
+            // A real key-up arrived (e.g. physical keyboard): cancel any
+            // synthetic release so capture finalizes only once.
+            self.pending = None;
+            return;
+        }
+
+        if key.is_some_and(is_handy_media_key) && !event.hotkey_string.is_empty() {
+            let mut release_event = event.clone();
+            release_event.is_key_down = false;
+            self.pending = Some((release_event, now + RECORDING_MEDIA_KEY_AUTO_RELEASE_DELAY));
+        } else {
+            self.pending = None;
+        }
+    }
+
+    fn poll_expired(&mut self, now: Instant) -> Option<FrontendKeyEvent> {
+        let expired = self
+            .pending
+            .as_ref()
+            .is_some_and(|(_, deadline)| now >= *deadline);
+        if expired {
+            self.pending.take().map(|(event, _)| event)
+        } else {
+            None
+        }
+    }
+}
+
 fn normalize_for_handy_keys(raw: &str) -> String {
     raw.split('+')
-        .map(|part| match part.trim().to_lowercase().as_str() {
-            "win" | "windows" | "meta" | "cmd" | "command" => "super".to_string(),
-            "option" => "alt".to_string(),
-            "control" => "ctrl".to_string(),
-            "esc" => "escape".to_string(),
-            "return" => "enter".to_string(),
-            other => other.to_string(),
+        .map(|part| {
+            let lower = part.trim().to_lowercase();
+            if let Some(media) =
+                crate::media_key_shortcuts::normalize_media_token_for_handy_keys(&lower)
+            {
+                return media.to_string();
+            }
+            match lower.as_str() {
+                "win" | "windows" | "meta" | "cmd" | "command" => "super".to_string(),
+                "option" => "alt".to_string(),
+                "control" => "ctrl".to_string(),
+                "esc" => "escape".to_string(),
+                "return" => "enter".to_string(),
+                other => other.to_string(),
+            }
         })
         .collect::<Vec<_>>()
         .join("+")
@@ -577,6 +644,87 @@ mod tests {
     #[test]
     fn validate_shortcut_accepts_aliases_after_normalization() {
         assert!(validate_shortcut("Control+Esc").is_ok());
+    }
+
+    #[test]
+    fn normalize_for_handy_keys_maps_media_key_aliases() {
+        assert_eq!(normalize_for_handy_keys("MediaPlayPause"), "playpause");
+        assert_eq!(
+            normalize_for_handy_keys("Control+MediaPlayPause"),
+            "ctrl+playpause"
+        );
+        assert_eq!(normalize_for_handy_keys("MediaStop"), "stop");
+        assert_eq!(normalize_for_handy_keys("MediaTrackPrevious"), "prevtrack");
+        assert_eq!(normalize_for_handy_keys("MediaTrackPrev"), "prevtrack");
+        assert_eq!(normalize_for_handy_keys("MediaTrackNext"), "nexttrack");
+        assert!(validate_shortcut("MediaPlayPause").is_ok());
+        assert!(validate_shortcut("playpause").is_ok());
+        assert!(validate_shortcut("Ctrl+MediaPlayPause").is_ok());
+    }
+
+    #[test]
+    fn recording_media_release_synthesizes_keyup_only_for_down_only_media_keys() {
+        let mut state = RecordingMediaRelease::default();
+        let t0 = Instant::now();
+        let down = FrontendKeyEvent {
+            modifiers: Vec::new(),
+            key: Some("playpause".into()),
+            is_key_down: true,
+            hotkey_string: "playpause".into(),
+        };
+
+        state.observe(Some(Key::PlayPause), &down, t0);
+        assert!(state
+            .poll_expired(t0 + RECORDING_MEDIA_KEY_AUTO_RELEASE_DELAY - Duration::from_millis(1))
+            .is_none());
+
+        let synthetic = state
+            .poll_expired(t0 + RECORDING_MEDIA_KEY_AUTO_RELEASE_DELAY)
+            .expect("down-only media key should synthesize key-up");
+        assert!(!synthetic.is_key_down);
+        assert_eq!(synthetic.hotkey_string, "playpause");
+        assert!(state
+            .poll_expired(t0 + Duration::from_secs(1))
+            .is_none());
+    }
+
+    #[test]
+    fn recording_media_release_cancels_when_physical_keyup_arrives_first() {
+        let mut state = RecordingMediaRelease::default();
+        let t0 = Instant::now();
+        let down = FrontendKeyEvent {
+            modifiers: Vec::new(),
+            key: Some("playpause".into()),
+            is_key_down: true,
+            hotkey_string: "playpause".into(),
+        };
+        let up = FrontendKeyEvent {
+            is_key_down: false,
+            ..down.clone()
+        };
+
+        state.observe(Some(Key::PlayPause), &down, t0);
+        state.observe(Some(Key::PlayPause), &up, t0 + Duration::from_millis(80));
+        assert!(state
+            .poll_expired(t0 + Duration::from_secs(1))
+            .is_none());
+    }
+
+    #[test]
+    fn recording_media_release_ignores_regular_keys() {
+        let mut state = RecordingMediaRelease::default();
+        let t0 = Instant::now();
+        let down = FrontendKeyEvent {
+            modifiers: vec!["ctrl".into()],
+            key: Some("space".into()),
+            is_key_down: true,
+            hotkey_string: "ctrl+space".into(),
+        };
+
+        state.observe(Some(Key::Space), &down, t0);
+        assert!(state
+            .poll_expired(t0 + Duration::from_secs(1))
+            .is_none());
     }
 
     #[test]
