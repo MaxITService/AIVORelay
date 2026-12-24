@@ -3421,7 +3421,7 @@ mod tests {
             #[cfg(any(target_os = "windows", target_os = "linux"))]
             let builder = builder.any_thread();
             let app = builder
-                .build(tauri::test::mock_context(tauri::test::noop_assets()))
+                .build(crate::test_app_context())
                 .expect("test app");
             let handle = app.handle().clone();
             std::mem::forget(app);
