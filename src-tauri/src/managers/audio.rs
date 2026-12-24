@@ -1590,6 +1590,7 @@ impl AudioRecordingManager {
         stream_callback: Option<StreamFrameCallback>,
         shared: Option<&crate::platform_shortcuts::SharedPress>,
         live_bitrate_kbps: Option<u16>,
+        live_upload: Option<super::stt_audio::LiveAudioSink>,
     ) -> Result<RecordingReadiness, StartRecordingError> {
         let settings = get_settings(&self.app_handle);
         let selection = self.resolve_selection_for_binding(&settings, Some(binding_id));
@@ -1647,8 +1648,8 @@ impl AudioRecordingManager {
                 }
                 let owner = shared.and_then(|press| press.owner(operation_id, binding_id, &capture_settings));
                 super::stt_audio::keep_live_clip(None);
-                let live_encoder =
-                    live_bitrate_kbps.and_then(super::stt_audio::LiveEncoder::start);
+                let live_encoder = live_bitrate_kbps
+                    .and_then(|bitrate| super::stt_audio::LiveEncoder::start(bitrate, live_upload));
                 let receiver = rec.start_with_preroll(owner, live_encoder).map_err(|err| {
                     drop(recorder);
                     if shared.is_some() { self.discard_idle_preroll(); }

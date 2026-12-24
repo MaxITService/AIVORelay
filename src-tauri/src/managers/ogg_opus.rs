@@ -57,6 +57,8 @@ pub(crate) struct OggOpusEncoder<W: Write> {
     pending: Vec<i16>,
     packet: Vec<u8>,
     encoded_frames: usize,
+    /// Close an Ogg page after this many frames; otherwise when it is full (about 5 s).
+    page_frames: Option<usize>,
 }
 
 impl<W: Write> OggOpusEncoder<W> {
@@ -128,7 +130,18 @@ impl<W: Write> OggOpusEncoder<W> {
             pending: Vec::with_capacity(frame_samples),
             packet: vec![0_u8; MAX_PACKET_BYTES],
             encoded_frames: 0,
+            page_frames: None,
         })
+    }
+
+    /// Short pages leave the encoder soon, for a clip that is sent while it is made.
+    pub(crate) fn with_page_frames(mut self, frames: usize) -> Self {
+        self.page_frames = Some(frames);
+        self
+    }
+
+    pub(crate) fn output(&self) -> &W {
+        self.writer.inner()
     }
 
     pub(crate) fn push(&mut self, mut samples: &[i16]) -> Result<()> {
@@ -176,7 +189,10 @@ impl<W: Write> OggOpusEncoder<W> {
         let (end, granule) = match final_granule {
             Some(granule) => (PacketWriteEndInfo::EndStream, granule),
             None => (
-                PacketWriteEndInfo::NormalPacket,
+                match self.page_frames {
+                    Some(frames) if self.encoded_frames % frames == 0 => PacketWriteEndInfo::EndPage,
+                    _ => PacketWriteEndInfo::NormalPacket,
+                },
                 (self.encoded_frames * self.frame_samples * self.granule_ticks_per_sample) as u64,
             ),
         };

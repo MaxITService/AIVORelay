@@ -4441,6 +4441,15 @@ pub fn change_llm_stt_audio_compression_setting(
     })
 }
 
+/// Debug option: send the audio to OpenAI while the recording is made.
+#[tauri::command]
+#[specta::specta]
+pub fn change_llm_stt_stream_upload_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
+    update_settings(&app, "changing the upload during recording", |current| {
+        current.llm_stt_stream_upload = enabled;
+    })
+}
+
 /// Global permission for explicitly selected Astra API fallback routes.
 #[tauri::command]
 #[specta::specta]

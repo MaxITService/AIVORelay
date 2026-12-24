@@ -617,6 +617,8 @@ settingUpdaters.error_overlay_auto_hide_ms = (value) =>
   invoke("change_astra_fast_mode_setting", { enabled: value });
 (settingUpdaters as any).llm_stt_audio_compression = (value: any) =>
   invoke("change_llm_stt_audio_compression_setting", { compression: value });
+(settingUpdaters as any).llm_stt_stream_upload = (value: any) =>
+  invoke("change_llm_stt_stream_upload_setting", { enabled: value });
 (settingUpdaters as any).astra_codex_api_fallback = (value: any) =>
   invoke("change_astra_codex_api_fallback_setting", { enabled: value });
 (settingUpdaters as any).astra_codex_fallback_cooldown_hours = (value: any) =>

@@ -46,11 +46,13 @@ pub(crate) fn begin_dictation_warmup(
 
 /// Also releases the Gemini speech-to-text worker of the same recording.
 pub(crate) fn release_dictation_warmup(recording_id: u64) {
+    super::live_upload::release(recording_id);
     pool::release_unclaimed(key(recording_id));
     pool::release_unclaimed(WarmKey { owner: Owner::GeminiStt, recording_id });
 }
 
 pub(crate) fn cancel_dictation_warmups() {
+    super::live_upload::cancel();
     pool::cancel_pending(Owner::Astra);
     pool::cancel_pending(Owner::GeminiStt);
 }

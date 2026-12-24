@@ -14,6 +14,7 @@
 
 pub(super) mod codex;
 pub(crate) mod fallback;
+pub(crate) mod live_upload;
 mod pool;
 
 pub(crate) use codex::{check_login, codex_path};
@@ -278,6 +279,13 @@ fn validate_duration(audio_samples: &[f32]) -> Result<()> {
 pub(crate) fn request_timeout(sample_count: usize) -> Duration {
     let audio_secs = sample_count.div_ceil(SAMPLE_RATE) as u64;
     Duration::from_secs(BASE_TIMEOUT_SECS + audio_secs)
+}
+
+/// How long a live upload may stay without an answer before the recording is
+/// also sent the ordinary way. The second request is paid for too, so a model
+/// that is merely slow with a long recording must not start it.
+fn live_upload_patience(audio_seconds: u64) -> Duration {
+    Duration::from_secs(8 + audio_seconds / 5)
 }
 
 pub(super) fn fallback_chain_deadline(
@@ -1211,53 +1219,79 @@ async fn transcribe_api(
         bail!("Astra request to {label} timed out before it started.");
     }
     let started = Instant::now();
-    let response = loop {
-        super::remote_stt::record_astra_remote_stt_debug(
-            app_handle,
-            settings,
-            format!("Astra audio sent to {label}: {}.", clip.summary()),
-            false,
-        );
-        let response = request(clip, deadline.saturating_sub(started.elapsed()))
-            .send()
-            .await
-            .map_err(|error| {
-                let message = if error.is_timeout() {
-                    record_failure(CliError::Timeout);
-                    format!("Astra request to {label} timed out.")
-                } else {
-                    record_failure(CliError::ApiFailed);
-                    format!("Astra request to {label} failed: {error}")
-                };
-                anyhow!(redact_remote_stt_api_key(&message, &api_key))
-            })?;
-        match audio.wav_after_rejection(clip, response.status()) {
-            Some(wav) => clip = wav,
-            None => break response,
+    let live = (route == Route::OpenAi).then(current_recording).flatten().and_then(live_upload::take);
+    let first_clip = clip;
+    let ordinary = async {
+        let response = loop {
+            super::remote_stt::record_astra_remote_stt_debug(
+                app_handle,
+                settings,
+                format!("Astra audio sent to {label}: {}.", clip.summary()),
+                false,
+            );
+            let response = request(clip, deadline.saturating_sub(started.elapsed()))
+                .send()
+                .await
+                .map_err(|error| {
+                    let message = if error.is_timeout() {
+                        record_failure(CliError::Timeout);
+                        format!("Astra request to {label} timed out.")
+                    } else {
+                        record_failure(CliError::ApiFailed);
+                        format!("Astra request to {label} failed: {error}")
+                    };
+                    anyhow!(redact_remote_stt_api_key(&message, &api_key))
+                })?;
+            match audio.wav_after_rejection(clip, response.status()) {
+                Some(wav) => clip = wav,
+                None => break response,
+            }
+        };
+
+        let status = response.status();
+        if !status.is_success() {
+            let body = read_bounded(response, MAX_ERROR_BODY_BYTES, "Astra")
+                .await
+                .unwrap_or_default();
+            let message = parse_provider_error(&body, status);
+            if let Some(code) = crate::llm_dispatch::limit_kind(&format!("{status} {}", String::from_utf8_lossy(&body))) {
+                record_failure(code);
+                bail!(crate::llm_dispatch::error_message(label, code));
+            }
+            record_failure(CliError::ApiFailed);
+            bail!(redact_remote_stt_api_key(
+                &format!("{label} Astra error: {message}"),
+                &api_key
+            ));
         }
+
+        read_bounded(response, MAX_RESPONSE_BYTES, "Astra")
+            .await
+            .inspect_err(|_| record_failure(CliError::ApiFailed))
+            .map_err(|error| anyhow!(redact_remote_stt_api_key(&error.to_string(), &api_key)))
     };
-
-    let status = response.status();
-    if !status.is_success() {
-        let body = read_bounded(response, MAX_ERROR_BODY_BYTES, "Astra")
-            .await
-            .unwrap_or_default();
-        let message = parse_provider_error(&body, status);
-        if let Some(code) = crate::llm_dispatch::limit_kind(&format!("{status} {}", String::from_utf8_lossy(&body))) {
-            record_failure(code);
-            bail!(crate::llm_dispatch::error_message(label, code));
+    let body = match live {
+        Some(live) => {
+            let report = |line: String, is_error| super::remote_stt::record_astra_remote_stt_debug(
+                app_handle, settings, line, is_error,
+            );
+            report(format!("Astra audio was sent to {label} during the recording: {}.", first_clip.summary()), false);
+            let body = live_upload::first_answer(
+                live.finish(first_clip, &api_key, effort, fast, prompt),
+                live_upload_patience(audio.seconds()),
+                ordinary,
+                |problem| {
+                    log::warn!("Astra upload during the recording {problem}");
+                    report(format!("The upload during the recording {problem}. Sending the recording again."), true);
+                },
+            )
+            .await?;
+            // The ordinary request may have failed before the live one answered.
+            record(history.clone(), None);
+            body
         }
-        record_failure(CliError::ApiFailed);
-        bail!(redact_remote_stt_api_key(
-            &format!("{label} Astra error: {message}"),
-            &api_key
-        ));
-    }
-
-    let body = read_bounded(response, MAX_RESPONSE_BYTES, "Astra")
-        .await
-        .inspect_err(|_| record_failure(CliError::ApiFailed))
-        .map_err(|error| anyhow!(redact_remote_stt_api_key(&error.to_string(), &api_key)))?;
+        None => ordinary.await?,
+    };
     let json: Value = serde_json::from_slice(&body)
         .inspect_err(|_| record_failure(CliError::Protocol))
         .map_err(|_| anyhow!("{label} returned an invalid Astra response."))?;
@@ -1301,6 +1335,10 @@ const FAST_SERVICE_TIER: &str = "priority";
 
 /// OpenAI Responses API request body.
 fn openai_payload(clip: &AudioClip, effort: &str, fast: bool, prompt: &str) -> Value {
+    openai_body(format!("data:{};base64,{}", clip.mime(), clip.base64()), effort, fast, prompt)
+}
+
+fn openai_body(audio_url: String, effort: &str, fast: bool, prompt: &str) -> Value {
     let mut body = json!({
         "model": ASTRA_MODEL,
         "instructions": prompt,
@@ -1310,7 +1348,7 @@ fn openai_payload(clip: &AudioClip, effort: &str, fast: bool, prompt: &str) -> V
                 { "type": "input_text", "text": USER_INSTRUCTION },
                 {
                     "type": "input_audio",
-                    "audio_url": format!("data:{};base64,{}", clip.mime(), clip.base64()),
+                    "audio_url": audio_url,
                 },
             ],
         }],

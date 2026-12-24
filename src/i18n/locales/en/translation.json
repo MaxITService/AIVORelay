@@ -5185,6 +5185,10 @@
         "confirm": "Enable text logging",
         "cancel": "Keep text redacted"
       },
+      "sttStreamUpload": {
+        "title": "Send audio while recording",
+        "description": "GPT Astra through an OpenAI API key only, with audio compression on. Less is left to send when you stop, which helps most on a slow connection. What you say leaves this computer as you speak, even if you then cancel. If this upload fails or its answer is slow, the recording is sent again the usual way, so it may be charged twice."
+      },
       "experimentalFeatures": {
         "cliPostProcessing": {
           "title": "Experimental CLI text processing",

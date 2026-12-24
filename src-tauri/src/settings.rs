@@ -4339,6 +4339,9 @@ pub struct AppSettings {
     pub astra_fast_mode: bool,
     #[serde(default)]
     pub llm_stt_audio_compression: LlmAudioCompression,
+    /// Send compressed audio to OpenAI's Astra while recording (Debug, default off).
+    #[serde(default)]
+    pub llm_stt_stream_upload: bool,
     /// Allows explicitly selected Astra API fallback routes (global, default off).
     #[serde(default)]
     pub astra_codex_api_fallback: bool,
@@ -7349,6 +7352,7 @@ pub fn get_default_settings() -> AppSettings {
         astra_codex_idle_timeout_minutes: default_astra_codex_idle_timeout_minutes(),
         astra_fast_mode: false,
         llm_stt_audio_compression: LlmAudioCompression::default(),
+        llm_stt_stream_upload: false,
         astra_codex_api_fallback: false,
         astra_fallback_chain: None,
         astra_fallback_chain_timeout_minutes: None,

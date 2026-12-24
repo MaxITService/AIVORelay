@@ -1311,6 +1311,10 @@ pub(crate) fn record_astra_remote_stt_debug(
 }
 
 impl RemoteSttManager {
+    pub(crate) fn http_client(&self) -> reqwest::Client {
+        self.client.clone()
+    }
+
     pub fn new(app_handle: &AppHandle) -> Result<Self> {
         // Every request of this client carries an API key (Bearer or
         // x-goog-api-key), so redirects may only stay on the same origin.
