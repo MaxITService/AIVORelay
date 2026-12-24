@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { confirm } from "@tauri-apps/plugin-dialog";
 import { useTranslation } from "react-i18next";
 import {
   Mic,
@@ -596,7 +597,7 @@ export const BenchmarkSettings: React.FC = () => {
     if (referenceSavingRef.current || referenceEditingClipId === clipId) return;
     const clip = useBenchmarkStore.getState().clips.find((entry) => entry.id === clipId);
     if (!clip || !referenceText || clip.referenceText === referenceText) return;
-    if (clip.referenceText && !window.confirm(t("benchmark.reference.replaceConfirm"))) return;
+    if (clip.referenceText && !(await confirm(t("benchmark.reference.replaceConfirm")))) return;
 
     if (await saveClipReference(clipId, referenceText)) {
       setReferenceDraft((draft) => (draft?.clipId === clipId ? null : draft));

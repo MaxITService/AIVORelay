@@ -8,7 +8,7 @@ import React, {
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { listen } from "@tauri-apps/api/event";
-import { open } from "@tauri-apps/plugin-dialog";
+import { confirm, open } from "@tauri-apps/plugin-dialog";
 import { type as getOsType } from "@tauri-apps/plugin-os";
 import {
   AlertTriangle,
@@ -1587,9 +1587,9 @@ export default function SendSelectedTextSettings() {
 
   const deletePreset = async (preset: SendSelectedTextPreset) => {
     if (
-      !window.confirm(
+      !(await confirm(
         t("sendSelectedText.messages.deletePresetConfirm", { name: preset.name }),
-      )
+      ))
     ) {
       return;
     }
@@ -1700,9 +1700,9 @@ export default function SendSelectedTextSettings() {
   const clearHistory = async () => {
     if (historyClearInFlight.current) return;
     if (
-      !window.confirm(
+      !(await confirm(
         t("sendSelectedText.messages.clearHistoryConfirm"),
-      )
+      ))
     ) {
       return;
     }

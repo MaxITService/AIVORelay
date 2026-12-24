@@ -14,7 +14,7 @@ import {
   FileText,
   Loader2,
 } from "lucide-react";
-import { open } from "@tauri-apps/plugin-dialog";
+import { confirm, open } from "@tauri-apps/plugin-dialog";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { stat } from "@tauri-apps/plugin-fs";
@@ -1150,7 +1150,7 @@ export const TranscribeFileSettings: React.FC = () => {
       return;
     }
 
-    const confirmed = window.confirm(
+    const confirmed = await confirm(
       t("transcribeFile.speakerNames.profileDeleteConfirm", {
         name: selectedSpeakerNameProfile.name,
       }),
