@@ -1632,6 +1632,16 @@ async fn maybe_post_process_transcription_inner(
         if !is_enabled {
             return PostProcessTranscriptionOutcome::Skipped;
         }
+
+        if let Some((word_count, min_words)) =
+            short_dictation_post_process_skip(settings, &template_context.output, force_manual)
+        {
+            info!(
+                "Skipping LLM post-processing for short dictation ({} word(s) < {} minimum)",
+                word_count, min_words
+            );
+            return PostProcessTranscriptionOutcome::Skipped;
+        }
     }
 
     let provider = match settings.active_post_process_provider().cloned() {
@@ -8053,6 +8063,7 @@ async fn finalize_preview_workflow_after_stop(
 fn should_show_preview_processing_before_insert(
     settings: &AppSettings,
     profile_id: Option<&str>,
+    transcription: &str,
     preview_output_only_enabled: bool,
     invoked_from_preview_action: bool,
 ) -> bool {
@@ -8064,6 +8075,12 @@ fn should_show_preview_processing_before_insert(
         .filter(|id| *id != "default")
         .and_then(|id| settings.transcription_profile(id));
     resolve_history_post_process_requested(settings, profile)
+        && short_dictation_post_process_skip(
+            settings,
+            &text_for_post_process_length_check(settings, transcription),
+            false,
+        )
+        .is_none()
 }
 
 fn start_preview_processing_before_insert(app: &AppHandle) {
@@ -9487,6 +9504,94 @@ fn should_run_transcription_post_process(post_process_requested: bool, text: &st
     post_process_requested && !text.trim().is_empty()
 }
 
+fn is_unspaced_script_char(ch: char) -> bool {
+    matches!(
+        ch as u32,
+        // CJK Unified Ideographs & Extensions, Compatibility Ideographs
+        0x3400..=0x4DBF
+            | 0x4E00..=0x9FFF
+            | 0xF900..=0xFAFF
+            | 0x20000..=0x2EBEF
+            | 0x30000..=0x323AF
+            // Hiragana, Katakana, Katakana Phonetic Extensions, Bopomofo, Halfwidth Katakana
+            | 0x3040..=0x309F
+            | 0x30A0..=0x30FF
+            | 0x31F0..=0x31FF
+            | 0x3100..=0x312F
+            | 0x31A0..=0x31BF
+            | 0xFF66..=0xFF9D
+            // Thai, Lao, Myanmar, Khmer (unspaced Southeast Asian scripts)
+            | 0x0E01..=0x0E3A
+            | 0x0E40..=0x0E4E
+            | 0x0E81..=0x0ECE
+            | 0x1000..=0x103F
+            | 0x1780..=0x17DD
+    )
+}
+
+/// Counts words for the short-dictation LLM post-processing skip threshold.
+///
+/// - Space-delimited scripts (Latin, Cyrillic, Korean, etc.) count each
+///   whitespace-separated token containing at least one alphanumeric character
+///   so standalone punctuation is ignored while contractions and hyphenated
+///   words count as one word.
+/// - Scripts written without word spaces (CJK ideographs/kana, Thai, Lao,
+///   Myanmar, Khmer) count each alphanumeric character as a word unit so
+///   unspaced sentences are not collapsed into a single word.
+pub(crate) fn count_post_process_words(text: &str) -> usize {
+    let mut count = 0usize;
+    let mut in_spaced_word = false;
+
+    for ch in text.chars() {
+        if ch.is_whitespace() {
+            in_spaced_word = false;
+        } else if ch.is_alphanumeric() && is_unspaced_script_char(ch) {
+            in_spaced_word = false;
+            count += 1;
+        } else if ch.is_alphanumeric() {
+            if !in_spaced_word {
+                count += 1;
+                in_spaced_word = true;
+            }
+        }
+    }
+
+    count
+}
+
+/// Returns `Some((word_count, min_words))` when automatic dictation LLM
+/// post-processing should be skipped because the text has fewer words than the
+/// configured threshold. Explicit/manual LLM runs (`force_manual == true`) are
+/// never skipped.
+fn short_dictation_post_process_skip(
+    settings: &AppSettings,
+    text: &str,
+    force_manual: bool,
+) -> Option<(usize, u32)> {
+    if force_manual || !settings.post_process_skip_short_enabled {
+        return None;
+    }
+    let min_words = crate::settings::clamp_post_process_skip_short_min_words(
+        settings.post_process_skip_short_min_words,
+    );
+    let word_count = count_post_process_words(text);
+    (word_count < min_words as usize).then_some((word_count, min_words))
+}
+
+fn text_for_post_process_length_check<'a>(
+    settings: &AppSettings,
+    transcription: &'a str,
+) -> std::borrow::Cow<'a, str> {
+    if settings.text_replacements_before_llm
+        && settings.text_replacements_enabled
+        && !settings.text_replacements.is_empty()
+    {
+        std::borrow::Cow::Owned(apply_configured_text_replacements(settings, transcription))
+    } else {
+        std::borrow::Cow::Borrowed(transcription)
+    }
+}
+
 #[cfg(test)]
 mod transcription_post_process_tests {
     use super::{
@@ -9683,6 +9788,145 @@ mod transcription_post_process_tests {
     #[test]
     fn skips_post_process_when_feature_is_disabled() {
         assert!(!should_run_transcription_post_process(false, "hello"));
+    }
+
+    #[test]
+    fn counts_post_process_words_across_scripts_and_punctuation() {
+        use super::count_post_process_words;
+
+        assert_eq!(count_post_process_words(""), 0);
+        assert_eq!(count_post_process_words("   \t\n\u{00A0}\u{3000} "), 0);
+        assert_eq!(count_post_process_words("... — ! ?"), 0);
+        assert_eq!(count_post_process_words("hello"), 1);
+        assert_eq!(count_post_process_words("don't stop well-known 3.14"), 4);
+        assert_eq!(count_post_process_words("hello — world ! ..."), 2);
+        assert_eq!(count_post_process_words("Привет, мир! Как дела?"), 4);
+        // Korean uses spaces between words.
+        assert_eq!(count_post_process_words("안녕하세요 반갑습니다"), 2);
+        // CJK ideographs and Japanese kana have no spaces; punctuation is ignored.
+        assert_eq!(count_post_process_words("今天天气非常好。"), 7);
+        assert_eq!(count_post_process_words("我在GitHub上提交了一个PR"), 10);
+        assert_eq!(count_post_process_words("こんにちは、世界！"), 7);
+        // Thai has no spaces either, so every letter and vowel sign counts.
+        assert_eq!(count_post_process_words("สวัสดีครับ"), 10);
+    }
+
+    #[test]
+    fn short_dictation_skip_threshold_respects_boundaries_and_manual_override() {
+        use super::{
+            short_dictation_post_process_skip, should_show_preview_processing_before_insert,
+            text_for_post_process_length_check,
+        };
+
+        let mut settings = get_default_settings();
+        settings.post_process_enabled = true;
+        settings.post_process_skip_short_min_words = 15;
+
+        let fourteen = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen";
+        let fifteen = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen";
+
+        // Disabled by default: never skips.
+        assert_eq!(short_dictation_post_process_skip(&settings, fourteen, false), None);
+
+        settings.post_process_skip_short_enabled = true;
+        assert_eq!(
+            short_dictation_post_process_skip(&settings, fourteen, false),
+            Some((14, 15))
+        );
+        assert_eq!(short_dictation_post_process_skip(&settings, fifteen, false), None);
+
+        // Explicit/manual runs bypass the threshold.
+        assert_eq!(short_dictation_post_process_skip(&settings, fourteen, true), None);
+
+        // Out-of-range thresholds in hand-edited settings are clamped to 1..=500.
+        settings.post_process_skip_short_min_words = 0;
+        assert_eq!(short_dictation_post_process_skip(&settings, "", false), Some((0, 1)));
+        assert_eq!(short_dictation_post_process_skip(&settings, "hello", false), None);
+        settings.post_process_skip_short_min_words = 9999;
+        assert_eq!(
+            short_dictation_post_process_skip(&settings, fifteen, false),
+            Some((15, 500))
+        );
+
+        // Preview LLM-processing indicator also respects the skip threshold.
+        settings.post_process_skip_short_min_words = 15;
+        assert!(!should_show_preview_processing_before_insert(
+            &settings, None, fourteen, true, false
+        ));
+        assert!(should_show_preview_processing_before_insert(
+            &settings, None, fifteen, true, false
+        ));
+
+        // Pre-LLM text replacements are reflected in the length check.
+        settings.text_replacements_enabled = true;
+        settings.text_replacements_before_llm = true;
+        settings.post_process_skip_short_min_words = 3;
+        settings.text_replacements = vec![TextReplacement {
+            id: "expand".into(),
+            from: "brb".into(),
+            to: "be right back soon".into(),
+            enabled: true,
+            case_sensitive: false,
+            is_regex: false,
+        }];
+        let effective = text_for_post_process_length_check(&settings, "brb");
+        assert_eq!(effective.as_ref(), "be right back soon");
+        assert_eq!(short_dictation_post_process_skip(&settings, &effective, false), None);
+    }
+
+    #[test]
+    fn skipped_short_dictation_produces_clean_non_failed_history() {
+        let mut settings = get_default_settings();
+        settings.post_process_enabled = true;
+        settings.post_process_skip_short_enabled = true;
+        settings.post_process_skip_short_min_words = 15;
+
+        // Without text replacements: raw text only, not marked as post_process_requested.
+        let clean = finish_transcription_output(
+            &settings,
+            "hello world",
+            "hello world".into(),
+            false,
+            None,
+            false,
+            None,
+            None,
+            false,
+        );
+        assert_eq!(clean.final_text, "hello world");
+        assert!(!clean.llm_post_processed);
+        assert!(!clean.post_process_requested);
+        assert_eq!(clean.post_processed_text, None);
+        assert_eq!(clean.post_process_prompt, None);
+        assert_eq!(clean.post_process_metadata, None);
+
+        // With post-LLM text replacements: replacements still apply cleanly.
+        settings.text_replacements_enabled = true;
+        settings.text_replacements_before_llm = false;
+        settings.text_replacements = vec![TextReplacement {
+            id: "tr_short".into(),
+            from: "teh".into(),
+            to: "the".into(),
+            enabled: true,
+            case_sensitive: true,
+            is_regex: false,
+        }];
+        let replaced = finish_transcription_output(
+            &settings,
+            "teh cat",
+            "teh cat".into(),
+            false,
+            None,
+            false,
+            None,
+            None,
+            false,
+        );
+        assert_eq!(replaced.final_text, "the cat");
+        assert!(!replaced.llm_post_processed);
+        assert!(!replaced.post_process_requested);
+        assert_eq!(replaced.post_processed_text.as_deref(), Some("the cat"));
+        assert_eq!(replaced.post_process_metadata, None);
     }
 
     #[test]
@@ -10213,7 +10457,8 @@ pub(crate) async fn process_transcription_output(
 
 /// Same pipeline as `process_transcription_output`, but without touching dictation state:
 /// it neither consumes a pending Decapitalize-After-Edit nor records the text as
-/// `${short_prev_transcript}` context. Used by Benchmark so runs stay independent.
+/// `${short_prev_transcript}` context. Used by Benchmark so runs stay independent; the
+/// short-dictation skip is off so a short sample still measures the LLM.
 pub(crate) async fn process_transcription_output_isolated(
     app: &AppHandle,
     settings: &AppSettings,
@@ -10221,9 +10466,13 @@ pub(crate) async fn process_transcription_output_isolated(
     profile_id: Option<&str>,
     current_app: &str,
 ) -> Option<ProcessedTranscription> {
+    let settings = AppSettings {
+        post_process_skip_short_enabled: false,
+        ..settings.clone()
+    };
     process_transcription_output_with_live_insert(
         app,
-        settings,
+        &settings,
         transcription,
         profile_id,
         current_app,
@@ -10256,7 +10505,7 @@ async fn process_transcription_output_with_live_insert(
     let profile = profile_id
         .filter(|id| *id != "default")
         .and_then(|id| settings.transcription_profile(id));
-    let post_process_requested = if force_post_process {
+    let mut post_process_requested = if force_post_process {
         resolve_forced_post_process_requested(settings, profile)
     } else {
         resolve_history_post_process_requested(settings, profile)
@@ -10265,6 +10514,25 @@ async fn process_transcription_output_with_live_insert(
     // Apply text replacements BEFORE LLM if configured
     if settings.text_replacements_before_llm {
         final_text = apply_configured_text_replacements(settings, &final_text);
+    }
+
+    if should_run_transcription_post_process(post_process_requested, &final_text) {
+        if let Some((word_count, min_words)) =
+            short_dictation_post_process_skip(settings, &final_text, force_post_process)
+        {
+            info!(
+                "Skipping LLM post-processing for short dictation ({} word(s) < {} minimum)",
+                word_count, min_words
+            );
+            if let Some(operation_id) = recording {
+                crate::managers::subscription_cli::pool::release_unclaimed(
+                    crate::managers::subscription_cli::pool::text_key(operation_id),
+                );
+            }
+            // Clear requested flag so History does not classify the intentional skip
+            // as a failed LLM call.
+            post_process_requested = false;
+        }
     }
 
     if should_run_transcription_post_process(post_process_requested, &final_text) {
@@ -12886,6 +13154,7 @@ impl ShortcutAction for TranscribeAction {
                 let preview_processing_before_insert = should_show_preview_processing_before_insert(
                     &recording_settings,
                     profile_id_for_postprocess.as_deref(),
+                    &transcription,
                     preview_output_only_enabled,
                     invoked_from_preview_action,
                 );
@@ -12910,6 +13179,15 @@ impl ShortcutAction for TranscribeAction {
                     resolve_forced_post_process_requested(&post_process_settings, profile_for_llm)
                 } else {
                     resolve_history_post_process_requested(&post_process_settings, profile_for_llm)
+                        && short_dictation_post_process_skip(
+                            &post_process_settings,
+                            &text_for_post_process_length_check(
+                                &post_process_settings,
+                                &transcription,
+                            ),
+                            false,
+                        )
+                        .is_none()
                 };
                 let mut llm_live_insert = crate::clipboard::dictation_output_settings(recording_operation_id)
                     .filter(|output| {
@@ -13584,6 +13862,7 @@ impl ShortcutAction for TranscribeAction {
             let preview_processing_before_insert = should_show_preview_processing_before_insert(
                 &recording_settings,
                 profile_id_for_postprocess.as_deref(),
+                &transcription,
                 preview_output_only_enabled,
                 invoked_from_preview_action,
             );
@@ -13596,6 +13875,24 @@ impl ShortcutAction for TranscribeAction {
                 profile_id_for_postprocess.as_deref(),
                 invoked_from_preview_llm,
             );
+            let profile_for_llm = profile_id_for_postprocess
+                .as_deref()
+                .filter(|id| *id != "default")
+                .and_then(|id| post_process_settings.transcription_profile(id));
+            let llm_post_process_will_run = if force_post_process && !invoked_from_preview_llm {
+                resolve_forced_post_process_requested(&post_process_settings, profile_for_llm)
+            } else {
+                resolve_history_post_process_requested(&post_process_settings, profile_for_llm)
+                    && short_dictation_post_process_skip(
+                        &post_process_settings,
+                        &text_for_post_process_length_check(
+                            &post_process_settings,
+                            &transcription,
+                        ),
+                        false,
+                    )
+                    .is_none()
+            };
             // The LLM answer is inserted while it streams only where the text goes straight
             // to the target window; held, buffered and streamed transcriptions keep their path.
             let mut llm_live_insert = (!uses_streaming_insert
@@ -13604,16 +13901,14 @@ impl ShortcutAction for TranscribeAction {
                 && !preview_processing_before_insert
                 && output_settings.paste_method != crate::settings::PasteMethod::None
                 && !output_settings.buffers_external_output()
+                && llm_post_process_will_run
                 && llm_live_insert_is_protected(
                     &output_settings,
                     crate::live_output_buffer::enabled(recording_operation_id),
                 )
                 && crate::llm_live_output::live_stream_insert_enabled(
                     &post_process_settings,
-                    profile_id_for_postprocess
-                        .as_deref()
-                        .filter(|id| *id != "default")
-                        .and_then(|id| post_process_settings.transcription_profile(id)),
+                    profile_for_llm,
                 ))
             .then(|| LlmLiveInsert::new(&ah, operation_stamp, &post_process_settings));
             let pre_saved_for_cancel = pre_saved_file_name.clone();

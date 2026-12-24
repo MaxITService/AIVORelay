@@ -30,6 +30,8 @@ export type Settings = GeneratedSettings & {
   microphone_noise_cancellation_method?: MicrophoneNoiseCancellationMethod;
   mute_immediately?: boolean;
   transcription_output_defaults?: ProfileOutputSettings;
+  post_process_skip_short_enabled?: boolean;
+  post_process_skip_short_min_words?: number;
 };
 
 const withActiveProfilePostProcessingEnabled = (
@@ -1050,6 +1052,14 @@ settingUpdaters.error_overlay_auto_hide_ms = (value) =>
   invoke("change_post_process_reasoning_enabled_setting", { enabled: value });
 (settingUpdaters as any).post_process_connection_warmup = (value: any) =>
   invoke("change_post_process_connection_warmup_setting", { enabled: value });
+(settingUpdaters as any).post_process_skip_short_enabled = (value: any) =>
+  invoke("change_post_process_skip_short_enabled_setting", {
+    enabled: Boolean(value),
+  });
+(settingUpdaters as any).post_process_skip_short_min_words = (value: any) =>
+  invoke("change_post_process_skip_short_min_words_setting", {
+    minWords: Math.round(Number(value)),
+  });
 (settingUpdaters as any).post_process_reasoning_budget = (value: any) =>
   invoke("change_post_process_reasoning_budget_setting", { budget: value });
 (settingUpdaters as any).ai_replace_reasoning_enabled = (value: any) =>

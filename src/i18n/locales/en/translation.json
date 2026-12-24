@@ -4711,6 +4711,15 @@
         "description": "Type the LLM answer into the target app while the model is still writing it, with the same window protection and clipboard restore as live transcription. Models that cannot stream insert the whole answer at once. If the answer fails before any text arrives, the transcription is inserted instead.",
         "activeProfileDescription": "Type the LLM answer into the target app while the model is still writing it. Models that cannot stream insert the whole answer at once. Applies to the <profile>active profile</profile>; each profile keeps its own choice."
       },
+      "skipShort": {
+        "title": "Skip LLM post-processing for short dictations",
+        "description": "Skip automatic LLM post-processing when a dictation has fewer than {{minWords}} words and deliver the transcribed text directly (after text replacements). Explicit LLM actions such as AI Replace, Voice Commands, Preview, and Live Sound are not affected.",
+        "minWords": {
+          "title": "Minimum word count",
+          "description": "Dictations with fewer than {{minWords}} words skip automatic LLM post-processing; dictations with {{minWords}} or more words are sent to the LLM (1–500).",
+          "unit": "words"
+        }
+      },
       "disabledNotice": "Post processing is currently disabled. Enable it in Debug settings to configure.",
       "api": {
         "title": "API Configuration",

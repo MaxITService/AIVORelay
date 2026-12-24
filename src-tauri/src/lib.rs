@@ -1589,6 +1589,8 @@ pub fn run(cli_args: CliArgs) {
         shortcut::change_post_process_enabled_setting,
         shortcut::change_default_profile_post_process_enabled_setting,
         shortcut::change_post_process_live_stream_insert_setting,
+        shortcut::change_post_process_skip_short_enabled_setting,
+        shortcut::change_post_process_skip_short_min_words_setting,
         shortcut::change_post_process_reasoning_enabled_setting,
         shortcut::change_post_process_connection_warmup_setting,
         shortcut::change_post_process_reasoning_budget_setting,

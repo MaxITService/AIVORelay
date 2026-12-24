@@ -113,7 +113,9 @@ pub async fn retry_history_entry_transcription(
         return Err("Recording has no audio samples".to_string());
     }
 
-    let settings = settings_for_history_transcription(crate::settings::get_settings(&app))?;
+    let mut settings = settings_for_history_transcription(crate::settings::get_settings(&app))?;
+    // The user asked for this run, so a short recording still gets its LLM pass.
+    settings.post_process_skip_short_enabled = false;
     let profile_id = Some(settings.active_profile_id.clone());
     let replay_guard = if should_use_live_streaming(&settings) {
         Some(HistoryReplayGuard::start(&app, id, samples.len()).map_err(|error| error.to_string())?)

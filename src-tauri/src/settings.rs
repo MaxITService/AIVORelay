@@ -250,6 +250,21 @@ pub const ASTRA_FALLBACK_COOLDOWN_HOURS_MAX: u32 = 720;
 pub const ASTRA_FALLBACK_MAX_STEPS: usize = 12;
 pub const ASTRA_FALLBACK_CHAIN_TIMEOUT_MINUTES_MAX: u32 = 720;
 
+pub const POST_PROCESS_SKIP_SHORT_MIN_WORDS_DEFAULT: u32 = 15;
+pub const POST_PROCESS_SKIP_SHORT_MIN_WORDS_MIN: u32 = 1;
+pub const POST_PROCESS_SKIP_SHORT_MIN_WORDS_MAX: u32 = 500;
+
+pub(crate) fn default_post_process_skip_short_min_words() -> u32 {
+    POST_PROCESS_SKIP_SHORT_MIN_WORDS_DEFAULT
+}
+
+pub fn clamp_post_process_skip_short_min_words(min_words: u32) -> u32 {
+    min_words.clamp(
+        POST_PROCESS_SKIP_SHORT_MIN_WORDS_MIN,
+        POST_PROCESS_SKIP_SHORT_MIN_WORDS_MAX,
+    )
+}
+
 pub(crate) fn default_astra_fallback_cooldown_hours() -> u32 {
     5
 }
@@ -4813,6 +4828,14 @@ pub struct AppSettings {
     /// Insert the streamed LLM answer live into the target window while it is generated.
     #[serde(default)]
     pub post_process_live_stream_insert: bool,
+    /// Skip automatic LLM post-processing when a dictation has fewer words than
+    /// `post_process_skip_short_min_words`.
+    #[serde(default)]
+    pub post_process_skip_short_enabled: bool,
+    /// Minimum word count required to run automatic LLM post-processing when
+    /// `post_process_skip_short_enabled` is enabled (clamped to 1..=500).
+    #[serde(default = "default_post_process_skip_short_min_words")]
+    pub post_process_skip_short_min_words: u32,
     #[serde(default)]
     pub beta_cli_post_processing_enabled: bool,
     #[serde(default)]
@@ -7574,6 +7597,8 @@ pub fn get_default_settings() -> AppSettings {
         transcription_output_defaults: ProfileOutputSettings::default(),
         post_process_enabled: default_post_process_enabled(),
         post_process_live_stream_insert: false,
+        post_process_skip_short_enabled: false,
+        post_process_skip_short_min_words: default_post_process_skip_short_min_words(),
         beta_cli_post_processing_enabled: false,
         post_process_cli: CliSettings::default(),
         post_process_provider_id: default_post_process_provider_id(),
@@ -10966,6 +10991,29 @@ mod tests {
         assert_eq!(count_dictation_words(" one  two\nthree\t"), 3);
         assert_eq!(count_dictation_words(""), 0);
         assert_eq!(count_dictation_words("   "), 0);
+    }
+
+    #[test]
+    fn post_process_skip_short_defaults_and_clamping() {
+        let defaults = get_default_settings();
+        assert!(!defaults.post_process_skip_short_enabled);
+        assert_eq!(
+            defaults.post_process_skip_short_min_words,
+            POST_PROCESS_SKIP_SHORT_MIN_WORDS_DEFAULT
+        );
+        assert_eq!(clamp_post_process_skip_short_min_words(0), 1);
+        assert_eq!(clamp_post_process_skip_short_min_words(1), 1);
+        assert_eq!(clamp_post_process_skip_short_min_words(15), 15);
+        assert_eq!(clamp_post_process_skip_short_min_words(500), 500);
+        assert_eq!(clamp_post_process_skip_short_min_words(999), 500);
+
+        let mut stored = serde_json::to_value(&defaults).unwrap();
+        let fields = stored.as_object_mut().unwrap();
+        fields.remove("post_process_skip_short_enabled").unwrap();
+        fields.remove("post_process_skip_short_min_words").unwrap();
+        let parsed: AppSettings = serde_json::from_value(stored).unwrap();
+        assert!(!parsed.post_process_skip_short_enabled);
+        assert_eq!(parsed.post_process_skip_short_min_words, 15);
     }
 
     #[test]

@@ -37,6 +37,7 @@ import { TextFileActions } from "../../ui/TextFileActions";
 import { PromptEditor } from "../PromptEditor";
 import { PostProcessingToggle } from "../PostProcessingToggle";
 import { LlmLiveStreamInsertToggle } from "../LlmLiveStreamInsertToggle";
+import { SkipShortDictationsSetting } from "./SkipShortDictationsSetting";
 import { ProviderSelect } from "../PostProcessingSettingsApi/ProviderSelect";
 import { BaseUrlField } from "../PostProcessingSettingsApi/BaseUrlField";
 import { useSharedApiKeys } from "../SharedApiKeys";
@@ -1675,6 +1676,7 @@ export const PostProcessingSettings: React.FC = () => {
       <SettingsGroup id="settings-postprocess-prompts" title={t("settings.postProcessing.prompts.title")}>
         <PostProcessingToggle descriptionMode="inline" grouped={true} />
         <LlmLiveStreamInsertToggle grouped={true} />
+        <SkipShortDictationsSetting grouped={true} />
         <PostProcessingSettingsPrompts />
       </SettingsGroup>
 
