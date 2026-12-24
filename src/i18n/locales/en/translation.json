@@ -3547,6 +3547,11 @@
         "label": "Queue Next Recording",
         "description": "If a new recording is requested while the previous one is still processing, start it as soon as processing finishes. It is skipped if processing fails or Preview is still open. When off, such requests are ignored."
       },
+      "saveCancelledRecordingsInHistory": {
+        "label": "Save Cancelled Recordings in History",
+        "description": "Save audio from cancelled dictation recordings in <historyLink>History</historyLink> without transcribing or pasting it. You can play or transcribe them later.",
+        "tooltipDescription": "Save audio from cancelled dictation recordings in History without transcribing or pasting it. You can play or transcribe them later."
+      },
       "autoStop": {
         "title": "Recording Auto-Stop Safety",
         "description": "Limit how long a recording can run if you forget to stop it. At the limit, AivoRelay either processes or cancels the recording according to the option below.",
@@ -5143,6 +5148,10 @@
       },
       "transcribing": "Transcribing...",
       "transcriptionFailed": "Transcription failed. You can re-transcribe using the retry icon.",
+      "cancelledRecording": {
+        "badge": "Cancelled",
+        "description": "Recording cancelled. You can listen to it or transcribe it using the retry icon."
+      },
       "shortcut": {
         "title": "Shortcuts"
       },

@@ -46,5 +46,14 @@ describe("advanced settings search entries", () => {
     expect(
       adminAutostartEntry?.isAvailable?.(null, { isPortable: true }),
     ).toBe(adminAutostartEntry?.isAvailable?.(null));
+
+    const saveCancelledEntry = advancedSearchEntries.find(
+      (entry) => entry.id === "save-cancelled-recordings-in-history",
+    );
+    expect(saveCancelledEntry).toBeDefined();
+    expect(saveCancelledEntry?.section).toBe("advanced");
+    expect(saveCancelledEntry?.anchor).toBe(
+      "settings-save-cancelled-recordings-in-history",
+    );
   });
 });

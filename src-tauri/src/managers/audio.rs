@@ -566,6 +566,32 @@ fn pause_media_playback() -> Vec<String> {
 fn resume_media_playback(_paused_sessions: &[String]) {}
 
 const WHISPER_SAMPLE_RATE: usize = 16000;
+/// Minimum audio duration (250 ms at 16 kHz) required before saving a cancelled
+/// recording to History, avoiding empty or accidental instant-tap entries.
+const MIN_CANCELLED_RECORDING_SAMPLES: usize = WHISPER_SAMPLE_RATE / 4;
+
+/// Returns true when `samples` contains at least 250 ms of non-silent audio
+/// (above 16-bit PCM silence floor).
+pub(crate) fn has_meaningful_cancelled_audio(samples: &[f32]) -> bool {
+    samples.len() >= MIN_CANCELLED_RECORDING_SAMPLES && samples.iter().any(|&s| s.abs() > 1e-6)
+}
+
+/// Prepare captured samples from a cancelled recording for History storage.
+/// Returns `None` if the clip is too short or pure digital silence.
+/// Clips between 250 ms and 1 s are zero-padded to 1.25 s so History's audio
+/// player and re-transcription pipeline accept them cleanly.
+pub(crate) fn prepare_cancelled_recording_samples(samples: Vec<f32>) -> Option<Vec<f32>> {
+    if !has_meaningful_cancelled_audio(&samples) {
+        return None;
+    }
+    if samples.len() < WHISPER_SAMPLE_RATE {
+        let mut padded = samples;
+        padded.resize(WHISPER_SAMPLE_RATE * 5 / 4, 0.0);
+        Some(padded)
+    } else {
+        Some(samples)
+    }
+}
 
 /* ──────────────────────────────────────────────────────────────── */
 
@@ -1912,6 +1938,11 @@ impl AudioRecordingManager {
 
                 if self.was_cancelled_since(cancel_generation) {
                     debug!("Recording stop cancelled; discarding captured samples");
+                    if crate::actions::is_transcribe_binding_id(binding_id)
+                        && get_settings(&self.app_handle).save_cancelled_recordings_in_history
+                    {
+                        crate::utils::spawn_save_cancelled_recording(&self.app_handle, samples);
+                    }
                     return Ok(None);
                 }
                 if let Some(message) = capture_error {
@@ -2001,6 +2032,12 @@ impl AudioRecordingManager {
 
     /// Cancel any ongoing recording without returning audio samples
     pub fn cancel_recording(&self) {
+        let _ = self.cancel_recording_and_collect(false);
+    }
+
+    /// Cancel any ongoing recording, optionally returning the stopped audio samples
+    /// (preferring the enhanced live stream buffer when present).
+    pub fn cancel_recording_and_collect(&self, collect_samples: bool) -> Option<Vec<f32>> {
         self.invalidate_recording_readiness();
         self.cancel_generation.fetch_add(1, Ordering::AcqRel);
         let mut state = self.state.lock().unwrap();
@@ -2010,16 +2047,37 @@ impl AudioRecordingManager {
                 self.set_state(&mut state, RecordingState::Stopping);
                 drop(state);
 
-                if let Some(rec) = self.recorder.lock().unwrap().as_ref() {
-                    let _ = rec.stop(); // Discard the result
-                }
+                let stopped_samples = if let Some(rec) = self.recorder.lock().unwrap().as_ref() {
+                    match rec.stop() {
+                        Ok(samples) if collect_samples => Some(samples),
+                        _ => None,
+                    }
+                } else {
+                    None
+                };
+
+                let collected = if collect_samples {
+                    let live_samples = self
+                        .live_history_audio
+                        .lock()
+                        .unwrap()
+                        .take()
+                        .map(|audio| std::mem::take(&mut *audio.lock().unwrap()))
+                        .filter(|samples| !samples.is_empty());
+                    let samples = live_samples.or(stopped_samples).unwrap_or_default();
+                    (!samples.is_empty()).then_some(samples)
+                } else {
+                    None
+                };
 
                 self.finish_capture_stop();
+                collected
             }
             RecordingState::Stopping => {
                 debug!("Cancellation requested while recording is stopping");
+                None
             }
-            RecordingState::Idle => {}
+            RecordingState::Idle => None,
         }
     }
 
@@ -2148,5 +2206,24 @@ mod mic_retention_tests {
         assert!(mic.paused);
         assert!(mic.allow_open(AudioCaptureSource::Microphone, Trigger::Dictation));
         assert!(!mic.paused);
+    }
+
+    #[test]
+    fn cancelled_recording_samples_filter_silence_and_pad_short_clips() {
+        assert!(prepare_cancelled_recording_samples(Vec::new()).is_none());
+        assert!(prepare_cancelled_recording_samples(vec![0.1; MIN_CANCELLED_RECORDING_SAMPLES - 1]).is_none());
+        assert!(prepare_cancelled_recording_samples(vec![0.0; WHISPER_SAMPLE_RATE * 2]).is_none());
+
+        let short_speech = vec![0.05; WHISPER_SAMPLE_RATE / 2];
+        let padded = prepare_cancelled_recording_samples(short_speech)
+            .expect("short non-silent speech should be kept");
+        assert_eq!(padded.len(), WHISPER_SAMPLE_RATE * 5 / 4);
+        assert_eq!(padded[0], 0.05);
+        assert_eq!(padded[padded.len() - 1], 0.0);
+
+        let long_speech = vec![0.05; WHISPER_SAMPLE_RATE * 2];
+        let kept = prepare_cancelled_recording_samples(long_speech)
+            .expect("longer speech should be kept unchanged");
+        assert_eq!(kept.len(), WHISPER_SAMPLE_RATE * 2);
     }
 }

@@ -4917,6 +4917,10 @@ pub struct AppSettings {
     /// that processing finishes, instead of ignoring the request.
     #[serde(default)]
     pub queue_recording_during_processing: bool,
+    /// Save cancelled dictation recordings to History as playable audio entries
+    /// without transcribing or pasting them (Advanced, default off).
+    #[serde(default)]
+    pub save_cancelled_recordings_in_history: bool,
     #[serde(default = "default_filter_silence")]
     pub filter_silence: bool,
     #[serde(default)]
@@ -7618,6 +7622,7 @@ pub fn get_default_settings() -> AppSettings {
         mute_immediately: false,
         pause_media_while_recording: false,
         queue_recording_during_processing: false,
+        save_cancelled_recordings_in_history: false,
         filter_silence: default_filter_silence(),
         vad_backend: VadBackend::default(),
         dictation_whisper_chunking: false,

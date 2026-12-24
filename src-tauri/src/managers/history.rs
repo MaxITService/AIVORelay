@@ -14,6 +14,7 @@ use tauri::{AppHandle, Emitter};
 use crate::audio_toolkit::save_wav_file;
 
 const RETENTION_CLEANUP_INTERVAL: Duration = Duration::from_secs(60 * 60);
+pub const ACTION_TYPE_CANCELLED_RECORDING: &str = "cancelled_recording";
 
 /// Database migrations for transcription history.
 /// Each migration is applied in order. The library tracks which migrations
@@ -350,6 +351,82 @@ fn save_imported_entry(
     result
 }
 
+fn save_cancelled_entry_with_conn(
+    conn: &Connection,
+    recordings_dir: &Path,
+    samples: &[f32],
+    timestamp: i64,
+    title: &str,
+) -> Result<HistoryEntry> {
+    if samples.is_empty() {
+        return Err(anyhow!("Cancelled recording audio must not be empty"));
+    }
+    let unique = Utc::now().timestamp_millis();
+    let (file_name, file) = (0..1000)
+        .find_map(|suffix| {
+            let name = format!("aivorelay-cancelled-{unique}-{suffix}.wav");
+            match fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(recordings_dir.join(&name))
+            {
+                Ok(file) => Some(Ok((name, file))),
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => None,
+                Err(error) => Some(Err(error)),
+            }
+        })
+        .ok_or_else(|| anyhow!("Could not reserve a cancelled history audio filename"))??;
+    let path = recordings_dir.join(&file_name);
+    let result = (|| -> Result<HistoryEntry> {
+        let spec = hound::WavSpec {
+            channels: 1,
+            sample_rate: 16000,
+            bits_per_sample: 16,
+            sample_format: hound::SampleFormat::Int,
+        };
+        let mut writer = hound::WavWriter::new(std::io::BufWriter::new(file), spec)?;
+        for sample in samples {
+            writer.write_sample((sample * i16::MAX as f32) as i16)?;
+        }
+        writer.finalize()?;
+        conn.execute(
+            "INSERT INTO transcription_history (file_name, timestamp, saved, title, transcription_text, action_type) VALUES (?1, ?2, 0, ?3, '', ?4)",
+            params![file_name, timestamp, title, ACTION_TYPE_CANCELLED_RECORDING],
+        )?;
+        Ok(HistoryEntry {
+            id: conn.last_insert_rowid(),
+            file_name: file_name.clone(),
+            timestamp,
+            saved: false,
+            title: title.to_string(),
+            transcription_text: String::new(),
+            post_processed_text: None,
+            post_process_prompt: None,
+            post_process_requested: false,
+            action_type: ACTION_TYPE_CANCELLED_RECORDING.to_string(),
+            original_selection: None,
+            ai_response: None,
+            language: None,
+            language_source: None,
+            post_process_provider: None,
+            post_process_model: None,
+            post_process_reasoning: None,
+            post_process_status: None,
+            post_process_route: None,
+            astra_route: None,
+        })
+    })();
+    if result.is_err() {
+        if let Err(error) = fs::remove_file(&path) {
+            error!(
+                "Failed to remove incomplete cancelled history recording {:?}: {}",
+                path, error
+            );
+        }
+    }
+    result
+}
+
 impl HistoryManager {
     pub fn new(app_handle: &AppHandle) -> Result<Self> {
         // Create recordings directory in app data dir
@@ -663,6 +740,66 @@ impl HistoryManager {
         self.save_entry(String::new(), transcription_text, false, None, None)
     }
 
+    /// Saves audio from a cancelled dictation recording to disk and History
+    /// without transcribing it. Intended to run on a blocking worker thread.
+    pub fn save_cancelled_recording_blocking(&self, samples: &[f32]) -> Result<HistoryEntry> {
+        let timestamp = Utc::now().timestamp();
+        let title = self.format_timestamp_title(timestamp);
+        let conn = self.get_connection()?;
+        let entry =
+            save_cancelled_entry_with_conn(&conn, &self.recordings_dir, samples, timestamp, &title)?;
+        debug!("Saved cancelled recording to history");
+        self.cleanup_old_entries()?;
+        if Self::entry_exists(&conn, entry.id)? {
+            self.emit_history_added(entry.clone());
+        }
+        Ok(entry)
+    }
+
+    /// Records an already-written managed WAV file as a cancelled recording in History.
+    pub fn save_cancelled_recording_entry(&self, file_name: String) -> Result<HistoryEntry> {
+        if !is_safe_history_audio_filename(&file_name) {
+            return Err(anyhow!(
+                "Refusing unsafe history audio filename: {file_name}"
+            ));
+        }
+        let timestamp = Utc::now().timestamp();
+        let title = self.format_timestamp_title(timestamp);
+        let conn = self.get_connection()?;
+        conn.execute(
+            "INSERT INTO transcription_history (file_name, timestamp, saved, title, transcription_text, action_type) VALUES (?1, ?2, 0, ?3, '', ?4)",
+            params![file_name, timestamp, title, ACTION_TYPE_CANCELLED_RECORDING],
+        )?;
+        let entry = HistoryEntry {
+            id: conn.last_insert_rowid(),
+            file_name,
+            timestamp,
+            saved: false,
+            title,
+            transcription_text: String::new(),
+            post_processed_text: None,
+            post_process_prompt: None,
+            post_process_requested: false,
+            action_type: ACTION_TYPE_CANCELLED_RECORDING.to_string(),
+            original_selection: None,
+            ai_response: None,
+            language: None,
+            language_source: None,
+            post_process_provider: None,
+            post_process_model: None,
+            post_process_reasoning: None,
+            post_process_status: None,
+            post_process_route: None,
+            astra_route: None,
+        };
+        debug!("Saved cancelled recording entry to history");
+        self.cleanup_old_entries()?;
+        if Self::entry_exists(&conn, entry.id)? {
+            self.emit_history_added(entry.clone());
+        }
+        Ok(entry)
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn update_transcription(
         &self,
@@ -694,7 +831,8 @@ impl HistoryManager {
                  post_process_model = ?6,
                  post_process_reasoning = ?7,
                  post_process_status = ?8,
-                 post_process_route = ?10, astra_route = ?11
+                 post_process_route = ?10, astra_route = ?11,
+                 action_type = CASE WHEN action_type = 'cancelled_recording' THEN 'transcribe' ELSE action_type END
              WHERE id = ?9",
             params![
                 transcription_text,
@@ -1072,11 +1210,31 @@ impl HistoryManager {
         Ok(PaginatedHistory { entries, has_more })
     }
 
-    pub fn get_latest_entry(&self) -> Result<Option<HistoryEntry>> {
+    /// Returns the newest history entry suitable for Repaste Last, skipping
+    /// untranscribed cancelled recordings so cancelling a new recording does
+    /// not override the user's previous dictation or AI Replace result.
+    pub fn get_latest_repastable_entry(&self) -> Result<Option<HistoryEntry>> {
         let conn = self.get_connection()?;
-        Self::get_latest_entry_with_conn(&conn)
+        Self::get_latest_repastable_entry_with_conn(&conn)
     }
 
+    fn get_latest_repastable_entry_with_conn(conn: &Connection) -> Result<Option<HistoryEntry>> {
+        let mut stmt = conn.prepare(
+            "SELECT id, file_name, timestamp, saved, title, transcription_text, post_processed_text, post_process_prompt, post_process_requested, action_type, original_selection, ai_response, language, language_source, post_process_provider, post_process_model, post_process_reasoning, post_process_status, post_process_route, astra_route
+             FROM transcription_history
+             WHERE COALESCE(action_type, 'transcribe') != ?1
+             ORDER BY timestamp DESC, id DESC
+             LIMIT 1",
+        )?;
+
+        let entry = stmt
+            .query_row(params![ACTION_TYPE_CANCELLED_RECORDING], Self::map_history_entry)
+            .optional()?;
+
+        Ok(entry)
+    }
+
+    #[cfg(test)]
     fn get_latest_entry_with_conn(conn: &Connection) -> Result<Option<HistoryEntry>> {
         let mut stmt = conn.prepare(
             "SELECT id, file_name, timestamp, saved, title, transcription_text, post_processed_text, post_process_prompt, post_process_requested, action_type, original_selection, ai_response, language, language_source, post_process_provider, post_process_model, post_process_reasoning, post_process_status, post_process_route, astra_route
@@ -2031,5 +2189,40 @@ mod tests {
             classify_history_delete_error(&std::io::Error::from_raw_os_error(19), false),
             HistoryDeleteFailureReason::WriteProtected
         );
+    }
+
+    #[test]
+    fn cancelled_recording_entry_is_saved_and_excluded_from_repaste_and_completed() {
+        let conn = setup_conn();
+        insert_entry(&conn, 100, "earlier dictation", None);
+        let temp_dir = std::env::temp_dir().join(format!(
+            "aivorelay-cancelled-history-test-{}",
+            Utc::now().timestamp_nanos_opt().unwrap_or_default()
+        ));
+        fs::create_dir_all(&temp_dir).expect("create temp dir");
+
+        let samples = vec![0.1f32; 16000];
+        let entry = save_cancelled_entry_with_conn(&conn, &temp_dir, &samples, 200, "Cancelled")
+            .expect("save cancelled recording");
+        assert_eq!(entry.action_type, ACTION_TYPE_CANCELLED_RECORDING);
+        assert!(entry.transcription_text.is_empty());
+        assert!(temp_dir.join(&entry.file_name).exists());
+
+        let repastable = HistoryManager::get_latest_repastable_entry_with_conn(&conn)
+            .expect("fetch repastable")
+            .expect("repastable entry exists");
+        assert_eq!(repastable.transcription_text, "earlier dictation");
+
+        let completed = HistoryManager::get_latest_completed_entry_with_conn(&conn)
+            .expect("fetch completed")
+            .expect("completed entry exists");
+        assert_eq!(completed.transcription_text, "earlier dictation");
+
+        let search_hits = HistoryManager::search_entries_with_conn(&conn, "earlier", None, None)
+            .expect("search history");
+        assert_eq!(search_hits.entries.len(), 1);
+        assert_eq!(search_hits.entries[0].transcription_text, "earlier dictation");
+
+        let _ = fs::remove_dir_all(&temp_dir);
     }
 }

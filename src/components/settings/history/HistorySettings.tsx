@@ -20,6 +20,7 @@ import {
   RotateCcw,
   Search,
   X,
+  XCircle,
   Copy,
   Download,
   Lightbulb,
@@ -1610,6 +1611,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   } | null>(null);
 
   const isAiReplace = entry.action_type === "ai_replace";
+  const isCancelledRecording = entry.action_type === "cancelled_recording";
   // Processed text is shown by default; post-processing details and raw text stay behind the icon.
   const rawToggle = rawTranscriptToggle(entry);
   const postProcessFailed = isPostProcessFailed(entry);
@@ -1915,10 +1917,18 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
           {isAiReplace && (
             <Wand2 width={14} height={14} className="text-logo-primary" />
           )}
+          {isCancelledRecording && (
+            <XCircle width={14} height={14} className="text-text/60" />
+          )}
           <p className="text-sm font-medium">{formattedDate}</p>
           {isAiReplace && (
             <span className="text-xs bg-logo-primary/20 text-logo-primary px-2 py-0.5 rounded">
               {t("settings.history.aiReplace.badge")}
+            </span>
+          )}
+          {isCancelledRecording && (
+            <span className="text-xs bg-mid-gray/20 text-text/70 px-2 py-0.5 rounded">
+              {t("settings.history.cancelledRecording.badge")}
             </span>
           )}
         </div>
@@ -2124,7 +2134,9 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
               ? t("settings.history.transcribing")
               : hasDisplayText
                 ? <HighlightedText text={displayText} query={searchQuery} />
-                : t("settings.history.transcriptionFailed")}
+                : isCancelledRecording
+                  ? t("settings.history.cancelledRecording.description")
+                  : t("settings.history.transcriptionFailed")}
           </p>
           {showPostProcessButton && (
             <Collapse open={showPostProcessDetails && !retrying}>

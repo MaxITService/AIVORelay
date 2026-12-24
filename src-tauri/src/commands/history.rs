@@ -96,7 +96,10 @@ pub async fn retry_history_entry_transcription(
         .map_err(|e| e.to_string())?
         .ok_or_else(|| format!("History entry {} not found", id))?;
 
-    if entry.action_type != "transcribe" {
+    if !matches!(
+        entry.action_type.as_str(),
+        "transcribe" | crate::managers::history::ACTION_TYPE_CANCELLED_RECORDING
+    ) {
         return Err("Only transcription history entries can be re-transcribed".to_string());
     }
 
