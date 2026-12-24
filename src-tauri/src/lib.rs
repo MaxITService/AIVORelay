@@ -46,6 +46,7 @@ mod distribution;
 mod primary_selection;
 mod recording_auto_stop;
 mod recording_model_loading;
+mod recording_silence_auto_stop;
 mod remote_control;
 mod reson8_language;
 #[cfg(target_os = "windows")]
@@ -1669,6 +1670,8 @@ pub fn run(cli_args: CliArgs) {
         shortcut::change_recording_auto_stop_enabled_setting,
         shortcut::change_recording_auto_stop_timeout_seconds_setting,
         shortcut::change_recording_auto_stop_paste_setting,
+        shortcut::change_recording_silence_auto_stop_enabled_setting,
+        shortcut::change_recording_silence_auto_stop_seconds_setting,
         shortcut::change_extra_recording_buffer_setting,
         shortcut::change_dictation_quick_tap_threshold_setting,
         shortcut::change_lazy_stream_close_setting,
@@ -2177,6 +2180,7 @@ pub fn run(cli_args: CliArgs) {
         .manage(Mutex::new(ShortcutToggleStates::default()))
         .manage(Mutex::new(session_manager::SessionState::default()))
         .manage(recording_auto_stop::new_managed_state())
+        .manage(recording_silence_auto_stop::new_managed_state())
         .manage(notices::NoticeStore::default())
         .manage(
             std::sync::Mutex::new(std::collections::HashSet::<String>::new())

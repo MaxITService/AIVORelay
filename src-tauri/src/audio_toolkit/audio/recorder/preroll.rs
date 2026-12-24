@@ -69,7 +69,7 @@ mod tests {
         send.send(Cmd::ArmPreRoll { id: 8, fresh_stream: true }).unwrap();
         let worker = std::thread::spawn(move || {
             run_consumer(
-                16_000, None, rx, commands, None, Arc::new(Mutex::new(Some(callback))),
+                16_000, None, rx, commands, None, Arc::new(Mutex::new(Some(callback))), Default::default(),
                 AudioCaptureSource::Microphone, Arc::new(Mutex::new(1.0)), Default::default(),
                 Default::default(), Default::default(), |_| {},
             );

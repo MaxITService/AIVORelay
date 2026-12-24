@@ -5425,6 +5425,12 @@ pub struct AppSettings {
     /// When true, auto-stop pastes normally; when false, cancels/wipes the recording
     #[serde(default = "default_true")]
     pub recording_auto_stop_paste: bool,
+    /// Whether VAD silence auto-stop is enabled for hands-free toggle dictation
+    #[serde(default)]
+    pub recording_silence_auto_stop_enabled: bool,
+    /// Seconds of silence after speech before auto-stopping (1.0..=15.0, default 2.5)
+    #[serde(default = "default_recording_silence_auto_stop_seconds")]
+    pub recording_silence_auto_stop_seconds: f32,
     /// Extra trailing capture time for local STT paths after hotkey release (0..1500 ms)
     #[serde(default)]
     pub extra_recording_buffer_ms: u64,
@@ -5469,6 +5475,25 @@ fn default_language_detection_window_secs() -> u32 { 5 }
 
 fn default_recording_auto_stop_timeout_seconds() -> u32 {
     1800
+}
+
+pub const MIN_RECORDING_SILENCE_AUTO_STOP_SECONDS: f32 = 1.0;
+pub const MAX_RECORDING_SILENCE_AUTO_STOP_SECONDS: f32 = 15.0;
+pub const DEFAULT_RECORDING_SILENCE_AUTO_STOP_SECONDS: f32 = 2.5;
+
+fn default_recording_silence_auto_stop_seconds() -> f32 {
+    DEFAULT_RECORDING_SILENCE_AUTO_STOP_SECONDS
+}
+
+pub(crate) fn normalize_recording_silence_auto_stop_seconds(seconds: f32) -> f32 {
+    if seconds.is_finite() {
+        seconds.clamp(
+            MIN_RECORDING_SILENCE_AUTO_STOP_SECONDS,
+            MAX_RECORDING_SILENCE_AUTO_STOP_SECONDS,
+        )
+    } else {
+        DEFAULT_RECORDING_SILENCE_AUTO_STOP_SECONDS
+    }
 }
 
 fn default_whisper_gpu_device() -> Option<String> {
@@ -7964,6 +7989,8 @@ pub fn get_default_settings() -> AppSettings {
         recording_auto_stop_enabled: false,
         recording_auto_stop_timeout_seconds: 1800,
         recording_auto_stop_paste: false,
+        recording_silence_auto_stop_enabled: false,
+        recording_silence_auto_stop_seconds: default_recording_silence_auto_stop_seconds(),
         extra_recording_buffer_ms: 0,
         dictation_quick_tap_threshold_ms: default_dictation_quick_tap_threshold_ms(),
         lazy_stream_close: false,
@@ -9098,6 +9125,13 @@ fn repair_runtime_settings(settings: &mut AppSettings) -> bool {
         normalize_tray_icon_blink_frequency_hz(settings.tray_icon_blink_frequency_hz);
     if settings.tray_icon_blink_frequency_hz != tray_icon_blink_frequency_hz {
         settings.tray_icon_blink_frequency_hz = tray_icon_blink_frequency_hz;
+        changed = true;
+    }
+
+    let silence_auto_stop_seconds =
+        normalize_recording_silence_auto_stop_seconds(settings.recording_silence_auto_stop_seconds);
+    if settings.recording_silence_auto_stop_seconds != silence_auto_stop_seconds {
+        settings.recording_silence_auto_stop_seconds = silence_auto_stop_seconds;
         changed = true;
     }
 

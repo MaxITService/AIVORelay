@@ -3561,6 +3561,14 @@
         "pasteTitle": "Paste Transcribed Text",
         "pasteDescription": "On: reaching the time limit finishes and processes the recording normally. Off: cancel it without inserting a final result. Live text already inserted remains in the target app."
       },
+      "silenceAutoStop": {
+        "title": "Auto-Stop on Silence (VAD)",
+        "description": "Hands-free dictation: automatically stop recording and transcribe after a sustained pause following speech.",
+        "durationTitle": "Stop After Silence",
+        "durationDescription": "Seconds of continuous silence after speech before automatically stopping and transcribing, from 1.0 to 15.0.",
+        "seconds": "seconds",
+        "note": "Works in Toggle mode (and quick taps in Auto mode). Waits for speech to begin before counting silence, and resets whenever you resume speaking."
+      },
       "voiceApiTitle": "Voice API",
       "tellMeMore": {
         "title": "Tell me more: Fine-tuning the Engine",

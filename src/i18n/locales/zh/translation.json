@@ -3445,6 +3445,14 @@
         "pasteTitle": "粘贴转录文本",
         "pasteDescription": "开启：达到时限后正常结束并处理录音。关闭：取消录音且不插入最终结果。已插入目标应用的实时文本将保持不变。"
       },
+      "silenceAutoStop": {
+        "title": "静音自动停止（VAD）",
+        "description": "免手动听写：检测到您开始说话后，若持续静音达到设定时长，将自动停止录音并开始转录。",
+        "durationTitle": "静音多久后停止",
+        "durationDescription": "说话结束后持续静音多少秒自动停止并转录，范围为 1.0 到 15.0 秒。",
+        "seconds": "秒",
+        "note": "适用于切换模式（Toggle）及自动模式下的短按。仅在检测到语音后才开始计时，继续说话会立即重置计时。"
+      },
       "voiceApiTitle": "语音 API",
       "tellMeMore": {
         "title": "了解更多：微调引擎",

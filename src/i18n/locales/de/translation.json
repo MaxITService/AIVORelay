@@ -3561,6 +3561,14 @@
         "pasteTitle": "Transkribierter Text einfügen",
         "pasteDescription": "An: Erreichen der Frist beendet und verarbeitet die Aufnahme normal. Aus: Abbrechen, ohne ein endgültiges Ergebnis einzufügen. Live-Text bereits eingefügt bleibt in der Ziel-App."
       },
+      "silenceAutoStop": {
+        "title": "Automatischer Stopp bei Stille (VAD)",
+        "description": "Freihändiges Diktieren: Beendet die Aufnahme nach einer längeren Sprechpause automatisch und transkribiert sie.",
+        "durationTitle": "Stopp nach Stille",
+        "durationDescription": "Sekunden durchgehender Stille nach dem Sprechen, bevor automatisch gestoppt und transkribiert wird, von 1,0 bis 15,0.",
+        "seconds": "Sekunden",
+        "note": "Funktioniert im Umschaltmodus (und bei kurzem Tippen im Automatikmodus). Die Stille wird erst gezählt, nachdem Sie zu sprechen begonnen haben, und beginnt von vorn, sobald Sie weitersprechen."
+      },
       "voiceApiTitle": "Stimme API",
       "tellMeMore": {
         "title": "Erweiterte Einstellungen erklärt",

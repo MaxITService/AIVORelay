@@ -137,6 +137,7 @@ pub struct AudioRecorder {
     vad: Option<Arc<Mutex<Box<dyn vad::VoiceActivityDetector>>>>,
     level_cb: Option<Arc<dyn Fn(Vec<f32>) + Send + Sync + 'static>>,
     stream_frame_cb: Arc<Mutex<Option<StreamFrameCallback>>>,
+    monitor_frame_cb: Arc<Mutex<Option<StreamFrameCallback>>>,
     microphone_input_gain: Arc<Mutex<f32>>,
     noise_cancellation: NoiseCancellationControl,
     /// Which microphone input channel to use. None averages all channels.
@@ -158,6 +159,7 @@ impl AudioRecorder {
             vad: None,
             level_cb: None,
             stream_frame_cb: Arc::new(Mutex::new(None)),
+            monitor_frame_cb: Arc::new(Mutex::new(None)),
             microphone_input_gain: Arc::new(Mutex::new(1.0)),
             noise_cancellation: NoiseCancellationControl::default(),
             selected_channel: None,
@@ -224,6 +226,12 @@ impl AudioRecorder {
         }
     }
 
+    pub fn set_monitor_frame_callback(&self, callback: Option<StreamFrameCallback>) {
+        if let Ok(mut guard) = self.monitor_frame_cb.lock() {
+            *guard = callback;
+        }
+    }
+
     pub fn open(&mut self, device: Option<Device>) -> Result<(), Box<dyn std::error::Error>> {
         self.open_with_source(device, AudioCaptureSource::Microphone)
     }
@@ -277,6 +285,7 @@ impl AudioRecorder {
         let vad = self.vad.clone();
         let level_cb = self.level_cb.clone();
         let stream_frame_cb = Arc::clone(&self.stream_frame_cb);
+        let monitor_frame_cb = Arc::clone(&self.monitor_frame_cb);
         let microphone_input_gain = Arc::clone(&self.microphone_input_gain);
         let noise_cancellation = self.noise_cancellation.clone();
         #[cfg(target_os = "macos")]
@@ -428,6 +437,7 @@ impl AudioRecorder {
                         cmd_rx,
                         level_cb,
                         stream_frame_cb,
+                        monitor_frame_cb,
                         source,
                         microphone_input_gain,
                         noise_cancellation,
@@ -1045,7 +1055,7 @@ mod tests {
     #[test]
     fn silence_report_requires_input_and_tracks_raw_samples_across_flushes() {
         let mut pipeline = super::CapturePipeline::new(
-            16_000, None, None, Arc::new(Mutex::new(None)),
+            16_000, None, None, Arc::new(Mutex::new(None)), Arc::new(Mutex::new(None)),
             AudioCaptureSource::Microphone, Arc::new(Mutex::new(1.0)),
             super::NoiseCancellationControl::default(),
         );
@@ -1064,7 +1074,7 @@ mod tests {
     #[test]
     fn the_live_clip_holds_the_whole_recording_and_ends_with_a_flush() {
         let mut pipeline = super::CapturePipeline::new(
-            16_000, None, None, Arc::new(Mutex::new(None)),
+            16_000, None, None, Arc::new(Mutex::new(None)), Arc::new(Mutex::new(None)),
             AudioCaptureSource::Microphone, Arc::new(Mutex::new(1.0)),
             super::NoiseCancellationControl::default(),
         );
@@ -1085,7 +1095,7 @@ mod tests {
     #[test]
     fn dropped_flush_reply_restores_samples_before_overlap_and_new_audio() {
         let mut pipeline = super::CapturePipeline::new(
-            16_000, None, None, Arc::new(Mutex::new(None)),
+            16_000, None, None, Arc::new(Mutex::new(None)), Arc::new(Mutex::new(None)),
             AudioCaptureSource::Microphone, Arc::new(Mutex::new(1.0)),
             super::NoiseCancellationControl::default(),
         );
@@ -1145,6 +1155,7 @@ mod tests {
             Some(Arc::new(Mutex::new(vad))),
             None,
             Arc::new(Mutex::new(Some(callback))),
+            Arc::new(Mutex::new(None)),
             AudioCaptureSource::Microphone,
             Arc::new(Mutex::new(1.0)),
             super::NoiseCancellationControl::default(),
@@ -1155,6 +1166,67 @@ mod tests {
         expected.resize(960, 0.0);
         assert_eq!(pipeline.finish_recording(), expected);
         assert_eq!(*live_samples.lock().unwrap(), expected);
+    }
+
+    #[test]
+    fn monitor_callback_receives_continuous_audio_without_altering_stt_output() {
+        struct NoiseOnlyVad;
+
+        impl super::VoiceActivityDetector for NoiseOnlyVad {
+            fn push_frame<'a>(&'a mut self, _frame: &'a [f32]) -> anyhow::Result<super::VadFrame<'a>> {
+                Ok(super::VadFrame::Noise)
+            }
+
+            fn frame_samples(&self) -> usize {
+                160
+            }
+        }
+
+        // Case 1: filter_silence off (vad = None) — continuous audio goes to
+        // both processed_samples and monitor_frame_cb untouched.
+        let monitored_no_vad = Arc::new(Mutex::new(Vec::new()));
+        let monitor_cb: super::StreamFrameCallback = Arc::new({
+            let monitored = Arc::clone(&monitored_no_vad);
+            move |samples| monitored.lock().unwrap().extend(samples)
+        });
+        let mut pipeline = super::CapturePipeline::new(
+            16_000,
+            None,
+            None,
+            Arc::new(Mutex::new(None)),
+            Arc::new(Mutex::new(Some(monitor_cb))),
+            AudioCaptureSource::Microphone,
+            Arc::new(Mutex::new(1.0)),
+            super::NoiseCancellationControl::default(),
+        );
+        let input = vec![0.25; 480];
+        pipeline.process_raw_chunk(&input, super::ChunkDisposition::Capture);
+        let output = pipeline.finish_recording();
+        assert_eq!(output, input);
+        assert_eq!(*monitored_no_vad.lock().unwrap(), input);
+
+        // Case 2: filter_silence on (vad drops noise) — monitor_frame_cb still
+        // observes the full enhanced stream while processed_samples keeps VAD behavior.
+        let monitored_with_vad = Arc::new(Mutex::new(Vec::new()));
+        let monitor_cb: super::StreamFrameCallback = Arc::new({
+            let monitored = Arc::clone(&monitored_with_vad);
+            move |samples| monitored.lock().unwrap().extend(samples)
+        });
+        let vad: Box<dyn super::VoiceActivityDetector> = Box::new(NoiseOnlyVad);
+        let mut pipeline = super::CapturePipeline::new(
+            16_000,
+            Some(Arc::new(Mutex::new(vad))),
+            None,
+            Arc::new(Mutex::new(None)),
+            Arc::new(Mutex::new(Some(monitor_cb))),
+            AudioCaptureSource::Microphone,
+            Arc::new(Mutex::new(1.0)),
+            super::NoiseCancellationControl::default(),
+        );
+        pipeline.process_raw_chunk(&input, super::ChunkDisposition::Capture);
+        let output = pipeline.finish_recording();
+        assert!(output.is_empty());
+        assert_eq!(*monitored_with_vad.lock().unwrap(), input);
     }
 
     #[test]
@@ -1254,6 +1326,7 @@ mod tests {
                 consumer,
                 cmd_rx,
                 None,
+                Arc::new(Mutex::new(None)),
                 Arc::new(Mutex::new(None)),
                 AudioCaptureSource::Microphone,
                 Arc::new(Mutex::new(1.0)),
@@ -1456,12 +1529,14 @@ fn handle_frame(
     }
 }
 
-/// Send enhanced audio to live consumers, then apply recording-side VAD once.
+/// Send enhanced audio to live consumers and read-only monitors, then apply
+/// recording-side VAD once.
 fn deliver_enhanced_audio(
     samples: &[f32],
     vad: &Option<Arc<Mutex<Box<dyn vad::VoiceActivityDetector>>>>,
     vad_frame_resampler: &mut Option<FrameResampler>,
     stream_frame_cb: &Arc<Mutex<Option<StreamFrameCallback>>>,
+    monitor_frame_cb: &Arc<Mutex<Option<StreamFrameCallback>>>,
     out_buf: &mut Vec<f32>,
 ) {
     if samples.is_empty() {
@@ -1469,6 +1544,10 @@ fn deliver_enhanced_audio(
     }
     let callback = stream_frame_cb.lock().ok().and_then(|guard| guard.clone());
     if let Some(callback) = callback {
+        callback(samples.to_vec());
+    }
+    let monitor_callback = monitor_frame_cb.lock().ok().and_then(|guard| guard.clone());
+    if let Some(callback) = monitor_callback {
         callback(samples.to_vec());
     }
     if let Some(resampler) = vad_frame_resampler.as_mut() {
@@ -1485,6 +1564,7 @@ fn process_enhanced_capture_frame(
     vad: &Option<Arc<Mutex<Box<dyn vad::VoiceActivityDetector>>>>,
     vad_frame_resampler: &mut Option<FrameResampler>,
     stream_frame_cb: &Arc<Mutex<Option<StreamFrameCallback>>>,
+    monitor_frame_cb: &Arc<Mutex<Option<StreamFrameCallback>>>,
     source: AudioCaptureSource,
     microphone_input_gain: &Arc<Mutex<f32>>,
     noise_cancellation: &NoiseCancellationControl,
@@ -1498,6 +1578,7 @@ fn process_enhanced_capture_frame(
         vad,
         vad_frame_resampler,
         stream_frame_cb,
+        monitor_frame_cb,
         processed_samples,
     );
 }
@@ -1768,6 +1849,7 @@ struct CapturePipeline {
     vad: Option<Arc<Mutex<Box<dyn vad::VoiceActivityDetector>>>>,
     level_cb: Option<Arc<dyn Fn(Vec<f32>) + Send + Sync + 'static>>,
     stream_frame_cb: Arc<Mutex<Option<StreamFrameCallback>>>,
+    monitor_frame_cb: Arc<Mutex<Option<StreamFrameCallback>>>,
     source: AudioCaptureSource,
     microphone_input_gain: Arc<Mutex<f32>>,
     noise_cancellation: NoiseCancellationControl,
@@ -1792,6 +1874,7 @@ impl CapturePipeline {
         vad: Option<Arc<Mutex<Box<dyn vad::VoiceActivityDetector>>>>,
         level_cb: Option<Arc<dyn Fn(Vec<f32>) + Send + Sync + 'static>>,
         stream_frame_cb: Arc<Mutex<Option<StreamFrameCallback>>>,
+        monitor_frame_cb: Arc<Mutex<Option<StreamFrameCallback>>>,
         source: AudioCaptureSource,
         microphone_input_gain: Arc<Mutex<f32>>,
         noise_cancellation: NoiseCancellationControl,
@@ -1821,6 +1904,7 @@ impl CapturePipeline {
             vad,
             level_cb,
             stream_frame_cb,
+            monitor_frame_cb,
             source,
             microphone_input_gain,
             noise_cancellation,
@@ -1899,6 +1983,7 @@ impl CapturePipeline {
                 &self.vad,
                 &mut self.vad_frame_resampler,
                 &self.stream_frame_cb,
+                &self.monitor_frame_cb,
                 self.source,
                 &self.microphone_input_gain,
                 &self.noise_cancellation,
@@ -1967,6 +2052,7 @@ impl CapturePipeline {
                 &self.vad,
                 &mut self.vad_frame_resampler,
                 &self.stream_frame_cb,
+                &self.monitor_frame_cb,
                 self.source,
                 &self.microphone_input_gain,
                 &self.noise_cancellation,
@@ -1982,6 +2068,7 @@ impl CapturePipeline {
             &self.vad,
             &mut self.vad_frame_resampler,
             &self.stream_frame_cb,
+            &self.monitor_frame_cb,
             &mut self.processed_samples,
         );
         if let Some(resampler) = self.vad_frame_resampler.as_mut() {
@@ -2137,6 +2224,7 @@ fn run_consumer(
     cmd_rx: mpsc::Receiver<Cmd>,
     level_cb: Option<Arc<dyn Fn(Vec<f32>) + Send + Sync + 'static>>,
     stream_frame_cb: Arc<Mutex<Option<StreamFrameCallback>>>,
+    monitor_frame_cb: Arc<Mutex<Option<StreamFrameCallback>>>,
     source: AudioCaptureSource,
     microphone_input_gain: Arc<Mutex<f32>>,
     noise_cancellation: NoiseCancellationControl,
@@ -2149,6 +2237,7 @@ fn run_consumer(
         vad,
         level_cb,
         stream_frame_cb,
+        monitor_frame_cb,
         source,
         microphone_input_gain,
         noise_cancellation,
@@ -2371,6 +2460,7 @@ pub(crate) fn test_capture_shared_key_sequence() -> (Vec<f32>, Vec<f32>, Vec<f32
         run_consumer(
             16_000, None, consumer, commands_rx, None,
             Arc::new(Mutex::new(Some(stream_frame_cb))),
+            Arc::new(Mutex::new(None)),
             AudioCaptureSource::Microphone, Arc::new(Mutex::new(1.0)),
             NoiseCancellationControl::default(), worker_transport, worker_error, |_| {},
         );

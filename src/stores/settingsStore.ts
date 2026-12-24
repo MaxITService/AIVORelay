@@ -35,6 +35,8 @@ export type Settings = GeneratedSettings & {
   external_script_capture_stdout?: boolean;
   microphone_noise_cancellation_method?: MicrophoneNoiseCancellationMethod;
   mute_immediately?: boolean;
+  recording_silence_auto_stop_enabled?: boolean;
+  recording_silence_auto_stop_seconds?: number;
   transcription_output_defaults?: ProfileOutputSettings;
   post_process_skip_short_enabled?: boolean;
   post_process_skip_short_min_words?: number;
@@ -724,6 +726,14 @@ settingUpdaters.error_overlay_auto_hide_ms = (value) =>
   commands.changeWhisperGpuDevice(value == null ? null : String(value));
 (settingUpdaters as any).recording_auto_stop_paste = (value: any) =>
   invoke("change_recording_auto_stop_paste_setting", { paste: value });
+(settingUpdaters as any).recording_silence_auto_stop_enabled = (value: any) =>
+  invoke("change_recording_silence_auto_stop_enabled_setting", {
+    enabled: Boolean(value),
+  });
+(settingUpdaters as any).recording_silence_auto_stop_seconds = (value: any) =>
+  invoke("change_recording_silence_auto_stop_seconds_setting", {
+    seconds: Number(value),
+  });
 (settingUpdaters as any).extra_recording_buffer_ms = (value: any) =>
   invoke("change_extra_recording_buffer_setting", {
     valueMs: Math.round(Number(value)),

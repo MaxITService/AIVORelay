@@ -466,6 +466,25 @@ fn deliver(app: &AppHandle, runtime: &mut RuntimeState, mut input: QueuedInput, 
     }
 }
 
+static HELD_RECORDING_OPERATION: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+
+fn sync_held_recording(runtime: &RuntimeState) {
+    let held_op = if !runtime.processing && runtime.machine.is_held_recording() {
+        runtime.operation.unwrap_or(0)
+    } else {
+        0
+    };
+    HELD_RECORDING_OPERATION.store(held_op, std::sync::atomic::Ordering::Release);
+}
+
+/// Returns true while the given recording operation is currently held down by
+/// a physical shortcut key (Push-to-Talk or an active Hold-or-Toggle hold).
+pub(crate) fn is_operation_held_by_key(operation_id: u64) -> bool {
+    operation_id != 0
+        && HELD_RECORDING_OPERATION.load(std::sync::atomic::Ordering::Acquire) == operation_id
+}
+
 pub(crate) fn install(app: &AppHandle) {
     let (sender, receiver) = mpsc::channel();
     app.manage(Coordinator { sender, gate: Default::default() });
@@ -474,6 +493,7 @@ pub(crate) fn install(app: &AppHandle) {
         let mut runtime = RuntimeState::new();
         let mut gesture: Option<SharedGesture> = None;
         loop {
+            sync_held_recording(&runtime);
             let deadline = runtime.machine.grace_deadline().into_iter()
                 .chain(gesture.as_ref().and_then(SharedGesture::deadline)).min();
             let command = if let Some(deadline) = deadline {
