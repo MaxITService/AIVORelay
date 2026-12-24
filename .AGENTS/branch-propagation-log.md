@@ -13,6 +13,7 @@ Rules:
 
 | Propagation Date | Target Branch | Main SHA | Main Message | Branch SHA | Branch Message | Issues |
 | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-24 | `release/microsoft-store` | `043db4f5a` | feat(stt): optionally send audio to GPT Astra while recording | `1f08bd301` | feat(stt): optionally send audio to GPT Astra while recording | `code-notes.md` excluded. Source identical to main. TypeScript passed; 540/542 frontend tests (known GigaAM catalog failure; `bindings.ts` lacks the new command until a dev run). No Store-side Rust build. |
 | 2026-12-24 | `release/microsoft-store` | `e884cdfdb` | fix(ui): wait for the answer before deleting or replacing data | `dcbaef0ae` | fix(ui): wait for the answer before deleting or replacing data | Clean pick. Source identical to main. TypeScript passed; no Store-side build/tests. `4b2a25a08` (tao deadlock fix) not propagated yet. |
 | 2026-12-23 | `release/microsoft-store` | `f61b5d4b2` | feat(keys): let a deleted API key leave its features without a key | `e0166c8c0` | feat(keys): let a deleted API key leave its features without a key | Clean pick. Source identical to main. TypeScript passed; 541/542 frontend tests (known GigaAM catalog failure). |
 | 2026-12-22 | `release/microsoft-store` | `53b4fe3c8` | feat(keys): use one list of API keys for the whole app | `cbd02361f` | feat(keys): use one list of API keys for the whole app | Conflicts only in main-only docs (release notes, code notes), kept as in Store. Source identical to main. TypeScript passed; 541/542 frontend tests (known GigaAM catalog failure). |
@@ -22,7 +23,6 @@ Rules:
 | 2026-12-22 | `release/microsoft-store` | `436f4d2ea` | fix(ui): name settings by what they do | `ab9acf8c2` | fix(ui): name settings by what they do | `docs/help-sections.md` excluded (Store has its own text). Source identical to main. No Store-side build/tests. |
 | 2026-12-22 | `release/microsoft-store` | `79fc954aa` | feat(stt): use several named API keys per provider as fallback routes | `2165f9305` | feat(stt): use several named API keys per provider as fallback routes | `code-notes.md` excluded. Source identical to main. No Store-side build/tests. |
 | 2026-12-22 | `release/microsoft-store` | `2832d2191` | fix(ui): say what cloud speech settings do in plain words | `34a20cdd6` | fix(ui): say what cloud speech settings do in plain words | Clean pick. Source identical to main. No Store-side build/tests. |
-| 2026-12-22 | `release/microsoft-store` | `c56c69d9e` | fix(ui): put the fallback pause hours inside the sentence | `ec9ef44ac` | fix(ui): put the fallback pause hours inside the sentence | Clean pick. Source identical to main. No Store-side build/tests. |
 
 Entry template:
 

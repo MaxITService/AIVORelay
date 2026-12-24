@@ -6,8 +6,9 @@ Before starting a new `main` -> branch sync, verify the target branch directly w
 
 ## release/microsoft-store
 
-Last synced commit from `main` is `e884cdfdb` — fix(ui): wait for the answer before deleting or replacing data. Still pending: `4b2a25a08` (tao TaskbarCreated deadlock fix, tauri-build 2.7).
+Last synced commit from `main` is `043db4f5a` — feat(stt): optionally send audio to GPT Astra while recording. Still pending: `4b2a25a08` (tao TaskbarCreated deadlock fix, tauri-build 2.7).
 
+Current alignment (2026-12-24): main 043db4f5a maps to Store 1f08bd301 (audio sent to GPT Astra while recording). Shared sources match. TypeScript passed; no Store-side build.
 Current alignment (2026-12-24): main e884cdfdb maps to Store dcbaef0ae (confirmation prompts wait for the answer). Shared sources match. TypeScript passed; no Store-side build.
 Current alignment (2026-12-22): main f61b5d4b2 maps to Store e0166c8c0 (API key deletion without fallback). Shared sources match. TypeScript passed; no Store-side build.
 Current alignment (2026-12-22): main 53b4fe3c8 maps to Store cbd02361f (one app-wide list of API keys). Shared sources match. TypeScript passed; no Store-side build.
