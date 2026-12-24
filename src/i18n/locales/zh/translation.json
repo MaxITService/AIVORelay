@@ -793,13 +793,12 @@
       }
     },
     "whatsNew": {
-      "since": "自 1.0.65 版本以来",
+      "since": "自 1.0.66 版本以来",
       "title": "更新亮点",
       "description": "自上一版本以来新增的主要功能：",
       "items": {
-        "geminiSpeechModels": "新增两个云端语音识别模型。Gemini 4 Neon 更准确，抗噪能力强；Gemini Helium 更快、更便宜。使用 Antigravity 登录即可，无需 API 密钥。",
-        "severalApiKeys": "整个应用共用一个 API 密钥列表：输入一次并命名，即可用于听写、后处理、AI Replace 或朗读。您已保存的密钥都在其中。",
-        "smallerUploads": "发送给 Astra、Gemini 等云端模型的录音现在更小，上传更快。您可以选择压缩程度。"
+        "cancelKeepsData": "现在点击“取消”会真正取消。此前，历史记录、预设等已保存的数据仍可能被删除。",
+        "loginFreeze": "修复了登录 Windows 后立即卡死、托盘图标和快捷键不再响应的问题。"
       }
     },
     "aboutLinkPrefix": "版本、更新、许可证及项目信息："

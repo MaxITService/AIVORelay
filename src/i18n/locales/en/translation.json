@@ -779,13 +779,12 @@
       }
     },
     "whatsNew": {
-      "since": "Since version 1.0.65",
+      "since": "Since version 1.0.66",
       "title": "What's New",
       "description": "Highlights added since the previous release:",
       "items": {
-        "geminiSpeechModels": "Two new cloud speech models. Gemini 4 Neon is more accurate and handles noise well; Gemini Helium is faster and cheaper. You can use them with your Antigravity sign-in, without an API key.",
-        "severalApiKeys": "One list of API keys for the whole app: enter a key once, name it, and pick it for dictation, post-processing, AI Replace or reading aloud. Your saved keys are already there.",
-        "smallerUploads": "Recordings for cloud models such as Astra and Gemini are now smaller, so they upload faster. You can choose how strongly to compress them."
+        "cancelKeepsData": "Pressing Cancel now really cancels. Before, history, presets and other saved items could be deleted anyway.",
+        "loginFreeze": "Fixed a freeze right after signing in to Windows, when the tray icon and hotkeys stopped responding."
       }
     },
     "aboutLinkPrefix": "Version, updates, licenses, and project information:"
