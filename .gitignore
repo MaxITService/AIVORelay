@@ -28,6 +28,7 @@ dist-sourcemaps
 /target/
 recording_*
 !/src-tauri/src/recording_model_loading.rs
+!/src-tauri/src/recording_silence_auto_stop.rs
 ~
 
 # Bundled DLLs (copied during CI build)

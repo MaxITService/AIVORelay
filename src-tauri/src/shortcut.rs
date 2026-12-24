@@ -9526,6 +9526,31 @@ pub fn change_recording_auto_stop_paste_setting(app: AppHandle, paste: bool) -> 
 
 #[tauri::command]
 #[specta::specta]
+pub fn change_recording_silence_auto_stop_enabled_setting(
+    app: AppHandle,
+    enabled: bool,
+) -> Result<(), String> {
+    let mut settings = settings::get_settings(&app);
+    settings.recording_silence_auto_stop_enabled = enabled;
+    settings::write_settings(&app, settings);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn change_recording_silence_auto_stop_seconds_setting(
+    app: AppHandle,
+    seconds: f32,
+) -> Result<(), String> {
+    let mut settings = settings::get_settings(&app);
+    settings.recording_silence_auto_stop_seconds =
+        settings::normalize_recording_silence_auto_stop_seconds(seconds);
+    settings::write_settings(&app, settings);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
 pub fn change_extra_recording_buffer_setting(app: AppHandle, value_ms: u64) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
     settings.extra_recording_buffer_ms = value_ms.clamp(0, 1500);

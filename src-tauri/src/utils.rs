@@ -332,6 +332,7 @@ pub(crate) fn cancel_current_operation_guarded(
     // Armed recordings end without a result; their cancel key (if any) is pressed.
     crate::early_open::cancel_all();
     crate::recording_auto_stop::cancel_auto_stop_timer(app);
+    crate::recording_silence_auto_stop::cancel_silence_auto_stop(app);
 
     // Take the active session if any - its Drop will handle cleanup
     // (unregistering cancel shortcut, removing mute, etc.).

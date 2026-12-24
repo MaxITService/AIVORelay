@@ -684,11 +684,11 @@ impl fmt::Display for StartRecordingError {
 
 /* ──────────────────────────────────────────────────────────────── */
 
-pub(crate) fn create_smoothed_detector(
+pub(crate) fn create_raw_vad_detector(
     app_handle: &tauri::AppHandle,
-    settings: &AppSettings,
+    threshold: f32,
     backend: VadBackend,
-) -> Result<SmoothedVad, anyhow::Error> {
+) -> Result<Box<dyn VoiceActivityDetector>, anyhow::Error> {
     let detector: Box<dyn VoiceActivityDetector> = match backend {
         VadBackend::Silero => {
             let vad_path = app_handle
@@ -699,15 +699,25 @@ pub(crate) fn create_smoothed_detector(
                 )
                 .map_err(|e| anyhow::anyhow!("Failed to resolve VAD path: {e}"))?;
             Box::new(
-                SileroVad::new(vad_path, settings.vad_threshold)
+                SileroVad::new(vad_path, threshold)
                     .map_err(|e| anyhow::anyhow!("Failed to create SileroVad: {e}"))?,
             )
         }
         VadBackend::Earshot => Box::new(
-            EarshotVad::new(settings.vad_threshold)
+            EarshotVad::new(threshold)
                 .map_err(|e| anyhow::anyhow!("Failed to create EarshotVad: {e}"))?,
         ),
     };
+
+    Ok(detector)
+}
+
+pub(crate) fn create_smoothed_detector(
+    app_handle: &tauri::AppHandle,
+    settings: &AppSettings,
+    backend: VadBackend,
+) -> Result<SmoothedVad, anyhow::Error> {
+    let detector = create_raw_vad_detector(app_handle, settings.vad_threshold, backend)?;
 
     let frame_samples = detector.frame_samples();
     let prefill_frames = frames_for_duration_ms(VAD_PREFILL_MS, frame_samples);
@@ -807,6 +817,7 @@ pub struct AudioRecordingManager {
     cancel_generation: Arc<AtomicU64>,
     active_selection: Arc<Mutex<Option<ActiveRecorderSelection>>>,
     stream_frame_callback: Arc<Mutex<Option<StreamFrameCallback>>>,
+    monitor_frame_callback: Arc<Mutex<Option<StreamFrameCallback>>>,
     // Keep the exact enhanced live stream, including pauses removed by VAD.
     live_history_audio: Arc<Mutex<Option<LiveHistoryAudio>>>,
     /// Lock-free mirror of "is the state in {Recording, Stopping}",
@@ -911,6 +922,7 @@ impl AudioRecordingManager {
             cancel_generation: Arc::new(AtomicU64::new(0)),
             active_selection: Arc::new(Mutex::new(None)),
             stream_frame_callback: Arc::new(Mutex::new(None)),
+            monitor_frame_callback: Arc::new(Mutex::new(None)),
             live_history_audio: Arc::new(Mutex::new(None)),
             recording_active: Arc::new(AtomicBool::new(false)),
             capture_generation: Arc::new(AtomicU64::new(0)),
@@ -1257,6 +1269,12 @@ impl AudioRecordingManager {
                     .ok()
                     .and_then(|guard| guard.clone());
                 recorder.set_stream_frame_callback(callback);
+                let monitor_callback = self
+                    .monitor_frame_callback
+                    .lock()
+                    .ok()
+                    .and_then(|guard| guard.clone());
+                recorder.set_monitor_frame_callback(monitor_callback);
                 *recorder_guard = Some(recorder);
             }
         }
@@ -1297,6 +1315,12 @@ impl AudioRecordingManager {
                 .ok()
                 .and_then(|guard| guard.clone());
             replacement.set_stream_frame_callback(callback);
+            let monitor_callback = self
+                .monitor_frame_callback
+                .lock()
+                .ok()
+                .and_then(|guard| guard.clone());
+            replacement.set_monitor_frame_callback(monitor_callback);
             recorder_guard.replace(replacement)
         };
         if !was_open {
@@ -2088,6 +2112,7 @@ impl AudioRecordingManager {
         // transition, so a concurrent toggle cannot miss stream cleanup.
         let mut state = self.state.lock().unwrap();
         self.clear_stream_frame_callback();
+        self.clear_monitor_frame_callback();
         *self.is_recording.lock().unwrap() = false;
         let on_demand = matches!(*self.mode.lock().unwrap(), MicrophoneMode::OnDemand);
         let deferred = std::mem::take(&mut self.mic.lock().unwrap().close_after_capture);
@@ -2163,6 +2188,24 @@ impl AudioRecordingManager {
         }
         if let Some(rec) = self.recorder.lock().unwrap().as_ref() {
             rec.set_stream_frame_callback(None);
+        }
+    }
+
+    pub fn set_monitor_frame_callback(&self, callback: StreamFrameCallback) {
+        if let Ok(mut guard) = self.monitor_frame_callback.lock() {
+            *guard = Some(callback.clone());
+        }
+        if let Some(rec) = self.recorder.lock().unwrap().as_ref() {
+            rec.set_monitor_frame_callback(Some(callback));
+        }
+    }
+
+    pub fn clear_monitor_frame_callback(&self) {
+        if let Ok(mut guard) = self.monitor_frame_callback.lock() {
+            *guard = None;
+        }
+        if let Some(rec) = self.recorder.lock().unwrap().as_ref() {
+            rec.set_monitor_frame_callback(None);
         }
     }
 }

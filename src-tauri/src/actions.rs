@@ -3262,6 +3262,7 @@ fn start_recording_with_feedback_with_settings(
             force_post_process || force_post_process_requested(binding_id),
         );
         crate::recording_auto_stop::start_auto_stop_timer(app, binding_id, operation_id);
+        crate::recording_silence_auto_stop::start_silence_auto_stop(app, binding_id, operation_id);
         if early_open_armed {
             // Presses the opening key once the hotkey modifiers are released; stops
             // waiting as soon as this recording is cancelled or over.
@@ -4168,6 +4169,7 @@ fn prepare_stop_recording_with_options(
     if result.is_some() {
         audio_manager.invalidate_recording_readiness();
         crate::recording_auto_stop::cancel_auto_stop_timer(app);
+        crate::recording_silence_auto_stop::cancel_silence_auto_stop(app);
     }
 
     if let Some((
@@ -7886,6 +7888,7 @@ fn drop_preview_recording_without_finalize(
     binding_id: &str,
 ) -> Result<(), String> {
     crate::recording_auto_stop::cancel_auto_stop_timer(app);
+    crate::recording_silence_auto_stop::cancel_silence_auto_stop(app);
 
     let Some(session) = crate::session_manager::take_session_if_matches(app, binding_id) else {
         return Err("No active recording session to drop.".to_string());

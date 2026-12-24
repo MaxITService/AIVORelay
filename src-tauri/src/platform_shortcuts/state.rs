@@ -265,6 +265,12 @@ impl CoordinatorState {
             || self.pending_press.as_ref().is_some_and(|p| p.locked)
     }
 
+    /// True while a recording is actively held by a physical key (Push-to-Talk
+    /// or an unlocked Hold-or-Toggle hold).
+    pub(super) fn is_held_recording(&self) -> bool {
+        matches!(self.stage, Stage::Recording(_)) && !self.is_locked()
+    }
+
     pub(super) fn on_input(&mut self, input: InputEvent, now: Instant) -> Option<Effect> {
         self.on_input_with_grace(input, now, RELEASE_GRACE)
     }
