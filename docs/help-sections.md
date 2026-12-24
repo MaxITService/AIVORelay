@@ -146,9 +146,9 @@ optionally run a custom command or script on the saved file.
 Console commands: this page has no direct console command in the current CLI
 documentation.
 
-## 5. Choose an audio file. Get text.
+## 5. Choose an audio or video file. Get text.
 
-Choose a supported audio file (WAV, MP3, M4A, OGG/OGA, Opus, FLAC, or WebM).
+Choose a supported audio or video file (WAV, MP3, M4A, OGG/OGA, Opus, FLAC, WebM, MP4, MKV, MOV, or M4V).
 **Transcribe File** creates a text transcript you can save as Markdown or plain
 text (or SRT/VTT subtitles in the app where supported).
 

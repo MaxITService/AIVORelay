@@ -1,9 +1,12 @@
 //! File transcription commands - transcribe audio files to text
 //!
-//! Supports common audio formats: wav, mp3, m4a, ogg, oga, opus, flac, webm
+//! Supports common audio formats: wav, mp3, m4a, ogg, oga, opus, flac, webm,
+//! and the audio track of mp4, mkv, mov, m4v video files
 //! Uses the same transcription infrastructure as live recording.
 
 use crate::actions::LIVE_SOUND_TRANSCRIPTION_BINDING_ID;
+use crate::audio_toolkit::audio::container::{self, ContainerAudioInput};
+use crate::audio_toolkit::audio::media_guard::{check_media_file, Depth, DAMAGED_MEDIA_MESSAGE};
 use crate::audio_toolkit::{
     apply_custom_words, clean_transcription_output, detect_output_language, OutputLanguageEvidence,
 };
@@ -15,6 +18,7 @@ use crate::file_transcription_diarization::{
     FileTranscriptionSpeakerSession, RawDiarizedTranscriptWord, RawSpeakerBlock,
 };
 use crate::managers::deepgram_stt::{DeepgramSttManager, DeepgramTranscriptionOptions};
+use crate::managers::ogg_opus::{encode_ogg_opus, OggOpusSpec};
 use crate::managers::remote_stt::{RemoteFileTranscription, RemoteSttManager};
 use crate::managers::soniox_stt::{SonioxAsyncTranscriptionOptions, SonioxSttManager};
 use crate::managers::transcription::{
@@ -597,7 +601,7 @@ pub fn get_file_transcription_recording_state(
 }
 
 /// Supported audio file extensions
-pub(super) const SUPPORTED_EXTENSIONS: &[&str] = &["wav", "mp3", "m4a", "ogg", "oga", "opus", "flac", "webm"];
+pub(super) const SUPPORTED_EXTENSIONS: &[&str] = &["wav", "mp3", "m4a", "ogg", "oga", "opus", "flac", "webm", "mp4", "mkv", "mov", "m4v"];
 const SONIOX_LATEST_ASYNC_MODEL: &str = "stt-async-v6";
 const FILE_TRANSCRIPTION_CANCELLED_MESSAGE: &str = "File transcription was cancelled";
 const FILE_TRANSCRIPTION_MODEL_LOAD_POLL_INTERVAL: Duration = Duration::from_millis(50);
@@ -627,8 +631,12 @@ struct FileOperation {
 }
 
 impl FileOperation {
+    fn is_cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::Acquire)
+    }
+
     fn ensure_active(&self) -> Result<(), String> {
-        if self.cancelled.load(Ordering::Acquire) {
+        if self.is_cancelled() {
             return Err(FILE_TRANSCRIPTION_CANCELLED_MESSAGE.to_string());
         }
         Ok(())
@@ -813,7 +821,7 @@ async fn transcribe_audio_file_inner(
 
     if !SUPPORTED_EXTENSIONS.contains(&extension.as_str()) {
         return Err(format!(
-            "Unsupported audio format: .{}. Supported formats: {}",
+            "Unsupported file format: .{}. Supported formats: {}",
             extension,
             SUPPORTED_EXTENSIONS.join(", ")
         ));
@@ -952,7 +960,7 @@ async fn transcribe_audio_file_inner(
             },
             os_locale.as_deref(),
         )?;
-        let source_duration = probe_audio_duration(&path)?;
+        let source_duration = probe_audio_duration_off_thread(&path).await?;
         crate::gemini_config::validate_duration(source_duration, &config)?;
         if config.route == crate::gemini_config::GeminiRoute::GoogleDirect {
             crate::managers::remote_stt::validate_google_gemini_inline_request_duration(
@@ -968,7 +976,7 @@ async fn transcribe_audio_file_inner(
     if use_remote && crate::settings::is_astra_remote_stt(&settings.remote_stt) {
         // Astra rejects long audio only after a full decode; fail early when the length is cheaply known.
         let limit = crate::managers::astra_stt::MAX_AUDIO_SECS as f64;
-        if probe_audio_duration(&path).is_ok_and(|duration| duration > limit) {
+        if probe_audio_duration_off_thread(&path).await.is_ok_and(|duration| duration > limit) {
             return Err(format!(
                 "Astra accepts recordings up to {}. This file is longer; split it or use another model.",
                 crate::managers::astra_stt::MAX_AUDIO_LABEL
@@ -977,7 +985,7 @@ async fn transcribe_audio_file_inner(
     }
     if use_remote && crate::settings::is_gemini_llm_remote_stt(&settings.remote_stt) {
         let limit = crate::managers::gemini_llm_stt::MAX_AUDIO_SECS as f64;
-        if probe_audio_duration(&path).is_ok_and(|duration| duration > limit) {
+        if probe_audio_duration_off_thread(&path).await.is_ok_and(|duration| duration > limit) {
             return Err(format!(
                 "Gemini Neon/Helium accept recordings up to {}. This file is longer; split it or use another model.",
                 crate::managers::gemini_llm_stt::MAX_AUDIO_LABEL
@@ -991,13 +999,18 @@ async fn transcribe_audio_file_inner(
         if use_local {
             ensure_file_transcription_not_cancelled(&app)?;
         }
-        let samples = decode_audio_file(&path).map_err(|e| {
-            error!("Failed to decode audio file: {}", e);
-            format!("Failed to decode audio file: {}", e)
-        })?;
+        let decoded = {
+            let (path, operation) = (path.clone(), Arc::clone(file_operation));
+            run_media_task(move || decode_audio_file(&path, &|| operation.is_cancelled())).await
+        };
+        file_operation.ensure_active()?;
         if use_local {
             ensure_file_transcription_not_cancelled(&app)?;
         }
+        let samples = decoded.map_err(|e| {
+            error!("Failed to decode audio file: {}", e);
+            format!("Failed to decode audio file: {}", e)
+        })?;
 
         if samples.is_empty() {
             return Err("Audio file contains no audio data".to_string());
@@ -1007,11 +1020,26 @@ async fn transcribe_audio_file_inner(
         samples
     };
     let deepgram_audio_bytes = if use_deepgram {
-        let bytes = std::fs::read(&path).map_err(|e| {
-            error!("Failed to read audio file for Deepgram: {}", e);
-            format!("Failed to read audio file: {}", e)
-        })?;
-        Some(bytes)
+        let multichannel = deepgram_options_override
+            .as_ref()
+            .and_then(|options| options.multichannel)
+            .unwrap_or(settings.file_deepgram_multichannel.unwrap_or(false));
+        let (path, extension) = (path.clone(), extension.clone());
+        let operation = Arc::clone(file_operation);
+        let bytes = run_media_task(move || {
+            if upload_needs_audio_extraction(&path, &extension) {
+                encode_container_audio_for_upload(&path, multichannel, &|| operation.is_cancelled())
+                    .map_err(|e| format!("Failed to extract audio: {}", e))
+            } else {
+                std::fs::read(&path).map_err(|e| {
+                    error!("Failed to read audio file for Deepgram: {}", e);
+                    format!("Failed to read audio file: {}", e)
+                })
+            }
+        })
+        .await;
+        file_operation.ensure_active()?;
+        Some(bytes?)
     } else {
         None
     };
@@ -1983,11 +2011,52 @@ fn normalize_soniox_language_hints(hints: Option<Vec<String>>) -> Option<Vec<Str
     }
 }
 
-/// Decode an audio file to f32 PCM samples at 16kHz
+/// Runs blocking media work off the async threads. A decoder that panics on a
+/// damaged file becomes an error.
+async fn run_media_task<T: Send + 'static>(
+    task: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    tokio::task::spawn_blocking(task).await.unwrap_or_else(|error| {
+        error!("Media task failed: {error}");
+        Err(DAMAGED_MEDIA_MESSAGE.to_string())
+    })
+}
+
+async fn probe_audio_duration_off_thread(path: &Path) -> Result<f64, String> {
+    let path = path.to_path_buf();
+    run_media_task(move || probe_audio_duration(&path)).await
+}
+
+/// Ends the input with an error soon after the user cancels.
+fn until_cancelled<'a>(
+    input: impl Iterator<Item = Result<f32, String>> + 'a,
+    is_cancelled: &'a dyn Fn() -> bool,
+) -> impl Iterator<Item = Result<f32, String>> + 'a {
+    let mut count = 0_u32;
+    input.map(move |sample| {
+        count = count.wrapping_add(1);
+        if count % 65_536 == 0 && is_cancelled() {
+            return Err(FILE_TRANSCRIPTION_CANCELLED_MESSAGE.to_string());
+        }
+        sample
+    })
+}
+
+/// Length of an audio file in seconds, without decoding all of it.
 fn probe_audio_duration(path: &PathBuf) -> Result<f64, String> {
     use rodio::Source;
     use std::fs::File;
     use std::io::BufReader;
+
+    if container::is_container_extension(&lowercase_extension(path)) {
+        let probed = container::probe_container_audio(path)?;
+        if let Some(sample_rate) = probed.sample_rate {
+            validate_audio_sample_rate(sample_rate)?;
+        }
+        return probed.duration.ok_or_else(|| {
+            "The audio duration could not be determined safely before decoding. Convert the file to WAV and try again.".to_string()
+        });
+    }
 
     if let Some(source) = crate::audio_toolkit::audio::opus::OpusInput::open(path)? {
         return source.duration.ok_or_else(|| {
@@ -2009,6 +2078,7 @@ fn probe_audio_duration(path: &PathBuf) -> Result<f64, String> {
         return Ok(reader.duration() as f64 / sample_rate as f64);
     }
 
+    check_media_file(path, Depth::Headers)?;
     let file = File::open(path).map_err(|error| format!("Failed to open file: {error}"))?;
     let byte_len = file
         .metadata()
@@ -2047,7 +2117,7 @@ pub async fn save_file_transcription_to_history(
     let extension = path.extension().and_then(|value| value.to_str())
         .unwrap_or_default().to_lowercase();
     if !SUPPORTED_EXTENSIONS.contains(&extension.as_str()) {
-        return Err("Unsupported audio format".to_string());
+        return Err("Unsupported file format".to_string());
     }
     let title = path.file_name().and_then(|value| value.to_str())
         .unwrap_or("Imported audio").to_string();
@@ -2066,6 +2136,10 @@ fn decode_audio_for_history(path: &PathBuf) -> Result<Vec<f32>, String> {
     use rodio::Source;
     use std::fs::File;
     use std::io::BufReader;
+
+    if container::is_container_extension(&lowercase_extension(path)) {
+        return decode_container_audio(path, &|| false);
+    }
 
     if let Some(source) = crate::audio_toolkit::audio::opus::OpusInput::open(path)? {
         let channels = source.channels;
@@ -2095,6 +2169,7 @@ fn decode_audio_for_history(path: &PathBuf) -> Result<Vec<f32>, String> {
         };
     }
 
+    check_media_file(path, Depth::Headers)?;
     let file = File::open(path).map_err(|error| format!("Failed to open file: {error}"))?;
     let byte_len = file.metadata().map_err(|error| format!("Failed to read file metadata: {error}"))?.len();
     let mut builder = rodio::Decoder::builder().with_data(BufReader::new(file))
@@ -2174,14 +2249,25 @@ fn resample_history_input(
     Ok(output)
 }
 
-fn decode_audio_file(path: &PathBuf) -> Result<Vec<f32>, String> {
+fn decode_audio_file(
+    path: &PathBuf,
+    is_cancelled: &dyn Fn() -> bool,
+) -> Result<Vec<f32>, String> {
     use rodio::Source;
     use std::fs::File;
     use std::io::BufReader; // Import trait for sample_rate() and channels()
 
+    if container::is_container_extension(&lowercase_extension(path)) {
+        return decode_container_audio(path, is_cancelled);
+    }
+
     if let Some(source) = crate::audio_toolkit::audio::opus::OpusInput::open(path)? {
         let channels = source.channels;
-        return resample_history_input(source, crate::audio_toolkit::audio::opus::SAMPLE_RATE, channels);
+        return resample_history_input(
+            until_cancelled(source, is_cancelled),
+            crate::audio_toolkit::audio::opus::SAMPLE_RATE,
+            channels,
+        );
     }
 
     let extension = path
@@ -2198,6 +2284,7 @@ fn decode_audio_file(path: &PathBuf) -> Result<Vec<f32>, String> {
     // For other formats, use rodio's Symphonia-backed decoder. MP4/M4A files
     // often keep the metadata atom after the media data, so the decoder needs
     // a seekable source with a known byte length.
+    check_media_file(path, Depth::Headers)?;
     let file = File::open(path).map_err(|e| format!("Failed to open file: {}", e))?;
     let byte_len = file
         .metadata()
@@ -2228,7 +2315,7 @@ fn decode_audio_file(path: &PathBuf) -> Result<Vec<f32>, String> {
     debug!("Audio file: {} Hz, {} channels", sample_rate, channels);
 
     // Collect all samples as f32 (rodio decoder outputs f32)
-    let samples: Vec<f32> = source.collect();
+    let samples = until_cancelled(source.map(Ok), is_cancelled).collect::<Result<Vec<f32>, _>>()?;
 
     // Convert to mono if stereo
     let mono_samples: Vec<f32> = if channels > 1 {
@@ -2249,6 +2336,96 @@ fn decode_audio_file(path: &PathBuf) -> Result<Vec<f32>, String> {
     };
 
     Ok(resampled)
+}
+
+fn lowercase_extension(path: &Path) -> String {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .unwrap_or_default()
+        .to_lowercase()
+}
+
+/// The first audio track of a media container as 16 kHz mono.
+fn decode_container_audio(
+    path: &Path,
+    is_cancelled: &dyn Fn() -> bool,
+) -> Result<Vec<f32>, String> {
+    let input = ContainerAudioInput::open(path)?;
+    let (sample_rate, channels) = (input.sample_rate(), input.channels());
+    resample_history_input(until_cancelled(input, is_cancelled), sample_rate, channels)
+}
+
+/// Video is never uploaded to a cloud provider; only its audio track is.
+fn upload_needs_audio_extraction(path: &Path, extension: &str) -> bool {
+    container::is_video_extension(extension)
+        || (extension == "webm"
+            && container::probe_container_audio(path)
+                .is_ok_and(|probed| probed.has_non_audio_tracks))
+}
+
+/// A compact upload made from a container's audio track: Ogg Opus, or a 16 kHz
+/// WAV that keeps the channels when each one is to be transcribed separately.
+fn encode_container_audio_for_upload(
+    path: &Path,
+    multichannel: bool,
+    is_cancelled: &dyn Fn() -> bool,
+) -> Result<Vec<u8>, String> {
+    let channels = ContainerAudioInput::open(path)?.channels();
+    if !multichannel || channels < 2 {
+        let samples = decode_container_audio(path, is_cancelled)?;
+        if samples.is_empty() {
+            return Err("Audio file contains no audio data".to_string());
+        }
+        let spec = OggOpusSpec {
+            sample_rate: 16_000,
+            bitrate_kbps: 64,
+            complexity: Some(5),
+            total_samples: samples.len(),
+        };
+        let mut bytes = Vec::new();
+        let mut source = samples.iter();
+        encode_ogg_opus(&spec, &mut bytes, |block| {
+            for (target, sample) in block.iter_mut().zip(source.by_ref()) {
+                *target = (sample * i16::MAX as f32) as i16;
+            }
+            Ok(())
+        })
+        .map_err(|error| error.to_string())?;
+        return Ok(bytes);
+    }
+
+    // One decoding pass per channel, so that the full-rate audio is never held in memory.
+    let mut tracks = Vec::with_capacity(channels);
+    for channel in 0..channels {
+        let input = ContainerAudioInput::open(path)?;
+        let sample_rate = input.sample_rate();
+        let samples = until_cancelled(input, is_cancelled).enumerate().filter_map(move |(index, sample)| match sample {
+            Ok(value) => (index % channels == channel).then_some(Ok(value)),
+            Err(error) => Some(Err(error)),
+        });
+        tracks.push(resample_history_input(samples, sample_rate, 1)?);
+    }
+    let frames = tracks.iter().map(Vec::len).min().unwrap_or_default();
+    if frames == 0 {
+        return Err("Audio file contains no audio data".to_string());
+    }
+    let spec = hound::WavSpec {
+        channels: u16::try_from(channels).map_err(|_| "Too many audio channels".to_string())?,
+        sample_rate: 16_000,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut bytes = std::io::Cursor::new(Vec::new());
+    let mut writer = hound::WavWriter::new(&mut bytes, spec).map_err(|error| error.to_string())?;
+    for frame in 0..frames {
+        for track in &tracks {
+            writer
+                .write_sample((track[frame] * i16::MAX as f32) as i16)
+                .map_err(|error| error.to_string())?;
+        }
+    }
+    writer.finalize().map_err(|error| error.to_string())?;
+    Ok(bytes.into_inner())
 }
 
 fn audio_mime_type_for_extension(extension: &str) -> Option<&'static str> {
@@ -2492,6 +2669,8 @@ mod tests {
         normalize_soniox_language_hints, require_remote_segments, resample_audio, save_transcription_without_overwrite,
         seed_file_model_config, session_blocks_local_file_transcription,
         sync_active_file_model_config, validate_audio_sample_rate,
+        decode_audio_file, encode_container_audio_for_upload, upload_needs_audio_extraction,
+        SUPPORTED_EXTENSIONS,
     };
     use crate::audio_toolkit::OutputLanguageEvidence;
     use crate::file_transcription_diarization::DiarizedSubtitleSegment;
@@ -2503,6 +2682,38 @@ mod tests {
     use crate::subtitle::SubtitleSegment;
     use std::fs;
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn video_files_are_decoded_and_only_their_audio_is_uploaded() {
+        for extension in ["mp4", "mkv", "mov", "m4v"] {
+            assert!(SUPPORTED_EXTENSIONS.contains(&extension));
+            assert!(upload_needs_audio_extraction(std::path::Path::new("clip"), extension));
+        }
+        assert!(!upload_needs_audio_extraction(std::path::Path::new("clip.mp3"), "mp3"));
+
+        let unique = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let path = std::env::temp_dir().join(format!("aivorelay-video-{unique}.mp4"));
+        let video = crate::audio_toolkit::audio::container::test_helpers::build_synthetic_mp4(
+            Some(&[1_000_i16; 1_600]),
+        );
+        fs::write(&path, video).unwrap();
+        let samples = decode_audio_file(&path, &|| false).unwrap();
+        let upload = encode_container_audio_for_upload(&path, false, &|| false).unwrap();
+        let _ = fs::remove_file(&path);
+        assert_eq!(samples.len(), 1_600);
+        assert!(upload.starts_with(b"OggS"));
+    }
+
+    #[test]
+    fn cancelling_ends_a_long_decode_and_a_decoder_panic_is_an_error() {
+        let endless = std::iter::repeat_with(|| Ok(0.0));
+        let input = super::until_cancelled(endless, &|| true);
+        assert!(super::resample_history_input(input, 48_000, 2).is_err());
+
+        let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        let result = runtime.block_on(super::run_media_task::<()>(|| panic!("bad file")));
+        assert_eq!(result.unwrap_err(), super::DAMAGED_MEDIA_MESSAGE);
+    }
 
     #[test]
     fn audio_sample_rate_validation_rejects_resource_exhaustion_inputs() {

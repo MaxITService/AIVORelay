@@ -234,7 +234,7 @@ AivoRelay 会在每次录音前检查可用输入设备：当匹配的首选麦�
 
 拖放音频文件即可生成转录文本。
 
-- 支持 WAV、MP3、OGG、M4A、FLAC、WebM 格式
+- 支持 WAV、MP3、OGG、M4A、FLAC、WebM 音频和 MP4、MKV、MOV、M4V 视频（仅提取音轨）
 - 支持输出纯文本、SRT（字幕）或 VTT（Reson8 仅支持纯文本）
 - 可使用本地或云端模型（包括 Gemini、Soniox、Deepgram、ElevenLabs、Reson8）
 - Deepgram 可在多人录音中区分并标注不同说话人

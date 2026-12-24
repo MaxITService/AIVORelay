@@ -10,7 +10,7 @@ AivoRelay.exe --convert-file .\meeting.mp3 --output .\meeting.md
 AivoRelay.exe --convert-file .\interview.wav --output .\interview.txt
 ```
 
-Supported input formats are WAV, MP3, M4A, OGG, OGA, Opus, FLAC, and WebM. The
+Supported input formats are WAV, MP3, M4A, OGG, OGA, Opus, FLAC, WebM, MP4, MKV, MOV, and M4V (only the audio track of a video is used). The
 output extension must be `.md` or `.txt`. When `--output` is omitted, AivoRelay
 writes Markdown beside the input file.
 

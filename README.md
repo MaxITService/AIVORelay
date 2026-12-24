@@ -239,7 +239,7 @@ Capture live audio from your computer speakers (loopback), microphone, or both t
 
 Drag and drop audio files to get a transcript.
 
-- Supports WAV, MP3, OGG, M4A, FLAC, WebM
+- Supports WAV, MP3, OGG, M4A, FLAC, WebM, and MP4, MKV, MOV, M4V video (audio track only)
 - Outputs Text, SRT (Subtitles), or VTT (Reson8 supports Text only)
 - Uses your local or cloud models (including Gemini, Soniox, Deepgram, ElevenLabs, Reson8)
 - Deepgram can label different speakers in multi-speaker recordings

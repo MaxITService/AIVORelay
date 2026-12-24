@@ -644,7 +644,7 @@
     "audioProcessing": "Stille filtern und die Empfindlichkeit der Spracherkennung vor der Transkription anpassen.",
     "debug": "Teste Funktionen, prüfe Diagnoseinformationen und behebe Fehler.",
     "liveSoundTranscription": "Transkribiere die Audiowiedergabe deines Computers in Echtzeit.",
-    "transcribeFile": "Eine unterstützte Audiodatei in Text umwandeln.",
+    "transcribeFile": "Eine unterstützte Audio- oder Videodatei in Text umwandeln.",
     "textToSpeech": "Lass dir markierten Text vorlesen und passe die Stimme an.",
     "ttsFiles": "Wandle einzelne Text- und Markdown-Dateien oder ganze Ordner in MP3, Opus oder WAV um.",
     "notes": "Entwürfe diktieren oder tippen und Kopien im gewünschten Ordner speichern.",
@@ -723,8 +723,8 @@
         "summary": "Wählen Sie Text, dann sagen, was Sie wollen geändert. AI gibt Ersatztext für die Auswahl zurück."
       },
       "transcribeFile": {
-        "title": "Audiodatei auswählen und Text erhalten.",
-        "summary": "Wähle eine Audiodatei (WAV, MP3, M4A, OGG/OGA, Opus, FLAC oder WebM). AivoRelay erstellt ein Transkript zum Speichern."
+        "title": "Audio- oder Videodatei auswählen und Text erhalten.",
+        "summary": "Wähle eine Audio- oder Videodatei (WAV, MP3, M4A, OGG/OGA, Opus, FLAC, WebM, MP4, MKV, MOV oder M4V). AivoRelay erstellt ein Transkript zum Speichern."
       },
       "liveMonitor": {
         "title": "Spielen Sie Computer-Audio. Sehen Sie die Worte live.",
@@ -6408,7 +6408,7 @@
       "save": "In den Verlauf speichern",
       "saving": "Wird im Verlauf gespeichert …",
       "open": "Gespeichert. Verlauf öffnen",
-      "openFileTranscription": "Eine Audiodatei transkribieren",
+      "openFileTranscription": "Eine Audio- oder Videodatei transkribieren",
       "batchOption": "Speichern Sie auch abgeschlossene Dateien in die Historie für diesen Lauf",
       "batchSaved": "In den Verlauf gespeichert",
       "batchFailed": "Text gespeichert, aber die Kopie der Verlauf ist fehlgeschlagen",
@@ -6416,11 +6416,11 @@
     },
     "batch": {
       "title": "Datei-Transkriptionswarteschlange",
-      "description": "Fügen Sie mehrere Audiodateien hinzu oder legen Sie sie zusammen auf diese Seite. Dateien laufen jeweils mit dem aktuellen Datei-Transkriptionsmodell. Sie können mehr hinzufügen, während die Warteschlange läuft.",
+      "description": "Fügen Sie mehrere Audio- oder Videodateien hinzu oder legen Sie sie zusammen auf diese Seite. Dateien laufen jeweils mit dem aktuellen Datei-Transkriptionsmodell. Sie können mehr hinzufügen, während die Warteschlange läuft.",
       "savedToDocuments": "Jedes Transkript wird in Dokumenten als separate TXT-, SRT- oder VTT-Datei gespeichert, wobei das beim Hinzufügen ausgewählte Ausgabeformat verwendet wird. Bestehende Dateien werden nie überschrieben.",
       "restartHint": "Die Warteschlange wird über App-Neustarts gespeichert und wird immer angehalten. Überprüfen Sie die Modell- und Providereinstellungen vor der Wiederaufnahme.",
       "interrupted": "Vor dem Fertigstellen unterbrochen. Wenn ein Transkript bereits gespeichert wurde, wird eine weitere Kopie erneut versucht.",
-      "audioFiles": "Audiodateien",
+      "audioFiles": "Audio- und Videodateien",
       "addFiles": "Dateien zur Warteschlange hinzufügen",
       "resume": "Warteschlange starten / fortsetzen",
       "stop": "Anhalten und anhalten",
@@ -6445,10 +6445,10 @@
         "failed": "Fehlgeschlagen"
       }
     },
-    "title": "Audiodatei transkribieren",
-    "description": "Transkribiere eine gespeicherte Aufnahme mit dem gewählten Modell oder Anbieter. Wähle vorher Text oder ein unterstütztes Untertitelformat.",
+    "title": "Audio- oder Videodatei transkribieren",
+    "description": "Transkribiere eine gespeicherte Aufnahme oder ein Video mit dem gewählten Modell oder Anbieter. Wähle vorher Text oder ein unterstütztes Untertitelformat.",
     "cliHelp": {
-      "title": "CLI-Hilfe — Audiodatei zu Text oder Markdown",
+      "title": "CLI-Hilfe — Audio- oder Videodatei zu Text oder Markdown",
       "settingsSource": "Verwendet die in diesem Abschnitt konfigurierten Provider- und Datei-Transkriptionseinstellungen.",
       "progress": "Fortschritt wird im aktuellen Terminal ausgedruckt.",
       "jsonBefore": "Hinzufügen",
@@ -6482,9 +6482,9 @@
     },
     "selectFileBeforeTranscribing": "Wählen Sie eine Datei vor dem Start der Transkription. Sie können jetzt das Modell und die Optionen konfigurieren.",
     "dropZone": {
-      "title": "Audiodatei hier ablegen oder zum Durchsuchen klicken",
-      "subtitle": "Wählen Sie eine Audiodatei, um zu transkribieren",
-      "formats": "WAV, MP3, M4A, OGG, OGA, Opus, FLAC, WebM"
+      "title": "Audio- oder Videodatei hier ablegen oder zum Durchsuchen klicken",
+      "subtitle": "Wählen Sie eine Audio- oder Videodatei zum Transkribieren",
+      "formats": "WAV, MP3, M4A, OGG, OGA, Opus, FLAC, WebM, MP4, MKV, MOV, M4V"
     },
     "profileLabel": "Transkriptionsprofil",
     "usingProfile": "Profil verwenden",

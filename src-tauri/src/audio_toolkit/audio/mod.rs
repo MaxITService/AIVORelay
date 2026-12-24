@@ -1,4 +1,6 @@
 // Re-export all audio components
+pub(crate) mod container;
+pub(crate) mod media_guard;
 mod device;
 pub(crate) mod dpdfnet4;
 #[cfg(target_os = "macos")]

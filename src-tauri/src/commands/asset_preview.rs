@@ -5,6 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::AppHandle;
 
 use super::file_transcription::SUPPORTED_EXTENSIONS;
+use crate::audio_toolkit::audio::container;
 
 const TRANSCRIBE_FILE_PREVIEW_DIR: &str = "transcribe-file-preview";
 
@@ -119,7 +120,7 @@ fn prepare_transcribe_file_asset_blocking(
         .unwrap_or_default();
     if !SUPPORTED_EXTENSIONS.contains(&extension.as_str()) {
         return Err(format!(
-            "Unsupported audio format: .{}. Supported formats: {}",
+            "Unsupported file format: .{}. Supported formats: {}",
             extension,
             SUPPORTED_EXTENSIONS.join(", ")
         ));
@@ -137,9 +138,15 @@ fn prepare_transcribe_file_asset_blocking(
 
     match fs::hard_link(&source_path, &staged_path) {
         Ok(_) => {}
+        // Copying a whole video for a preview could fill the system drive.
+        Err(e) if container::is_video_extension(&extension) => {
+            return Err(format!("No preview for this video, it cannot be linked: {}", e));
+        }
         Err(_) => {
-            fs::copy(&source_path, &staged_path)
-                .map_err(|e| format!("Failed to stage preview file: {}", e))?;
+            if let Err(e) = fs::copy(&source_path, &staged_path) {
+                let _ = fs::remove_file(&staged_path);
+                return Err(format!("Failed to stage preview file: {}", e));
+            }
         }
     }
 
