@@ -4645,6 +4645,13 @@
           "description": "输入所选服务提供商签发的 API 密钥，用于通过该密钥所属账号授权请求。",
           "placeholder": "sk-..."
         },
+        "connectionTest": {
+          "test": "测试连接",
+          "testing": "测试中...",
+          "success": "连接成功（{{ms}} 毫秒）",
+          "cliReady": "CLI 已就绪（{{ms}} 毫秒）",
+          "failed": "连接失败：{{error}}"
+        },
         "model": {
           "title": "模型",
           "descriptionApple": "可提供可选的数字 token 上限，或保持默认的设备端预设。",

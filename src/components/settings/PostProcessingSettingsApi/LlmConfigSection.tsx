@@ -17,6 +17,7 @@ import { ApiKeyPicker } from "../SharedApiKeys";
 import { ModelSelect } from "./ModelSelect";
 import { ExtendedThinkingSection } from "../ExtendedThinkingSection";
 import { ToggleSwitch } from "../../ui/ToggleSwitch";
+import { TestConnectionRow } from "./TestConnectionRow";
 
 const DisabledNotice: React.FC<{ children: React.ReactNode }> = ({
   children,
@@ -283,6 +284,17 @@ export const LlmConfigSection: React.FC<LlmConfigSectionProps> = ({
             />
           )}
         </>
+      )}
+
+      {apiKeyFeature === "post_processing" && !unavailable && (
+        <TestConnectionRow
+          providerId={state.selectedProviderId}
+          baseUrl={state.baseUrl}
+          model={state.model}
+          allowInsecureHttp={allowInsecureHttp}
+          isSaving={state.isBaseUrlUpdating || state.isModelUpdating}
+          isSavingApiKey={state.isApiKeyUpdating}
+        />
       )}
     </div>
   );

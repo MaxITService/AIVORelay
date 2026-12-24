@@ -4805,6 +4805,13 @@
           "description": "Enter an API key issued by the selected provider. It authorizes requests through the account that owns the key.",
           "placeholder": "sk-..."
         },
+        "connectionTest": {
+          "test": "Test connection",
+          "testing": "Testing...",
+          "success": "Connected ({{ms}} ms)",
+          "cliReady": "CLI ready ({{ms}} ms)",
+          "failed": "Connection failed: {{error}}"
+        },
         "model": {
           "title": "Model",
           "descriptionApple": "Provide an optional numeric token limit or keep the default on-device preset.",

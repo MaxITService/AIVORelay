@@ -1,4 +1,5 @@
 use crate::llm_reasoning::{self, LearnedReasoningMode, OffMode, RejectionKind};
+use crate::managers::provider_error::{parse_provider_error, redact_secrets};
 use crate::settings::PostProcessProvider;
 use crate::url_security::{canonical_llm_provider_base_url, is_loopback_host};
 use futures_util::StreamExt;
@@ -6,6 +7,7 @@ use log::{debug, error, info, warn};
 use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE, USER_AGENT};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use specta::Type;
 use std::collections::{HashMap, HashSet};
 use std::error::Error as StdError;
 use std::sync::{LazyLock, Mutex, OnceLock};
@@ -731,7 +733,7 @@ const WARMUP_MAX_DRAINED_BYTES: usize = 4 * 1024 * 1024;
 static ORIGIN_ACTIVITY: LazyLock<Mutex<HashMap<String, Instant>>> =
     LazyLock::new(Default::default);
 
-fn origin_key(url: &str) -> Option<String> {
+pub(crate) fn origin_key(url: &str) -> Option<String> {
     let url = reqwest::Url::parse(url).ok()?;
     let host = url.host_str()?.to_ascii_lowercase();
     Some(format!(
@@ -2067,6 +2069,458 @@ async fn fetch_models_at_base_url(
     }
 
     Ok(models)
+}
+
+/// Bounded timeout for explicit "Test Connection" probes.
+pub const CONNECTION_TEST_TIMEOUT: Duration = Duration::from_secs(15);
+const CONNECTION_TEST_PROMPT: &str = "Reply with OK";
+const CONNECTION_TEST_MAX_TOKENS: u32 = 16;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ConnectionTestErrorKind {
+    Config,
+    Auth,
+    NotFound,
+    RateLimited,
+    Timeout,
+    Tls,
+    Network,
+    ProviderError,
+    CliUnavailable,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConnectionTestOutcome {
+    pub latency_ms: u64,
+    pub model: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConnectionTestFailure {
+    pub kind: ConnectionTestErrorKind,
+    pub message: String,
+    pub latency_ms: u64,
+}
+
+fn apply_test_token_cap(
+    provider: &PostProcessProvider,
+    options: &mut ReasoningRequestOptions,
+    cap: u32,
+) {
+    if is_openrouter_provider(provider) || provider.id == "anthropic" {
+        options.max_tokens = Some(cap);
+    } else {
+        options.max_completion_tokens = Some(cap);
+    }
+}
+
+fn looks_like_token_cap_rejection(status: reqwest::StatusCode, body: &str) -> bool {
+    if !may_reject_reasoning(status) {
+        return false;
+    }
+    let lower = body.to_ascii_lowercase();
+    lower.contains("max_completion_tokens") || lower.contains("max_tokens")
+}
+
+fn looks_like_model_not_found(detail: &str) -> bool {
+    let lower = detail.to_ascii_lowercase();
+    lower.contains("model")
+        && (lower.contains("not found")
+            || lower.contains("does not exist")
+            || lower.contains("not_found")
+            || lower.contains("unknown model")
+            || lower.contains("invalid model")
+            || lower.contains("not supported")
+            || lower.contains("unavailable"))
+}
+
+const CONNECTION_TEST_REDIRECT_MESSAGE: &str = "The endpoint redirected elsewhere, which was blocked to protect your API key. Check the Base URL.";
+
+pub(crate) fn classify_http_status_error(
+    status: reqwest::StatusCode,
+    body: &[u8],
+    api_key: &str,
+) -> (ConnectionTestErrorKind, String) {
+    let parsed = parse_provider_error(body, status);
+    let detail = redact_secrets(&parsed, Some(api_key));
+    let status_code = status.as_u16();
+    let default_status_text = format!("HTTP {status_code}");
+    let has_detail = !detail.is_empty() && detail != default_status_text;
+
+    let format_msg = |prefix: &str, fallback: &str| {
+        if has_detail {
+            format!("{prefix}: {detail}")
+        } else {
+            fallback.to_string()
+        }
+    };
+
+    match status_code {
+        300..=399 => (
+            ConnectionTestErrorKind::Network,
+            CONNECTION_TEST_REDIRECT_MESSAGE.to_string(),
+        ),
+        401 => (
+            ConnectionTestErrorKind::Auth,
+            format_msg(
+                "Authentication failed (HTTP 401)",
+                "Authentication failed (HTTP 401). Check your API key.",
+            ),
+        ),
+        403 => (
+            ConnectionTestErrorKind::Auth,
+            format_msg(
+                "Access denied (HTTP 403)",
+                "Access denied (HTTP 403). Check your API key and account permissions.",
+            ),
+        ),
+        404 => (
+            ConnectionTestErrorKind::NotFound,
+            format_msg(
+                "Model or endpoint not found (HTTP 404)",
+                "Model or endpoint not found (HTTP 404). Verify the model ID and Base URL.",
+            ),
+        ),
+        429 => match crate::llm_dispatch::limit_kind(&detail) {
+            Some(
+                crate::managers::subscription_cli::catalog::CliError::QuotaExceeded
+                | crate::managers::subscription_cli::catalog::CliError::SpendLimit,
+            ) => (
+                ConnectionTestErrorKind::RateLimited,
+                format_msg(
+                    "Quota or billing limit reached (HTTP 429)",
+                    "Quota or billing limit reached (HTTP 429). Check your account billing and usage limits.",
+                ),
+            ),
+            _ => (
+                ConnectionTestErrorKind::RateLimited,
+                format_msg(
+                    "Rate limit reached (HTTP 429)",
+                    "Rate limit reached (HTTP 429). Wait a moment and try again.",
+                ),
+            ),
+        },
+        400 | 422 => {
+            let kind = if looks_like_model_not_found(&detail) {
+                ConnectionTestErrorKind::NotFound
+            } else {
+                ConnectionTestErrorKind::ProviderError
+            };
+            (
+                kind,
+                format_msg(
+                    &format!("Request rejected (HTTP {status_code})"),
+                    &format!(
+                        "Request rejected (HTTP {status_code}). Verify the model ID and endpoint configuration."
+                    ),
+                ),
+            )
+        }
+        408 | 504 => (
+            ConnectionTestErrorKind::Timeout,
+            format_msg(
+                &format!("Server timed out (HTTP {status_code})"),
+                &format!("Server timed out (HTTP {status_code}). Try again shortly."),
+            ),
+        ),
+        500..=599 => (
+            ConnectionTestErrorKind::ProviderError,
+            format_msg(
+                &format!("Provider server error (HTTP {status_code})"),
+                &format!("Provider server error (HTTP {status_code}). Try again shortly."),
+            ),
+        ),
+        _ => (
+            ConnectionTestErrorKind::ProviderError,
+            format_msg(
+                &format!("Request failed (HTTP {status_code})"),
+                &format!("Request failed (HTTP {status_code})."),
+            ),
+        ),
+    }
+}
+
+fn classify_reqwest_error(
+    error: &reqwest::Error,
+    base_url: &str,
+    api_key: &str,
+    timeout: Duration,
+) -> (ConnectionTestErrorKind, String) {
+    report_reqwest_error("LLM connection test failed", error);
+
+    if error.is_timeout() {
+        return (
+            ConnectionTestErrorKind::Timeout,
+            format!(
+                "No answer within {} seconds. Check the endpoint address and network. A local model may still be loading; try again shortly.",
+                timeout.as_secs().max(1)
+            ),
+        );
+    }
+
+    if error.is_decode() {
+        return (
+            ConnectionTestErrorKind::ProviderError,
+            "The endpoint returned an unexpected response instead of an OpenAI-compatible chat completion. Check the Base URL."
+                .to_string(),
+        );
+    }
+
+    if error.is_redirect() {
+        return (
+            ConnectionTestErrorKind::Network,
+            CONNECTION_TEST_REDIRECT_MESSAGE.to_string(),
+        );
+    }
+
+    let causes = error_source_chain(error);
+    let combined_causes = causes.join(" ").to_ascii_lowercase();
+    if ["tls", "ssl", "certificate", "cert", "handshake", "rustls", "native-tls"]
+        .iter()
+        .any(|needle| combined_causes.contains(needle))
+    {
+        return (
+            ConnectionTestErrorKind::Tls,
+            "TLS/SSL connection failed. Check the HTTPS certificate and Base URL.".to_string(),
+        );
+    }
+
+    if error.is_connect() {
+        let message = if is_loopback(base_url) {
+            "Could not connect to the local server. Make sure it is running and listening on the configured Base URL."
+        } else {
+            "Could not connect to the endpoint. Check your internet connection and Base URL."
+        };
+        return (ConnectionTestErrorKind::Network, message.to_string());
+    }
+
+    if let Some(first_cause) = causes.first().filter(|cause| !cause.trim().is_empty()) {
+        let redacted = redact_secrets(first_cause, Some(api_key));
+        return (
+            ConnectionTestErrorKind::Network,
+            format!("Network request failed: {redacted}"),
+        );
+    }
+
+    (
+        ConnectionTestErrorKind::Network,
+        "Network request failed. Check your internet connection and Base URL.".to_string(),
+    )
+}
+
+/// Sends a minimal, bounded-timeout test chat completion to verify endpoint
+/// reachability, authentication, and model ID validity.
+pub async fn test_chat_completion(
+    provider: &PostProcessProvider,
+    api_key: String,
+    model: &str,
+) -> Result<ConnectionTestOutcome, ConnectionTestFailure> {
+    let base_url = canonical_llm_provider_base_url(provider).map_err(|message| {
+        ConnectionTestFailure {
+            kind: ConnectionTestErrorKind::Config,
+            message: redact_secrets(&message, Some(&api_key)),
+            latency_ms: 0,
+        }
+    })?;
+
+    test_chat_completion_at_base_url(
+        provider,
+        api_key,
+        model,
+        &base_url,
+        CONNECTION_TEST_TIMEOUT,
+    )
+    .await
+}
+
+async fn test_chat_completion_at_base_url(
+    provider: &PostProcessProvider,
+    api_key: String,
+    model: &str,
+    base_url: &str,
+    timeout: Duration,
+) -> Result<ConnectionTestOutcome, ConnectionTestFailure> {
+    let started = Instant::now();
+    let deadline = tokio::time::Instant::now() + timeout;
+    let url = format!("{}/chat/completions", base_url.trim_end_matches('/'));
+    let messages = vec![user_message(CONNECTION_TEST_PROMPT.to_string())];
+    let reasoning = ReasoningConfig::from_user_toggle(false, 0);
+
+    let client = ProviderClient {
+        client: shared_client(base_url).map_err(|message| ConnectionTestFailure {
+            kind: ConnectionTestErrorKind::Network,
+            message: redact_secrets(&message, Some(&api_key)),
+            latency_ms: started.elapsed().as_millis() as u64,
+        })?,
+        headers: build_headers(provider, &api_key).map_err(|message| ConnectionTestFailure {
+            kind: ConnectionTestErrorKind::Config,
+            message: redact_secrets(&message, Some(&api_key)),
+            latency_ms: started.elapsed().as_millis() as u64,
+        })?,
+    };
+
+    let run = async {
+        let plan = reasoning_plan(provider, model, &reasoning, base_url);
+        let mut index = 0usize;
+        let mut swapped_token_cap = false;
+        let mut rejected_reasoning = false;
+        let mut whole_parameter_rejected = false;
+
+        loop {
+            let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+            if remaining.is_zero() {
+                return Err(ConnectionTestFailure {
+                    kind: ConnectionTestErrorKind::Timeout,
+                    message: format!(
+                        "No answer within {} seconds. Check the endpoint address and network. A local model may still be loading; try again shortly.",
+                        timeout.as_secs().max(1)
+                    ),
+                    latency_ms: started.elapsed().as_millis() as u64,
+                });
+            }
+
+            let mode = plan.candidates[index];
+            let mut options =
+                reasoning_request_options_for_mode(provider, model, &reasoning, mode);
+            apply_test_token_cap(provider, &mut options, CONNECTION_TEST_MAX_TOKENS);
+            if swapped_token_cap {
+                std::mem::swap(&mut options.max_tokens, &mut options.max_completion_tokens);
+            }
+            let request = ChatCompletionRequest::new(model, messages.clone(), false, options);
+
+            debug!(
+                "Sending LLM connection test request to: {}",
+                sanitized_url_for_log(&url)
+            );
+
+            let response = client
+                .post(&url)
+                .timeout(remaining)
+                .json(&request)
+                .send()
+                .await
+                .map_err(|error| {
+                    let (kind, message) =
+                        classify_reqwest_error(&error, base_url, &api_key, timeout);
+                    ConnectionTestFailure {
+                        kind,
+                        message,
+                        latency_ms: started.elapsed().as_millis() as u64,
+                    }
+                })?;
+
+            let status = response.status();
+            debug!(
+                "LLM connection test response received with status {} over {:?} from {}",
+                status,
+                response.version(),
+                sanitized_url(response.url())
+            );
+
+            if status.is_success() {
+                if plan.learns && rejected_reasoning {
+                    llm_reasoning::learn(
+                        &plan.key,
+                        LearnedReasoningMode {
+                            mode,
+                            disable_rejected: whole_parameter_rejected && mode == OffMode::Omit,
+                        },
+                        plan.epoch,
+                    );
+                }
+
+                let completion: ChatCompletionResponse =
+                    response.json().await.map_err(|error| {
+                        let (kind, message) =
+                            classify_reqwest_error(&error, base_url, &api_key, timeout);
+                        ConnectionTestFailure {
+                            kind,
+                            message,
+                            latency_ms: started.elapsed().as_millis() as u64,
+                        }
+                    })?;
+
+                if completion.choices.is_empty() {
+                    return Err(ConnectionTestFailure {
+                        kind: ConnectionTestErrorKind::ProviderError,
+                        message: "The endpoint returned an empty completion response. Verify the model ID and Base URL."
+                            .to_string(),
+                        latency_ms: started.elapsed().as_millis() as u64,
+                    });
+                }
+
+                return Ok(ConnectionTestOutcome {
+                    latency_ms: started.elapsed().as_millis() as u64,
+                    model: model.to_string(),
+                });
+            }
+
+            let body = response.bytes().await.unwrap_or_default();
+            let body_text = String::from_utf8_lossy(&body);
+
+            // Never retry without a cap: a test must not run up a full-length answer.
+            if looks_like_token_cap_rejection(status, &body_text) {
+                if !swapped_token_cap {
+                    warn!(
+                        "Connection test token cap rejected with status {}; retrying with the other cap field",
+                        status
+                    );
+                    swapped_token_cap = true;
+                    continue;
+                }
+                let (_, detail) = classify_http_status_error(status, &body, &api_key);
+                return Err(ConnectionTestFailure {
+                    kind: ConnectionTestErrorKind::ProviderError,
+                    message: format!(
+                        "The endpoint is reachable, but it rejected the answer length limit used by this test. {detail}"
+                    ),
+                    latency_ms: started.elapsed().as_millis() as u64,
+                });
+            }
+
+            if index + 1 < plan.candidates.len() && may_reject_reasoning(status) {
+                let kind = if plan.learns {
+                    llm_reasoning::classify_rejection(status.as_u16(), &body_text)
+                } else {
+                    RejectionKind::Level
+                };
+                if kind != RejectionKind::Unrelated {
+                    warn!(
+                        "Connection test with reasoning mode {:?} failed with status {}; trying next reasoning mode",
+                        mode, status
+                    );
+                    rejected_reasoning = true;
+                    if kind == RejectionKind::WholeParameter {
+                        whole_parameter_rejected = true;
+                        index = llm_reasoning::skip_to_omit(&plan.candidates, index);
+                    } else {
+                        index += 1;
+                    }
+                    continue;
+                }
+            }
+
+            let (kind, message) = classify_http_status_error(status, &body, &api_key);
+            return Err(ConnectionTestFailure {
+                kind,
+                message,
+                latency_ms: started.elapsed().as_millis() as u64,
+            });
+        }
+    };
+
+    match tokio::time::timeout_at(deadline, run).await {
+        Ok(result) => result,
+        Err(_) => Err(ConnectionTestFailure {
+            kind: ConnectionTestErrorKind::Timeout,
+            message: format!(
+                "No answer within {} seconds. Check the endpoint address and network. A local model may still be loading; try again shortly.",
+                timeout.as_secs().max(1)
+            ),
+            latency_ms: started.elapsed().as_millis() as u64,
+        }),
+    }
 }
 #[cfg(test)]
 mod tests {
@@ -4137,6 +4591,224 @@ mod tests {
         assert_eq!(third.body["reasoning"]["effort"], "minimal");
         assert_eq!(third.body["stream"], false);
         assert!(requests.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn connection_test_verifies_endpoint_and_uses_provider_token_cap() {
+        let answer = r#"{"choices":[{"message":{"content":"OK"}}]}"#;
+        let (base_url, mut requests) = serve_captured_responses(vec![
+            mock_response("200 OK", "application/json", answer),
+            mock_response("200 OK", "application/json", answer),
+        ])
+        .await;
+
+        let openai = test_provider("openai");
+        let outcome = test_chat_completion_at_base_url(
+            &openai,
+            "sk-test-key".to_string(),
+            "gpt-4o-mini",
+            &base_url,
+            Duration::from_secs(5),
+        )
+        .await
+        .unwrap();
+        assert_eq!(outcome.model, "gpt-4o-mini");
+
+        let first = requests.recv().await.unwrap();
+        assert_eq!(first.request_line, "POST /chat/completions HTTP/1.1");
+        assert_eq!(first.body["model"], "gpt-4o-mini");
+        assert_eq!(first.body["stream"], false);
+        assert_eq!(first.body["max_completion_tokens"], CONNECTION_TEST_MAX_TOKENS);
+        assert!(first.body.get("max_tokens").is_none());
+
+        let anthropic = test_provider("anthropic");
+        test_chat_completion_at_base_url(
+            &anthropic,
+            "sk-ant-test".to_string(),
+            "claude-sonnet-4-5",
+            &base_url,
+            Duration::from_secs(5),
+        )
+        .await
+        .unwrap();
+
+        let second = requests.recv().await.unwrap();
+        assert_eq!(second.body["max_tokens"], CONNECTION_TEST_MAX_TOKENS);
+        assert!(second.body.get("max_completion_tokens").is_none());
+    }
+
+    #[tokio::test]
+    async fn connection_test_retries_with_the_other_token_cap_when_rejected() {
+        let answer = r#"{"choices":[{"message":{"content":"OK"}}]}"#;
+        let (base_url, mut requests) = serve_captured_responses(vec![
+            mock_response(
+                "400 Bad Request",
+                "application/json",
+                r#"{"error":{"message":"Unsupported parameter: max_completion_tokens"}}"#,
+            ),
+            mock_response("200 OK", "application/json", answer),
+        ])
+        .await;
+
+        let provider = test_provider("openai");
+        let outcome = test_chat_completion_at_base_url(
+            &provider,
+            "sk-test-key".to_string(),
+            "legacy-model",
+            &base_url,
+            Duration::from_secs(5),
+        )
+        .await
+        .unwrap();
+        assert_eq!(outcome.model, "legacy-model");
+
+        let first = requests.recv().await.unwrap();
+        let second = requests.recv().await.unwrap();
+        assert_eq!(first.body["max_completion_tokens"], CONNECTION_TEST_MAX_TOKENS);
+        assert!(second.body.get("max_completion_tokens").is_none());
+        assert_eq!(second.body["max_tokens"], CONNECTION_TEST_MAX_TOKENS);
+    }
+
+    #[tokio::test]
+    async fn connection_test_stops_when_both_token_caps_are_rejected() {
+        let rejection = r#"{"error":{"message":"Unsupported parameter: max_tokens"}}"#;
+        let (base_url, mut requests) = serve_captured_responses(vec![
+            mock_response("400 Bad Request", "application/json", rejection),
+            mock_response("400 Bad Request", "application/json", rejection),
+        ])
+        .await;
+
+        let failure = test_chat_completion_at_base_url(
+            &test_provider("openai"),
+            "sk-test-key".to_string(),
+            "strict-model",
+            &base_url,
+            Duration::from_secs(5),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(failure.kind, ConnectionTestErrorKind::ProviderError);
+        assert!(failure.message.contains("is reachable"));
+        for _ in 0..2 {
+            let body = requests.recv().await.unwrap().body;
+            assert!(body.get("max_tokens").is_some() || body.get("max_completion_tokens").is_some());
+        }
+    }
+
+    #[test]
+    fn classify_http_status_error_reports_blocked_redirects() {
+        let (kind, message) =
+            classify_http_status_error(reqwest::StatusCode::FOUND, b"", "sk-secret");
+        assert_eq!(kind, ConnectionTestErrorKind::Network);
+        assert!(message.contains("redirected"));
+    }
+
+    #[tokio::test]
+    async fn connection_test_rejects_non_json_200_and_classifies_http_errors() {
+        let (base_url, _requests) = serve_captured_responses(vec![
+            mock_response("200 OK", "text/html", "<html>not an api</html>"),
+            mock_response(
+                "401 Unauthorized",
+                "application/json",
+                r#"{"error":{"message":"Invalid API key: sk-secret-999"}}"#,
+            ),
+            mock_response(
+                "404 Not Found",
+                "application/json",
+                r#"{"error":{"message":"The model 'missing-model' does not exist"}}"#,
+            ),
+            mock_response(
+                "429 Too Many Requests",
+                "application/json",
+                r#"{"error":{"message":"You exceeded your current quota","code":"insufficient_quota"}}"#,
+            ),
+        ])
+        .await;
+
+        let provider = test_provider("openai");
+        let html_err = test_chat_completion_at_base_url(
+            &provider,
+            "sk-secret-999".to_string(),
+            "gpt-4o-mini",
+            &base_url,
+            Duration::from_secs(5),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(html_err.kind, ConnectionTestErrorKind::ProviderError);
+        assert!(html_err.message.contains("unexpected response"));
+
+        let auth_err = test_chat_completion_at_base_url(
+            &provider,
+            "sk-secret-999".to_string(),
+            "gpt-4o-mini",
+            &base_url,
+            Duration::from_secs(5),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(auth_err.kind, ConnectionTestErrorKind::Auth);
+        assert!(!auth_err.message.contains("sk-secret-999"));
+        assert!(auth_err.message.contains("HTTP 401"));
+
+        let not_found_err = test_chat_completion_at_base_url(
+            &provider,
+            "sk-secret-999".to_string(),
+            "missing-model",
+            &base_url,
+            Duration::from_secs(5),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(not_found_err.kind, ConnectionTestErrorKind::NotFound);
+        assert!(not_found_err.message.contains("missing-model"));
+
+        let quota_err = test_chat_completion_at_base_url(
+            &provider,
+            "sk-secret-999".to_string(),
+            "gpt-4o-mini",
+            &base_url,
+            Duration::from_secs(5),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(quota_err.kind, ConnectionTestErrorKind::RateLimited);
+        assert!(quota_err.message.contains("Quota or billing limit reached"));
+    }
+
+    #[tokio::test]
+    async fn connection_test_times_out_within_budget() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let _server = tokio::spawn(async move {
+            if let Ok((_stream, _)) = listener.accept().await {
+                tokio::time::sleep(Duration::from_secs(5)).await;
+            }
+        });
+
+        let provider = test_provider("custom");
+        let failure = test_chat_completion_at_base_url(
+            &provider,
+            String::new(),
+            "local-model",
+            &format!("http://{address}"),
+            Duration::from_millis(120),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(failure.kind, ConnectionTestErrorKind::Timeout);
+        assert!(failure.message.contains("No answer within"));
+    }
+
+    #[test]
+    fn classify_http_status_error_maps_400_bad_model_to_not_found() {
+        let (kind, message) = classify_http_status_error(
+            reqwest::StatusCode::BAD_REQUEST,
+            br#"{"error":{"message":"Model 'gpt-bad' does not exist"}}"#,
+            "sk-secret",
+        );
+        assert_eq!(kind, ConnectionTestErrorKind::NotFound);
+        assert!(message.contains("gpt-bad"));
     }
 }
 

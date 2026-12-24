@@ -1875,6 +1875,7 @@ pub fn run(cli_args: CliArgs) {
         commands::initialize_enigo,
         commands::initialize_shortcuts,
         commands::llm_has_stored_api_key,
+        commands::post_processing::test_post_process_connection,
         commands::debug_show_error_overlay,
         commands::models::get_available_models,
         commands::model_storage::get_local_model_storage,
