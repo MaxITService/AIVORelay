@@ -23,6 +23,7 @@ Files that are added by this fork rather than upstream files that were modified.
 | `src-tauri/src/elevenlabs_language.rs` | ElevenLabs language allowlist and UI/OS/ISO-code normalization, mirrored by `src/lib/constants/elevenlabsLanguages.ts`. Unsupported hints are omitted for auto-detection. |
 | `src-tauri/src/managers/provider_error.rs` | Shared bounded provider-error parser for concise TTS/STT UI and CLI messages while retaining technical response details in diagnostic logs. |
 | `src-tauri/src/commands/remote_stt.rs` | Commands for remote STT & keys. |
+| `src-tauri/src/commands/post_processing.rs` | Post-processing connection test: one tiny bounded completion for HTTP providers (`llm_client::test_chat_completion`), readiness check only for CLI ones; a saved Custom key is never sent to an unsaved origin. |
 | `src-tauri/src/managers/deepgram_stt.rs` | Deepgram non-live/live-finalize transcription manager. |
 | `src-tauri/src/secure_keys.rs` | API key storage: Credential Manager on Windows; on Linux/macOS a `provider_api_keys` entry in the owner-only settings store file (`save_store_privately`). |
 | `src-tauri/src/managers/remote_stt_keys/shared.rs`, `commands/api_keys.rs` | One key list per provider for all kinds of work: a view over the per-use slots plus extra keys, not a separate store. Custom-server keys stay out: a key never goes to a host it was not saved for. |

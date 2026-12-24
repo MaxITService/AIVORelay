@@ -4805,6 +4805,13 @@
           "description": "Gib den API-Schlüssel deines Anbieters ein. Anfragen laufen über das zugehörige Konto.",
           "placeholder": "sk-..."
         },
+        "connectionTest": {
+          "test": "Verbindung testen",
+          "testing": "Wird getestet...",
+          "success": "Verbunden ({{ms}} ms)",
+          "cliReady": "CLI bereit ({{ms}} ms)",
+          "failed": "Verbindung fehlgeschlagen: {{error}}"
+        },
         "model": {
           "title": "Modell",
           "descriptionApple": "Geben Sie ein optionales numerisches Tokenlimit an oder halten Sie die Voreinstellung auf dem Gerät.",
