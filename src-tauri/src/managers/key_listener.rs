@@ -3,9 +3,33 @@ use rdev::{EventType, Key};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 use tauri::{AppHandle, Emitter};
 
+use crate::media_key_shortcuts::{
+    DOWN_ONLY_PULSE_RELEASE_DELAY, PHYSICAL_STUCK_MEDIA_RELEASE_DELAY, VK_MEDIA_NEXT_TRACK,
+    VK_MEDIA_PLAY_PAUSE, VK_MEDIA_PREV_TRACK, VK_MEDIA_STOP,
+};
+
 const DECAPITALIZE_MONITOR_SHORTCUT_ID_PREFIX: &str = "__text_replacement_decapitalize_monitor__";
+
+fn is_rdev_media_key(key: Key) -> bool {
+    matches!(
+        key,
+        Key::Unknown(code)
+            if code == VK_MEDIA_NEXT_TRACK as u32
+                || code == VK_MEDIA_PREV_TRACK as u32
+                || code == VK_MEDIA_STOP as u32
+                || code == VK_MEDIA_PLAY_PAUSE as u32
+    )
+}
+
+#[derive(Debug, Clone)]
+struct MediaReleaseDeadline {
+    deadline: Instant,
+    binding: String,
+    down_only_pulse: bool,
+}
 
 /// State for tracking active key modifiers (Ctrl, Shift, Alt, Win)
 #[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize, specta::Type)]
@@ -73,11 +97,13 @@ pub struct RegisteredShortcut {
 }
 
 /// Shortcut event sent to the app
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ShortcutEvent {
     pub id: String,
     pub binding: String,
     pub pressed: bool,
+    #[serde(default)]
+    pub down_only_pulse: bool,
 }
 
 /// Main key listener manager with shortcut support
@@ -90,6 +116,8 @@ pub struct KeyListenerManager {
     shortcuts: Arc<Mutex<HashMap<String, RegisteredShortcut>>>,
     /// Track which shortcuts are currently "held down" to detect release
     active_shortcuts: Arc<Mutex<HashMap<String, bool>>>,
+    /// Pending synthetic release deadlines for media-key shortcuts
+    media_release_deadlines: Arc<Mutex<HashMap<String, MediaReleaseDeadline>>>,
 }
 
 impl KeyListenerManager {
@@ -103,6 +131,7 @@ impl KeyListenerManager {
             modifiers: Arc::new(Mutex::new(ModifierState::default())),
             shortcuts: Arc::new(Mutex::new(HashMap::new())),
             active_shortcuts: Arc::new(Mutex::new(HashMap::new())),
+            media_release_deadlines: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
@@ -136,6 +165,10 @@ impl KeyListenerManager {
         // A previous binding for this ID may have been removed while held;
         // its release is no longer routed through the shortcut map.
         self.active_shortcuts.lock().map_err(|e| e.to_string())?.remove(&id);
+        self.media_release_deadlines
+            .lock()
+            .map_err(|e| e.to_string())?
+            .remove(&id);
         shortcuts.insert(id.clone(), shortcut);
         info!("Registered rdev shortcut '{}': {}", id, binding);
         Ok(())
@@ -145,6 +178,10 @@ impl KeyListenerManager {
     pub async fn unregister_shortcut(&self, id: &str) -> Result<(), String> {
         let mut shortcuts = self.shortcuts.lock().map_err(|e| e.to_string())?;
         self.active_shortcuts.lock().map_err(|e| e.to_string())?.remove(id);
+        self.media_release_deadlines
+            .lock()
+            .map_err(|e| e.to_string())?
+            .remove(id);
         if shortcuts.remove(id).is_some() {
             info!("Unregistered rdev shortcut '{}'", id);
             Ok(())
@@ -186,6 +223,7 @@ impl KeyListenerManager {
         let modifiers = self.modifiers.clone();
         let shortcuts = self.shortcuts.clone();
         let active_shortcuts = self.active_shortcuts.clone();
+        let media_release_deadlines = self.media_release_deadlines.clone();
         let listener_thread_started = self.listener_thread_started.clone();
         let event_generation = self.event_generation.clone();
 
@@ -196,23 +234,55 @@ impl KeyListenerManager {
             // The OS hook only enqueues key transitions. Waiting for a
             // registration lock must not drop KeyRelease or block the hook.
             std::thread::spawn(move || {
-                while let Ok((generation, event_type)) = receiver.recv() {
-                    Self::handle_event(
-                        event_type,
-                        generation,
+                loop {
+                    let next_deadline = media_release_deadlines
+                        .lock()
+                        .ok()
+                        .and_then(|deadlines| deadlines.values().map(|d| d.deadline).min());
+
+                    let msg = match next_deadline {
+                        Some(deadline) => {
+                            let wait = deadline.saturating_duration_since(Instant::now());
+                            match receiver.recv_timeout(wait) {
+                                Ok(item) => Some(item),
+                                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => None,
+                                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                            }
+                        }
+                        None => match receiver.recv() {
+                            Ok(item) => Some(item),
+                            Err(_) => break,
+                        },
+                    };
+
+                    Self::flush_expired_media_releases(
                         &generation_for_events,
                         &app_handle,
                         &running_for_events,
-                        &modifiers,
-                        &shortcuts,
                         &active_shortcuts,
+                        &media_release_deadlines,
                     );
+
+                    if let Some((generation, event_type, position_code)) = msg {
+                        Self::handle_event(
+                            event_type,
+                            position_code,
+                            generation,
+                            &generation_for_events,
+                            &app_handle,
+                            &running_for_events,
+                            &modifiers,
+                            &shortcuts,
+                            &active_shortcuts,
+                            &media_release_deadlines,
+                        );
+                    }
                 }
             });
             if let Err(e) = rdev::listen(move |event| {
                 if matches!(event.event_type, EventType::KeyPress(_) | EventType::KeyRelease(_)) {
                     let generation = event_generation.load(Ordering::SeqCst);
-                    let _ = sender.send((generation, event.event_type));
+                    let _ = sender.send((generation, event.event_type, event.position_code));
                 }
             }) {
                 error!("Failed to start key listener: {:?}", e);
@@ -247,12 +317,56 @@ impl KeyListenerManager {
             active.clear();
         }
 
+        if let Ok(mut deadlines) = self.media_release_deadlines.lock() {
+            deadlines.clear();
+        }
+
         Ok(())
+    }
+
+    fn flush_expired_media_releases(
+        event_generation: &AtomicU64,
+        app_handle: &Arc<AppHandle>,
+        running: &Arc<Mutex<bool>>,
+        active_shortcuts: &Arc<Mutex<HashMap<String, bool>>>,
+        media_release_deadlines: &Arc<Mutex<HashMap<String, MediaReleaseDeadline>>>,
+    ) {
+        let (generation, emitted) = {
+            let Ok(running_guard) = running.lock() else {
+                return;
+            };
+            if !*running_guard {
+                return;
+            }
+            let generation = event_generation.load(Ordering::SeqCst);
+            let Ok(mut active_guard) = active_shortcuts.lock() else {
+                return;
+            };
+            let Ok(mut deadlines_guard) = media_release_deadlines.lock() else {
+                return;
+            };
+            let emitted = poll_expired_media_releases(
+                &mut active_guard,
+                &mut deadlines_guard,
+                Instant::now(),
+            );
+            (generation, emitted)
+        };
+
+        for event in emitted {
+            if event_generation.load(Ordering::SeqCst) != generation {
+                break;
+            }
+            if let Err(e) = app_handle.emit("rdev-shortcut", &event) {
+                warn!("Failed to emit rdev-shortcut event: {}", e);
+            }
+        }
     }
 
     /// Process queued transitions off the OS hook, in arrival order.
     fn handle_event(
         event_type: EventType,
+        position_code: u32,
         generation: u64,
         event_generation: &AtomicU64,
         app_handle: &Arc<AppHandle>,
@@ -260,6 +374,7 @@ impl KeyListenerManager {
         modifiers: &Arc<Mutex<ModifierState>>,
         shortcuts: &Arc<Mutex<HashMap<String, RegisteredShortcut>>>,
         active_shortcuts: &Arc<Mutex<HashMap<String, bool>>>,
+        media_release_deadlines: &Arc<Mutex<HashMap<String, MediaReleaseDeadline>>>,
     ) {
         let Ok(running_guard) = running.lock() else {
             return;
@@ -267,121 +382,29 @@ impl KeyListenerManager {
         if !*running_guard || event_generation.load(Ordering::SeqCst) != generation {
             return;
         }
-        let mut emitted = Vec::new();
-
-        match event_type {
-            EventType::KeyPress(key) => {
-                // The worker can wait for state without losing transitions.
-                let current_mods = {
-                    let Ok(mut mods) = modifiers.lock() else {
-                        return;
-                    };
-                    mods.update(key, true);
-                    mods.clone()
-                };
-
-                // Check if this key press matches any registered shortcut
-                let Ok(shortcuts_guard) = shortcuts.lock() else {
-                    return;
-                };
-                let Ok(mut active_guard) = active_shortcuts.lock() else {
-                    return;
-                };
-
-                for (id, shortcut) in shortcuts_guard.iter() {
-                    let matches = match shortcut.key {
-                        // Regular shortcut with main key
-                        Some(shortcut_key) => {
-                            shortcut_key == key
-                                && if shortcut.match_main_key_in_any_combo {
-                                    true
-                                } else {
-                                    current_mods.matches(&shortcut.modifiers)
-                                }
-                        }
-                        // Modifier-only shortcut
-                        None => {
-                            Self::is_modifier_key(key)
-                                && if shortcut.match_main_key_in_any_combo {
-                                    current_mods.contains_required(&shortcut.modifiers)
-                                } else {
-                                    current_mods.matches(&shortcut.modifiers)
-                                }
-                        }
-                    };
-
-                    if matches {
-                        // Only fire if not already active (prevent key repeat)
-                        if !active_guard.get(id).copied().unwrap_or(false) {
-                            active_guard.insert(id.clone(), true);
-                            debug!("Shortcut pressed: {} ({})", id, shortcut.original_binding);
-
-                            let event = ShortcutEvent {
-                                id: id.clone(),
-                                binding: shortcut.original_binding.clone(),
-                                pressed: true,
-                            };
-                            emitted.push(event);
-                        }
-                    }
-                }
-            }
-            EventType::KeyRelease(key) => {
-                // Update modifiers
-                let current_mods = {
-                    let Ok(mut mods) = modifiers.lock() else {
-                        return;
-                    };
-                    mods.update(key, false);
-                    mods.clone()
-                };
-
-                // Check if releasing this key deactivates any shortcuts
-                let Ok(shortcuts_guard) = shortcuts.lock() else {
-                    return;
-                };
-                let Ok(mut active_guard) = active_shortcuts.lock() else {
-                    return;
-                };
-
-                for (id, shortcut) in shortcuts_guard.iter() {
-                    let should_release = match shortcut.key {
-                        // Release if main key is released
-                        Some(shortcut_key) => shortcut_key == key,
-                        // For modifier-only: release if any required modifier is released
-                        None => {
-                            if shortcut.match_main_key_in_any_combo {
-                                !current_mods.contains_required(&shortcut.modifiers)
-                            } else {
-                                !current_mods.matches(&shortcut.modifiers)
-                            }
-                        }
-                    };
-
-                    // Also release if a required modifier is released (for regular shortcuts too)
-                    let modifier_released = if shortcut.match_main_key_in_any_combo {
-                        false
-                    } else {
-                        !current_mods.matches(&shortcut.modifiers)
-                    };
-
-                    if should_release || modifier_released {
-                        if active_guard.get(id).copied().unwrap_or(false) {
-                            active_guard.insert(id.clone(), false);
-                            debug!("Shortcut released: {} ({})", id, shortcut.original_binding);
-
-                            let event = ShortcutEvent {
-                                id: id.clone(),
-                                binding: shortcut.original_binding.clone(),
-                                pressed: false,
-                            };
-                            emitted.push(event);
-                        }
-                    }
-                }
-            }
-            _ => {}
-        }
+        let emitted = {
+            let Ok(mut mods) = modifiers.lock() else {
+                return;
+            };
+            let Ok(shortcuts_guard) = shortcuts.lock() else {
+                return;
+            };
+            let Ok(mut active_guard) = active_shortcuts.lock() else {
+                return;
+            };
+            let Ok(mut deadlines_guard) = media_release_deadlines.lock() else {
+                return;
+            };
+            process_key_transition(
+                event_type,
+                position_code,
+                Instant::now(),
+                &mut mods,
+                &shortcuts_guard,
+                &mut active_guard,
+                &mut deadlines_guard,
+            )
+        };
         // Rust event subscribers can register/unregister shortcuts. Never
         // invoke them while holding listener-state locks.
         drop(running_guard);
@@ -409,6 +432,151 @@ impl KeyListenerManager {
                 | Key::MetaRight
         )
     }
+}
+
+fn process_key_transition(
+    event_type: EventType,
+    position_code: u32,
+    now: Instant,
+    modifiers: &mut ModifierState,
+    shortcuts: &HashMap<String, RegisteredShortcut>,
+    active_shortcuts: &mut HashMap<String, bool>,
+    media_release_deadlines: &mut HashMap<String, MediaReleaseDeadline>,
+) -> Vec<ShortcutEvent> {
+    let mut emitted = Vec::new();
+
+    match event_type {
+        EventType::KeyPress(key) => {
+            modifiers.update(key, true);
+            let current_mods = modifiers.clone();
+
+            for (id, shortcut) in shortcuts.iter() {
+                let matches = match shortcut.key {
+                    // Regular shortcut with main key
+                    Some(shortcut_key) => {
+                        shortcut_key == key
+                            && if shortcut.match_main_key_in_any_combo {
+                                true
+                            } else {
+                                current_mods.matches(&shortcut.modifiers)
+                            }
+                    }
+                    // Modifier-only shortcut
+                    None => {
+                        KeyListenerManager::is_modifier_key(key)
+                            && if shortcut.match_main_key_in_any_combo {
+                                current_mods.contains_required(&shortcut.modifiers)
+                            } else {
+                                current_mods.matches(&shortcut.modifiers)
+                            }
+                    }
+                };
+
+                if matches {
+                    let is_media = shortcut.key.is_some_and(is_rdev_media_key);
+                    let down_only_pulse = is_media && position_code == 0;
+                    let media_delay = if down_only_pulse {
+                        DOWN_ONLY_PULSE_RELEASE_DELAY
+                    } else {
+                        PHYSICAL_STUCK_MEDIA_RELEASE_DELAY
+                    };
+
+                    if !active_shortcuts.get(id).copied().unwrap_or(false) {
+                        active_shortcuts.insert(id.clone(), true);
+                        if is_media {
+                            media_release_deadlines.insert(
+                                id.clone(),
+                                MediaReleaseDeadline {
+                                    deadline: now + media_delay,
+                                    binding: shortcut.original_binding.clone(),
+                                    down_only_pulse,
+                                },
+                            );
+                        }
+                        debug!("Shortcut pressed: {} ({})", id, shortcut.original_binding);
+
+                        emitted.push(ShortcutEvent {
+                            id: id.clone(),
+                            binding: shortcut.original_binding.clone(),
+                            pressed: true,
+                            down_only_pulse,
+                        });
+                    } else if is_media {
+                        // Refresh the watchdog on repeated downs (OS auto-repeat
+                        // or switch bounce) so held physical media keys stay latched.
+                        if let Some(pending) = media_release_deadlines.get_mut(id) {
+                            pending.deadline = now + media_delay;
+                        }
+                    }
+                }
+            }
+        }
+        EventType::KeyRelease(key) => {
+            modifiers.update(key, false);
+            let current_mods = modifiers.clone();
+
+            for (id, shortcut) in shortcuts.iter() {
+                // Extra modifiers prevent activation but do not end a held shortcut.
+                // Passive main-key monitors ignore modifiers on both edges.
+                let should_release = shortcut.key == Some(key);
+                let modifier_released = (shortcut.key.is_none() || !shortcut.match_main_key_in_any_combo)
+                    && !current_mods.contains_required(&shortcut.modifiers);
+
+                if should_release || modifier_released {
+                    if active_shortcuts.get(id).copied().unwrap_or(false) {
+                        active_shortcuts.insert(id.clone(), false);
+                        let down_only_pulse = media_release_deadlines
+                            .remove(id)
+                            .is_some_and(|pending| pending.down_only_pulse);
+                        debug!("Shortcut released: {} ({})", id, shortcut.original_binding);
+
+                        emitted.push(ShortcutEvent {
+                            id: id.clone(),
+                            binding: shortcut.original_binding.clone(),
+                            pressed: false,
+                            down_only_pulse,
+                        });
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+
+    emitted
+}
+
+fn poll_expired_media_releases(
+    active_shortcuts: &mut HashMap<String, bool>,
+    media_release_deadlines: &mut HashMap<String, MediaReleaseDeadline>,
+    now: Instant,
+) -> Vec<ShortcutEvent> {
+    let mut expired_ids: Vec<String> = media_release_deadlines
+        .iter()
+        .filter(|(_, pending)| pending.deadline <= now)
+        .map(|(id, _)| id.clone())
+        .collect();
+    expired_ids.sort();
+
+    let mut emitted = Vec::new();
+    for id in expired_ids {
+        if let Some(pending) = media_release_deadlines.remove(&id) {
+            if active_shortcuts.get(&id).copied().unwrap_or(false) {
+                active_shortcuts.insert(id.clone(), false);
+                debug!(
+                    "Media shortcut synthetic release: {} ({})",
+                    id, pending.binding
+                );
+                emitted.push(ShortcutEvent {
+                    id,
+                    binding: pending.binding,
+                    pressed: false,
+                    down_only_pulse: pending.down_only_pulse,
+                });
+            }
+        }
+    }
+    emitted
 }
 
 fn same_physical_shortcut(left: &RegisteredShortcut, right: &RegisteredShortcut) -> bool {
@@ -593,6 +761,14 @@ fn string_to_rdev_key(s: &str) -> Result<Key, String> {
         "scrolllock" | "scroll" => Ok(Key::ScrollLock),
         "pause" | "break" => Ok(Key::Pause),
 
+        // Media keys (rdev maps Windows VK_MEDIA_* to Key::Unknown(vk))
+        "playpause" | "mediaplaypause" => Ok(Key::Unknown(VK_MEDIA_PLAY_PAUSE as u32)),
+        "stop" | "mediastop" => Ok(Key::Unknown(VK_MEDIA_STOP as u32)),
+        "prevtrack" | "mediatrackprevious" | "mediatrackprev" => {
+            Ok(Key::Unknown(VK_MEDIA_PREV_TRACK as u32))
+        }
+        "nexttrack" | "mediatracknext" => Ok(Key::Unknown(VK_MEDIA_NEXT_TRACK as u32)),
+
         // Numlock
         "numlock" => Ok(Key::NumLock),
 
@@ -763,5 +939,205 @@ mod tests {
         let mut different = same;
         different.modifiers.shift = false;
         assert!(!same_physical_shortcut(&first, &different));
+    }
+
+    #[test]
+    fn shortcut_parser_maps_media_key_aliases_to_windows_vks() {
+        assert_eq!(
+            parse_shortcut_string("playpause").unwrap().0,
+            Some(Key::Unknown(VK_MEDIA_PLAY_PAUSE as u32))
+        );
+        assert_eq!(
+            parse_shortcut_string("MediaPlayPause").unwrap().0,
+            Some(Key::Unknown(VK_MEDIA_PLAY_PAUSE as u32))
+        );
+        assert_eq!(
+            parse_shortcut_string("ctrl+MediaStop").unwrap().0,
+            Some(Key::Unknown(VK_MEDIA_STOP as u32))
+        );
+        assert_eq!(
+            parse_shortcut_string("prevtrack").unwrap().0,
+            Some(Key::Unknown(VK_MEDIA_PREV_TRACK as u32))
+        );
+        assert_eq!(
+            parse_shortcut_string("MediaTrackPrevious").unwrap().0,
+            Some(Key::Unknown(VK_MEDIA_PREV_TRACK as u32))
+        );
+        assert_eq!(
+            parse_shortcut_string("MediaTrackNext").unwrap().0,
+            Some(Key::Unknown(VK_MEDIA_NEXT_TRACK as u32))
+        );
+    }
+
+    #[test]
+    fn unrelated_key_up_with_extra_shift_does_not_end_push_to_talk() {
+        for (binding, trigger) in [("f9", Key::F9), ("ctrl", Key::ControlLeft)] {
+            let (key, modifiers) = parse_shortcut_string(binding).unwrap();
+            let shortcuts = HashMap::from([("transcribe".to_string(), RegisteredShortcut {
+                key,
+                modifiers,
+                original_binding: binding.to_string(),
+                match_main_key_in_any_combo: false,
+            })]);
+            let mut mods = ModifierState::default();
+            let mut active = HashMap::new();
+            let mut deadlines = HashMap::new();
+            let mut send = |event| process_key_transition(
+                event, 1, Instant::now(), &mut mods, &shortcuts, &mut active, &mut deadlines,
+            );
+            assert!(send(EventType::KeyPress(trigger))[0].pressed);
+            assert!(send(EventType::KeyPress(Key::ShiftLeft)).is_empty());
+            assert!(send(EventType::KeyPress(Key::KeyA)).is_empty());
+            assert!(send(EventType::KeyRelease(Key::KeyA)).is_empty(), "{binding}");
+            assert!(!send(EventType::KeyRelease(trigger))[0].pressed);
+        }
+    }
+
+    #[test]
+    fn rdev_bluetooth_down_only_media_key_unlatches_for_repeated_taps() {
+        let mut mods = ModifierState::default();
+        let mut shortcuts = HashMap::new();
+        let (key, req_mods) = parse_shortcut_string("mediaplaypause").unwrap();
+        shortcuts.insert(
+            "transcribe".to_string(),
+            RegisteredShortcut {
+                key,
+                modifiers: req_mods,
+                original_binding: "mediaplaypause".to_string(),
+                match_main_key_in_any_combo: false,
+            },
+        );
+        let mut active = HashMap::new();
+        let mut deadlines = HashMap::new();
+        let play_pause = Key::Unknown(VK_MEDIA_PLAY_PAUSE as u32);
+        let t0 = Instant::now();
+
+        // Tap 1 from Bluetooth headset (position_code == 0, no key-up).
+        let down1 = process_key_transition(
+            EventType::KeyPress(play_pause),
+            0,
+            t0,
+            &mut mods,
+            &shortcuts,
+            &mut active,
+            &mut deadlines,
+        );
+        assert_eq!(
+            down1,
+            vec![ShortcutEvent {
+                id: "transcribe".into(),
+                binding: "mediaplaypause".into(),
+                pressed: true,
+                down_only_pulse: true,
+            }]
+        );
+
+        // Bounce 15 ms later is suppressed.
+        assert!(process_key_transition(
+            EventType::KeyPress(play_pause),
+            0,
+            t0 + std::time::Duration::from_millis(15),
+            &mut mods,
+            &shortcuts,
+            &mut active,
+            &mut deadlines,
+        )
+        .is_empty());
+
+        // After the refreshed pulse deadline expires, synthetic release unlatches.
+        let rel1 = poll_expired_media_releases(
+            &mut active,
+            &mut deadlines,
+            t0 + std::time::Duration::from_millis(15) + DOWN_ONLY_PULSE_RELEASE_DELAY,
+        );
+        assert_eq!(
+            rel1,
+            vec![ShortcutEvent {
+                id: "transcribe".into(),
+                binding: "mediaplaypause".into(),
+                pressed: false,
+                down_only_pulse: true,
+            }]
+        );
+
+        // Tap 2 fires cleanly without latching.
+        let down2 = process_key_transition(
+            EventType::KeyPress(play_pause),
+            0,
+            t0 + std::time::Duration::from_millis(300),
+            &mut mods,
+            &shortcuts,
+            &mut active,
+            &mut deadlines,
+        );
+        assert_eq!(down2.len(), 1);
+        assert!(down2[0].pressed);
+        assert!(down2[0].down_only_pulse);
+    }
+
+    #[test]
+    fn rdev_physical_keyboard_media_key_hold_suppresses_repeats_until_release() {
+        let mut mods = ModifierState::default();
+        let mut shortcuts = HashMap::new();
+        let (key, req_mods) = parse_shortcut_string("playpause").unwrap();
+        shortcuts.insert(
+            "transcribe".to_string(),
+            RegisteredShortcut {
+                key,
+                modifiers: req_mods,
+                original_binding: "playpause".to_string(),
+                match_main_key_in_any_combo: false,
+            },
+        );
+        let mut active = HashMap::new();
+        let mut deadlines = HashMap::new();
+        let play_pause = Key::Unknown(VK_MEDIA_PLAY_PAUSE as u32);
+        let t0 = Instant::now();
+
+        // Physical laptop Play/Pause key carries extended scancode 0xE022.
+        let down = process_key_transition(
+            EventType::KeyPress(play_pause),
+            0xE022,
+            t0,
+            &mut mods,
+            &shortcuts,
+            &mut active,
+            &mut deadlines,
+        );
+        assert_eq!(down.len(), 1);
+        assert!(down[0].pressed);
+        assert!(!down[0].down_only_pulse);
+
+        // Repeats at 500 ms and every 30 ms stay suppressed and keep extending the watchdog.
+        let mut t = t0 + std::time::Duration::from_millis(500);
+        while t < t0 + std::time::Duration::from_millis(2000) {
+            assert!(poll_expired_media_releases(&mut active, &mut deadlines, t).is_empty());
+            assert!(process_key_transition(
+                EventType::KeyPress(play_pause),
+                0xE022,
+                t,
+                &mut mods,
+                &shortcuts,
+                &mut active,
+                &mut deadlines,
+            )
+            .is_empty());
+            t += std::time::Duration::from_millis(30);
+        }
+
+        // Physical release emits once and clears the watchdog.
+        let up = process_key_transition(
+            EventType::KeyRelease(play_pause),
+            0xE022,
+            t,
+            &mut mods,
+            &shortcuts,
+            &mut active,
+            &mut deadlines,
+        );
+        assert_eq!(up.len(), 1);
+        assert!(!up[0].pressed);
+        assert!(!up[0].down_only_pulse);
+        assert!(deadlines.is_empty());
     }
 }

@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { type OSType } from "@/lib/utils/keyboard";
 import {
-  formatKeyCombination,
-  getKeyName,
-  normalizeHotkeyString,
-  normalizeKey,
-  type OSType,
-} from "@/lib/utils/keyboard";
+  createKeyboardCaptureSession,
+  MEDIA_KEY_CAPTURE_AUTO_FINALIZE_MS,
+} from "@/lib/utils/keyboardCaptureSession";
+
+export { MEDIA_KEY_CAPTURE_AUTO_FINALIZE_MS };
 
 interface UseKeyboardCaptureOptions {
   isCapturing: boolean;
@@ -26,8 +26,6 @@ export const useKeyboardCapture = ({
   onCancel,
 }: UseKeyboardCaptureOptions) => {
   const containerRef = useRef<HTMLDivElement>(null);
-  const pressedKeysRef = useRef<string[]>([]);
-  const recordedKeysRef = useRef<string[]>([]);
   const completingRef = useRef(false);
   const onCapturedRef = useRef(onCaptured);
   const onCancelRef = useRef(onCancel);
@@ -41,16 +39,10 @@ export const useKeyboardCapture = ({
     onCancelRef.current = onCancel;
   }, [onCancel]);
 
-  const resetCapture = useCallback(() => {
-    pressedKeysRef.current = [];
-    recordedKeysRef.current = [];
-    setDisplayKeys("");
-  }, []);
-
   useEffect(() => {
     if (!isCapturing) {
       completingRef.current = false;
-      resetCapture();
+      setDisplayKeys("");
       return;
     }
 
@@ -64,55 +56,29 @@ export const useKeyboardCapture = ({
         })
         .finally(() => {
           completingRef.current = false;
-          resetCapture();
+          setDisplayKeys("");
         });
     };
+
+    const session = createKeyboardCaptureSession({
+      osType,
+      onDisplayChange: setDisplayKeys,
+      onCaptured: (hotkey) => completeCapture(() => onCapturedRef.current(hotkey)),
+      onCancel: () => completeCapture(() => onCancelRef.current()),
+    });
 
     const handleKeyDown = (event: KeyboardEvent) => {
       event.preventDefault();
       event.stopPropagation();
-      if (event.repeat || completingRef.current) return;
-
-      if (event.key === "Escape") {
-        completeCapture(() => onCancelRef.current());
-        return;
-      }
-
-      const key = normalizeKey(getKeyName(event, osType));
-      if (!pressedKeysRef.current.includes(key)) {
-        pressedKeysRef.current = [...pressedKeysRef.current, key];
-      }
-      if (!recordedKeysRef.current.includes(key)) {
-        recordedKeysRef.current = [...recordedKeysRef.current, key];
-      }
-      setDisplayKeys(
-        formatKeyCombination(recordedKeysRef.current.join("+"), osType),
-      );
+      if (completingRef.current) return;
+      session.handleKeyDown(event);
     };
 
     const handleKeyUp = (event: KeyboardEvent) => {
       event.preventDefault();
       event.stopPropagation();
       if (completingRef.current) return;
-
-      const key = normalizeKey(getKeyName(event, osType));
-      pressedKeysRef.current = pressedKeysRef.current.filter(
-        (pressedKey) => pressedKey !== key,
-      );
-
-      if (
-        pressedKeysRef.current.length === 0 &&
-        recordedKeysRef.current.length > 0
-      ) {
-        const normalized = normalizeHotkeyString(
-          recordedKeysRef.current.join("+"),
-        );
-        if (normalized) {
-          completeCapture(() => onCapturedRef.current(normalized));
-        } else {
-          completeCapture(() => onCancelRef.current());
-        }
-      }
+      session.handleKeyUp(event);
     };
 
     const handlePointerOutside = (event: MouseEvent) => {
@@ -120,12 +86,12 @@ export const useKeyboardCapture = ({
         containerRef.current &&
         !containerRef.current.contains(event.target as Node)
       ) {
-        completeCapture(() => onCancelRef.current());
+        session.cancel();
       }
     };
 
     const handleBlur = () => {
-      completeCapture(() => onCancelRef.current());
+      session.cancel();
     };
 
     window.addEventListener("keydown", handleKeyDown, true);
@@ -134,12 +100,13 @@ export const useKeyboardCapture = ({
     window.addEventListener("blur", handleBlur);
 
     return () => {
+      session.dispose();
       window.removeEventListener("keydown", handleKeyDown, true);
       window.removeEventListener("keyup", handleKeyUp, true);
       document.removeEventListener("mousedown", handlePointerOutside);
       window.removeEventListener("blur", handleBlur);
     };
-  }, [isCapturing, osType, resetCapture]);
+  }, [isCapturing, osType]);
 
   return { containerRef, displayKeys };
 };

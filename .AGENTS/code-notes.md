@@ -45,6 +45,7 @@ Files that are added by this fork rather than upstream files that were modified.
 | `src-tauri/src/transcript_context.rs` | Prompt Context Cache. |
 | `src-tauri/src/url_security.rs` | Canonical provider URLs and HTTPS/HTTP override validation for Remote STT and LLM endpoints. |
 | `src-tauri/src/managers/key_listener.rs` | rdev Key Listener (Windows). |
+| `src-tauri/src/media_key_shortcuts.rs` | Transport media-key normalization, pulse/latch/repeat-guard state machine, and lazy Windows `WH_KEYBOARD_LL` media-key interceptor so down-only Bluetooth headset buttons (e.g. `VK_MEDIA_PLAY_PAUSE`) toggle reliably without latching or leaking to media players. |
 | `src-tauri/src/hotkey_guide.rs` | Native tray adapter for the shared hotkey-guide manifest and synthetic Decapitalize monitor entries. |
 | `src-tauri/src/commands/key_listener.rs` | Commands for key listener. |
 | `src-tauri/src/shortcut_handy_keys.rs` | Ported upstream HandyKeys shortcut backend and backend-side shortcut recording. |

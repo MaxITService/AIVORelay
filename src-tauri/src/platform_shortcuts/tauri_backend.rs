@@ -43,7 +43,8 @@ pub fn validate_shortcut(raw: &str) -> Result<(), String> {
     // `option_left`, which the handy-keys recorder saves but the accelerator
     // parser rejects. Parse here so a binding carried over from handy-keys is
     // reset to the default instead of failing to register.
-    raw.parse::<Shortcut>()
+    crate::media_key_shortcuts::normalize_shortcut_for_tauri(raw)
+        .parse::<Shortcut>()
         .map(|_| ())
         .map_err(|e| format!("Failed to parse shortcut '{}': {}", raw, e))
 }
@@ -60,7 +61,9 @@ pub fn register_shortcut(app: &AppHandle, binding: ShortcutBinding) -> Result<()
     }
 
     // Parse shortcut and return error if it fails
-    let shortcut = match binding.current_binding.parse::<Shortcut>() {
+    let normalized =
+        crate::media_key_shortcuts::normalize_shortcut_for_tauri(&binding.current_binding);
+    let shortcut = match normalized.parse::<Shortcut>() {
         Ok(s) => s,
         Err(e) => {
             let error_msg = format!(
@@ -116,7 +119,9 @@ pub fn register_shortcut(app: &AppHandle, binding: ShortcutBinding) -> Result<()
 
 /// Unregister a shortcut from Tauri's global-shortcut plugin
 pub fn unregister_shortcut(app: &AppHandle, binding: ShortcutBinding) -> Result<(), String> {
-    let shortcut = match binding.current_binding.parse::<Shortcut>() {
+    let normalized =
+        crate::media_key_shortcuts::normalize_shortcut_for_tauri(&binding.current_binding);
+    let shortcut = match normalized.parse::<Shortcut>() {
         Ok(s) => s,
         Err(e) => {
             let error_msg = format!(
@@ -160,6 +165,8 @@ mod tests {
             "ctrl+shift+space",
             "alt+space",
             "escape",
+            "playpause",
+            "MediaPlayPause",
         ] {
             assert_eq!(validate_shortcut(raw), Ok(()), "{raw} should be accepted");
         }

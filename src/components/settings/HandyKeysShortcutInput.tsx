@@ -104,12 +104,13 @@ export const HandyKeysShortcutInput: React.FC<HandyKeysShortcutInputProps> = ({
     if (!isRecording) return;
 
     let disposed = false;
+    let committing = false;
 
     const setupListener = async () => {
       const unlisten = await listen<HandyKeysEvent>(
         "handy-keys-event",
         async (event) => {
-          if (disposed) return;
+          if (disposed || committing) return;
 
           const { hotkey_string, is_key_down } = event.payload;
 
@@ -120,6 +121,7 @@ export const HandyKeysShortcutInput: React.FC<HandyKeysShortcutInputProps> = ({
           }
 
           if (!is_key_down && currentKeysRef.current) {
+            committing = true;
             const nextShortcut = currentKeysRef.current;
 
             try {
