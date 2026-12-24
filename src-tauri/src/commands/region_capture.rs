@@ -2,7 +2,8 @@
 
 #[cfg(target_os = "windows")]
 use crate::region_capture::{
-    on_region_cancelled, on_region_selected, ManagedRegionCaptureState, SelectedRegion,
+    on_region_annotated_confirmed, on_region_cancelled, on_region_selected,
+    ManagedRegionCaptureState, MonitorBounds, RegionCaptureOverlayMode, SelectedRegion,
     VirtualScreenInfo,
 };
 
@@ -32,11 +33,36 @@ pub struct VirtualScreenInfo {
     pub scale_factor: f64,
 }
 
+/// Overlay interaction mode for non-Windows platforms (stub)
+#[cfg(not(target_os = "windows"))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum RegionCaptureOverlayMode {
+    #[default]
+    Select,
+    Annotate,
+}
+
+/// Physical monitor bounds for non-Windows platforms (stub)
+#[cfg(not(target_os = "windows"))]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, Type)]
+pub struct MonitorBounds {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    pub scale_factor: f64,
+    pub is_primary: bool,
+}
+
 /// Response for get_data command
 #[derive(Debug, Clone, serde::Serialize, specta::Type)]
 pub struct RegionCaptureData {
-    pub screenshot: Option<String>, // base64 (legacy mode only)
+    pub screenshot: Option<String>, // base64 (legacy select mode or annotate mode)
     pub virtual_screen: VirtualScreenInfo,
+    pub mode: RegionCaptureOverlayMode,
+    pub monitors: Vec<MonitorBounds>,
+    pub active_monitor_index: Option<usize>,
 }
 
 /// Called from the overlay to get screenshot data when ready.
@@ -61,6 +87,9 @@ pub fn region_capture_get_data(app: AppHandle) -> Result<RegionCaptureData, Stri
                 .as_ref()
                 .map(|data| base64_encode(data)),
             virtual_screen: virtual_info.clone(),
+            mode: guard.overlay_mode,
+            monitors: guard.monitors.clone(),
+            active_monitor_index: guard.active_monitor_index,
         })
     }
 
@@ -83,6 +112,25 @@ pub fn region_capture_confirm(app: AppHandle, region: SelectedRegion) -> Result<
     #[cfg(not(target_os = "windows"))]
     {
         let _ = (app, region);
+        Err("Region capture is only supported on Windows".to_string())
+    }
+}
+
+/// Called from the annotate overlay when user confirms a composited annotated screenshot PNG.
+#[tauri::command]
+#[specta::specta]
+pub fn region_capture_confirm_annotated(
+    app: AppHandle,
+    image_base64: String,
+) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        return on_region_annotated_confirmed(&app, image_base64);
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (app, image_base64);
         Err("Region capture is only supported on Windows".to_string())
     }
 }

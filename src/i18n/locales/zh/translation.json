@@ -1,4 +1,24 @@
 {
+  "annotateOverlay": {
+    "tools": {
+      "pen": "画笔",
+      "arrow": "箭头",
+      "rect": "矩形",
+      "crop": "裁剪区域"
+    },
+    "colors": {
+      "red": "红色",
+      "yellow": "黄色",
+      "green": "绿色",
+      "cyan": "青色"
+    },
+    "undo": "撤销",
+    "clear": "清除",
+    "fullMonitor": "整个显示器",
+    "done": "完成",
+    "cancel": "取消",
+    "hint": "边说边画。Enter 粘贴 · Esc 取消"
+  },
   "shortcutActions": {
     "clear": "清除快捷键",
     "reset": "恢复默认快捷键 ({{shortcut}})"
@@ -2740,6 +2760,10 @@
         "notSet": "点击设置",
         "pressKeys": "请按键…",
         "bindings": {
+          "annotate_screenshot": {
+            "name": "边说边在屏幕上画",
+            "description": "冻结屏幕，让您边说边在上面标注，然后将带标注的截图和听写文本粘贴到您之前使用的应用中。"
+          },
           "transcribe": {
             "name": "转录",
             "description": "使用当前启用的转录配置方案开始或停止听写。该配置方案控制语音识别方式以及结果文本的插入方式。"
@@ -3316,6 +3340,16 @@
       }
     },
     "advanced": {
+      "annotateScreenshot": {
+        "title": "边说边在屏幕上画",
+        "enableLabel": "启用标注截图听写",
+        "enableDescription": "按下快捷键即可冻结屏幕并开始录音。边说边圈出或指向内容，随后带标注的截图和转录文本会粘贴到您之前使用的窗口。",
+        "pushToTalkLabel": "按住说话",
+        "pushToTalkDescription": "开启：松开快捷键即停止录音。关闭（绘图时推荐）：按一次开始、再按一次停止，或直接点击“完成”。",
+        "pasteDelayLabel": "图片与文本之间的延迟",
+        "pasteDelayDescription": "粘贴文本前留给目标应用附加图片的时间，范围 0 到 5,000 毫秒。如果文本比图片先到，请调大该值。",
+        "milliseconds": "毫秒"
+      },
       "portableStorage": {
         "title": "便携数据存储",
         "experimentalBadge": "实验性 · 尚未充分测试",

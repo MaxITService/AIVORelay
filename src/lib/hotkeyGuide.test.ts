@@ -23,6 +23,7 @@ const baseSettings = {
   send_to_extension_enabled: true,
   send_to_extension_with_selection_enabled: true,
   send_screenshot_to_extension_enabled: true,
+  annotate_screenshot_enabled: true,
   text_replacement_decapitalize_after_edit_key_enabled: false,
   tts: {
     enabled: true,
@@ -40,6 +41,7 @@ describe("hotkeyGuideManifest", () => {
       send_to_extension_with_selection:
         "send_to_extension_with_selection_enabled",
       send_screenshot_to_extension: "send_screenshot_to_extension_enabled",
+      annotate_screenshot: "annotate_screenshot_enabled",
       read_clipboard: "tts.enabled",
       read_selection_tts: "tts.enabled",
       read_selection_direct_tts: "tts.directSelectionEnabled",

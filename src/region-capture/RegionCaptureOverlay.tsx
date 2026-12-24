@@ -1,6 +1,7 @@
 import { useEffect, useState, useRef, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 
+import AnnotateOverlay, { type AnnotateData } from "./AnnotateOverlay";
 import {
   createRegionWithinBounds,
   logicalScreenBounds,
@@ -26,6 +27,7 @@ interface VirtualScreenInfo {
 interface RegionCaptureData {
   screenshot: string | null; // base64 (legacy mode only)
   virtual_screen: VirtualScreenInfo;
+  mode: "select" | "annotate";
 }
 
 const HANDLE_SIZE = 10;
@@ -39,6 +41,7 @@ export default function RegionCaptureOverlay() {
   const [dragStart, setDragStart] = useState<{ x: number; y: number } | null>(null);
   const [regionStart, setRegionStart] = useState<Region | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [annotateData, setAnnotateData] = useState<AnnotateData | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -50,7 +53,11 @@ export default function RegionCaptureOverlay() {
   useEffect(() => {
     const fetchData = async () => {
         try {
-          const data = await invoke<RegionCaptureData>("region_capture_get_data");
+          const data = await invoke<RegionCaptureData & AnnotateData>("region_capture_get_data");
+        if (data.mode === "annotate") {
+          setAnnotateData(data);
+          return;
+        }
         setScreenshot(data.screenshot ? `data:image/png;base64,${data.screenshot}` : null);
         setVirtualScreen(data.virtual_screen);
       } catch (e) {
@@ -103,6 +110,8 @@ export default function RegionCaptureOverlay() {
 
   // Handle keyboard events
   useEffect(() => {
+    // The annotate overlay handles its own keys.
+    if (annotateData) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
@@ -115,7 +124,7 @@ export default function RegionCaptureOverlay() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleConfirm]);
+  }, [handleConfirm, annotateData]);
 
   // Get handle at a point
   const getHandleAtPoint = useCallback(
@@ -296,6 +305,8 @@ export default function RegionCaptureOverlay() {
     if (state === "resizing") return "Release to finish resizing";
     return "";
   };
+
+  if (annotateData) return <AnnotateOverlay data={annotateData} />;
 
   return (
     <div

@@ -106,6 +106,7 @@ Files that are added by this fork rather than upstream files that were modified.
 | `src/overlay/plus_overlay_states.ts` | Types for extended overlay states. |
 | `src/overlay/recordingOverlayStyleConfig.ts` | Recording overlay appearance model: shareable v4 style codes (older complete codes still import; fields added later take their defaults, see `STYLE_FIELD_ADDED_IN_VERSION`), the built-in preset packs (Cinematic, Modern, Depth, Original), and preset resolution that keeps the user's width, cancel button visibility, icon colors, and decapitalize indicator. Saved user presets store the full appearance in settings (`recording_overlay_user_presets`) through the `save_`/`delete_recording_overlay_user_preset` commands. |
 | `src/region-capture/RegionCaptureOverlay.tsx` | Native region selection React comp. |
+| `src/region-capture/AnnotateOverlay.tsx`, `annotation.ts` | Draw-on-screen mode of the same overlay (`annotate_screenshot` flow in `actions.rs`). |
 | `src/region-capture/RegionCaptureOverlay.css` | Styles for RegionCapture. |
 | `src/command-confirm/CommandConfirmOverlay.tsx` | Voice Command confirmation popup. |
 | `src/command-confirm/CommandConfirmOverlay.css` | Styles for command popup. |

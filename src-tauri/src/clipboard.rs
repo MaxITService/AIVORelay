@@ -489,6 +489,7 @@ mod win_clipboard {
         })
     }
 
+    const CF_DIB_ID: u32 = 8;
     const CF_UNICODETEXT_ID: u32 = 13;
 
     /// Registers a clipboard-history marker format (honored by the Windows
@@ -564,6 +565,61 @@ mod win_clipboard {
             let sequence = GetClipboardSequenceNumber();
             LAST_WRITE_SEQUENCE.store(sequence, Ordering::Relaxed);
             result.map(|()| Some(sequence))
+        }
+    }
+
+    /// Writes a PNG image to the Windows clipboard in both registered `"PNG"`
+    /// format (preferred by Chromium/Electron/Slack/Discord/VS Code/Cursor) and
+    /// standard `CF_DIB` format (preferred by native Win32 apps), with explicit
+    /// clipboard-history policy markers.
+    pub fn write_png_image_with_history_policy(
+        png_bytes: &[u8],
+        exclude_from_history: bool,
+    ) -> Result<u32, String> {
+        let decoded = screenshots::image::load_from_memory(png_bytes)
+            .map_err(|e| format!("Failed to decode annotated PNG for clipboard: {}", e))?
+            .to_rgba8();
+        let dib_bytes =
+            super::encode_rgba_to_dib(decoded.width(), decoded.height(), decoded.as_raw())?;
+
+        unsafe {
+            // Another app may hold the clipboard for a moment.
+            let mut attempt = 0;
+            while let Err(e) = OpenClipboard(None) {
+                attempt += 1;
+                if attempt == super::CLIPBOARD_OPEN_ATTEMPTS {
+                    return Err(format!("Failed to open clipboard for image: {}", e));
+                }
+                std::thread::sleep(super::CLIPBOARD_RETRY_DELAY);
+            }
+            let result = (|| {
+                EmptyClipboard()
+                    .map_err(|e| format!("Failed to empty clipboard for image: {}", e))?;
+
+                let png_format_name: Vec<u16> =
+                    "PNG".encode_utf16().chain(std::iter::once(0)).collect();
+                let png_format = RegisterClipboardFormatW(PCWSTR(png_format_name.as_ptr()));
+                if png_format != 0 {
+                    if let Err(e) = write_global_memory(png_format, png_bytes) {
+                        warn!("Failed to write registered PNG clipboard format: {}", e);
+                    }
+                } else {
+                    warn!("RegisterClipboardFormatW failed for PNG");
+                }
+
+                write_global_memory(CF_DIB_ID, &dib_bytes)?;
+
+                if exclude_from_history {
+                    write_history_exclusion_markers();
+                } else {
+                    write_history_marker("CanIncludeInClipboardHistory", 1);
+                }
+                Ok(())
+            })();
+            let _ = CloseClipboard();
+            let sequence = GetClipboardSequenceNumber();
+            LAST_WRITE_SEQUENCE.store(sequence, Ordering::Relaxed);
+            result.map(|()| sequence)
         }
     }
 
@@ -2550,6 +2606,161 @@ pub(crate) fn output_foreground_window() -> Option<usize> {
     { None }
 }
 
+/// Restores focus to a previously captured foreground window handle.
+/// Returns true if the target window is now (or was already) the foreground window.
+pub(crate) fn restore_foreground_window(target_window: Option<usize>) -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            GetForegroundWindow, GetWindowThreadProcessId, IsIconic, IsWindow,
+            SetForegroundWindow, ShowWindow, SW_RESTORE,
+        };
+
+        let Some(raw_hwnd) = target_window else {
+            return false;
+        };
+        let hwnd = HWND(raw_hwnd as *mut core::ffi::c_void);
+        if hwnd.0.is_null() {
+            return false;
+        }
+
+        unsafe {
+            if !IsWindow(Some(hwnd)).as_bool() {
+                debug!("Target window handle is no longer valid; skipping focus restore");
+                return false;
+            }
+            if GetForegroundWindow() == hwnd {
+                return true;
+            }
+            if IsIconic(hwnd).as_bool() {
+                let _ = ShowWindow(hwnd, SW_RESTORE);
+            }
+            if SetForegroundWindow(hwnd).as_bool() {
+                return true;
+            }
+
+            // Fallback when focus already left our overlay process: briefly attach
+            // input queues to transfer activation back to the saved window.
+            let current_thread = GetCurrentThreadId();
+            let fg_hwnd = GetForegroundWindow();
+            let fg_thread = if fg_hwnd.0.is_null() {
+                0
+            } else {
+                GetWindowThreadProcessId(fg_hwnd, None)
+            };
+            let target_thread = GetWindowThreadProcessId(hwnd, None);
+            let attached_fg = fg_thread != 0
+                && fg_thread != current_thread
+                && AttachThreadInput(current_thread, fg_thread, true).as_bool();
+            let attached_target = target_thread != 0
+                && target_thread != current_thread
+                && target_thread != fg_thread
+                && AttachThreadInput(current_thread, target_thread, true).as_bool();
+
+            let restored = SetForegroundWindow(hwnd).as_bool();
+
+            if attached_target {
+                let _ = AttachThreadInput(current_thread, target_thread, false);
+            }
+            if attached_fg {
+                let _ = AttachThreadInput(current_thread, fg_thread, false);
+            }
+
+            restored || GetForegroundWindow() == hwnd
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = target_window;
+        false
+    }
+}
+
+/// Encodes an RGBA8 image into a bottom-up 32-bit BGRA Windows `CF_DIB` buffer
+/// (40-byte `BITMAPINFOHEADER` with `BI_RGB` compression followed by pixel rows).
+pub(crate) fn encode_rgba_to_dib(
+    width: u32,
+    height: u32,
+    rgba: &[u8],
+) -> Result<Vec<u8>, String> {
+    const BITMAPINFOHEADER_SIZE: usize = 40;
+    if width == 0 || height == 0 {
+        return Err("Cannot encode empty image to DIB".to_string());
+    }
+    let pixel_count = (width as usize)
+        .checked_mul(height as usize)
+        .ok_or_else(|| "Image dimensions overflow DIB buffer calculation".to_string())?;
+    let expected_len = pixel_count
+        .checked_mul(4)
+        .ok_or_else(|| "Image byte size overflows DIB buffer calculation".to_string())?;
+    if rgba.len() != expected_len {
+        return Err(format!(
+            "RGBA buffer length mismatch: expected {} bytes for {}x{}, got {}",
+            expected_len,
+            width,
+            height,
+            rgba.len()
+        ));
+    }
+    let width_i32 = i32::try_from(width)
+        .map_err(|_| "Image width exceeds Windows BITMAPINFOHEADER limit".to_string())?;
+    let height_i32 = i32::try_from(height)
+        .map_err(|_| "Image height exceeds Windows BITMAPINFOHEADER limit".to_string())?;
+    let image_size_u32 = u32::try_from(expected_len)
+        .map_err(|_| "Image byte size exceeds Windows BITMAPINFOHEADER limit".to_string())?;
+
+    let mut dib = Vec::with_capacity(BITMAPINFOHEADER_SIZE + expected_len);
+    // BITMAPINFOHEADER (40 bytes, little-endian)
+    dib.extend_from_slice(&(BITMAPINFOHEADER_SIZE as u32).to_le_bytes()); // biSize
+    dib.extend_from_slice(&width_i32.to_le_bytes()); // biWidth
+    dib.extend_from_slice(&height_i32.to_le_bytes()); // biHeight (>0 = bottom-up)
+    dib.extend_from_slice(&1u16.to_le_bytes()); // biPlanes
+    dib.extend_from_slice(&32u16.to_le_bytes()); // biBitCount
+    dib.extend_from_slice(&0u32.to_le_bytes()); // biCompression (BI_RGB)
+    dib.extend_from_slice(&image_size_u32.to_le_bytes()); // biSizeImage
+    dib.extend_from_slice(&0i32.to_le_bytes()); // biXPelsPerMeter
+    dib.extend_from_slice(&0i32.to_le_bytes()); // biYPelsPerMeter
+    dib.extend_from_slice(&0u32.to_le_bytes()); // biClrUsed
+    dib.extend_from_slice(&0u32.to_le_bytes()); // biClrImportant
+
+    let row_bytes = (width as usize) * 4;
+    for y in (0..height as usize).rev() {
+        let row = &rgba[y * row_bytes..(y + 1) * row_bytes];
+        for px in row.chunks_exact(4) {
+            dib.push(px[2]); // B
+            dib.push(px[1]); // G
+            dib.push(px[0]); // R
+            dib.push(px[3]); // A
+        }
+    }
+
+    Ok(dib)
+}
+
+/// Resolves the OS shortcut used to paste an image attachment.
+/// `Ctrl+Shift+V` strips images in many Chromium/Electron apps, so clipboard image
+/// delivery uses standard `Ctrl+V` for all active paste methods except `None`.
+fn annotated_image_paste_method(paste_method: PasteMethod) -> Option<PasteMethod> {
+    match paste_method {
+        PasteMethod::None => None,
+        PasteMethod::CtrlV
+        | PasteMethod::CtrlShiftV
+        | PasteMethod::ShiftInsert
+        | PasteMethod::Direct
+        | PasteMethod::ExternalScript => Some(PasteMethod::CtrlV),
+    }
+}
+
+/// Resolves how dictated text is pasted after an annotated screenshot image.
+fn annotated_text_paste_method(paste_method: PasteMethod) -> PasteMethod {
+    match paste_method {
+        PasteMethod::ExternalScript => PasteMethod::CtrlV,
+        other => other,
+    }
+}
+
 fn output_target_is_current(target_window: Option<usize>, current_window: Option<usize>) -> bool {
     (!cfg!(target_os = "windows") || target_window.is_some())
         && target_window == current_window
@@ -2985,6 +3196,261 @@ pub(crate) fn paste_with_output_settings(
     }
 
     Ok(true)
+}
+
+const ANNOTATE_FOCUS_SETTLE_DELAY: Duration = Duration::from_millis(80);
+const NOTHING_PASTED: &str = "The window you started from is no longer in front, so nothing was pasted. The screenshot is on the clipboard, and any dictated text is in History.";
+#[cfg(target_os = "windows")]
+const CLIPBOARD_OPEN_ATTEMPTS: u32 = 10;
+#[cfg(target_os = "windows")]
+const CLIPBOARD_RETRY_DELAY: Duration = Duration::from_millis(40);
+
+/// Delivers an annotated screenshot PNG followed by optional dictated text into
+/// the previously focused target window, preserving and restoring the user's
+/// prior clipboard unless `KeepTranscription` is configured.
+///
+/// Every keystroke requires `target_window` to be in front and `can_continue` to
+/// hold. If the window is not in front before anything was pasted, the picture is
+/// left on the clipboard instead. A cancelled delivery stops quietly.
+pub fn paste_annotated_screenshot_and_text(
+    app_handle: &AppHandle,
+    png_bytes: &[u8],
+    text: Option<&str>,
+    settings: &ResolvedOutputSettings,
+    image_to_text_delay_ms: u32,
+    target_window: Option<usize>,
+    can_continue: impl Fn() -> bool,
+) -> Result<(), String> {
+    let _clipboard_guard = lock_clipboard_transaction("pasting annotated screenshot")?;
+    let _output_guard = lock_output();
+
+    if !can_continue() {
+        return Ok(());
+    }
+
+    let clipboard_handling = settings.clipboard_handling;
+    let paste_delay_ms = settings.paste_delay_ms;
+    let exclude_from_history = exclude_final_write_from_history(settings);
+    let image_method = annotated_image_paste_method(settings.paste_method);
+    // Kept untrimmed: the trailing space setting is already applied.
+    let text_to_paste = text.filter(|t| !t.trim().is_empty());
+    let write_image = |exclude: bool| -> Result<Option<u32>, String> {
+        #[cfg(target_os = "windows")]
+        {
+            win_clipboard::write_png_image_with_history_policy(png_bytes, exclude).map(Some)
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let _ = exclude;
+            let image = tauri::image::Image::from_bytes(png_bytes)
+                .map_err(|e| format!("Failed to decode annotated PNG for clipboard: {}", e))?;
+            app_handle
+                .clipboard()
+                .write_image(&image)
+                .map_err(|e| format!("Failed to write annotated image to clipboard: {}", e))?;
+            Ok(None)
+        }
+    };
+
+    // Without a paste method the clipboard is the delivery: the picture stays
+    // there, and the text is in History.
+    if image_method.is_none() {
+        return write_image(exclude_from_history).map(|_| ());
+    }
+
+    let target_in_front =
+        || output_target_is_current(target_window, output_foreground_window());
+    let ready = || can_continue() && target_in_front();
+    let _ = restore_foreground_window(target_window);
+    std::thread::sleep(ANNOTATE_FOCUS_SETTLE_DELAY);
+    if !can_continue() {
+        return Ok(());
+    }
+    if !target_in_front() {
+        write_image(exclude_from_history)?;
+        return Err(NOTHING_PASTED.to_string());
+    }
+    // Whether to go on: Ok(false) after a cancel, an error once the window changed.
+    let wait_until_ready = |delay_ms: u64| -> Result<bool, String> {
+        if wait_for_output_delay(delay_ms, &ready) {
+            Ok(true)
+        } else if can_continue() {
+            Err("The active window changed, so the rest was not pasted. Any dictated text is in History.".to_string())
+        } else {
+            Ok(false)
+        }
+    };
+
+    // Back up the user's current clipboard once before image + text delivery.
+    #[cfg(target_os = "windows")]
+    let advanced_backup = if restores_all_clipboard_formats(clipboard_handling) {
+        match win_clipboard::backup_all_formats() {
+            Ok(entries) => {
+                info!(
+                    "Annotated screenshot advanced clipboard backup: {} formats saved",
+                    entries.len()
+                );
+                Some(entries)
+            }
+            Err(e) => {
+                warn!(
+                    "Annotated screenshot advanced clipboard backup failed: {}. Falling back to text-only.",
+                    e
+                );
+                None
+            }
+        }
+    } else {
+        None
+    };
+
+    let text_backup = if restores_clipboard_contents(clipboard_handling) {
+        app_handle.clipboard().read_text().unwrap_or_default()
+    } else {
+        String::new()
+    };
+    #[cfg(not(target_os = "windows"))]
+    let image_backup = backup_clipboard_image(app_handle, &text_backup, clipboard_handling);
+
+    let mut last_paste_sent_at: Option<Instant> = None;
+    #[cfg(target_os = "windows")]
+    let mut last_clipboard_sequence: Option<u32> = None;
+    let mut keep_picture = false;
+
+    let delivery_result: Result<(), String> = (|| {
+        // Step 1: Write annotated PNG image to clipboard and paste it.
+        // Exclude transient image write from Win+V history when text will immediately replace it
+        // or when history capture is disabled.
+        let mut image_error = None;
+        match write_image(exclude_from_history || text_to_paste.is_some()) {
+            Ok(_sequence) => {
+                #[cfg(target_os = "windows")]
+                {
+                    last_clipboard_sequence = _sequence;
+                }
+                match wait_until_ready(paste_delay_ms) {
+                    Ok(true) => {}
+                    Ok(false) => return Ok(()),
+                    Err(_) => {
+                        keep_picture = true;
+                        return Err(NOTHING_PASTED.to_string());
+                    }
+                }
+                send_paste_shortcut(app_handle, &PasteMethod::CtrlV)?;
+                last_paste_sent_at = Some(Instant::now());
+            }
+            // The dictated text is still worth delivering.
+            Err(error) => image_error = Some(error),
+        }
+
+        // Step 2: If non-empty transcribed text is present, wait for the target app
+        // to ingest the image attachment, then paste the text.
+        if let Some(final_text) = text_to_paste {
+            let clamped_delay = crate::settings::clamp_annotate_screenshot_paste_delay_ms(
+                image_to_text_delay_ms,
+            );
+            let image_delay = if image_error.is_none() { clamped_delay as u64 } else { 0 };
+            if !wait_until_ready(image_delay)? {
+                return Ok(());
+            }
+
+            let text_method = annotated_text_paste_method(settings.paste_method);
+            match text_method {
+                PasteMethod::Direct => {
+                    paste_direct(app_handle, final_text)?;
+                }
+                PasteMethod::CtrlV | PasteMethod::CtrlShiftV | PasteMethod::ShiftInsert => {
+                    let converted =
+                        convert_text_for_clipboard(final_text, settings.convert_lf_to_crlf);
+                    #[cfg(target_os = "windows")]
+                    {
+                        let mut attempt = 1;
+                        let written = loop {
+                            match win_clipboard::write_text_if_unchanged(
+                                &converted,
+                                exclude_from_history,
+                                None,
+                            ) {
+                                Err(_) if attempt < CLIPBOARD_OPEN_ATTEMPTS => {
+                                    attempt += 1;
+                                    std::thread::sleep(CLIPBOARD_RETRY_DELAY);
+                                }
+                                result => break result?,
+                            }
+                        };
+                        if let Some(seq) = written {
+                            last_clipboard_sequence = Some(seq);
+                        }
+                    }
+                    #[cfg(not(target_os = "windows"))]
+                    {
+                        write_transcription_text(app_handle, &converted, exclude_from_history)?;
+                    }
+
+                    if !wait_until_ready(paste_delay_ms)? {
+                        return Ok(());
+                    }
+                    send_paste_shortcut(app_handle, &text_method)?;
+                    last_paste_sent_at = Some(Instant::now());
+                }
+                PasteMethod::None | PasteMethod::ExternalScript => {
+                    unreachable!("resolved above")
+                }
+            }
+
+            // Never submit a message that is missing its picture.
+            if image_error.is_none() && should_send_auto_submit(settings.auto_submit, text_method) {
+                if !wait_until_ready(settings.auto_submit_delay_ms)? {
+                    return Ok(());
+                }
+                if let Err(error) = send_return_key(app_handle, settings.auto_submit_key) {
+                    warn!(
+                        "Annotated screenshot and text were inserted, but submit key failed: {}",
+                        error
+                    );
+                }
+            }
+        }
+
+        image_error.map_or(Ok(()), Err)
+    })();
+
+    // Give the target app time to finish reading the clipboard before restoring.
+    if last_paste_sent_at.is_some() {
+        wait_for_clipboard_consumer(last_paste_sent_at);
+    }
+    if delivery_result.is_ok() {
+        wait_for_clipboard_history_capture(exclude_from_history, clipboard_handling);
+    }
+
+    // Restore previous clipboard unless KeepTranscription is active.
+    if restores_clipboard_contents(clipboard_handling) && !keep_picture {
+        #[cfg(target_os = "windows")]
+        let restore_result = if let Some(backup) = advanced_backup {
+            restore_advanced_clipboard_with_text_fallback(
+                app_handle,
+                backup,
+                &text_backup,
+                uses_documented_clipboard_owner(clipboard_handling),
+                last_clipboard_sequence,
+            )
+        } else {
+            win_clipboard::write_text_if_unchanged(&text_backup, true, last_clipboard_sequence)
+                .map(|_| ())
+        };
+
+        #[cfg(not(target_os = "windows"))]
+        let restore_result = restore_clipboard_backup(app_handle, &text_backup, &image_backup);
+
+        if let Err(error) = restore_result {
+            warn!(
+                "Clipboard restoration failed after annotated screenshot paste: {}",
+                error
+            );
+        }
+    }
+
+    delivery_result
 }
 
 /// Pastes a streaming chunk without appending trailing space and without
@@ -4801,6 +5267,73 @@ e.g. 28:1 28:0 means pressing on the Enter button on a standard US keyboard.
                 PrimaryMockOp::Read,
                 PrimaryMockOp::Write("stale original".to_string()),
             ]
+        );
+    }
+
+    #[test]
+    fn encode_rgba_to_dib_writes_valid_bottom_up_bgra_header_and_pixels() {
+        // 2x2 RGBA image:
+        // Row 0 (top):    (10, 20, 30, 255),  (40, 50, 60, 200)
+        // Row 1 (bottom): (70, 80, 90, 150),  (100, 110, 120, 100)
+        let rgba = vec![
+            10, 20, 30, 255, 40, 50, 60, 200,
+            70, 80, 90, 150, 100, 110, 120, 100,
+        ];
+        let dib = encode_rgba_to_dib(2, 2, &rgba).unwrap();
+        assert_eq!(dib.len(), 40 + 16);
+
+        // Check BITMAPINFOHEADER fields
+        assert_eq!(u32::from_le_bytes(dib[0..4].try_into().unwrap()), 40);
+        assert_eq!(i32::from_le_bytes(dib[4..8].try_into().unwrap()), 2);
+        assert_eq!(i32::from_le_bytes(dib[8..12].try_into().unwrap()), 2);
+        assert_eq!(u16::from_le_bytes(dib[12..14].try_into().unwrap()), 1);
+        assert_eq!(u16::from_le_bytes(dib[14..16].try_into().unwrap()), 32);
+        assert_eq!(u32::from_le_bytes(dib[16..20].try_into().unwrap()), 0);
+        assert_eq!(u32::from_le_bytes(dib[20..24].try_into().unwrap()), 16);
+
+        // Bottom-up BGRA pixels: row 1 first, then row 0
+        assert_eq!(
+            &dib[40..],
+            &[
+                90, 80, 70, 150, 120, 110, 100, 100,
+                30, 20, 10, 255, 60, 50, 40, 200,
+            ]
+        );
+    }
+
+    #[test]
+    fn encode_rgba_to_dib_rejects_empty_and_mismatched_buffers() {
+        assert!(encode_rgba_to_dib(0, 1, &[]).is_err());
+        assert!(encode_rgba_to_dib(1, 0, &[]).is_err());
+        assert!(encode_rgba_to_dib(2, 2, &[0u8; 12]).is_err());
+    }
+
+    #[test]
+    fn annotated_paste_method_selection_uses_ctrl_v_for_images_and_preserves_text_method() {
+        assert_eq!(annotated_image_paste_method(PasteMethod::None), None);
+        assert_eq!(
+            annotated_image_paste_method(PasteMethod::CtrlV),
+            Some(PasteMethod::CtrlV)
+        );
+        assert_eq!(
+            annotated_image_paste_method(PasteMethod::CtrlShiftV),
+            Some(PasteMethod::CtrlV)
+        );
+        assert_eq!(
+            annotated_image_paste_method(PasteMethod::Direct),
+            Some(PasteMethod::CtrlV)
+        );
+        assert_eq!(
+            annotated_text_paste_method(PasteMethod::CtrlShiftV),
+            PasteMethod::CtrlShiftV
+        );
+        assert_eq!(
+            annotated_text_paste_method(PasteMethod::Direct),
+            PasteMethod::Direct
+        );
+        assert_eq!(
+            annotated_text_paste_method(PasteMethod::ExternalScript),
+            PasteMethod::CtrlV
         );
     }
 }

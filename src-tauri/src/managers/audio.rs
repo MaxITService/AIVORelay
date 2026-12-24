@@ -1962,7 +1962,7 @@ impl AudioRecordingManager {
 
                 if self.was_cancelled_since(cancel_generation) {
                     debug!("Recording stop cancelled; discarding captured samples");
-                    if crate::actions::is_transcribe_binding_id(binding_id)
+                    if crate::actions::saves_cancelled_recording(binding_id)
                         && get_settings(&self.app_handle).save_cancelled_recordings_in_history
                     {
                         crate::utils::spawn_save_cancelled_recording(&self.app_handle, samples);

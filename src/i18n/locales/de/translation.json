@@ -1,4 +1,24 @@
 {
+  "annotateOverlay": {
+    "tools": {
+      "pen": "Stift",
+      "arrow": "Pfeil",
+      "rect": "Rechteck",
+      "crop": "Zuschnittbereich"
+    },
+    "colors": {
+      "red": "Rot",
+      "yellow": "Gelb",
+      "green": "Grün",
+      "cyan": "Cyan"
+    },
+    "undo": "Rückgängig",
+    "clear": "Leeren",
+    "fullMonitor": "Ganzer Monitor",
+    "done": "Fertig",
+    "cancel": "Abbrechen",
+    "hint": "Zeichnen Sie beim Sprechen. Enter zum Einfügen · Esc zum Abbrechen"
+  },
   "notices": {
     "duplicateShortcutRemoved": "Eine doppelte Belegung wurde entfernt. Das Tastenkürzel löst weiterhin die andere Aktion aus. Du kannst in den Einstellungen ein neues Kürzel zuweisen.",
     "active": "Hinweise: {{count}}",
@@ -2848,6 +2868,10 @@
         "notSet": "Klicken Sie zum Einstellen",
         "pressKeys": "Tasten drücken …",
         "bindings": {
+          "annotate_screenshot": {
+            "name": "Beim Sprechen auf dem Bildschirm zeichnen",
+            "description": "Friert den Bildschirm ein, lässt Sie beim Sprechen darauf zeichnen und fügt dann den markierten Screenshot und Ihr Diktat in die zuvor genutzte App ein."
+          },
           "transcribe": {
             "name": "Transkribieren",
             "description": "Wandelt Sprache in Text um."
@@ -3432,6 +3456,16 @@
       }
     },
     "advanced": {
+      "annotateScreenshot": {
+        "title": "Beim Sprechen auf dem Bildschirm zeichnen",
+        "enableLabel": "Diktat mit markiertem Screenshot aktivieren",
+        "enableDescription": "Das Tastenkürzel friert den Bildschirm ein und startet die Aufnahme. Kreisen Sie beim Sprechen Elemente ein; anschließend werden der markierte Screenshot und der transkribierte Text in das zuvor genutzte Fenster eingefügt.",
+        "pushToTalkLabel": "Push-to-Talk",
+        "pushToTalkDescription": "An: Die Aufnahme endet beim Loslassen der Taste. Aus (zum Zeichnen empfohlen): einmal drücken zum Starten, erneut zum Stoppen, oder auf „Fertig“ klicken.",
+        "pasteDelayLabel": "Pause zwischen Bild und Text",
+        "pasteDelayDescription": "Zeit, die die Ziel-App zum Anhängen des Bildes erhält, bevor der Text eingefügt wird (0 bis 5.000 ms). Erhöhen Sie den Wert, wenn der Text vor dem Bild ankommt.",
+        "milliseconds": "ms"
+      },
       "portableStorage": {
         "title": "Portable Datenspeicherung",
         "experimentalBadge": "Experimentell · nicht getestet",

@@ -566,6 +566,16 @@ settingUpdaters.error_overlay_auto_hide_ms = (value) =>
   invoke("change_gemini_file_mode_setting", { mode: value });
 (settingUpdaters as any).gemini_file_diarization = (value: any) =>
   invoke("change_gemini_file_diarization_setting", { enabled: value });
+(settingUpdaters as any).annotate_screenshot_enabled = (value: any) =>
+  invoke("change_annotate_screenshot_enabled_setting", { enabled: value });
+(settingUpdaters as any).annotate_screenshot_push_to_talk = (value: any) =>
+  invoke("change_annotate_screenshot_push_to_talk_setting", {
+    enabled: value,
+  });
+(settingUpdaters as any).annotate_screenshot_paste_delay_ms = (value: any) =>
+  invoke("change_annotate_screenshot_paste_delay_ms_setting", {
+    delayMs: value,
+  });
 (settingUpdaters as any).soniox_enable_endpoint_detection = (value: any) =>
   invoke("change_soniox_endpoint_detection_setting", { enabled: value });
 (settingUpdaters as any).soniox_max_endpoint_delay_ms = (value: any) =>

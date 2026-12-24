@@ -59,6 +59,7 @@ fn transcription_actions_warm_up_post_processing() {
         "transcribe_profile_example",
         "send_to_extension",
         "send_to_extension_with_selection",
+        "annotate_screenshot",
     ] {
         assert_eq!(
             feature(&settings, binding),

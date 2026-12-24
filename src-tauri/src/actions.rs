@@ -463,6 +463,7 @@ fn prompt_templates_require_current_app(
     if !is_transcribe_binding_id(binding_id)
         && binding_id != "send_to_extension"
         && binding_id != "send_to_extension_with_selection"
+        && binding_id != crate::settings::ANNOTATE_SCREENSHOT_BINDING_ID
     {
         return false;
     }
@@ -2274,7 +2275,8 @@ fn processing_feature(
     }
     let sends_transcript_to_post_processing = is_transcribe_binding_id(binding_id)
         || binding_id == "send_to_extension"
-        || binding_id == "send_to_extension_with_selection";
+        || binding_id == "send_to_extension_with_selection"
+        || binding_id == crate::settings::ANNOTATE_SCREENSHOT_BINDING_ID;
     if !sends_transcript_to_post_processing {
         return None;
     }
@@ -2861,7 +2863,8 @@ fn start_recording_with_feedback_with_settings(
     // This ensures transcription uses the profile that was active when recording started,
     // even if the user switches profiles mid-recording.
     let captured_profile_id = if (binding_id == "transcribe"
-        || binding_id == NOTE_RECORD_BINDING_ID)
+        || binding_id == NOTE_RECORD_BINDING_ID
+        || binding_id == crate::settings::ANNOTATE_SCREENSHOT_BINDING_ID)
         && settings.active_profile_id != "default"
     {
         // Main transcribe or note shortcut with an active profile - capture that profile ID
@@ -3363,6 +3366,13 @@ struct StoppedTranscribeRecording {
     pre_saved_file_name: Option<String>,
     post_process_requested: bool,
     quick_tap_skipped: bool,
+}
+
+/// Dictated audio written to the recordings folder before it was transcribed.
+struct SavedSpeech {
+    file_name: String,
+    /// Long and loud enough to keep when the dictation is cancelled.
+    meaningful: bool,
 }
 
 /// Detailed result for transcription fetch + cleanup decisions.
@@ -4245,6 +4255,7 @@ async fn get_transcription_or_cleanup(
         recording_operation_id,
         captured_profile_id,
         recording_settings,
+        None,
     )
     .await
     {
@@ -4261,6 +4272,7 @@ async fn get_transcription_or_cleanup_detailed(
     recording_operation_id: u64,
     captured_profile_id: Option<String>,
     recording_settings: AppSettings,
+    saved_speech: Option<&mut Option<SavedSpeech>>,
 ) -> TranscriptionFetchOutcome {
     let rm = Arc::clone(&app.state::<Arc<AudioRecordingManager>>());
     let audio_cancel_generation = rm.cancel_generation();
@@ -4344,6 +4356,15 @@ async fn get_transcription_or_cleanup_detailed(
                 return TranscriptionFetchOutcome::ErrorOverlayShown;
             }
             return TranscriptionFetchOutcome::Success((String::new(), samples));
+        }
+
+        if let Some(saved_speech) = saved_speech {
+            *saved_speech = save_recording_wav_for_history(app, &samples)
+                .await
+                .map(|file_name| SavedSpeech {
+                    file_name,
+                    meaningful: crate::managers::audio::has_meaningful_cancelled_audio(&samples),
+                });
         }
 
         if has_soniox_live_session
@@ -4648,7 +4669,7 @@ fn maybe_save_cancelled_dictation_recording(
     pre_saved_file_name: Option<String>,
     samples: Vec<f32>,
 ) {
-    if !is_transcribe_binding_id(binding_id)
+    if !saves_cancelled_recording(binding_id)
         || !get_settings(app).save_cancelled_recordings_in_history
         || !crate::managers::audio::has_meaningful_cancelled_audio(&samples)
     {
@@ -5001,7 +5022,8 @@ fn resolve_profile_for_binding<'a>(
 ) -> Option<&'a TranscriptionProfile> {
     if (binding_id == "transcribe"
         || binding_id == LIVE_SOUND_TRANSCRIPTION_BINDING_ID
-        || binding_id == NOTE_RECORD_BINDING_ID)
+        || binding_id == NOTE_RECORD_BINDING_ID
+        || binding_id == crate::settings::ANNOTATE_SCREENSHOT_BINDING_ID)
         && settings.active_profile_id != "default"
     {
         return settings.transcription_profile(&settings.active_profile_id);
@@ -5033,7 +5055,7 @@ fn settings_with_model_override_for_binding(
         &settings,
         resolve_profile_for_binding(&settings, binding_id),
     );
-    if !is_transcribe_binding_id(binding_id) {
+    if !is_transcribe_binding_id(binding_id) && binding_id != crate::settings::ANNOTATE_SCREENSHOT_BINDING_ID {
         return Ok(settings);
     }
 
@@ -8802,6 +8824,12 @@ fn close_preview_output_mode_workflow(app: &AppHandle, clear_text: bool) {
 
 pub(crate) fn is_transcribe_binding_id(binding_id: &str) -> bool {
     binding_id == "transcribe" || binding_id.starts_with("transcribe_")
+}
+
+/// Whether "save cancelled recordings" covers recordings of this shortcut.
+pub(crate) fn saves_cancelled_recording(binding_id: &str) -> bool {
+    is_transcribe_binding_id(binding_id)
+        || binding_id == crate::settings::ANNOTATE_SCREENSHOT_BINDING_ID
 }
 
 pub(crate) fn live_sound_use_live_streaming(settings: &AppSettings) -> bool {
@@ -14907,6 +14935,8 @@ impl ShortcutAction for SendScreenshotToExtensionAction {
                         RegionCaptureResult::Error(e) => {
                             emit_screenshot_error(&ah, &e);
                         }
+                        // Only the annotate overlay produces this.
+                        RegionCaptureResult::Annotated { .. } => {}
                     }
                 }
 
@@ -15066,6 +15096,7 @@ impl ShortcutAction for AiReplaceSelectionAction {
                 recording_operation_id,
                 None,
                 recording_settings.clone(),
+                None,
             )
             .await
             {
@@ -17097,6 +17128,333 @@ impl ShortcutAction for RecordNoteAction {
     fn stop(&self, _app: &AppHandle, _binding_id: &str, _shortcut_str: &str) {}
 }
 
+// Draw on Screen while Talking: dictation plus an annotated screenshot.
+
+/// The annotated-screenshot dictation whose image has not been delivered yet.
+struct AnnotateScreenshotSession {
+    operation_id: u64,
+    target_window: Option<usize>,
+    /// Taken by `stop`. Closed without a value when the overlay is cancelled.
+    image: Option<tokio::sync::oneshot::Receiver<Vec<u8>>>,
+}
+
+static ANNOTATE_SCREENSHOT_SESSION: std::sync::Mutex<Option<AnnotateScreenshotSession>> =
+    std::sync::Mutex::new(None);
+
+fn lock_annotate_screenshot_session(
+) -> std::sync::MutexGuard<'static, Option<AnnotateScreenshotSession>> {
+    ANNOTATE_SCREENSHOT_SESSION
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+}
+
+/// Forgets the session of `operation_id`; false if it was already cancelled or delivered.
+fn end_annotate_screenshot_session(operation_id: u64) -> bool {
+    let mut session = lock_annotate_screenshot_session();
+    if session.as_ref().is_some_and(|s| s.operation_id == operation_id) {
+        *session = None;
+        return true;
+    }
+    false
+}
+
+/// Global cancel: drops the pending image and closes the annotate overlay.
+pub(crate) fn cancel_active_annotate_screenshot(app: &AppHandle) {
+    let cancelled = lock_annotate_screenshot_session().take();
+    #[cfg(target_os = "windows")]
+    if let Some(session) = cancelled {
+        crate::region_capture::cancel_annotate_overlay(app, session.operation_id);
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = (app, cancelled);
+}
+
+/// Ends a session that can no longer deliver, closing its overlay.
+fn abort_annotate_screenshot(app: &AppHandle, operation_id: u64) {
+    if end_annotate_screenshot_session(operation_id) {
+        #[cfg(target_os = "windows")]
+        crate::region_capture::cancel_annotate_overlay(app, operation_id);
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = app;
+}
+
+#[cfg(target_os = "windows")]
+fn start_annotate_screenshot(app: &AppHandle, binding_id: &str) {
+    if crate::webview_mode::webviews_disabled() {
+        emit_screenshot_error(app, "Drawing on a screenshot is unavailable in no-WebView mode.");
+        reset_toggle_state(app, binding_id);
+        return;
+    }
+
+    // Both are taken before the recording overlay can appear.
+    let target_window = crate::clipboard::output_foreground_window();
+    let snapshot = match crate::region_capture::capture_frozen_screen_snapshot(target_window) {
+        Ok(snapshot) => snapshot,
+        Err(error) => {
+            emit_screenshot_error(app, error);
+            reset_toggle_state(app, binding_id);
+            return;
+        }
+    };
+
+    let settings = settings_for_binding(app, binding_id);
+    if !start_recording_with_feedback(app, binding_id) {
+        reset_toggle_state(app, binding_id);
+        return;
+    }
+    if should_use_live_streaming(&settings) {
+        if let Err(err) = setup_and_start_live(app, &settings, binding_id) {
+            crate::utils::cancel_current_operation(app);
+            let _ = app.emit("remote-stt-error", err.clone());
+            crate::plus_overlay_state::handle_transcription_error(app, &err);
+            return;
+        }
+    }
+    let Some(operation_id) = session_manager::recording_operation_id(app, binding_id) else {
+        return;
+    };
+
+    let (image_tx, image_rx) = tokio::sync::oneshot::channel();
+    *lock_annotate_screenshot_session() = Some(AnnotateScreenshotSession {
+        operation_id,
+        target_window,
+        image: Some(image_rx),
+    });
+    // A cancel that came before the session was stored could not see it.
+    if !session_manager::is_operation_current(app, operation_id) {
+        end_annotate_screenshot_session(operation_id);
+        return;
+    }
+
+    let app = app.clone();
+    let binding_id = binding_id.to_string();
+    tauri::async_runtime::spawn(async move {
+        use crate::region_capture::RegionCaptureResult;
+
+        let is_pending = || {
+            lock_annotate_screenshot_session()
+                .as_ref()
+                .is_some_and(|s| s.operation_id == operation_id)
+        };
+        let opened = crate::region_capture::open_annotate_overlay(
+            &app,
+            target_window,
+            snapshot,
+            operation_id,
+            is_pending,
+        )
+        .await;
+        // Cancelled while the overlay was being prepared.
+        if !is_pending() {
+            crate::region_capture::cancel_annotate_overlay(&app, operation_id);
+            return;
+        }
+        let result = match opened {
+            Ok(receiver) => receiver.await.unwrap_or(RegionCaptureResult::Cancelled),
+            Err(error) => RegionCaptureResult::Error(error),
+        };
+        match result {
+            RegionCaptureResult::Annotated { image_data } => {
+                let _ = image_tx.send(image_data);
+                // Done in the overlay also ends a recording that is still running.
+                // The control claim keeps a simultaneous hotkey stop out.
+                if let Some(_control) = session_manager::try_begin_operation_control(
+                    &app,
+                    Some((&binding_id, operation_id)),
+                ) {
+                    AnnotateScreenshotAction.stop(&app, &binding_id, "");
+                    reset_toggle_state(&app, &binding_id);
+                }
+            }
+            other => {
+                if !end_annotate_screenshot_session(operation_id) {
+                    return;
+                }
+                if let RegionCaptureResult::Error(error) = other {
+                    emit_screenshot_error(&app, error);
+                }
+                // Cancelling the overlay discards the dictation too.
+                if session_manager::is_operation_current(&app, operation_id) {
+                    crate::utils::cancel_current_operation(&app);
+                }
+            }
+        }
+    });
+}
+
+/// Keeps or deletes the audio of a cancelled annotated-screenshot dictation.
+fn finish_cancelled_speech(app: &AppHandle, saved: Option<SavedSpeech>) {
+    let Some(saved) = saved else { return };
+    if saved.meaningful && get_settings(app).save_cancelled_recordings_in_history {
+        crate::utils::spawn_save_cancelled_recording_file(app, saved.file_name);
+    } else {
+        discard_pre_saved_recording(app, &saved.file_name);
+    }
+}
+
+struct AnnotateScreenshotAction;
+
+impl ShortcutAction for AnnotateScreenshotAction {
+    fn start(&self, app: &AppHandle, binding_id: &str, _shortcut_str: &str) {
+        #[cfg(target_os = "windows")]
+        start_annotate_screenshot(app, binding_id);
+
+        #[cfg(not(target_os = "windows"))]
+        {
+            emit_screenshot_error(app, "Drawing on a screenshot is only supported on Windows.");
+            reset_toggle_state(app, binding_id);
+        }
+    }
+
+    fn stop(&self, app: &AppHandle, binding_id: &str, _shortcut_str: &str) {
+        let Some(stop_context) = prepare_stop_recording(app, binding_id) else {
+            return;
+        };
+        let operation_stamp = stop_context.operation_stamp();
+        let StopRecordingContext {
+            operation_id,
+            captured_profile_id,
+            current_app,
+            recording_settings,
+            ..
+        } = stop_context;
+        let pending = lock_annotate_screenshot_session()
+            .as_mut()
+            .filter(|s| s.operation_id == operation_id)
+            .and_then(|s| s.image.take().map(|image| (s.target_window, image)));
+
+        let ah = app.clone();
+        let binding_id = binding_id.to_string();
+        tauri::async_runtime::spawn(async move {
+            let mut finish_guard = FinishGuard::new(
+                ah.clone(),
+                binding_id.clone(),
+                operation_id,
+                recording_settings.transcription_provider == TranscriptionProvider::Local,
+            );
+
+            // Speech is transcribed while the user may still be drawing.
+            let mut error_overlay_shown = false;
+            let mut saved_speech = None;
+            let mut outcome = get_transcription_or_cleanup_detailed(
+                &ah,
+                &binding_id,
+                operation_id,
+                captured_profile_id.clone(),
+                recording_settings.clone(),
+                Some(&mut saved_speech),
+            )
+            .await;
+            if !finish_guard.is_current() || operation_stamp.was_cancelled(&ah) {
+                outcome = TranscriptionFetchOutcome::Cancelled;
+            }
+            let text = match outcome {
+                TranscriptionFetchOutcome::Success((transcription, samples))
+                    if !transcription.trim().is_empty() =>
+                {
+                    let processed = apply_post_processing_and_history(
+                        &ah,
+                        &binding_id,
+                        &recording_settings,
+                        transcription,
+                        samples,
+                        captured_profile_id.clone(),
+                        &current_app,
+                        saved_speech.as_ref().map(|saved| saved.file_name.clone()),
+                        None,
+                        false,
+                        Some(operation_stamp),
+                        None,
+                        None,
+                    )
+                    .await;
+                    if processed.is_none() {
+                        finish_cancelled_speech(&ah, saved_speech);
+                        abort_annotate_screenshot(&ah, operation_id);
+                        finish_guard.finish();
+                        return;
+                    }
+                    processed
+                }
+                TranscriptionFetchOutcome::Cancelled => {
+                    finish_cancelled_speech(&ah, saved_speech);
+                    abort_annotate_screenshot(&ah, operation_id);
+                    finish_guard.finish();
+                    return;
+                }
+                // No speech: the drawing is still delivered.
+                TranscriptionFetchOutcome::Success(_) => {
+                    if let Some(saved) = saved_speech {
+                        discard_pre_saved_recording(&ah, &saved.file_name);
+                    }
+                    None
+                }
+                // The drawing is still delivered, and the speech can be retried from History.
+                failed => {
+                    error_overlay_shown =
+                        matches!(failed, TranscriptionFetchOutcome::ErrorOverlayShown);
+                    if let Some(saved) = saved_speech {
+                        save_failed_transcription_entry(&ah, saved.file_name, false);
+                    }
+                    None
+                }
+            };
+
+            let Some((target_window, image)) = pending else {
+                finish_guard.finish();
+                return;
+            };
+            if !error_overlay_shown {
+                let generation = crate::plus_overlay_state::current_recording_overlay_generation();
+                let overlay_app = ah.clone();
+                let _ = crate::output_dispatch::run(move || {
+                    crate::plus_overlay_state::hide_recording_overlay_if_generation_matches(
+                        &overlay_app,
+                        generation,
+                    );
+                });
+                change_tray_icon(&ah, TrayIconState::Idle);
+            }
+
+            let Ok(image_data) = image.await else {
+                finish_guard.finish();
+                return;
+            };
+            if !finish_guard.is_current() || !end_annotate_screenshot_session(operation_id) {
+                finish_guard.finish();
+                return;
+            }
+
+            let output_settings = crate::settings::ResolvedOutputSettings::resolve(
+                &recording_settings,
+                captured_profile_id.as_deref(),
+            );
+            let delay_ms = recording_settings.annotate_screenshot_paste_delay_ms;
+            let paste_app = ah.clone();
+            if let Err(error) = crate::output_dispatch::run(move || {
+                if operation_stamp.was_cancelled(&paste_app) {
+                    return;
+                }
+                if let Err(error) = crate::clipboard::paste_annotated_screenshot_and_text(
+                    &paste_app,
+                    &image_data,
+                    text.as_deref(),
+                    &output_settings,
+                    delay_ms,
+                    target_window,
+                    || !operation_stamp.was_cancelled(&paste_app),
+                ) {
+                    emit_screenshot_error(&paste_app, error);
+                }
+            }) {
+                emit_screenshot_error(&ah, error);
+            }
+            finish_guard.finish();
+        });
+    }
+}
+
 // Static Action Map
 pub static ACTION_MAP: Lazy<HashMap<String, Arc<dyn ShortcutAction>>> = Lazy::new(|| {
     let mut map = HashMap::new();
@@ -17123,6 +17481,10 @@ pub static ACTION_MAP: Lazy<HashMap<String, Arc<dyn ShortcutAction>>> = Lazy::ne
     map.insert(
         "send_screenshot_to_extension".to_string(),
         Arc::new(SendScreenshotToExtensionAction) as Arc<dyn ShortcutAction>,
+    );
+    map.insert(
+        crate::settings::ANNOTATE_SCREENSHOT_BINDING_ID.to_string(),
+        Arc::new(AnnotateScreenshotAction) as Arc<dyn ShortcutAction>,
     );
     map.insert(
         "cancel".to_string(),
