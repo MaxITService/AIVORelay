@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useTranslation } from "react-i18next";
 import { Copy, Check, FileCode2, FileText, ChevronDown } from "lucide-react";
-import { save } from "@tauri-apps/plugin-dialog";
+import { confirm, save } from "@tauri-apps/plugin-dialog";
 import { type as getOsType } from "@tauri-apps/plugin-os";
 import { commands } from "@/bindings";
 import { Button } from "../../ui/Button";
@@ -698,7 +698,7 @@ export const LiveSoundTranscriptionSettings: React.FC = () => {
 
   const handleDeleteSpeakerNameProfile = async () => {
     if (!selectedSpeakerNameProfile) return;
-    const confirmed = window.confirm(
+    const confirmed = await confirm(
       t("transcribeFile.speakerNames.profileDeleteConfirm", { name: selectedSpeakerNameProfile.name }),
     );
     if (!confirmed) return;

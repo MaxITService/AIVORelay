@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { save } from "@tauri-apps/plugin-dialog";
+import { confirm, save } from "@tauri-apps/plugin-dialog";
 import {
   AlertCircle,
   Download,
@@ -335,11 +335,12 @@ export const TtsUnfinishedJobs: React.FC<TtsUnfinishedJobsProps> = ({
     const confirmationKey = active
       ? "textToSpeech.unfinishedJobs.discardActiveConfirm"
       : "textToSpeech.unfinishedJobs.discardConfirm";
-    if (!window.confirm(t(confirmationKey))) return;
+    if (!(await confirm(t(confirmationKey)))) return;
     setError(null);
     setDiscardingJobId(job.jobId);
     try {
-      if (active) {
+      // The job may have ended while the question was open, and another one started.
+      if (activeJobIdRef.current === job.jobId) {
         const activeOperationId = await waitForActiveOperationId(job.jobId);
         if (activeOperationId) {
           await invoke("cancel_tts_operation", {
