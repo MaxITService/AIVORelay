@@ -6686,6 +6686,16 @@
     "description": "Find and replace text in transcriptions using your saved rules. Use literal matches for known mistakes or regular expressions for patterns that vary.",
     "enable": "Enable Text Replacement",
     "enableDescription": "Apply replacement rules to all transcriptions after processing.",
+    "smartSpacing": {
+      "title": "Smart Spacing & Capitalization",
+      "description": "Join each dictation naturally with the text already around the cursor.",
+      "enable": "Fit dictation to the text around the cursor",
+      "enableDescription": "Adds spaces only where needed, replacing the Output Whitespace settings in fields that can be read. Password fields and terminals are never read. Not used with opening keys or an external script.",
+      "fixCase": "Fix capitalization",
+      "fixCaseDescription": "Start in lowercase when continuing a sentence, and match the case of replaced text.",
+      "joinSentences": "Join unfinished sentences",
+      "joinSentencesDescription": "Remove the period at the end of your previous dictation when you continue its sentence."
+    },
     "outputWhitespaceTitle": "Output Whitespace",
     "outputWhitespaceDescription": "Control spaces at the beginning and end of the final transcript. Use these options to stop dictated text joining the words next to it or adding unwanted gaps.",
     "outputWhitespaceLeadingRemoveLabel": "Remove leading space if provider returned one",

@@ -42,6 +42,7 @@ Files that are added by this fork rather than upstream files that were modified.
 | `src-tauri/src/audio_toolkit/text.rs` | Text Post-Processing (stutter/filler removal). |
 | `src-tauri/src/input_source.rs` | OS Language Detection. |
 | `src-tauri/src/active_app.rs` | Active App Context plus case-insensitive executable/title/path matching for automatic transcription profiles. |
+| `src-tauri/src/smart_spacing/` | Opt-in Windows-only spacing/case fitting for normal dictation (adapted from SpeakoFlow, MIT notice in `mod.rs`): UI Automation reads on a dedicated thread; pure rules in `rules.rs`. Never log text read from other apps. |
 | `src-tauri/src/transcript_context.rs` | Prompt Context Cache. |
 | `src-tauri/src/url_security.rs` | Canonical provider URLs and HTTPS/HTTP override validation for Remote STT and LLM endpoints. |
 | `src-tauri/src/managers/key_listener.rs` | rdev Key Listener (Windows). |

@@ -37,6 +37,9 @@ export type Settings = GeneratedSettings & {
   mute_immediately?: boolean;
   recording_silence_auto_stop_enabled?: boolean;
   recording_silence_auto_stop_seconds?: number;
+  smart_spacing_enabled?: boolean;
+  smart_spacing_fix_case?: boolean;
+  smart_spacing_join_sentences?: boolean;
   transcription_output_defaults?: ProfileOutputSettings;
   post_process_skip_short_enabled?: boolean;
   post_process_skip_short_min_words?: number;
@@ -1216,6 +1219,12 @@ settingUpdaters.error_overlay_auto_hide_ms = (value) =>
   commands.changeOutputWhitespaceLeadingModeSetting(value);
 (settingUpdaters as any).output_whitespace_trailing_mode = (value: any) =>
   commands.changeOutputWhitespaceTrailingModeSetting(value);
+(settingUpdaters as any).smart_spacing_enabled = (value: any) =>
+  invoke("change_smart_spacing_enabled_setting", { enabled: value });
+(settingUpdaters as any).smart_spacing_fix_case = (value: any) =>
+  invoke("change_smart_spacing_fix_case_setting", { enabled: value });
+(settingUpdaters as any).smart_spacing_join_sentences = (value: any) =>
+  invoke("change_smart_spacing_join_sentences_setting", { enabled: value });
 (settingUpdaters as any).custom_words_ngram_enabled = (value: any) =>
   invoke("change_custom_words_ngram_enabled_setting", { enabled: value });
 

@@ -41,6 +41,7 @@ import { getActiveProfilePostProcessingEnabled } from "@/lib/postProcessingAvail
 import { sessionToast as toast } from "@/lib/sessionToast";
 import { TextReplacementImportDialog } from "./TextReplacementImportDialog";
 import { TextReplacementPlayground } from "./TextReplacementPlayground";
+import { SmartSpacingSettings } from "./SmartSpacingSettings";
 import {
   getVisibleTextReplacementRules,
   TEXT_REPLACEMENT_SORT_ORDERS,
@@ -2088,6 +2089,8 @@ export const TextReplacementSettings: React.FC = () => {
           />
         </div>
       </SettingsGroup>
+
+      <SmartSpacingSettings />
 
       <SettingsGroup
         id="settings-output-whitespace"

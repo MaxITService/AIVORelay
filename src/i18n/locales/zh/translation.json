@@ -6426,6 +6426,16 @@
     "description": "使用已保存的规则在转录文本中查找并替换内容。对固定错误可使用字面匹配，对变化模式可使用正则表达式。",
     "enable": "启用文本替换",
     "enableDescription": "处理完成后对所有转录文本应用替换规则。",
+    "smartSpacing": {
+      "title": "智能空格与大小写",
+      "description": "让每次听写与光标周围的已有文本自然衔接。",
+      "enable": "根据光标周围的文本调整听写内容",
+      "enableDescription": "仅在需要时添加空格；在可读取的输入框中会取代“输出首尾空格”设置。绝不读取密码框和终端。使用打开按键或外部脚本时不生效。",
+      "fixCase": "修正大小写",
+      "fixCaseDescription": "续写句子时首字母小写，并匹配被替换文本的大小写。",
+      "joinSentences": "连接未完成的句子",
+      "joinSentencesDescription": "当你继续上一句话时，删除上次听写末尾的句号。"
+    },
     "outputWhitespaceTitle": "输出首尾空格",
     "outputWhitespaceDescription": "控制最终转录文本开头和结尾的空格，防止听写内容与相邻词语粘连或产生多余空隙。",
     "outputWhitespaceLeadingRemoveLabel": "若服务提供商返回了开头空格，则移除",
