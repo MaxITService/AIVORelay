@@ -15,6 +15,7 @@ import { SaveCancelledRecordingsInHistory } from "../SaveCancelledRecordingsInHi
 import { ChineseScriptSetting } from "../ChineseScript";
 import { NeverLaunchWebView } from "../NeverLaunchWebView";
 import { PortableStorageSettings } from "../PortableStorageSettings";
+import { AnnotateScreenshotSettings } from "../AnnotateScreenshotSettings";
 import { openDefaultProfileOutputSettings } from "@/lib/transcriptionProfileNavigation";
 
 export const AdvancedSettings: React.FC = () => {
@@ -118,6 +119,8 @@ export const AdvancedSettings: React.FC = () => {
         </div>
         <AccelerationSelector descriptionMode="tooltip" grouped={true} />
       </SettingsGroup>
+
+      <AnnotateScreenshotSettings />
 
       <SettingsGroup
         id="speech-only-low-memory-settings"

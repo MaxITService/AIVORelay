@@ -1,4 +1,24 @@
 {
+  "annotateOverlay": {
+    "tools": {
+      "pen": "Pen",
+      "arrow": "Arrow",
+      "rect": "Rectangle",
+      "crop": "Crop region"
+    },
+    "colors": {
+      "red": "Red",
+      "yellow": "Yellow",
+      "green": "Green",
+      "cyan": "Cyan"
+    },
+    "undo": "Undo",
+    "clear": "Clear",
+    "fullMonitor": "Full monitor",
+    "done": "Done",
+    "cancel": "Cancel",
+    "hint": "Draw while you talk. Enter to paste · Esc to cancel"
+  },
   "notices": {
     "duplicateShortcutRemoved": "An inactive duplicate shortcut was removed. Its key still runs the other action; you can assign a new shortcut in settings.",
     "active": "Notices: {{count}}",
@@ -2848,6 +2868,10 @@
         "notSet": "Click to set",
         "pressKeys": "Press keys...",
         "bindings": {
+          "annotate_screenshot": {
+            "name": "Draw on Screen while Talking",
+            "description": "Freeze the screen, draw on it while you speak, then paste the annotated screenshot and your dictation into the app you were in."
+          },
           "transcribe": {
             "name": "Transcribe",
             "description": "Start and stop dictation using the active transcription profile. The profile controls speech recognition and how the resulting text is inserted."
@@ -3432,6 +3456,16 @@
       }
     },
     "advanced": {
+      "annotateScreenshot": {
+        "title": "Draw on Screen while Talking",
+        "enableLabel": "Enable Annotated Screenshot Dictation",
+        "enableDescription": "Press the shortcut to freeze the screen and start recording. Circle or point at things while you talk, then the annotated screenshot and the transcribed text are pasted into the window you were using.",
+        "pushToTalkLabel": "Push To Talk",
+        "pushToTalkDescription": "On: recording stops when you release the shortcut. Off (recommended for drawing): press once to start and again to stop, or just click Done.",
+        "pasteDelayLabel": "Delay Between Image and Text",
+        "pasteDelayDescription": "Time the target app gets to attach the image before the text is pasted, from 0 to 5,000 ms. Increase it if the text arrives before the image.",
+        "milliseconds": "ms"
+      },
       "portableStorage": {
         "title": "Portable Data Storage",
         "experimentalBadge": "Experimental · not tested",

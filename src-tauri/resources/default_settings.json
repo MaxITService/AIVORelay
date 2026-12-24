@@ -66,5 +66,8 @@
   "recording_auto_stop_paste": false,
   "save_cancelled_recordings_in_history": false,
   "recording_silence_auto_stop_enabled": false,
-  "recording_silence_auto_stop_seconds": 2.5
+  "recording_silence_auto_stop_seconds": 2.5,
+  "annotate_screenshot_enabled": false,
+  "annotate_screenshot_push_to_talk": false,
+  "annotate_screenshot_paste_delay_ms": 300
 }

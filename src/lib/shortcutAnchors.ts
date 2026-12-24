@@ -2,6 +2,7 @@ import type { SidebarSection } from "@/components/Sidebar";
 
 const SHORTCUT_SECTION_BY_ID: Record<string, SidebarSection> = {
   ai_replace_selection: "aiReplace",
+  annotate_screenshot: "advanced",
   cancel: "general",
   cycle_profile: "general",
   preview_delete_last_word: "userInterface",

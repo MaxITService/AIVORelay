@@ -518,6 +518,7 @@ pub(crate) fn is_binding_enabled_for_settings(settings: &settings::AppSettings, 
         "send_to_extension" => settings.send_to_extension_enabled,
         "send_to_extension_with_selection" => settings.send_to_extension_with_selection_enabled,
         "send_screenshot_to_extension" => settings.send_screenshot_to_extension_enabled,
+        "annotate_screenshot" => settings.annotate_screenshot_enabled,
         "voice_command" => settings.voice_command_enabled,
         settings::NOTE_RECORD_BINDING_ID => settings::notes_enabled(settings),
         "read_clipboard" | "read_selection_tts" => settings.tts.enabled,
@@ -1096,6 +1097,7 @@ fn handle_shortcut_event_inner(
         }
         "ai_replace_selection" => settings.ai_replace_selection_push_to_talk,
         "send_screenshot_to_extension" => settings.send_screenshot_to_extension_push_to_talk,
+        "annotate_screenshot" => settings.annotate_screenshot_push_to_talk,
         "voice_command" => settings.voice_command_push_to_talk,
         "transcribe" => {
             if settings.active_profile_id == "default" {
@@ -8248,6 +8250,49 @@ pub fn change_send_screenshot_to_extension_push_to_talk_setting(
 ) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
     settings.send_screenshot_to_extension_push_to_talk = enabled;
+    settings::write_settings(&app, settings);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn change_annotate_screenshot_enabled_setting(
+    app: AppHandle,
+    enabled: bool,
+) -> Result<(), String> {
+    let mut settings = settings::get_settings(&app);
+    settings.annotate_screenshot_enabled = enabled;
+    sync_feature_shortcut_registration(
+        &app,
+        &settings,
+        settings::ANNOTATE_SCREENSHOT_BINDING_ID,
+        enabled,
+    )?;
+    settings::write_settings(&app, settings);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn change_annotate_screenshot_push_to_talk_setting(
+    app: AppHandle,
+    enabled: bool,
+) -> Result<(), String> {
+    let mut settings = settings::get_settings(&app);
+    settings.annotate_screenshot_push_to_talk = enabled;
+    settings::write_settings(&app, settings);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn change_annotate_screenshot_paste_delay_ms_setting(
+    app: AppHandle,
+    delay_ms: u32,
+) -> Result<(), String> {
+    let clamped = settings::clamp_annotate_screenshot_paste_delay_ms(delay_ms);
+    let mut settings = settings::get_settings(&app);
+    settings.annotate_screenshot_paste_delay_ms = clamped;
     settings::write_settings(&app, settings);
     Ok(())
 }

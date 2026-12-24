@@ -123,6 +123,7 @@ fn is_binding_enabled_for_guide(
             settings.send_to_extension_with_selection_enabled
         }
         "send_screenshot_to_extension_enabled" => settings.send_screenshot_to_extension_enabled,
+        "annotate_screenshot_enabled" => settings.annotate_screenshot_enabled,
         "voice_command_enabled" => settings.voice_command_enabled,
         "beta_notes_enabled" => crate::settings::notes_enabled(settings),
         "tts.enabled" => settings.tts.enabled,
@@ -187,6 +188,7 @@ mod tests {
             "send_to_extension_enabled",
             "send_to_extension_with_selection_enabled",
             "send_screenshot_to_extension_enabled",
+            "annotate_screenshot_enabled",
             "voice_command_enabled",
             "beta_notes_enabled",
             "tts.enabled",

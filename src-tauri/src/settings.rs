@@ -30,6 +30,10 @@ pub const SCREENSHOT_TIMEOUT_MIN_SECONDS: u32 = 1;
 pub const SCREENSHOT_TIMEOUT_MAX_SECONDS: u32 = 60;
 pub const SCREENSHOT_QUICK_TAP_MIN_MS: u32 = 100;
 pub const SCREENSHOT_QUICK_TAP_MAX_MS: u32 = 2_000;
+pub const ANNOTATE_SCREENSHOT_BINDING_ID: &str = "annotate_screenshot";
+pub const ANNOTATE_SCREENSHOT_PASTE_DELAY_MIN_MS: u32 = 0;
+pub const ANNOTATE_SCREENSHOT_PASTE_DELAY_MAX_MS: u32 = 5_000;
+pub const ANNOTATE_SCREENSHOT_PASTE_DELAY_DEFAULT_MS: u32 = 300;
 pub const DICTATION_STATS_WARNING_THRESHOLD: u64 =
     MAX_DICTATION_STATS_COUNT - (MAX_DICTATION_STATS_COUNT / 20);
 pub const DEFAULT_MICROPHONE_INPUT_BOOST_DEVICE_KEY: &str = "__default__";
@@ -5183,6 +5187,13 @@ pub struct AppSettings {
     pub send_screenshot_to_extension_enabled: bool,
     #[serde(default = "default_true")]
     pub send_screenshot_to_extension_push_to_talk: bool,
+    /// Whether the "Draw on Screen while Talking" annotated screenshot workflow is enabled
+    #[serde(default)]
+    pub annotate_screenshot_enabled: bool,
+    #[serde(default)]
+    pub annotate_screenshot_push_to_talk: bool,
+    #[serde(default = "default_annotate_screenshot_paste_delay_ms")]
+    pub annotate_screenshot_paste_delay_ms: u32,
     #[serde(default = "default_app_language")]
     pub app_language: String,
     #[serde(default)]
@@ -6746,6 +6757,17 @@ fn default_quick_tap_threshold_ms() -> u32 {
     500
 }
 
+fn default_annotate_screenshot_paste_delay_ms() -> u32 {
+    ANNOTATE_SCREENSHOT_PASTE_DELAY_DEFAULT_MS
+}
+
+pub fn clamp_annotate_screenshot_paste_delay_ms(delay_ms: u32) -> u32 {
+    delay_ms.clamp(
+        ANNOTATE_SCREENSHOT_PASTE_DELAY_MIN_MS,
+        ANNOTATE_SCREENSHOT_PASTE_DELAY_MAX_MS,
+    )
+}
+
 fn default_text_replacement_decapitalize_after_edit_key() -> String {
     "backspace".to_string()
 }
@@ -7432,6 +7454,19 @@ pub fn get_default_settings() -> AppSettings {
             current_binding: "".to_string(),
         },
     );
+    #[cfg(target_os = "windows")]
+    bindings.insert(
+        ANNOTATE_SCREENSHOT_BINDING_ID.to_string(),
+        ShortcutBinding {
+            id: ANNOTATE_SCREENSHOT_BINDING_ID.to_string(),
+            name: "Draw on Screen while Talking".to_string(),
+            description:
+                "Draw annotations on a frozen screenshot while speaking and paste both into the focused app."
+                    .to_string(),
+            default_binding: "".to_string(),
+            current_binding: "".to_string(),
+        },
+    );
     bindings.insert(
         "cancel".to_string(),
         ShortcutBinding {
@@ -7902,6 +7937,9 @@ pub fn get_default_settings() -> AppSettings {
         screenshot_no_voice_default_prompt: default_screenshot_no_voice_default_prompt(),
         send_screenshot_to_extension_enabled: false,
         send_screenshot_to_extension_push_to_talk: true,
+        annotate_screenshot_enabled: false,
+        annotate_screenshot_push_to_talk: false,
+        annotate_screenshot_paste_delay_ms: default_annotate_screenshot_paste_delay_ms(),
         app_language: default_app_language(),
         connector_password: SecretString::default(),
         connector_password_user_set: false,
@@ -12109,6 +12147,27 @@ mod tests {
         assert_eq!(
             preserved.astra_codex_process_mode,
             Some(AstraCodexProcessMode::IdleTimeout)
+        );
+    }
+
+    #[test]
+    fn annotate_screenshot_defaults_and_paste_delay_clamping() {
+        let defaults = get_default_settings();
+        assert!(!defaults.annotate_screenshot_enabled);
+        assert!(!defaults.annotate_screenshot_push_to_talk);
+        assert_eq!(
+            defaults.annotate_screenshot_paste_delay_ms,
+            ANNOTATE_SCREENSHOT_PASTE_DELAY_DEFAULT_MS
+        );
+        #[cfg(target_os = "windows")]
+        assert!(defaults.bindings.contains_key(ANNOTATE_SCREENSHOT_BINDING_ID));
+
+        assert_eq!(clamp_annotate_screenshot_paste_delay_ms(0), 0);
+        assert_eq!(clamp_annotate_screenshot_paste_delay_ms(300), 300);
+        assert_eq!(clamp_annotate_screenshot_paste_delay_ms(5000), 5000);
+        assert_eq!(
+            clamp_annotate_screenshot_paste_delay_ms(99_999),
+            ANNOTATE_SCREENSHOT_PASTE_DELAY_MAX_MS
         );
     }
 }

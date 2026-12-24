@@ -317,7 +317,7 @@ fn should_save_cancelled_recording_for_binding(
     save_cancelled_recordings_in_history: bool,
 ) -> bool {
     save_cancelled_recordings_in_history
-        && cancelled_binding_id.is_some_and(crate::actions::is_transcribe_binding_id)
+        && cancelled_binding_id.is_some_and(crate::actions::saves_cancelled_recording)
 }
 
 pub(crate) fn cancel_current_operation_guarded(
@@ -333,6 +333,7 @@ pub(crate) fn cancel_current_operation_guarded(
     crate::early_open::cancel_all();
     crate::recording_auto_stop::cancel_auto_stop_timer(app);
     crate::recording_silence_auto_stop::cancel_silence_auto_stop(app);
+    crate::actions::cancel_active_annotate_screenshot(app);
 
     // Take the active session if any - its Drop will handle cleanup
     // (unregistering cancel shortcut, removing mute, etc.).
@@ -594,6 +595,10 @@ mod tests {
         ));
         assert!(should_save_cancelled_recording_for_binding(
             Some("transcribe_work"),
+            true,
+        ));
+        assert!(should_save_cancelled_recording_for_binding(
+            Some(crate::settings::ANNOTATE_SCREENSHOT_BINDING_ID),
             true,
         ));
         assert!(!should_save_cancelled_recording_for_binding(
