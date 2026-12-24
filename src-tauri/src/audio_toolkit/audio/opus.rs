@@ -1,5 +1,5 @@
 //! Streaming Opus input using Symphonia's containers and our vendored libopus.
-//! Other codecs continue through the existing Rodio decoder.
+//! Other codecs continue through Symphonia's container decoder or Rodio.
 
 use std::fs::File;
 use std::path::Path;
@@ -31,6 +31,8 @@ pub(crate) struct OpusInput {
     offset: usize,
     end: usize,
     finished: bool,
+    decoded_any: bool,
+    bad_packet: Option<String>,
 }
 
 impl OpusInput {
@@ -49,10 +51,18 @@ impl OpusInput {
             &hint, MediaSourceStream::new(Box::new(file), Default::default()),
             &options, &MetadataOptions::default(),
         ).map_err(|error| format!("Failed to inspect audio: {error}"))?;
-        let Some(track) = probed.format.tracks().iter()
-            .find(|track| track.codec_params.codec == CODEC_TYPE_OPUS) else {
+        let Some(track_id) = probed.format.tracks().iter()
+            .find(|track| track.codec_params.codec == CODEC_TYPE_OPUS)
+            .map(|track| track.id) else {
             return Ok(None);
         };
+        Self::from_format(probed.format, track_id).map(Some)
+    }
+
+    pub(crate) fn from_format(format: Box<dyn FormatReader>, track_id: u32) -> Result<Self, String> {
+        let track = format.tracks().iter()
+            .find(|track| track.id == track_id && track.codec_params.codec == CODEC_TYPE_OPUS)
+            .ok_or_else(|| "Selected Opus track is missing".to_string())?;
         let params = &track.codec_params;
         let header = params.extra_data.as_deref()
             .ok_or_else(|| "Opus identification header is missing".to_string())?;
@@ -60,27 +70,40 @@ impl OpusInput {
         let duration = params.time_base.zip(params.n_frames).map(|(base, frames)| {
             let time = base.calc_time(frames);
             time.seconds as f64 + time.frac
-        });
-        let track_id = track.id;
-        // Ogg's gapless demuxer emits delay as packet.trim_start(). Matroska
-        // leaves delay unset, so its OpusHead pre-skip must be applied here.
+        }).filter(|value| value.is_finite() && *value > 0.0);
+        // Ogg's gapless demuxer emits delay as packet.trim_start(). Matroska and
+        // ISO BMFF leave delay unset, so pre-skip must be applied here.
         let skip = if params.delay.is_some() { 0 } else { pre_skip };
-        Ok(Some(Self {
-            format: probed.format, track_id, decoder: Decoder::new(channels)?,
+        Ok(Self {
+            format, track_id, decoder: Decoder::new(channels)?,
             channels, duration, skip, gain, pcm: vec![0.0; MAX_FRAMES * channels],
-            offset: 0, end: 0, finished: false,
-        }))
+            offset: 0, end: 0, finished: false, decoded_any: false, bad_packet: None,
+        })
     }
 
     fn read_packet(&mut self) -> Result<bool, String> {
         loop {
             let packet = match self.format.next_packet() {
                 Ok(packet) => packet,
-                Err(Error::IoError(error)) if error.kind() == std::io::ErrorKind::UnexpectedEof => return Ok(false),
+                Err(Error::IoError(error)) if error.kind() == std::io::ErrorKind::UnexpectedEof => {
+                    return match self.bad_packet.take() {
+                        Some(error) if !self.decoded_any => Err(error),
+                        _ => Ok(false),
+                    };
+                }
                 Err(error) => return Err(format!("Failed to read Opus packet: {error}")),
             };
             if packet.track_id() != self.track_id { continue; }
-            let frames = self.decoder.decode(&packet.data, &mut self.pcm)?;
+            // One damaged packet must not discard the rest of a long recording.
+            let frames = match self.decoder.decode(&packet.data, &mut self.pcm) {
+                Ok(frames) => frames,
+                Err(error) => {
+                    log::debug!("Skipping a corrupt Opus packet: {error}");
+                    self.bad_packet = Some(error);
+                    continue;
+                }
+            };
+            self.decoded_any = true;
             self.skip = self.skip.saturating_add(packet.trim_start() as usize);
             let start = self.skip.min(frames);
             self.skip -= start;
@@ -118,14 +141,54 @@ fn parse_header(header: &[u8]) -> Result<(usize, usize, f32), String> {
     if !(1..=2).contains(&channels) || header[18] != 0 {
         return Err("Only mono/stereo Opus with channel mapping family 0 is supported".to_string());
     }
-    let pre_skip = u16::from_le_bytes([header[10], header[11]]) as usize;
-    let gain_db = i16::from_le_bytes([header[16], header[17]]) as f32 / 256.0;
+    // Symphonia's ISO BMFF (MP4/MOV) demuxer prepends "OpusHead" to the raw
+    // dOps box, whose version byte is 0 and whose multi-byte fields are big-endian.
+    // RFC 7845 OpusHead (Ogg/WebM/MKV) uses version 1..=15 and little-endian fields.
+    let is_isomp4_dops = header[8] == 0;
+    let pre_skip = if is_isomp4_dops {
+        u16::from_be_bytes([header[10], header[11]]) as usize
+    } else {
+        u16::from_le_bytes([header[10], header[11]]) as usize
+    };
+    let gain_raw = if is_isomp4_dops {
+        i16::from_be_bytes([header[16], header[17]])
+    } else {
+        i16::from_le_bytes([header[16], header[17]])
+    };
+    let gain_db = gain_raw as f32 / 256.0;
     Ok((channels, pre_skip, 10.0_f32.powf(gain_db / 20.0)))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_rfc7845_and_isomp4_dops_headers() {
+        let mut ogg_head = Vec::new();
+        ogg_head.extend_from_slice(b"OpusHead");
+        ogg_head.push(1);
+        ogg_head.push(2);
+        ogg_head.extend_from_slice(&312_u16.to_le_bytes());
+        ogg_head.extend_from_slice(&48_000_u32.to_le_bytes());
+        ogg_head.extend_from_slice(&256_i16.to_le_bytes()); // +1.0 dB
+        ogg_head.push(0);
+        let (channels, pre_skip, gain) = parse_header(&ogg_head).unwrap();
+        assert_eq!((channels, pre_skip), (2, 312));
+        assert!((gain - 10.0_f32.powf(1.0 / 20.0)).abs() < 0.0001);
+
+        let mut dops_head = Vec::new();
+        dops_head.extend_from_slice(b"OpusHead");
+        dops_head.push(0);
+        dops_head.push(1);
+        dops_head.extend_from_slice(&312_u16.to_be_bytes());
+        dops_head.extend_from_slice(&48_000_u32.to_be_bytes());
+        dops_head.extend_from_slice(&(-512_i16).to_be_bytes()); // -2.0 dB
+        dops_head.push(0);
+        let (channels, pre_skip, gain) = parse_header(&dops_head).unwrap();
+        assert_eq!((channels, pre_skip), (1, 312));
+        assert!((gain - 10.0_f32.powf(-2.0 / 20.0)).abs() < 0.0001);
+    }
 
     #[test]
     fn decodes_upstream_mono_and_stereo_120ms_fixtures() {

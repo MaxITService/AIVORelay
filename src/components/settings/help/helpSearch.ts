@@ -102,11 +102,11 @@ const HELP_SEARCH_RECORDS: readonly HelpSearchRecord[] = [
   },
   {
     anchor: "help-transcribe-file",
-    title: "Choose an audio file. Get text.",
+    title: "Choose an audio or video file. Get text.",
     summary:
-      "Choose a supported audio file (WAV, MP3, M4A, OGG/OGA, Opus, FLAC, or WebM). AivoRelay creates a text transcript you can save.",
+      "Choose a supported audio or video file (WAV, MP3, M4A, OGG/OGA, Opus, FLAC, WebM, MP4, MKV, MOV, or M4V). AivoRelay creates a text transcript you can save.",
     destination: "Transcribe File",
-    keywords: ["file", "audio", "wav", "mp3", "m4a", "ogg", "oga", "opus", "flac", "webm", "transcript", "SRT", "VTT"],
+    keywords: ["file", "audio", "wav", "mp3", "m4a", "ogg", "oga", "opus", "flac", "webm", "video", "mp4", "mkv", "mov", "m4v", "transcript", "SRT", "VTT"],
   },
   {
     anchor: "help-live-monitor",

@@ -43,7 +43,7 @@ pub struct CliArgs {
     #[arg(short = 'f', long, value_name = "WAV")]
     pub transcribe_file: Option<PathBuf>,
 
-    /// Convert one or more text/Markdown files to audio, or one common audio
+    /// Convert one or more text/Markdown files to audio, or one common audio/video
     /// file to text/Markdown, using the matching saved app configuration.
     ///
     /// This is intentionally separate from the legacy --transcribe-file

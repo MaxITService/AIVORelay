@@ -644,7 +644,7 @@
     "audioProcessing": "Filter silence and tune voice activity detection sensitivity before transcription.",
     "debug": "Test features, inspect diagnostic information, and troubleshoot problems.",
     "liveSoundTranscription": "Transcribe computer audio live while it plays.",
-    "transcribeFile": "Turn a supported audio file into text.",
+    "transcribeFile": "Turn a supported audio or video file into text.",
     "textToSpeech": "Choose a provider, voice, and shortcut, then read selected text aloud from any app.",
     "ttsFiles": "Convert text or Markdown files into MP3, Opus, or WAV, one file, many files, or a folder.",
     "notes": "Dictate or type drafts into a scratchpad and save copies to your chosen folder.",
@@ -723,8 +723,8 @@
         "summary": "Select text, then say what you want changed. AI returns replacement text for the selection."
       },
       "transcribeFile": {
-        "title": "Choose an audio file. Get text.",
-        "summary": "Choose a supported audio file (WAV, MP3, M4A, OGG/OGA, Opus, FLAC, or WebM). AivoRelay creates a text transcript you can save."
+        "title": "Choose an audio or video file. Get text.",
+        "summary": "Choose a supported audio or video file (WAV, MP3, M4A, OGG/OGA, Opus, FLAC, WebM, MP4, MKV, MOV, or M4V). AivoRelay creates a text transcript you can save."
       },
       "liveMonitor": {
         "title": "Play computer audio. See the words live.",
@@ -6408,7 +6408,7 @@
       "save": "Save to History",
       "saving": "Saving to History…",
       "open": "Saved. Open History",
-      "openFileTranscription": "Transcribe an audio file",
+      "openFileTranscription": "Transcribe an audio or video file",
       "batchOption": "Also save completed files to History for this run",
       "batchSaved": "Saved to History",
       "batchFailed": "Transcript saved, but History copy failed",
@@ -6416,11 +6416,11 @@
     },
     "batch": {
       "title": "File transcription queue",
-      "description": "Add several audio files, or drop them together onto this page. Files run one at a time using the current file-transcription model. You can add more while the queue runs.",
+      "description": "Add several audio or video files, or drop them together onto this page. Files run one at a time using the current file-transcription model. You can add more while the queue runs.",
       "savedToDocuments": "Each transcript is saved to Documents as a separate TXT, SRT, or VTT file using the output format selected when it was added. Existing files are never overwritten.",
       "restartHint": "The queue is saved across app restarts and always returns paused. Review the model and provider settings before resuming.",
       "interrupted": "Interrupted before finishing. If a transcript was already saved, retrying creates another copy.",
-      "audioFiles": "Audio files",
+      "audioFiles": "Audio and video files",
       "addFiles": "Add files to queue",
       "resume": "Start / resume queue",
       "stop": "Stop and pause",
@@ -6445,10 +6445,10 @@
         "failed": "Failed"
       }
     },
-    "title": "Transcribe Audio File",
-    "description": "Transcribe a saved recording using the selected model or provider. Choose text or a supported subtitle format before starting.",
+    "title": "Transcribe Audio or Video File",
+    "description": "Transcribe a saved recording or video using the selected model or provider. Choose text or a supported subtitle format before starting.",
     "cliHelp": {
-      "title": "CLI help — audio file to text or Markdown",
+      "title": "CLI help — audio or video file to text or Markdown",
       "settingsSource": "Uses the provider and file-transcription settings configured in this section.",
       "progress": "Progress is printed in the current terminal.",
       "jsonBefore": "Add",
@@ -6482,9 +6482,9 @@
     },
     "selectFileBeforeTranscribing": "Select a file before starting transcription. You can configure the model and options now.",
     "dropZone": {
-      "title": "Drop audio file here or click to browse",
-      "subtitle": "Select an audio file to transcribe",
-      "formats": "WAV, MP3, M4A, OGG, OGA, Opus, FLAC, WebM"
+      "title": "Drop audio or video file here or click to browse",
+      "subtitle": "Select an audio or video file to transcribe",
+      "formats": "WAV, MP3, M4A, OGG, OGA, Opus, FLAC, WebM, MP4, MKV, MOV, M4V"
     },
     "profileLabel": "Transcription profile",
     "usingProfile": "Using profile",

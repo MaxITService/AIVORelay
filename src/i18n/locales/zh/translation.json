@@ -660,7 +660,7 @@
     "audioProcessing": "在转录前配置静音过滤与语音活动检测（VAD）灵敏度。",
     "debug": "测试功能、查看诊断信息并排查问题。",
     "liveSoundTranscription": "在电脑播放音频时进行实时转录。",
-    "transcribeFile": "将受支持的音频文件转换为文字。",
+    "transcribeFile": "将受支持的音频或视频文件转换为文字。",
     "textToSpeech": "选择服务提供商、音色和快捷键，即可在任意应用中朗读选中文字。",
     "ttsFiles": "将文本或 Markdown 文件转换为 MP3、Opus 或 WAV，支持单个文件、多个文件或整个文件夹。",
     "help": "搜索内置使用指南、常见配置步骤以及最新功能亮点。",
@@ -741,8 +741,8 @@
         "summary": "在 Windows 上，“发送选中文字”可通过快捷键捕获选中的文本，保存为 Markdown 或 JSON（支持新建、追加或覆盖文件），并可选择对保存的文件运行自定义命令或脚本。"
       },
       "transcribeFile": {
-        "title": "选择音频文件，获取文字稿。",
-        "summary": "选择一个受支持的音频文件（WAV、MP3、M4A、OGG/OGA、Opus、FLAC 或 WebM），AivoRelay 会生成可保存的文字转录稿。"
+        "title": "选择音频或视频文件，获取文字稿。",
+        "summary": "选择一个受支持的音频或视频文件（WAV、MP3、M4A、OGG/OGA、Opus、FLAC、WebM、MP4、MKV、MOV 或 M4V），AivoRelay 会生成可保存的文字转录稿。"
       },
       "liveMonitor": {
         "title": "播放电脑音频，实时查看字幕。",
@@ -6157,7 +6157,7 @@
       "save": "保存到历史记录",
       "saving": "正在保存到历史记录…",
       "open": "已保存。打开历史记录",
-      "openFileTranscription": "转录音频文件",
+      "openFileTranscription": "转录音频或视频文件",
       "batchOption": "本次运行中也将已完成的文件保存到历史记录",
       "batchSaved": "已保存到历史记录",
       "batchFailed": "转录结果已保存，但保存到历史记录失败",
@@ -6165,11 +6165,11 @@
     },
     "batch": {
       "title": "文件转录队列",
-      "description": "添加多个音频文件，或将其一起拖放到此页面。文件将使用当前文件转录模型逐个处理。队列运行时仍可继续添加文件。",
+      "description": "添加多个音频或视频文件，或将其一起拖放到此页面。文件将使用当前文件转录模型逐个处理。队列运行时仍可继续添加文件。",
       "savedToDocuments": "每个转录结果都会按添加时所选的输出格式，作为单独的 TXT、SRT 或 VTT 文件保存到“文档”文件夹。已有文件绝不会被覆盖。",
       "restartHint": "队列会在应用重启后保留，并始终处于暂停状态。继续前请检查模型和服务提供商设置。",
       "interrupted": "在完成前被中断。如果转录结果已保存，重试将创建另一份副本。",
-      "audioFiles": "音频文件",
+      "audioFiles": "音频和视频文件",
       "addFiles": "添加文件到队列",
       "resume": "开始 / 继续队列",
       "stop": "停止并暂停",
@@ -6194,10 +6194,10 @@
         "failed": "失败"
       }
     },
-    "title": "转录音频文件",
-    "description": "使用所选模型或服务提供商转录已保存的录音。开始前请选择纯文本或支持的字幕格式。",
+    "title": "转录音频或视频文件",
+    "description": "使用所选模型或服务提供商转录已保存的录音或视频。开始前请选择纯文本或支持的字幕格式。",
     "cliHelp": {
-      "title": "CLI 帮助 — 音频文件转文本或 Markdown",
+      "title": "CLI 帮助 — 音频或视频文件转文本或 Markdown",
       "settingsSource": "使用此区域中配置的服务提供商和文件转录设置。",
       "progress": "进度将在当前终端中输出。",
       "jsonBefore": "添加",
@@ -6226,9 +6226,9 @@
     },
     "selectFileBeforeTranscribing": "开始转录前请先选择文件。您现在可以先配置模型和选项。",
     "dropZone": {
-      "title": "将音频文件拖放到此处，或点击浏览",
-      "subtitle": "选择要转录的音频文件",
-      "formats": "WAV、MP3、M4A、OGG、OGA、Opus、FLAC、WebM"
+      "title": "将音频或视频文件拖放到此处，或点击浏览",
+      "subtitle": "选择要转录的音频或视频文件",
+      "formats": "WAV、MP3、M4A、OGG、OGA、Opus、FLAC、WebM、MP4、MKV、MOV、M4V"
     },
     "profileLabel": "转录配置方案",
     "usingProfile": "使用配置方案",

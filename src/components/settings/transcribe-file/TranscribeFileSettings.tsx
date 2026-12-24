@@ -207,38 +207,42 @@ const formatChunkTraceTime = (seconds: number): string => {
     .padStart(5, "0")}`;
 };
 
-const loadAudioDuration = async (audioUrl: string): Promise<number | null> =>
+/** `null` means the browser cannot decode this file, so it gets no preview. */
+const loadPreviewMetadata = async (
+  audioUrl: string,
+): Promise<{ duration: number | null } | null> =>
   new Promise((resolve) => {
     const audio = document.createElement("audio");
     let settled = false;
 
-    const finish = (duration: number | null) => {
+    const finish = (metadata: { duration: number | null } | null) => {
       if (settled) {
         return;
       }
       settled = true;
       audio.removeAttribute("src");
       audio.load();
-      resolve(duration);
+      resolve(metadata);
     };
 
-    const timeoutId = window.setTimeout(() => finish(null), 5000);
-    const cleanupAndFinish = (duration: number | null) => {
+    // A slow load is not a decoding failure: keep the player.
+    const timeoutId = window.setTimeout(() => finish({ duration: null }), 5000);
+    const cleanupAndFinish = (metadata: { duration: number | null } | null) => {
       window.clearTimeout(timeoutId);
-      finish(duration);
+      finish(metadata);
     };
 
     audio.preload = "metadata";
     audio.onloadedmetadata = () => {
       const duration = Number.isFinite(audio.duration) ? audio.duration : null;
-      cleanupAndFinish(duration && duration > 0 ? duration : null);
+      cleanupAndFinish({ duration: duration && duration > 0 ? duration : null });
     };
     audio.onerror = () => cleanupAndFinish(null);
     audio.src = audioUrl;
   });
 
 const cleanupPreparedPreviewAsset = async (
-  selectedFile: SelectedFile | null,
+  selectedFile: Pick<SelectedFile, "previewAssetPath"> | null,
 ) => {
   if (!selectedFile?.previewAssetPath) {
     return;
@@ -272,8 +276,14 @@ const buildSelectedFile = async (path: string): Promise<SelectedFile> => {
     previewAssetPath = await invoke<string>("prepare_transcribe_file_asset", {
       sourcePath: path,
     });
-    audioUrl = convertFileSrc(previewAssetPath, "asset");
-    durationSeconds = await loadAudioDuration(audioUrl);
+    const assetUrl = convertFileSrc(previewAssetPath, "asset");
+    const metadata = await loadPreviewMetadata(assetUrl);
+    audioUrl = metadata ? assetUrl : null;
+    durationSeconds = metadata?.duration ?? null;
+    if (!metadata) {
+      await cleanupPreparedPreviewAsset({ previewAssetPath });
+      previewAssetPath = null;
+    }
   } catch (error) {
     console.error("Failed to prepare audio preview asset:", error);
   }
@@ -1184,7 +1194,7 @@ export const TranscribeFileSettings: React.FC = () => {
         multiple: false,
         filters: [
           {
-            name: "Audio Files",
+            name: t("transcribeFile.batch.audioFiles"),
             extensions: supportedExtensions,
           },
         ],
