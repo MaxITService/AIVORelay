@@ -8010,12 +8010,17 @@ pub fn change_connector_password_setting(
     let mut settings = settings::get_settings(&app);
 
     if settings.connector_password == trimmed {
+        // Going back to the current password cancels a change in progress.
+        if settings.connector_pending_password.is_some() {
+            settings.connector_pending_password = None.into();
+            settings::write_settings_checked(&app, settings)?;
+            connector_manager.clear_sessions();
+        }
         return Ok(());
     }
 
     log::info!("User changing connector password - using two-phase commit");
     settings.connector_pending_password = Some(trimmed.clone()).into();
-    settings.connector_pending_password_issued_at_ms = crate::managers::connector::now_ms();
     settings.connector_password_user_set = true;
     settings::write_settings_checked(&app, settings.clone())?;
     connector_manager.refresh_crypto_state(
@@ -8041,8 +8046,6 @@ pub async fn rotate_connector_password_now(
     }
 
     let mut settings = settings::get_settings(&app);
-    let _ = crate::managers::connector::active_pending_password(&app, &settings);
-    settings = settings::get_settings(&app);
     if settings.connector_pending_password.is_some() {
         return Err(
             "A connector password rotation is already pending. Wait for the extension to acknowledge it first."
@@ -8057,7 +8060,6 @@ pub async fn rotate_connector_password_now(
 
     log::info!("Rotating connector password now for the connected browser extension");
     settings.connector_pending_password = Some(new_password.clone()).into();
-    settings.connector_pending_password_issued_at_ms = crate::managers::connector::now_ms();
     settings.connector_password_user_set = true;
     settings::write_settings_checked(&app, settings.clone())?;
     connector_manager.refresh_crypto_state(

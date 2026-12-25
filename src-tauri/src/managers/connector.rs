@@ -82,7 +82,6 @@ const INITIAL_AUTH_BACKOFF_MS: i64 = 150;
 const MAX_AUTH_BACKOFF_MS: i64 = 2000;
 const SESSION_TTL_MS: i64 = 120_000;
 const SESSION_CLOCK_SKEW_MS: i64 = 15_000;
-const PENDING_PASSWORD_TTL_MS: i64 = 120_000;
 const LEGACY_SHARED_CONNECTOR_PASSWORD: &str =
     "befc3aa14cc05e56011865df1c49d16ef9100a53d9bfa02be8d4ffd386324f65";
 /// Protocol version for the authenticated ephemeral session path.
@@ -426,8 +425,6 @@ impl ConnectorManager {
     pub fn new(app_handle: &AppHandle) -> Result<Self, String> {
         let mut settings = get_settings(app_handle);
         replace_missing_or_legacy_connector_password(app_handle, &settings)?;
-        settings = get_settings(app_handle);
-        ensure_pending_password_metadata(app_handle, &settings);
         settings = get_settings(app_handle);
 
         let port = if settings.connector_port > 0 {
@@ -1753,11 +1750,10 @@ async fn authenticate_session_handshake(
         ));
     }
 
-    let pending_password = active_pending_password(&app_state.app_handle, settings);
+    let pending_password = settings.connector_pending_password.as_deref();
     let auth_match = if verify_handshake_client_proof(&settings.connector_password, request) {
         Some(AuthMatch::CurrentPassword)
     } else if pending_password
-        .as_deref()
         .is_some_and(|password| verify_handshake_client_proof(password, request))
     {
         Some(AuthMatch::PendingPassword)
@@ -1902,23 +1898,17 @@ fn generate_secure_password() -> Option<String> {
 }
 
 fn pending_password_update(app: &AppHandle) -> Option<String> {
-    let settings = get_settings(app);
-    if let Some(pending) = active_pending_password(app, &settings) {
-        debug!("Returning existing pending password for extension to acknowledge");
-        return Some(pending);
-    }
-    None
+    get_settings(app).connector_pending_password.as_deref().map(str::to_string)
 }
 
 fn commit_pending_password(app: &AppHandle) -> Result<(), String> {
     let settings = get_settings(app);
-    if let Some(pending) = active_pending_password(app, &settings) {
+    if let Some(pending) = settings.connector_pending_password.as_deref().map(str::to_string) {
         info!("Extension acknowledged password - committing new password");
 
         let mut new_settings = settings.clone();
         new_settings.connector_password = pending.clone().into();
         new_settings.connector_pending_password = None.into();
-        new_settings.connector_pending_password_issued_at_ms = 0;
         write_settings_checked(app, new_settings)?;
 
         let connector_manager = app.state::<Arc<ConnectorManager>>();
@@ -1949,50 +1939,7 @@ fn replace_missing_or_legacy_connector_password(
     new_settings.connector_password = new_password.into();
     new_settings.connector_password_user_set = false;
     new_settings.connector_pending_password = None.into();
-    new_settings.connector_pending_password_issued_at_ms = 0;
     write_settings_checked(app, new_settings)
-}
-
-fn ensure_pending_password_metadata(app: &AppHandle, settings: &crate::settings::AppSettings) {
-    if settings.connector_pending_password.is_none()
-        || settings.connector_pending_password_issued_at_ms > 0
-    {
-        return;
-    }
-
-    let mut new_settings = settings.clone();
-    new_settings.connector_pending_password_issued_at_ms = now_ms();
-    write_settings(app, new_settings);
-}
-
-fn clear_pending_password(app: &AppHandle, settings: &crate::settings::AppSettings) {
-    if settings.connector_pending_password.is_none() {
-        return;
-    }
-
-    let mut new_settings = settings.clone();
-    new_settings.connector_pending_password = None.into();
-    new_settings.connector_pending_password_issued_at_ms = 0;
-    write_settings(app, new_settings.clone());
-
-    if let Some(connector_manager) = app.try_state::<Arc<ConnectorManager>>() {
-        connector_manager.refresh_crypto_state(&new_settings.connector_password, None);
-    }
-}
-
-pub(crate) fn active_pending_password(
-    app: &AppHandle,
-    settings: &crate::settings::AppSettings,
-) -> Option<String> {
-    let pending = settings.connector_pending_password.as_ref()?;
-    let issued_at = settings.connector_pending_password_issued_at_ms;
-    if issued_at > 0 && now_ms() - issued_at > PENDING_PASSWORD_TTL_MS {
-        info!("Pending connector password expired after TTL; clearing it");
-        clear_pending_password(app, settings);
-        return None;
-    }
-
-    Some(pending.clone())
 }
 
 fn derive_password_auth_key(password: &str) -> [u8; 32] {
