@@ -16,6 +16,8 @@ use tokio::time::{interval, timeout, MissedTickBehavior};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 
+/// OpenAI rejects a commit of less than 100 ms of audio (24 kHz, 16-bit, mono).
+const MIN_COMMIT_AUDIO_BYTES: usize = 4_800;
 pub const OPENAI_REALTIME_WHISPER_MODEL: &str = "gpt-realtime-whisper";
 pub const OPENAI_LIVE_TRANSCRIBE_MODEL: &str = "gpt-live-transcribe";
 pub const OPENAI_TRANSCRIBE_MODEL: &str = "gpt-transcribe";
@@ -645,6 +647,16 @@ impl OpenAiRealtimeWhisperManager {
         loop {
             if finish_requested && audio_input_closed {
                 if uncommitted_audio_bytes > 0 {
+                    if uncommitted_audio_bytes < MIN_COMMIT_AUDIO_BYTES {
+                        // Silence brings the last words up to the accepted length.
+                        let silence = vec![0u8; MIN_COMMIT_AUDIO_BYTES - uncommitted_audio_bytes];
+                        let append = json!({
+                            "type": "input_audio_buffer.append",
+                            "audio": BASE64_STANDARD.encode(silence),
+                        });
+                        write.send(Message::Text(append.to_string().into())).await
+                            .map_err(|e| anyhow!("Failed to send audio chunk to OpenAI Realtime Whisper: {}", e))?;
+                    }
                     Self::commit_input_audio_buffer(write).await?;
                     uncommitted_audio_bytes = 0;
                     pending_commits += 1;
@@ -682,7 +694,7 @@ impl OpenAiRealtimeWhisperManager {
                     }
                 }
                 _ = live_commit_tick.tick(), if !finish_requested => {
-                    if uncommitted_audio_bytes > 0 {
+                    if uncommitted_audio_bytes >= MIN_COMMIT_AUDIO_BYTES {
                         Self::commit_input_audio_buffer(write).await?;
                         uncommitted_audio_bytes = 0;
                         pending_commits += 1;
@@ -1132,5 +1144,51 @@ mod tests {
         assert!(!OpenAiRealtimeWhisperManager::is_realtime_model(
             "gpt-realtime-2"
         ));
+    }
+
+    #[tokio::test]
+    async fn audio_shorter_than_the_server_minimum_is_not_committed_alone() {
+        use tokio_tungstenite::tungstenite::Error;
+        let (sent_tx, mut sent) = futures::channel::mpsc::unbounded::<Message>();
+        let mut write = Box::pin(sent_tx.sink_map_err(|_| Error::ConnectionClosed));
+        let (events, mut read) = futures::channel::mpsc::unbounded::<Result<Message, Error>>();
+        let (audio_tx, audio_rx) = mpsc::channel(4);
+        let (control_tx, control_rx) = mpsc::unbounded_channel();
+        let session = OpenAiRealtimeWhisperManager::run_session_loop(
+            &mut write, &mut read, audio_rx, control_rx, Arc::new(Mutex::new(String::new())),
+            crate::test_app_handle().clone(),
+            crate::managers::history_replay::HISTORY_REPLAY_BINDING.to_string(),
+            None, 10, Some(Arc::new(|_| {})), None,
+        );
+        let client = async move {
+            audio_tx.send(vec![1; 100]).await.unwrap();
+            // Several commit ticks pass while only about 2 ms of audio is buffered.
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            control_tx.send(ControlMessage::Finish).unwrap();
+            drop(audio_tx);
+            let mut commits = Vec::new();
+            let mut buffered = 0;
+            while commits.is_empty() {
+                let Some(Message::Text(text)) = sent.next().await else { continue };
+                let payload: Value = serde_json::from_str(&text).unwrap();
+                if payload["type"] == "input_audio_buffer.commit" {
+                    commits.push(buffered);
+                } else {
+                    buffered += BASE64_STANDARD.decode(payload["audio"].as_str().unwrap()).unwrap().len();
+                }
+            }
+            let completed = json!({
+                "type": "conversation.item.input_audio_transcription.completed",
+                "item_id": "item", "transcript": "",
+            });
+            events.unbounded_send(Ok(Message::Text(completed.to_string().into()))).unwrap();
+            // Keep the socket open until the loop has read the event.
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            commits
+        };
+        let (result, commits) = tokio::join!(session, client);
+        result.unwrap();
+        // 100 ms of 24 kHz 16-bit mono audio.
+        assert_eq!(commits, [MIN_COMMIT_AUDIO_BYTES]);
     }
 }
