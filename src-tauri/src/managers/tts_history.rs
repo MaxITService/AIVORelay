@@ -548,7 +548,11 @@ impl TtsHistoryManager {
                 );
                 continue;
             };
-            if referenced.contains(&filename) {
+            // A recent file may belong to a command-line run that has not
+            // recorded it in the database yet.
+            if referenced.contains(&filename)
+                || super::model_storage::touched_recently(&entry.path())
+            {
                 continue;
             }
             fs::remove_file(entry.path()).with_context(|| {

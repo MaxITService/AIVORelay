@@ -1886,7 +1886,10 @@ impl ModelManager {
                     .join(format!("{}.extracting", &model.filename));
 
                 // Clean up any leftover .extracting directories from interrupted extractions
-                if clean_stale_extractions && extracting_path.exists() {
+                if clean_stale_extractions
+                    && extracting_path.exists()
+                    && !super::model_storage::touched_recently(&extracting_path)
+                {
                     warn!("Cleaning up interrupted extraction for model: {}", model.id);
                     let _ = fs::remove_dir_all(&extracting_path);
                 }
