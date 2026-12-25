@@ -32,5 +32,12 @@ export const usePersistedSettingText = <K extends StringSettingKey>(settingKey: 
     }
   }, [draft, persistedValue, settingKey, updateSetting]);
 
-  return { draft, setDraft, persistDraft, persistValue };
+  const resetToDefault = useCallback(() => {
+    const defaultValue = useSettingsStore.getState().defaultSettings?.[settingKey];
+    if (typeof defaultValue === "string") {
+      persistValue(defaultValue);
+    }
+  }, [persistValue, settingKey]);
+
+  return { draft, setDraft, persistDraft, persistValue, resetToDefault };
 };
