@@ -66,6 +66,7 @@ import {
 } from "@/lib/sttModelSelection";
 import { getGeminiLlmModel } from "@/lib/remoteApiModels";
 import { navigateToSettingsAnchor } from "@/lib/anchorNavigation";
+import { CommittedNumberInput } from "../text-to-speech/CommittedNumberInput";
 import { FileDropZone } from "./FileDropZone";
 import { TranscribeFileBatchQueue } from "./TranscribeFileBatchQueue";
 import { isSupportedAudioPath, shouldQueueIncomingAudio, supportedExtensions, takeIncomingAudio } from "./incomingAudio";
@@ -2157,18 +2158,12 @@ export const TranscribeFileSettings: React.FC = () => {
                     <label className="text-xs text-(--ink-4,#808080)">
                       {t("transcribeFile.chunking.maxMinutesLabel")}
                     </label>
-                    <input
-                      type="number"
+                    <CommittedNumberInput
                       min={0.25}
                       max={10}
                       step={0.25}
                       value={fileChunkingMaxMinutes}
-                      onChange={(event) => {
-                        const nextValue = Number(event.target.value);
-                        if (Number.isFinite(nextValue)) {
-                          void updateFileChunkingMaxMinutes(nextValue);
-                        }
-                      }}
+                      onCommit={updateFileChunkingMaxMinutes}
                       className="w-full rounded border border-(--line,#333333) bg-(--well,#0f0f0f) px-3 py-2 text-sm text-(--ink,#f5f5f5) focus:border-(--accent,#9b5de5) focus:outline-none"
                     />
                     <p className="text-xs text-(--ink-4,#606060)">

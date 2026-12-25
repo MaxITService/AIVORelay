@@ -53,27 +53,6 @@ export const RecordingSilenceAutoStop: React.FC<
     }
   };
 
-  const handleSecondsChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const raw = event.target.value;
-    setDraft(raw);
-
-    if (raw.trim() === "" || raw.endsWith(".")) {
-      return;
-    }
-
-    const parsed = parseFloat(raw);
-    if (
-      Number.isFinite(parsed) &&
-      parsed >= MIN_SILENCE_SECONDS &&
-      parsed <= MAX_SILENCE_SECONDS
-    ) {
-      const normalized = clampSilenceSeconds(parsed);
-      if (normalized !== seconds) {
-        updateSetting("recording_silence_auto_stop_seconds", normalized);
-      }
-    }
-  };
-
   const handleSecondsKeyDown = (
     event: React.KeyboardEvent<HTMLInputElement>,
   ) => {
@@ -120,7 +99,7 @@ export const RecordingSilenceAutoStop: React.FC<
                 max={MAX_SILENCE_SECONDS}
                 step={0.5}
                 value={draft}
-                onChange={handleSecondsChange}
+                onChange={(event) => setDraft(event.target.value)}
                 onBlur={() => commitDraft(draft)}
                 onKeyDown={handleSecondsKeyDown}
                 disabled={isUpdating("recording_silence_auto_stop_seconds")}

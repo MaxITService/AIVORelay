@@ -2,8 +2,8 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import { useSettings } from "../../hooks/useSettings";
 import { ToggleSwitch } from "../ui/ToggleSwitch";
-import { Input } from "../ui/Input";
 import { SettingContainer } from "../ui/SettingContainer";
+import { CommittedNumberInput } from "./text-to-speech/CommittedNumberInput";
 
 interface RecordingAutoStopProps {
   descriptionMode?: "tooltip" | "inline";
@@ -24,14 +24,6 @@ export const RecordingAutoStop: React.FC<RecordingAutoStopProps> = ({
   const timeout = Number.isFinite(timeoutRaw)
     ? Math.min(7200, Math.max(10, Number(timeoutRaw)))
     : 1800;
-
-  const handleTimeoutChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const value = parseInt(event.target.value, 10);
-    if (!isNaN(value)) {
-      const clamped = Math.min(7200, Math.max(10, value));
-      updateSetting("recording_auto_stop_timeout_seconds" as any, clamped);
-    }
-  };
 
   return (
     <div className="flex flex-col">
@@ -63,12 +55,13 @@ export const RecordingAutoStop: React.FC<RecordingAutoStopProps> = ({
             layout="horizontal"
           >
             <div className="flex items-center space-x-2">
-              <Input
-                type="number"
+              <CommittedNumberInput
                 min={10}
                 max={7200}
                 value={timeout}
-                onChange={handleTimeoutChange}
+                onCommit={(seconds) =>
+                  updateSetting("recording_auto_stop_timeout_seconds" as any, seconds)
+                }
                 disabled={isUpdating("recording_auto_stop_timeout_seconds" as any)}
                 className="w-24 text-right"
               />
