@@ -4657,7 +4657,12 @@ pub fn semantic_chunks(text: &str, requested_target: usize, hard_limit: usize) -
     while start < chars.len() {
         let upper = (start + target).min(chars.len());
         let (end, boundary) = if upper == chars.len() {
-            (upper, TtsBoundary::End)
+            match paragraph_boundary(&chars, start, upper) {
+                Some(end) if chars[end..].iter().any(|ch| !ch.is_whitespace()) => {
+                    (end, TtsBoundary::Paragraph)
+                }
+                _ => (upper, TtsBoundary::End),
+            }
         } else {
             choose_boundary(&chars, start, upper)
         };
@@ -4682,13 +4687,15 @@ fn choose_boundary(chars: &[char], start: usize, upper: usize) -> (usize, TtsBou
     if let Some(end) = paragraph_boundary(chars, start, upper) {
         return (end, TtsBoundary::Paragraph);
     }
-    if let Some(end) = last_boundary(chars, start, upper, is_sentence_boundary) {
+    if let Some(end) = last_boundary(chars, start, upper, |index| {
+        is_sentence_boundary(chars[index]) || is_line_end(chars, index)
+    }) {
         return (end, TtsBoundary::Sentence);
     }
-    if let Some(end) = last_boundary(chars, start, upper, is_clause_boundary) {
+    if let Some(end) = last_boundary(chars, start, upper, |index| is_clause_boundary(chars[index])) {
         return (end, TtsBoundary::Clause);
     }
-    if let Some(end) = last_boundary(chars, start, upper, char::is_whitespace) {
+    if let Some(end) = last_boundary(chars, start, upper, |index| chars[index].is_whitespace()) {
         return (end, TtsBoundary::Whitespace);
     }
     (upper, TtsBoundary::Hard)
@@ -4720,12 +4727,12 @@ fn last_boundary(
     chars: &[char],
     start: usize,
     upper: usize,
-    predicate: impl Fn(char) -> bool,
+    predicate: impl Fn(usize) -> bool,
 ) -> Option<usize> {
     (start..upper)
         .rev()
         .find(|&index| {
-            predicate(chars[index])
+            predicate(index)
                 && chars[start..=index]
                     .iter()
                     .any(|character| !character.is_whitespace())
@@ -4734,7 +4741,17 @@ fn last_boundary(
 }
 
 fn is_sentence_boundary(ch: char) -> bool {
-    matches!(ch, '.' | '!' | '?' | '。' | '！' | '？' | '…' | '\n')
+    matches!(ch, '.' | '!' | '?' | '。' | '！' | '？' | '…')
+}
+
+/// A line break ends a heading or a list item, but not a sentence wrapped onto
+/// a line that goes on in lowercase.
+fn is_line_end(chars: &[char], index: usize) -> bool {
+    chars[index] == '\n'
+        && !chars[index + 1..]
+            .iter()
+            .find(|ch| !ch.is_whitespace())
+            .is_some_and(|ch| ch.is_lowercase())
 }
 
 fn is_clause_boundary(ch: char) -> bool {
@@ -7593,5 +7610,27 @@ mod tests {
             normalize_openai_compatible_base_url("api.example.com/v1"),
             "https://api.example.com/v1"
         );
+    }
+
+    #[test]
+    fn semantic_chunking_keeps_the_last_paragraphs_apart() {
+        let chunks = semantic_chunks("Intro.\n\nMiddle.\n\nEnd.\n\n", 100, 200);
+        assert_eq!(
+            chunks.iter().map(|chunk| (chunk.text.as_str(), chunk.boundary_after)).collect::<Vec<_>>(),
+            [
+                ("Intro.\n\n", TtsBoundary::Paragraph),
+                ("Middle.\n\n", TtsBoundary::Paragraph),
+                ("End.\n\n", TtsBoundary::End),
+            ]
+        );
+    }
+
+    #[test]
+    fn semantic_chunking_prefers_a_sentence_end_to_a_line_wrap() {
+        let chunks = semantic_chunks("One two. Three four\nfive six seven.", 25, 200);
+        assert_eq!(chunks[0].text, "One two.");
+        // Lists still split between their lines.
+        let list = semantic_chunks("1. Red apple\n2. Pear\n3. Green, long cucumber", 22, 200);
+        assert_eq!(list[0].text, "1. Red apple\n2. Pear\n");
     }
 }
