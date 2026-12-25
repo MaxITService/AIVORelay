@@ -79,6 +79,7 @@ describe("region capture geometry", () => {
       toPhysicalRegion(
         { x: 0.4, y: 0.4, width: 99.6, height: 79.6 },
         { total_width: 125, total_height: 100, scale_factor: 1.25 },
+        { width: 100, height: 80 },
       ),
     ).toEqual({ x: 1, y: 1, width: 124, height: 99 });
   });
