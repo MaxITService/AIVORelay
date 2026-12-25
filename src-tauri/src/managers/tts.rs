@@ -2649,6 +2649,15 @@ impl TtsManager {
         if cancellation.is_cancelled() {
             return Err(anyhow!("Text-to-speech batch cancelled"));
         }
+        let mut requested = settings.clone();
+        if requested.provider == TtsProvider::Windows {
+            // Saved plans store the exact voice that "default" stood for.
+            let voice = windows_tts::resolve_voice_selection(&requested.windows_voice_id)
+                .await
+                .map_err(|error| anyhow!(error.safe_message))?;
+            requested.windows_voice_id = voice.id;
+            requested.windows_voice_language = voice.language;
+        }
         let manifest = {
             let _registry_guard = self.ui_jobs_lock.lock();
             match tts_resume::find_ui_file_job_by_output(&self.cache_root, &plan.output_path)? {
@@ -2658,7 +2667,35 @@ impl TtsManager {
                         &canonical_input,
                     ) && existing.source_text == source =>
                 {
-                    existing
+                    let mut existing = existing;
+                    if existing.processed_character_count.is_none() || existing.chunks.is_empty() {
+                        existing
+                    } else if saved_plan_matches_settings(&existing, &requested) {
+                        // Same speech: keep the finished parts, but use the current
+                        // bitrate, API key source and retry settings.
+                        existing.settings = requested;
+                        tts_resume::touch_ui_job(&mut existing);
+                        tts_resume::persist_ui_file_job(&self.cache_root, &existing)?;
+                        existing
+                    } else {
+                        if self.active_ui_job.lock().as_deref() == Some(existing.job_id.as_str()) {
+                            return Err(anyhow!(
+                                "Pause this TTS conversion before restarting it with other settings"
+                            ));
+                        }
+                        log::info!(
+                            "Restarting TTS job {} from the beginning because its voice settings changed",
+                            existing.job_id
+                        );
+                        tts_resume::discard_ui_file_job(&self.cache_root, &existing.job_id)?;
+                        tts_resume::create_ui_file_job(
+                            &self.cache_root,
+                            canonical_input.clone(),
+                            plan.output_path.clone(),
+                            source.clone(),
+                            settings.clone(),
+                        )?
+                    }
                 }
                 Some(_) => {
                     return Err(anyhow!(
@@ -4754,6 +4791,25 @@ fn is_clause_boundary(ch: char) -> bool {
     matches!(ch, ',' | ';' | ':' | '，' | '、' | '；' | '：' | '—' | '–')
 }
 
+/// Whether the finished parts of a saved conversion still sound like `requested`.
+/// Chunk size is left out: it does not change what is spoken.
+fn saved_plan_matches_settings(
+    job: &tts_resume::UiFileJobManifest,
+    requested: &TtsSettings,
+) -> bool {
+    let same_speech = matches!(
+        (
+            tts_resume::synthesis_signature(&job.chunks, &job.settings),
+            tts_resume::synthesis_signature(&job.chunks, requested),
+        ),
+        (Ok(saved), Ok(current)) if saved == current
+    );
+    let source = normalize_source_text(&job.source_path, &job.source_text);
+    same_speech
+        && TtsManager::preprocess_text(&source, &job.settings)
+            == TtsManager::preprocess_text(&source, requested)
+}
+
 fn resolve_api_key(settings: &TtsSettings) -> Result<String> {
     if !settings.provider.requires_api_key() {
         return Ok(String::new());
@@ -6444,6 +6500,38 @@ fn encode_opus_file(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_saved_batch_plan_is_reused_only_for_the_same_speech() {
+        let directory = tempfile::tempdir().unwrap();
+        let saved = TtsSettings::default();
+        let mut job = tts_resume::create_ui_file_job(
+            directory.path(),
+            directory.path().join("book.txt"),
+            directory.path().join("book.mp3"),
+            "First part. Second part.".to_string(),
+            saved.clone(),
+        )
+        .unwrap();
+        job.chunks = TtsManager::chunk_file(&job.source_text, &saved);
+
+        let mut same = saved.clone();
+        same.mp3_bitrate_kbps = 320;
+        same.retry_count = saved.retry_count.wrapping_add(1);
+        assert!(saved_plan_matches_settings(&job, &same));
+
+        let mut faster = saved.clone();
+        faster.speed = saved.speed + 0.25;
+        assert!(!saved_plan_matches_settings(&job, &faster));
+
+        let mut other_provider = saved.clone();
+        other_provider.provider = if saved.provider == TtsProvider::OpenAi {
+            TtsProvider::Deepgram
+        } else {
+            TtsProvider::OpenAi
+        };
+        assert!(!saved_plan_matches_settings(&job, &other_provider));
+    }
 
     /// TTS keys (xi-api-key, api-key, Authorization) never follow a redirect
     /// to another origin.
