@@ -1737,9 +1737,11 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
   const settingsWriteQueueRef = useRef<Promise<void>>(Promise.resolve());
   const pendingSettingsWritesRef = useRef(0);
   const settingsWriteGenerationRef = useRef(0);
+  const savedSettingsRef = useRef<TtsSettings | null>(null);
   const debouncedSettingsWriteRef = useRef<{
     generation: number;
     field: string;
+    patch: Partial<TtsSettings>;
   } | null>(null);
   const keyStatusGenerationRef = useRef(0);
   const voiceCatalogGenerationRef = useRef(0);
@@ -2351,11 +2353,22 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
   }, [activeLocalKind, refreshLocalTtsStatus]);
 
   const updateTts = useCallback(
-    async (
+    async function writeTts(
       patch: Partial<TtsSettings>,
       field: string,
       options: { propagateError?: boolean; immediate?: boolean } = {},
-    ) => {
+    ): Promise<void> {
+      // The backend applies only the changed field, so an edit still waiting
+      // for its debounce must be sent before another field replaces it.
+      const debounced = debouncedSettingsWriteRef.current;
+      if (
+        debounced &&
+        debounced.field !== field &&
+        debounced.generation === settingsWriteGenerationRef.current
+      ) {
+        debouncedSettingsWriteRef.current = null;
+        void writeTts(debounced.patch, debounced.field, { immediate: true });
+      }
       const writeGeneration = ++settingsWriteGenerationRef.current;
       const nextSettings: TtsSettings = { ...ttsRef.current, ...patch };
       if (TTS_SYNTHESIS_CUSTOMIZATION_FIELDS.has(field)) {
@@ -2392,6 +2405,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
         debouncedSettingsWriteRef.current = {
           generation: writeGeneration,
           field,
+          patch,
         };
         await new Promise((resolve) =>
           window.setTimeout(resolve, SETTINGS_EDIT_DEBOUNCE_MS),
@@ -2405,6 +2419,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
             pendingSettingsWritesRef.current - 1,
           );
           if (pendingSettingsWritesRef.current === 0) {
+            savedSettingsRef.current = null;
             setSavingField(null);
             await refreshSettings();
           }
@@ -2418,7 +2433,11 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
             const normalized = await invoke<TtsSettings>(
               "update_tts_settings",
               {
-                settings: nextSettings,
+                // Queued edits were built before the previous write returned;
+                // their older settings must not undo it.
+                settings: savedSettingsRef.current
+                  ? { ...savedSettingsRef.current, ...patch }
+                  : nextSettings,
                 scope: operationScope(mode),
                 changedField: field,
               },
@@ -2426,6 +2445,8 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
             if (pendingSettingsWritesRef.current === 1) {
               ttsRef.current = normalized;
               setTts(normalized);
+            } else {
+              savedSettingsRef.current = normalized;
             }
           } finally {
             pendingSettingsWritesRef.current = Math.max(
@@ -2433,6 +2454,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
               pendingSettingsWritesRef.current - 1,
             );
             if (pendingSettingsWritesRef.current === 0) {
+              savedSettingsRef.current = null;
               setSavingField(null);
               await refreshSettings();
             }
