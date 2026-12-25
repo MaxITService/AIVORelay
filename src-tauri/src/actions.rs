@@ -6452,6 +6452,10 @@ fn drop_preview_words(text: &str, words_to_drop: usize) -> &str {
     }
 }
 
+pub(crate) fn preview_text_after_words<'a>(text: &'a str, seen: &str) -> &'a str {
+    drop_preview_words(text, preview_words(seen).len())
+}
+
 fn preview_word_similarity(a: &str, b: &str) -> f64 {
     if a == b {
         return 1.0;
@@ -7835,6 +7839,17 @@ fn maybe_arm_decapitalize_after_preview_delete(
     );
 }
 
+/// Text the running live session has returned so far, before any Preview edit.
+fn live_session_text(app: &AppHandle) -> Option<String> {
+    app.state::<Arc<SonioxRealtimeManager>>().session_text()
+        .or_else(|| app.state::<Arc<DeepgramRealtimeManager>>().session_text())
+        .or_else(|| app.state::<Arc<OpenAiRealtimeWhisperManager>>().session_text())
+        .or_else(|| app.state::<Arc<GeminiRealtimeManager>>().session_text())
+        .or_else(|| app.state::<Arc<Reson8RealtimeManager>>().session_text())
+        .or_else(|| app.state::<Arc<ElevenLabsRealtimeManager>>().session_text())
+        .or_else(|| app.state::<Arc<TranscriptionManager>>().stream_session_text())
+}
+
 fn replace_preview_text_for_output_mode(app: &AppHandle, text: &str) {
     crate::managers::preview_output_mode::set_recording_prefix_text(app, text.to_string());
     crate::overlay::emit_live_preview_update(app, text, "");
@@ -8022,9 +8037,23 @@ async fn preview_delete_action(app: AppHandle, mode: PreviewDeleteMode) -> Resul
         }
     }
 
-    let current_text = current_preview_buffer_text();
+    let session_text = if was_recording && mode == PreviewDeleteMode::LastChar {
+        live_session_text(&app)
+    } else {
+        None
+    };
+    let current_text = if session_text.is_some() {
+        current_preview_final_text()
+    } else {
+        current_preview_buffer_text()
+    };
     let next_text = trim_preview_text(&current_text, mode);
-    replace_preview_text_for_output_mode(&app, &next_text);
+    if let Some(session_text) = session_text {
+        crate::managers::preview_output_mode::edit_live_session(&app, &next_text, session_text);
+        crate::overlay::emit_live_preview_update(&app, &next_text, &current_preview_interim_text());
+    } else {
+        replace_preview_text_for_output_mode(&app, &next_text);
+    }
     maybe_arm_decapitalize_after_preview_delete(
         &app,
         mode,
@@ -13251,6 +13280,11 @@ impl ShortcutAction for TranscribeAction {
                     }
                 }
 
+                let transcription = if preview_output_only_enabled {
+                    crate::managers::preview_output_mode::edited_session_text(transcription)
+                } else {
+                    transcription
+                };
                 if is_blank_transcription(&transcription) {
                     let had_live_output = had_soniox_stream_output
                         || had_deepgram_stream_output
@@ -13976,6 +14010,11 @@ impl ShortcutAction for TranscribeAction {
                     stripped
                 }
                 None => transcription,
+            };
+            let transcription = if preview_output_only_enabled {
+                crate::managers::preview_output_mode::edited_session_text(transcription)
+            } else {
+                transcription
             };
 
             if is_blank_transcription(&transcription) {
@@ -16565,10 +16604,17 @@ pub fn preview_clear_action(app: AppHandle) -> Result<(), String> {
         }
     }
 
+    // A native stream keeps running after Clear and keeps returning its whole text.
+    let native_session_text = app.state::<Arc<TranscriptionManager>>()
+        .stream_session_text()
+        .map(|committed| committed + &current_preview_interim_text());
     let reset_preview = || {
         crate::overlay::reset_live_preview(&app);
         if crate::managers::preview_output_mode::is_active() {
             crate::managers::preview_output_mode::set_recording_prefix_text(&app, String::new());
+            if let Some(seen) = &native_session_text {
+                crate::managers::preview_output_mode::edit_live_session(&app, "", seen.clone());
+            }
             crate::managers::preview_output_mode::set_error(&app, None);
         }
     };

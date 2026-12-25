@@ -20,6 +20,33 @@ pub struct PreviewOutputModeStatePayload {
     pub error_message: Option<String>,
 }
 
+/// The user's edit of text that the running live session has already returned.
+/// The session keeps returning its whole text, so the edited part is replaced here.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct LiveSessionEdit {
+    kept: String,
+    seen: String,
+}
+
+impl LiveSessionEdit {
+    fn apply(&self, session_text: &str) -> String {
+        let seen = self.seen.trim();
+        let session_text = session_text.trim_start();
+        let rest = session_text
+            .strip_prefix(seen)
+            .unwrap_or_else(|| crate::actions::preview_text_after_words(session_text, seen));
+        let kept = self.kept.trim_end();
+        if kept.is_empty() {
+            return rest.trim_start().to_string();
+        }
+        let attaches = rest
+            .chars()
+            .next()
+            .is_none_or(|ch| ch.is_whitespace() || matches!(ch, '.' | ',' | '!' | '?' | ';' | ':'));
+        format!("{kept}{}{rest}", if attaches { "" } else { " " })
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 struct PreviewOutputModeRuntime {
     active: bool,
@@ -30,6 +57,7 @@ struct PreviewOutputModeRuntime {
     profile_id: Option<String>,
     active_app_context: Option<ActiveAppContext>,
     recording_prefix_text: String,
+    live_session_edit: Option<LiveSessionEdit>,
     output_settings: Option<crate::settings::ResolvedOutputSettings>,
     error_message: Option<String>,
 }
@@ -97,6 +125,7 @@ pub fn activate_session(
         state.profile_id = profile_id;
         state.active_app_context = active_app_context;
         state.recording_prefix_text = recording_prefix_text;
+        state.live_session_edit = None;
         state.error_message = None;
     });
 }
@@ -123,8 +152,52 @@ pub fn set_recording_prefix_text(app: &AppHandle, recording_prefix_text: String)
     update_state(app, move |state| {
         if state.active {
             state.recording_prefix_text = recording_prefix_text;
+            state.live_session_edit = None;
         }
     });
+}
+
+/// Keep `text` as the Preview content; `seen` is what the running session returned so far.
+pub fn edit_live_session(app: &AppHandle, text: &str, seen: String) {
+    update_state(app, move |state| {
+        if state.active {
+            let kept = match text.strip_prefix(state.recording_prefix_text.trim_end()) {
+                Some(kept) => kept.trim_start().to_string(),
+                None => {
+                    state.recording_prefix_text = text.to_string();
+                    String::new()
+                }
+            };
+            state.live_session_edit = Some(LiveSessionEdit { kept, seen });
+        }
+    });
+}
+
+/// The running session's text with the user's Preview edits applied.
+pub fn edited_session_text(session_text: String) -> String {
+    match PREVIEW_OUTPUT_MODE_STATE.lock() {
+        Ok(state) if state.active => match &state.live_session_edit {
+            Some(edit) => edit.apply(&session_text),
+            None => session_text,
+        },
+        _ => session_text,
+    }
+}
+
+/// Full Preview text and its live tail for a session that reports its whole text each time.
+pub fn preview_text_for_session(committed: &str, tentative: &str) -> (String, String) {
+    let session_text = edited_session_text(committed.to_string());
+    // The edit may also cover text that is not committed yet, such as after Clear.
+    let tentative = edited_session_text(format!("{committed}{tentative}"))
+        .strip_prefix(session_text.as_str())
+        .unwrap_or(tentative)
+        .to_string();
+    let prefix = recording_prefix_text();
+    let prefix = prefix.trim_end();
+    if prefix.is_empty() {
+        return (session_text, tentative);
+    }
+    (format!("{prefix} {}", session_text.trim_start()), tentative)
 }
 
 pub fn set_processing_llm(app: &AppHandle, processing_llm: bool) {
@@ -183,4 +256,25 @@ pub fn recording_prefix_text() -> String {
         .lock()
         .map(|state| state.recording_prefix_text.clone())
         .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn edit(kept: &str, seen: &str) -> LiveSessionEdit {
+        LiveSessionEdit { kept: kept.into(), seen: seen.into() }
+    }
+
+    #[test]
+    fn edited_live_text_is_not_repeated_by_the_full_session_text() {
+        assert_eq!(edit("Hello worl ", "Hello world.").apply("Hello world. Next one."), "Hello worl Next one.");
+        assert_eq!(edit("", "Hello world.").apply("Hello world. Next one."), "Next one.");
+        assert_eq!(edit("Hello worl ", "Hello world.").apply("Hello world."), "Hello worl");
+    }
+
+    #[test]
+    fn edited_live_text_survives_a_revised_session_text() {
+        assert_eq!(edit("Hello worl ", "hello world").apply("Hello, world. Next one."), "Hello worl Next one.");
+    }
 }
