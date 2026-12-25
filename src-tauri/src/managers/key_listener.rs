@@ -510,6 +510,30 @@ fn process_key_transition(
                     }
                 }
             }
+
+            // Win+L opens the lock screen, and Windows never reports the releases
+            // of keys held at that moment.
+            if cfg!(windows)
+                && key == Key::KeyL
+                && current_mods.win
+                && !(current_mods.ctrl || current_mods.shift || current_mods.alt)
+            {
+                *modifiers = ModifierState::default();
+                for (id, active) in active_shortcuts.iter_mut().filter(|(_, active)| **active) {
+                    *active = false;
+                    let down_only_pulse = media_release_deadlines
+                        .remove(id)
+                        .is_some_and(|pending| pending.down_only_pulse);
+                    if let Some(shortcut) = shortcuts.get(id) {
+                        emitted.push(ShortcutEvent {
+                            id: id.clone(),
+                            binding: shortcut.original_binding.clone(),
+                            pressed: false,
+                            down_only_pulse,
+                        });
+                    }
+                }
+            }
         }
         EventType::KeyRelease(key) => {
             modifiers.update(key, false);
@@ -1139,5 +1163,38 @@ mod tests {
         assert!(!up[0].pressed);
         assert!(!up[0].down_only_pulse);
         assert!(deadlines.is_empty());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn locking_the_screen_with_win_l_releases_every_key() {
+        let mut mods = ModifierState::default();
+        let shortcuts: HashMap<_, _> = [("hold", "win"), ("dictate", "f9")]
+            .into_iter()
+            .map(|(id, binding)| {
+                let (key, modifiers) = parse_shortcut_string(binding).unwrap();
+                (id.to_string(), RegisteredShortcut {
+                    key,
+                    modifiers,
+                    original_binding: binding.to_string(),
+                    match_main_key_in_any_combo: false,
+                })
+            })
+            .collect();
+        let mut active = HashMap::new();
+        let mut deadlines = HashMap::new();
+        let mut press = |key| process_key_transition(
+            EventType::KeyPress(key), 1, Instant::now(), &mut mods, &shortcuts, &mut active, &mut deadlines,
+        );
+
+        assert!(press(Key::MetaLeft)[0].pressed);
+        // Windows shows the lock screen here and never reports the key releases.
+        let released = press(Key::KeyL);
+        assert_eq!(released.len(), 1);
+        assert!(released[0].id == "hold" && !released[0].pressed);
+        // After unlocking, a shortcut without modifiers works at once.
+        let pressed = press(Key::F9);
+        assert_eq!(pressed.len(), 1);
+        assert!(pressed[0].id == "dictate" && pressed[0].pressed);
     }
 }
