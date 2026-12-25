@@ -43,6 +43,11 @@ pub(crate) fn step_id(settings: &AppSettings, route: &AstraFallbackRoute, key: O
     }
 }
 
+/// Binds an API route to its current key, so a replacement key starts unpaused.
+pub(crate) fn bound_step_id(step_id: &str, key_id: &str) -> String {
+    format!("{step_id}:{}", fingerprint(key_id))
+}
+
 pub(crate) fn fingerprint(value: &str) -> String {
     let digest = Sha256::digest(value.as_bytes());
     format!("route-{}", digest[..12].iter().map(|byte| format!("{byte:02x}")).collect::<String>())
@@ -159,7 +164,9 @@ pub(crate) fn forget_key(settings: &mut AppSettings, preset: &str, slot: u32) {
         _ => return,
     };
     let id = step_id(settings, &route, Some(slot));
-    settings.astra_fallback_cooldowns.retain(|entry| entry.step_id != id);
+    let bound = format!("{id}:");
+    settings.astra_fallback_cooldowns
+        .retain(|entry| entry.step_id != id && !entry.step_id.starts_with(&bound));
     if let Some(chain) = &mut settings.astra_fallback_chain {
         chain.retain(|step| step.route != route || step.key != Some(slot));
     }
@@ -282,6 +289,22 @@ mod tests {
         assert!(validate_chain(&settings, &keys).is_ok());
         assert_eq!(step_id(&settings, &keys[0].route, None), "api-openai");
         assert_eq!(step_id(&settings, &keys[1].route, Some(1)), "api-openai#1");
+    }
+
+    #[test]
+    fn a_pause_belongs_to_the_key_that_failed() {
+        let mut settings = get_default_settings();
+        let route = step_id(&settings, &AstraFallbackRoute::OpenAi, Some(1));
+        let (old, new) = (bound_step_id(&route, "old"), bound_step_id(&route, "new"));
+        assert!(failure_record(&mut settings, &old, 5, CliError::QuotaExceeded, None, 10_000));
+        assert!(remaining_ms(&settings, &old, 5, 20_000).is_some());
+        assert!(remaining_ms(&settings, &new, 5, 20_000).is_none());
+
+        let other = bound_step_id("api-openai#11", "old");
+        assert!(failure_record(&mut settings, &other, 5, CliError::QuotaExceeded, None, 10_000));
+        forget_key(&mut settings, crate::url_security::REMOTE_STT_PRESET_OPENAI, 1);
+        assert!(cooldown_for(&settings, &old).is_none());
+        assert!(cooldown_for(&settings, &other).is_some());
     }
 
     #[test]
