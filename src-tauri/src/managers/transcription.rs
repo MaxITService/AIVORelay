@@ -977,6 +977,8 @@ pub struct TranscriptionManager {
     current_model_id: Arc<Mutex<Option<String>>>,
     last_activity: Arc<AtomicU64>,
     operation_generation: Arc<AtomicU64>,
+    /// The loaded model still uses settings that have changed since.
+    reload_requested: Arc<AtomicBool>,
     stream_router: Arc<StreamRouter>,
     active_stream_worker: Arc<AtomicU64>,
     active_engine_lease: Arc<AtomicU64>,
@@ -1071,6 +1073,7 @@ impl TranscriptionManager {
             current_model_id: Arc::new(Mutex::new(None)),
             last_activity: Arc::new(AtomicU64::new(Self::now_ms())),
             operation_generation: Arc::new(AtomicU64::new(0)),
+            reload_requested: Arc::new(AtomicBool::new(false)),
             stream_router: Arc::new(StreamRouter::new()),
             active_stream_worker: Arc::new(AtomicU64::new(0)),
             active_engine_lease: Arc::new(AtomicU64::new(0)),
@@ -1723,7 +1726,16 @@ impl TranscriptionManager {
     }
 
     fn is_model_loaded_for(&self, model_id: &str) -> bool {
-        self.get_current_model().as_deref() == Some(model_id) && self.is_model_loaded()
+        self.get_current_model().as_deref() == Some(model_id)
+            && self.is_model_loaded()
+            && !self.reload_due()
+    }
+
+    /// A newer transcription can supersede `request_reload_when_idle`, so the next
+    /// one reloads the model instead. A busy engine keeps its model.
+    fn reload_due(&self) -> bool {
+        self.reload_requested.load(Ordering::Acquire)
+            && !matches!(self.engine.try_lock(), Err(TryLockError::WouldBlock))
     }
 
     pub fn try_start_loading(&self) -> Option<LoadingGuard> {
@@ -1747,12 +1759,32 @@ impl TranscriptionManager {
 
     /// Request unload on a background thread, keeping the UI event loop responsive.
     pub fn request_unload(self: &Arc<Self>) {
+        self.unload_in_background(true);
+    }
+
+    /// Reload the model with changed settings, letting a running transcription finish first.
+    /// A model that is still loading stays, because its caller waits for it; the next use reloads it.
+    pub fn request_reload_when_idle(self: &Arc<Self>) {
+        self.reload_requested.store(true, Ordering::Release);
+        let loading = !matches!(self.is_loading.try_lock(), Ok(loading) if !*loading);
+        if !loading && self.is_model_loaded() {
+            self.unload_in_background(false);
+        }
+    }
+
+    fn unload_in_background(self: &Arc<Self>, cancel_running: bool) {
         let generation = self.loading_generation.load(Ordering::Acquire);
         let stream_generation = self.next_stream_worker_id.load(Ordering::Acquire);
         let operation_generation = self.operation_generation.load(Ordering::Acquire);
-        self.cancel_transcription();
+        if cancel_running {
+            self.cancel_transcription();
+        }
         let manager = Arc::clone(self);
         thread::spawn(move || {
+            if !cancel_running {
+                // Wait before taking the loading mutex, which other callers need meanwhile.
+                drop(manager.lock_engine());
+            }
             // A newer load supersedes this request. Hold the loading mutex while
             // clearing the engine so a new load cannot start between the check
             // and the unload; wait for the originally requested load to finish.
@@ -1927,6 +1959,7 @@ impl TranscriptionManager {
     fn load_model_with_notice(&self, model_id: &str, device_index: Option<usize>) -> Result<()> {
         let load_start = std::time::Instant::now();
         debug!("Starting to load model: {}", model_id);
+        self.reload_requested.store(false, Ordering::Release);
 
         // Emit loading started event
         let _ = self.app_handle.emit(

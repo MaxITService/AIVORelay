@@ -29,10 +29,7 @@ pub fn unload_model_manually(
 fn apply_and_reload_accelerator(app: &AppHandle) {
     apply_accelerator_settings(app);
 
-    let transcription_manager = app.state::<Arc<TranscriptionManager>>();
-    if transcription_manager.is_model_loaded() {
-        transcription_manager.request_unload();
-    }
+    app.state::<Arc<TranscriptionManager>>().request_reload_when_idle();
 }
 
 #[tauri::command]
