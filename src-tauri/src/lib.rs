@@ -2516,3 +2516,21 @@ pub(crate) fn test_app_context() -> tauri::Context<tauri::Wry> {
     context.config_mut().identifier = "fi.maxits.aivorelay.tests".into();
     context
 }
+
+/// One windowless app shared by the tests that need an `AppHandle`.
+#[cfg(test)]
+pub(crate) fn test_app_handle() -> &'static tauri::AppHandle {
+    static APP: std::sync::OnceLock<tauri::AppHandle> = std::sync::OnceLock::new();
+    APP.get_or_init(|| {
+        crate::tls::initialize();
+        let builder = tauri::Builder::default();
+        // `any_thread` exists only on Windows and Linux; macOS tests must stay on
+        // the main thread.
+        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        let builder = builder.any_thread();
+        let app = builder.build(test_app_context()).expect("test app");
+        let handle = app.handle().clone();
+        std::mem::forget(app);
+        handle
+    })
+}

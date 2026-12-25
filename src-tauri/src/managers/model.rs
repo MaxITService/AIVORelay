@@ -2367,10 +2367,17 @@ impl ModelManager {
             }
         };
 
-        if resume_from > 0 && response.status() == reqwest::StatusCode::OK {
+        // 416: the partial file is already as long as the server's file, or longer.
+        if resume_from > 0
+            && matches!(
+                response.status(),
+                reqwest::StatusCode::OK | reqwest::StatusCode::RANGE_NOT_SATISFIABLE
+            )
+        {
             warn!(
-                "Server does not support range requests for {}; restarting from zero",
-                model_id
+                "Could not resume the download of {} (HTTP {}); restarting from zero",
+                model_id,
+                response.status()
             );
             drop(response);
             let _ = fs::remove_file(partial_path);
@@ -3412,21 +3419,7 @@ mod tests {
     }
 
     fn detector_test_app() -> &'static tauri::AppHandle {
-        static APP: std::sync::OnceLock<tauri::AppHandle> = std::sync::OnceLock::new();
-        APP.get_or_init(|| {
-            crate::tls::initialize();
-            let builder = tauri::Builder::default();
-            // `any_thread` exists only on Windows and Linux; macOS tests must stay on
-            // the main thread.
-            #[cfg(any(target_os = "windows", target_os = "linux"))]
-            let builder = builder.any_thread();
-            let app = builder
-                .build(crate::test_app_context())
-                .expect("test app");
-            let handle = app.handle().clone();
-            std::mem::forget(app);
-            handle
-        })
+        crate::test_app_handle()
     }
 
     /// Detector downloads share one id, so their events would mix across tests.
@@ -4429,5 +4422,22 @@ mod tests {
 
         assert!(error.contains("missing-voice-model"));
         assert!(error.contains("Please retry"));
+    }
+
+    #[tokio::test]
+    async fn a_rejected_resume_position_restarts_the_download() {
+        let _serial = DETECTOR_DOWNLOADS.lock().unwrap_or_else(|error| error.into_inner());
+        let dir = HfCacheFixture::new();
+        let manager = detector_manager(&dir.0);
+        let partial = dir.0.join("model.partial");
+        // The file already has every byte, so the server has no range to send.
+        fs::write(&partial, b"stale-model").unwrap();
+        let url = serve(vec![http("416 Range Not Satisfiable", b""), http("200 OK", b"fresh-model")]);
+        let finished = manager
+            .download_http_file("resume-test", &url, &partial, None, None, CancellationToken::new())
+            .await
+            .unwrap();
+        assert!(finished);
+        assert_eq!(fs::read(&partial).unwrap(), b"fresh-model");
     }
 }
