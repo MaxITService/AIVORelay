@@ -443,8 +443,8 @@ mod win_clipboard {
         CopyEnhMetaFileW, CopyMetaFileW, HBITMAP, HENHMETAFILE, HMETAFILE,
     };
     use windows::Win32::System::DataExchange::{
-        CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData,
-        GetClipboardSequenceNumber, OpenClipboard, RegisterClipboardFormatW, SetClipboardData, METAFILEPICT,
+        CloseClipboard, CountClipboardFormats, EmptyClipboard, EnumClipboardFormats, GetClipboardData,
+        GetClipboardSequenceNumber, IsClipboardFormatAvailable, OpenClipboard, RegisterClipboardFormatW, SetClipboardData, METAFILEPICT,
     };
     use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GHND};
     use windows::Win32::UI::WindowsAndMessaging::{CopyImage, IMAGE_BITMAP, IMAGE_FLAGS};
@@ -466,6 +466,21 @@ mod win_clipboard {
     const CF_DSPBITMAP_ID: u32 = 0x0082;
     const CF_DSPMETAFILEPICT_ID: u32 = 0x0083;
     const CF_DSPENHMETAFILE_ID: u32 = 0x008E;
+
+    const CF_HDROP_ID: u32 = 15;
+
+    pub fn holds_text() -> bool {
+        unsafe { IsClipboardFormatAvailable(CF_UNICODETEXT_ID).is_ok() }
+    }
+
+    /// True when the clipboard holds something other than text or a list of files.
+    pub fn holds_cut_object() -> bool {
+        unsafe {
+            CountClipboardFormats() > 0
+                && IsClipboardFormatAvailable(CF_UNICODETEXT_ID).is_err()
+                && IsClipboardFormatAvailable(CF_HDROP_ID).is_err()
+        }
+    }
 
     /// A typed snapshot of supported clipboard formats.
     /// We only store handle types we can safely duplicate and restore.
@@ -1023,6 +1038,17 @@ fn restore_advanced_clipboard_with_text_fallback(
             info!(
                 "Advanced clipboard restore completed successfully ({} formats)",
                 stats.restored_formats
+            );
+            false
+        }
+        // Writing plain text would erase the formats that did come back.
+        Ok(Some(stats))
+            if stats.restored_formats > 0
+                && (text_backup.is_empty() || win_clipboard::holds_text()) =>
+        {
+            warn!(
+                "Advanced clipboard restore incomplete: restored={}, failed={}",
+                stats.restored_formats, stats.failed_formats
             );
             false
         }
@@ -4019,22 +4045,56 @@ fn paste_stream_chunk_with_output(
     Ok(())
 }
 
-fn restore_cut_selection_from_backup(app_handle: &AppHandle, text: &str) -> Result<(), String> {
-    if text.is_empty() {
-        return Ok(());
+/// The user's clipboard, saved before a selection capture replaces it.
+struct SelectionClipboardBackup {
+    text: String,
+    #[cfg(target_os = "windows")]
+    formats: Option<win_clipboard::ClipboardBackup>,
+    #[cfg(target_os = "windows")]
+    use_documented_owner: bool,
+}
+
+impl SelectionClipboardBackup {
+    fn take(app_handle: &AppHandle) -> Self {
+        Self {
+            text: app_handle.clipboard().read_text().unwrap_or_default(),
+            #[cfg(target_os = "windows")]
+            use_documented_owner: uses_documented_clipboard_owner(
+                get_settings(app_handle).clipboard_handling,
+            ),
+            #[cfg(target_os = "windows")]
+            formats: win_clipboard::backup_all_formats()
+                .inspect(|backup| {
+                    info!("Selection capture clipboard backup: {} formats saved", backup.len())
+                })
+                .map_err(|error| {
+                    warn!(
+                        "Selection capture clipboard backup failed: {}. Falling back to text-only restore.",
+                        error
+                    )
+                })
+                .ok(),
+        }
     }
 
-    write_plain_clipboard_text(app_handle, text).map_err(|e| {
-        format!(
-            "Failed to restore clipboard text for selection recovery: {}",
-            e
-        )
-    })?;
-
-    let _output_guard = lock_output();
-    send_paste_shortcut(app_handle, &PasteMethod::CtrlV)?;
-
-    Ok(())
+    fn restore(self, app_handle: &AppHandle) {
+        #[cfg(target_os = "windows")]
+        let result = match self.formats {
+            Some(formats) => restore_advanced_clipboard_with_text_fallback(
+                app_handle,
+                formats,
+                &self.text,
+                self.use_documented_owner,
+                None,
+            ),
+            None => write_plain_clipboard_text(app_handle, &self.text),
+        };
+        #[cfg(not(target_os = "windows"))]
+        let result = write_plain_clipboard_text(app_handle, &self.text);
+        if let Err(error) = result {
+            warn!("Failed to restore clipboard after selection capture: {}", error);
+        }
+    }
 }
 
 pub fn capture_selection_text(app_handle: &AppHandle) -> Result<String, String> {
@@ -4043,15 +4103,13 @@ pub fn capture_selection_text(app_handle: &AppHandle) -> Result<String, String> 
     }
     let _capture_guard = lock_clipboard_transaction("capturing selected text")?;
     let clipboard = app_handle.clipboard();
-    let clipboard_backup = clipboard.read_text().unwrap_or_default();
-    let mut cut_performed = false;
+    let backup = SelectionClipboardBackup::take(app_handle);
 
     let capture_result = (|| -> Result<String, String> {
         // Clear clipboard to ensure we don't pick up old content if selection is empty
         let _ = clipboard.write_text("");
 
         with_enigo(app_handle, input::send_cut_ctrl_x)?;
-        cut_performed = true;
         std::thread::sleep(std::time::Duration::from_millis(80));
 
         clipboard
@@ -4059,22 +4117,19 @@ pub fn capture_selection_text(app_handle: &AppHandle) -> Result<String, String> 
             .map_err(|e| format!("Failed to read clipboard: {}", e))
     })();
 
-    if capture_result.is_err() && cut_performed && !clipboard_backup.is_empty() {
-        if let Err(err) = restore_cut_selection_from_backup(app_handle, &clipboard_backup) {
-            warn!(
-                "Failed to restore selection after cut-based capture error: {}",
-                err
-            );
+    // A cut picture or other object is not text: put it back into the document.
+    #[cfg(target_os = "windows")]
+    if capture_result.as_ref().map_or(true, |text| text.is_empty())
+        && win_clipboard::holds_cut_object()
+    {
+        let _output_guard = lock_output();
+        match send_paste_shortcut(app_handle, &PasteMethod::CtrlV) {
+            Ok(()) => std::thread::sleep(CLIPBOARD_CONSUMER_GRACE),
+            Err(error) => warn!("Failed to put the cut selection back: {}", error),
         }
     }
 
-    if let Err(err) = write_plain_clipboard_text(app_handle, &clipboard_backup) {
-        warn!(
-            "Failed to restore clipboard after selection capture: {}",
-            err
-        );
-    }
-
+    backup.restore(app_handle);
     capture_result
 }
 
@@ -4100,26 +4155,7 @@ fn capture_selection_copy_after_release(
 fn capture_selection_text_copy_ready(app_handle: &AppHandle) -> Result<String, String> {
     let _capture_guard = lock_clipboard_transaction("copying selected text")?;
     let clipboard = app_handle.clipboard();
-    let clipboard_backup = clipboard.read_text().unwrap_or_default();
-    let use_documented_owner =
-        uses_documented_clipboard_owner(get_settings(app_handle).clipboard_handling);
-    #[cfg(target_os = "windows")]
-    let advanced_backup = match win_clipboard::backup_all_formats() {
-        Ok(backup) => {
-            info!(
-                "Selection-copy clipboard backup: {} formats saved",
-                backup.len()
-            );
-            Some(backup)
-        }
-        Err(error) => {
-            warn!(
-                "Selection-copy clipboard backup failed: {}. Falling back to text-only restore.",
-                error
-            );
-            None
-        }
-    };
+    let backup = SelectionClipboardBackup::take(app_handle);
 
     let capture_result = (|| -> Result<String, String> {
         // Clear clipboard so empty selections read as empty.
@@ -4133,30 +4169,7 @@ fn capture_selection_text_copy_ready(app_handle: &AppHandle) -> Result<String, S
             .map_err(|e| format!("Failed to read clipboard: {}", e))
     })();
 
-    #[cfg(target_os = "windows")]
-    if let Some(backup) = advanced_backup {
-        if let Err(error) = restore_advanced_clipboard_with_text_fallback(
-            app_handle,
-            backup,
-            &clipboard_backup,
-            use_documented_owner,
-            None,
-        ) {
-            warn!(
-                "Failed to restore clipboard after selection copy capture: {}",
-                error
-            );
-        }
-        return capture_result;
-    }
-
-    if let Err(err) = write_plain_clipboard_text(app_handle, &clipboard_backup) {
-        warn!(
-            "Failed to restore clipboard after selection copy capture: {}",
-            err
-        );
-    }
-
+    backup.restore(app_handle);
     capture_result
 }
 
