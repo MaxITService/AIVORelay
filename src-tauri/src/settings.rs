@@ -7267,9 +7267,56 @@ pub(crate) fn save_store_privately(
     if let Some(path) = settings_store_disk_path(app) {
         restrict_to_owner(&path);
     }
-    #[cfg(not(unix))]
-    let _ = app;
+    save_last_good_copy(app, store);
     Ok(())
+}
+
+/// The store plugin overwrites the settings file in place, also on its own
+/// timer and at exit, so a crash or power loss can leave it cut off. This copy
+/// is replaced atomically and is what a malformed file is restored from.
+fn save_last_good_copy(app: &AppHandle, store: &tauri_plugin_store::Store<tauri::Wry>) {
+    let Some(path) = settings_store_disk_path(app) else {
+        return;
+    };
+    let document: serde_json::Map<String, Value> = store.entries().into_iter().collect();
+    let result = serde_json::to_vec_pretty(&document)
+        .map_err(std::io::Error::from)
+        .and_then(|bytes| write_file_atomic(&last_good_copy_path(&path), &bytes));
+    if let Err(error) = result {
+        warn!("Failed to update the recovery copy of the settings: {error}");
+    }
+}
+
+fn last_good_copy_path(store_path: &std::path::Path) -> PathBuf {
+    store_path.with_file_name(format!("{SETTINGS_STORE_PATH}.last-good"))
+}
+
+/// On Unix the temporary file, and so the result, is readable by its owner only.
+fn write_file_atomic(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+
+    let directory = path.parent().ok_or(std::io::ErrorKind::InvalidInput)?;
+    let mut file = tempfile::NamedTempFile::new_in(directory)?;
+    file.write_all(bytes)?;
+    file.as_file().sync_all()?;
+    file.persist(path)?;
+    Ok(())
+}
+
+fn restore_last_good_copy(store_path: &std::path::Path) -> bool {
+    let Ok(bytes) = fs::read(last_good_copy_path(store_path)) else {
+        return false;
+    };
+    if parse_settings_store_document(&bytes).is_err() {
+        return false;
+    }
+    match write_file_atomic(store_path, &bytes) {
+        Ok(()) => true,
+        Err(error) => {
+            warn!("Failed to restore the settings from their recovery copy: {error}");
+            false
+        }
+    }
 }
 
 /// Limits an existing settings store to its owner, so a file written by an earlier
@@ -7326,12 +7373,28 @@ fn settings_store_file_is_corrupted(app: &AppHandle) -> bool {
     match parse_settings_store_document(&bytes) {
         Ok(_) => false,
         Err(error) => {
+            // Once loaded, memory holds the settings, and a save in progress can
+            // look malformed here. Only a file about to be loaded needs repair.
+            if app
+                .get_store(crate::portable::store_path(SETTINGS_STORE_PATH))
+                .is_some()
+            {
+                return false;
+            }
+            backup_settings_bytes(&path, &bytes, "malformed");
+            if restore_last_good_copy(&path) {
+                warn!(
+                    "Settings store '{}' was malformed and was restored from the last good copy: {}",
+                    path.display(),
+                    error
+                );
+                return false;
+            }
             warn!(
                 "Settings store '{}' is malformed and will be replaced with defaults: {}",
                 path.display(),
                 error
             );
-            backup_settings_bytes(&path, &bytes, "malformed");
             true
         }
     }
@@ -9494,6 +9557,8 @@ pub fn load_or_create_app_settings(app: &AppHandle) -> AppSettings {
             if let Err(e) = save_store_privately(app, &store) {
                 warn!("Failed to flush repaired settings to disk: {}", e);
             }
+        } else {
+            save_last_good_copy(app, &store);
         }
 
         settings
@@ -10697,6 +10762,22 @@ mod tests {
         assert!(backups.iter().any(|bytes| bytes == second));
         assert_eq!(fs::read(&store).unwrap(), b"current store must remain unchanged");
         fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn cut_off_settings_file_is_restored_from_the_last_good_copy() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = directory.path().join(SETTINGS_STORE_PATH);
+        fs::write(&store, b"{\"settings\": {").unwrap();
+        assert!(!restore_last_good_copy(&store));
+
+        write_file_atomic(&last_good_copy_path(&store), b"{\"settings\": {").unwrap();
+        assert!(!restore_last_good_copy(&store));
+
+        let good = b"{\"settings\": {\"history_limit\": 7}}";
+        write_file_atomic(&last_good_copy_path(&store), good).unwrap();
+        assert!(restore_last_good_copy(&store));
+        assert_eq!(fs::read(&store).unwrap(), good);
     }
     use serde_json::json;
 
