@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { type as getOsType } from "@tauri-apps/plugin-os";
 import { useSettings } from "@/hooks/useSettings";
 import { Collapse } from "@/components/ui/Collapse";
+import { ExperimentalTag } from "@/components/ui/ExperimentalTag";
 import { SettingsGroup } from "@/components/ui/SettingsGroup";
 import { ToggleSwitch } from "@/components/ui/ToggleSwitch";
 
@@ -30,6 +31,7 @@ export const SmartSpacingSettings: React.FC = () => {
           onChange={(value) => updateSetting("smart_spacing_enabled", value)}
           isUpdating={isUpdating("smart_spacing_enabled")}
           label={t("textReplacement.smartSpacing.enable", "Fit dictation to the text around the cursor")}
+          labelSuffix={<ExperimentalTag />}
           description={t(
             "textReplacement.smartSpacing.enableDescription",
             "Adds spaces only where needed, replacing the Output Whitespace settings in fields that can be read. Password fields and terminals are never read. Not used with opening keys or an external script.",

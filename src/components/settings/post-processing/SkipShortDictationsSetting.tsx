@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSettings } from "../../../hooks/useSettings";
 import { Collapse } from "../../ui/Collapse";
+import { ExperimentalTag } from "../../ui/ExperimentalTag";
 import { Input } from "../../ui/Input";
 import { SettingContainer } from "../../ui/SettingContainer";
 import { ToggleSwitch } from "../../ui/ToggleSwitch";
@@ -61,6 +62,7 @@ export const SkipShortDictationsSetting: React.FC<
         }
         isUpdating={isUpdating("post_process_skip_short_enabled")}
         label={t("settings.postProcessing.skipShort.title")}
+        labelSuffix={<ExperimentalTag />}
         description={t("settings.postProcessing.skipShort.description", {
           minWords,
         })}

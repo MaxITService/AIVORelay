@@ -7,6 +7,7 @@ import { useSettings } from "../../../hooks/useSettings";
 import { cliKind, cliSettings } from "@/lib/subscriptionCli";
 import { findKeyInUse, findSharedKeyProvider } from "@/stores/sharedApiKeysStore";
 import { Button } from "../../ui/Button";
+import { ExperimentalTag } from "../../ui/ExperimentalTag";
 import { useSharedApiKeys } from "../SharedApiKeys";
 import {
   IDLE,
@@ -95,6 +96,7 @@ export const TestConnectionRow: React.FC<TestConnectionRowProps> = ({
           ? t("settings.postProcessing.api.connectionTest.testing")
           : t("settings.postProcessing.api.connectionTest.test")}
       </Button>
+      <ExperimentalTag />
       <div role="status" className="min-w-0 flex-1 text-xs">
         {view.phase === "success" && (
           <span className="inline-block rounded-full border border-green-500/40 bg-green-500/10 px-2 py-0.5 text-green-400">

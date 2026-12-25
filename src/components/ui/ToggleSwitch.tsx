@@ -10,6 +10,8 @@ interface ToggleSwitchProps {
   disabled?: boolean;
   isUpdating?: boolean;
   label?: string;
+  /** Shown right after the label, outside the accessible name. */
+  labelSuffix?: React.ReactNode;
   description?: React.ReactNode;
   descriptionMode?: "inline" | "tooltip";
   grouped?: boolean;
@@ -25,6 +27,7 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
   disabled = false,
   isUpdating = false,
   label,
+  labelSuffix,
   description,
   descriptionMode = "inline",
   grouped = false,
@@ -97,7 +100,7 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({
   return (
     <SettingContainer
       id={id}
-      title={label || ""}
+      title={labelSuffix ? <>{label} {labelSuffix}</> : label || ""}
       description={description || ""}
       descriptionMode={descriptionMode}
       grouped={grouped}

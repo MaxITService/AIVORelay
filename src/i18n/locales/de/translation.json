@@ -6199,6 +6199,8 @@
     }
   },
   "common": {
+    "experimental": "(experimentell)",
+    "experimentalHint": "Diese Funktion ist neu. Fehler gefunden? Klicken Sie, um ihn zu melden.",
     "ok": "OK",
     "sessionNotices": "Sitzungsmeldungen: {{count}}",
     "sessionNoticesDescription": "Öffnen Sie während dieser Sitzung aufgezeichnete Fehler und Warnungen. Diese können frühere Probleme beinhalten, die bereits gelöst sind.",

@@ -5959,6 +5959,8 @@
     "vramTooltipSystemFree": "系统可用：{{free}} / {{total}} GB（总计为物理显存）"
   },
   "common": {
+    "experimental": "（实验性）",
+    "experimentalHint": "这是新功能。发现问题？点击即可反馈。",
     "ok": "确定",
     "sessionNotices": "会话消息：{{count}}",
     "sessionNoticesDescription": "打开本次会话期间记录的错误和警告，其中可能包含已解决的早期问题。",

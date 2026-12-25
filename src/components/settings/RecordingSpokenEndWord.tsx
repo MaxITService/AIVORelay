@@ -9,6 +9,7 @@ import { ToggleSwitch } from "../ui/ToggleSwitch";
 import { Input } from "../ui/Input";
 import { Button } from "../ui/Button";
 import { SettingContainer } from "../ui/SettingContainer";
+import { ExperimentalTag } from "../ui/ExperimentalTag";
 
 interface RecordingSpokenEndWordProps {
   descriptionMode?: "tooltip" | "inline";
@@ -76,7 +77,7 @@ export const RecordingSpokenEndWord: React.FC<RecordingSpokenEndWordProps> = ({
     <div className="flex flex-col">
       <SettingContainer
         id="settings-recording-spoken-end-word"
-        title={t("settings.advanced.spokenEndWord.title")}
+        title={<>{t("settings.advanced.spokenEndWord.title")} <ExperimentalTag /></>}
         description={t("settings.advanced.spokenEndWord.description")}
         descriptionMode={descriptionMode}
         grouped={grouped}

@@ -2114,7 +2114,9 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
                 ? ""
                 : hasDisplayText
                   ? "text-text/90 select-text cursor-text whitespace-pre-wrap break-words"
-                  : "text-text/40"
+                  : isCancelledRecording
+                    ? "text-(--ink-3,#a0a0a0)"
+                    : "text-text/40"
             }`}
             style={
               retrying

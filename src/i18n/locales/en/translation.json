@@ -6199,6 +6199,8 @@
     }
   },
   "common": {
+    "experimental": "(experimental)",
+    "experimentalHint": "This feature is new. Found a bug? Click to report it.",
     "ok": "OK",
     "sessionNotices": "Session messages: {{count}}",
     "sessionNoticesDescription": "Open errors and warnings recorded during this session. These may include earlier problems that are already resolved.",
