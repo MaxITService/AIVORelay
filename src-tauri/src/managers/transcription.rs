@@ -3050,15 +3050,7 @@ impl TranscriptionManager {
         detection_mode: crate::language_detection::LanguageDetectionMode,
         detection_window_secs: u32,
     ) -> Result<(String, FileTranscriptionExecutionMeta)> {
-        let (
-            result,
-            meta,
-            selected_language,
-            settings,
-            translate_to_english,
-            output_language,
-            supported_languages,
-        ) = self.run_file_transcription(
+        let outcome = self.run_file_transcription(
             audio,
             language_override,
             translate_override,
@@ -3068,7 +3060,18 @@ impl TranscriptionManager {
             spoken_languages,
             detection_mode,
             detection_window_secs,
-        )?;
+        );
+        // Also after a failed or cancelled file.
+        self.maybe_unload_immediately("file transcription");
+        let (
+            result,
+            meta,
+            selected_language,
+            settings,
+            translate_to_english,
+            output_language,
+            supported_languages,
+        ) = outcome?;
 
         let filtered_result = post_process_transcription_text(
             result.text,
@@ -3087,8 +3090,6 @@ impl TranscriptionManager {
             "File transcription text path (lang={}) completed{}",
             selected_language, translation_note
         );
-
-        self.maybe_unload_immediately("file transcription");
 
         Ok((filtered_result, meta))
     }
@@ -3109,15 +3110,7 @@ impl TranscriptionManager {
         Option<Vec<crate::subtitle::SubtitleSegment>>,
         FileTranscriptionExecutionMeta,
     )> {
-        let (
-            result,
-            meta,
-            selected_language,
-            settings,
-            translate_to_english,
-            output_language,
-            supported_languages,
-        ) = self.run_file_transcription(
+        let outcome = self.run_file_transcription(
             audio,
             language_override,
             translate_override,
@@ -3127,7 +3120,18 @@ impl TranscriptionManager {
             spoken_languages,
             detection_mode,
             detection_window_secs,
-        )?;
+        );
+        // Also after a failed or cancelled file.
+        self.maybe_unload_immediately("file transcription");
+        let (
+            result,
+            meta,
+            selected_language,
+            settings,
+            translate_to_english,
+            output_language,
+            supported_languages,
+        ) = outcome?;
 
         let output_language = with_text_detected_language(
             output_language,
@@ -3175,8 +3179,6 @@ impl TranscriptionManager {
             "File transcription with segments (lang={}) completed{}",
             selected_language, translation_note
         );
-
-        self.maybe_unload_immediately("file transcription");
 
         Ok((filtered_result, segments, meta))
     }
