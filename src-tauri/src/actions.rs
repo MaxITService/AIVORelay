@@ -6096,6 +6096,17 @@ fn local_preview_auto_flush_overlap_samples(settings: &AppSettings) -> usize {
     ((overlap_ms * 16_000) / 1_000) as usize
 }
 
+/// The recording whose last Preview fragment was cut with an overlap.
+static LOCAL_PREVIEW_OVERLAPPED_OPERATION: AtomicU64 = AtomicU64::new(0);
+/// Whether the newest fragment starts with audio of the one before it.
+static LOCAL_PREVIEW_FLUSH_SHARES_AUDIO: AtomicBool = AtomicBool::new(false);
+
+/// Fragments cut from one recording with an overlap repeat its last words.
+fn preview_fragments_share_audio(operation_id: u64) -> bool {
+    operation_id != 0
+        && LOCAL_PREVIEW_OVERLAPPED_OPERATION.load(Ordering::Acquire) == operation_id
+}
+
 fn is_local_preview_auto_flush_current(binding_id: &str, generation: u64) -> bool {
     LOCAL_PREVIEW_AUTO_FLUSH
         .lock()
@@ -6279,13 +6290,17 @@ async fn stop_and_drain_local_preview<T>(
     Ok(Some((stopped, result)))
 }
 
-fn publish_local_preview_flush(app: &AppHandle, text: &str) -> Option<(String, String)> {
+fn publish_local_preview_flush(
+    app: &AppHandle,
+    text: &str,
+    shares_audio: bool,
+) -> Option<(String, String)> {
     let existing = crate::managers::preview_output_mode::recording_prefix_text();
     let text = filter_local_preview_flush_text(&existing, text);
     if text.trim().is_empty() {
         return None;
     }
-    let next_final = append_preview_text_with_overlap(&existing, &text);
+    let next_final = append_preview_text_with_overlap(&existing, &text, shares_audio);
     crate::managers::preview_output_mode::set_recording_prefix_text(app, next_final.clone());
     crate::overlay::emit_live_preview_update(app, &next_final, "");
     Some((next_final, text))
@@ -6310,6 +6325,7 @@ fn discard_unflushed_local_preview(app: &AppHandle) {
     }
     if let Err(err) = app.state::<Arc<AudioRecordingManager>>()
         .flush_recording(&binding_id, operation_id, 0, 0)
+        .map(|_| LOCAL_PREVIEW_OVERLAPPED_OPERATION.store(0, Ordering::Release))
     {
         warn!("Failed to drop the audio recorded before Clear: {}", err);
     }
@@ -6342,10 +6358,12 @@ async fn run_local_preview_flush(
 
     let rm = app.state::<Arc<AudioRecordingManager>>();
     let cancel_generation = rm.cancel_generation();
+    let overlap_samples = local_preview_auto_flush_overlap_samples(&recording_settings);
+    let shares_audio = preview_fragments_share_audio(operation_id);
     let samples = match rm.flush_recording(
             &binding_id,
             operation_id,
-            local_preview_auto_flush_overlap_samples(&recording_settings),
+            overlap_samples,
             min_samples,
         ) {
         Ok(Some(samples)) => samples,
@@ -6369,6 +6387,10 @@ async fn run_local_preview_flush(
     let result = if samples.is_empty() {
         Ok(None)
     } else {
+        LOCAL_PREVIEW_FLUSH_SHARES_AUDIO.store(shares_audio, Ordering::Release);
+        if overlap_samples > 0 {
+            LOCAL_PREVIEW_OVERLAPPED_OPERATION.store(operation_id, Ordering::Release);
+        }
         if let Ok(mut runtime) = LOCAL_PREVIEW_AUTO_FLUSH.lock() {
             runtime.retain_recovery_audio(&binding_id, operation_id, samples.clone());
         }
@@ -6412,7 +6434,9 @@ async fn run_local_preview_flush(
         }
     }
     let published = match result {
-        Ok(text) => text.and_then(|text| publish_local_preview_flush(&app, &text)),
+        Ok(text) => text.and_then(|text| publish_local_preview_flush(
+            &app, &text, shares_audio,
+        )),
         Err(message) => return Err(message),
     };
     let recovery_audio_pending = LOCAL_PREVIEW_AUTO_FLUSH
@@ -6514,9 +6538,12 @@ fn preview_word_similarity(a: &str, b: &str) -> f64 {
 fn fuzzy_preview_overlap_word_count(
     existing_words: &[PreviewWord],
     incoming_words: &[PreviewWord],
+    shares_audio: bool,
 ) -> usize {
     let max_overlap = existing_words.len().min(incoming_words.len()).min(24);
-    for overlap in (1..=max_overlap).rev() {
+    // Without shared audio, one or two equal words are most likely spoken twice.
+    let min_overlap = if shares_audio { 1 } else { 3 };
+    for overlap in (min_overlap..=max_overlap).rev() {
         let existing_tail = &existing_words[existing_words.len() - overlap..];
         let incoming_head = &incoming_words[..overlap];
 
@@ -6606,7 +6633,7 @@ fn repair_preview_delta_capitalization(existing: &str, delta: &str) -> String {
     }
 }
 
-fn append_preview_text_with_overlap(existing: &str, incoming: &str) -> String {
+fn append_preview_text_with_overlap(existing: &str, incoming: &str, shares_audio: bool) -> String {
     let incoming = incoming.trim();
     if incoming.is_empty() {
         return existing.to_string();
@@ -6617,7 +6644,8 @@ fn append_preview_text_with_overlap(existing: &str, incoming: &str) -> String {
 
     let existing_words = preview_words(existing);
     let incoming_words = preview_words(incoming);
-    let duplicate_words = fuzzy_preview_overlap_word_count(&existing_words, &incoming_words);
+    let duplicate_words =
+        fuzzy_preview_overlap_word_count(&existing_words, &incoming_words, shares_audio);
 
     let delta = drop_preview_words(incoming, duplicate_words).trim_start();
     if delta.is_empty() {
@@ -7381,7 +7409,7 @@ mod local_preview_text_tests {
         let filtered = filter_local_preview_flush_text(existing, incoming);
         assert_eq!(filtered, "это максимально неэффективно.");
         assert_eq!(
-            append_preview_text_with_overlap(existing, &filtered),
+            append_preview_text_with_overlap(existing, &filtered, true),
             "Это приводит к тому, что государство берет эти деньги и тратит. Это максимально неэффективно."
         );
     }
@@ -7392,9 +7420,15 @@ mod local_preview_text_tests {
         let incoming = "государство берёт эти деньги и тратит. Это максимально неэффективно.";
 
         assert_eq!(
-            append_preview_text_with_overlap(existing, incoming),
+            append_preview_text_with_overlap(existing, incoming, false),
             "государство берет эти деньги и тратит. Это максимально неэффективно."
         );
+    }
+
+    #[test]
+    fn repeated_words_survive_between_fragments_that_share_no_audio() {
+        assert_eq!(append_preview_text_with_overlap("five", "five two", false), "five five two");
+        assert_eq!(append_preview_text_with_overlap("five", "five two", true), "five two");
     }
 
     #[test]
@@ -7512,8 +7546,8 @@ mod local_preview_text_tests {
         ).is_none());
         let (tail, prefix) = drain.await.unwrap().unwrap();
         let prefix = prefix.unwrap().unwrap();
-        assert_eq!(append_preview_text_with_overlap(&prefix, tail), "We saved the final words.");
-        assert_eq!(append_preview_text_with_overlap(&prefix, ""), "We saved");
+        assert_eq!(append_preview_text_with_overlap(&prefix, tail, true), "We saved the final words.");
+        assert_eq!(append_preview_text_with_overlap(&prefix, "", true), "We saved");
         assert!(runtime.take_flush("dictate", 1).is_none());
     }
 
@@ -7731,10 +7765,11 @@ mod local_preview_text_tests {
     }
 }
 
-fn update_preview_text_for_output_mode(app: &AppHandle, text: &str) {
+fn update_preview_text_for_output_mode(app: &AppHandle, text: &str, shares_audio: bool) {
     let next_final = append_preview_text_with_overlap(
         &crate::managers::preview_output_mode::recording_prefix_text(),
         text,
+        shares_audio,
     );
     crate::managers::preview_output_mode::set_recording_prefix_text(app, next_final.clone());
     crate::overlay::emit_live_preview_update(app, &next_final, "");
@@ -13416,6 +13451,7 @@ impl ShortcutAction for TranscribeAction {
                     start_preview_processing_before_insert(&ah);
                 }
 
+                let preview_shares_audio = preview_fragments_share_audio(recording_operation_id);
                 let post_process_settings = automatic_post_process_settings(
                     recording_settings,
                     profile_id_for_postprocess.as_deref(),
@@ -13549,6 +13585,7 @@ impl ShortcutAction for TranscribeAction {
                         Some(append_preview_text_with_overlap(
                             &crate::managers::preview_output_mode::recording_prefix_text(),
                             &final_text,
+                            preview_shares_audio,
                         ))
                     } else {
                         None
@@ -13719,7 +13756,7 @@ impl ShortcutAction for TranscribeAction {
                             crate::managers::preview_output_mode::set_error(&ah, Some(err));
                         }
                     } else if invoked_from_preview_action {
-                        update_preview_text_for_output_mode(&ah, &final_text);
+                        update_preview_text_for_output_mode(&ah, &final_text, preview_shares_audio);
                         play_result_ready_sound(&ah);
                     }
                 }
@@ -13934,7 +13971,9 @@ impl ShortcutAction for TranscribeAction {
                 }
                 match flush_result {
                     Ok(Some(text)) => {
-                        committed_flush_audio = publish_local_preview_flush(&ah, &text).is_some();
+                        committed_flush_audio = publish_local_preview_flush(
+                            &ah, &text, LOCAL_PREVIEW_FLUSH_SHARES_AUDIO.load(Ordering::Acquire),
+                        ).is_some();
                     }
                     Err(message) => {
                         crate::managers::preview_output_mode::set_error(&ah, Some(message));
@@ -14164,6 +14203,7 @@ impl ShortcutAction for TranscribeAction {
                 crate::clipboard::set_dictation_spacing_language(recording_operation_id, language);
             }
 
+            let preview_shares_audio = preview_fragments_share_audio(recording_operation_id);
             let post_process_settings = automatic_post_process_settings(
                 recording_settings,
                 profile_id_for_postprocess.as_deref(),
@@ -14282,6 +14322,7 @@ impl ShortcutAction for TranscribeAction {
                     Some(append_preview_text_with_overlap(
                         &crate::managers::preview_output_mode::recording_prefix_text(),
                         &final_text,
+                        preview_shares_audio,
                     ))
                 } else {
                     None
@@ -14345,7 +14386,7 @@ impl ShortcutAction for TranscribeAction {
                         crate::managers::preview_output_mode::set_error(&ah, Some(err));
                     }
                 } else if invoked_from_preview_action {
-                    update_preview_text_for_output_mode(&ah, &final_text);
+                    update_preview_text_for_output_mode(&ah, &final_text, preview_shares_audio);
                     play_result_ready_sound(&ah);
                 }
             }
