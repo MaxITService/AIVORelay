@@ -17,7 +17,7 @@ import { navigateToSettingsAnchor } from "@/lib/anchorNavigation";
 import { getShortcutAnchorId } from "@/lib/shortcutAnchors";
 import { formatKeyCombination, type OSType } from "@/lib/utils/keyboard";
 import { HandyShortcut } from "../HandyShortcut";
-import { Input } from "../../ui/Input";
+import { CommittedNumberInput } from "../text-to-speech/CommittedNumberInput";
 import { SettingContainer } from "../../ui/SettingContainer";
 import { SettingsGroup } from "../../ui/SettingsGroup";
 import { Textarea } from "../../ui/Textarea";
@@ -511,22 +511,12 @@ export const AiReplaceSelectionSettings: React.FC = () => {
               layout="horizontal"
             >
               <div className="flex items-center space-x-2">
-                <Input
-                  type="number"
-                  min={AI_REPLACE_QUICK_TAP_THRESHOLD_MIN.toString()}
-                  max={AI_REPLACE_QUICK_TAP_THRESHOLD_MAX.toString()}
-                  step="50"
+                <CommittedNumberInput
+                  min={AI_REPLACE_QUICK_TAP_THRESHOLD_MIN}
+                  max={AI_REPLACE_QUICK_TAP_THRESHOLD_MAX}
+                  step={50}
                   value={getSetting("ai_replace_quick_tap_threshold_ms") ?? 500}
-                  onChange={(e) => {
-                    const val = parseInt(e.target.value, 10);
-                    if (!isNaN(val)) {
-                      const clamped = Math.min(
-                        AI_REPLACE_QUICK_TAP_THRESHOLD_MAX,
-                        Math.max(AI_REPLACE_QUICK_TAP_THRESHOLD_MIN, val)
-                      );
-                      void updateSetting("ai_replace_quick_tap_threshold_ms", clamped);
-                    }
-                  }}
+                  onCommit={(ms) => updateSetting("ai_replace_quick_tap_threshold_ms", ms)}
                   disabled={isUpdating("ai_replace_quick_tap_threshold_ms")}
                   className="w-24"
                 />
@@ -575,17 +565,11 @@ export const AiReplaceSelectionSettings: React.FC = () => {
           layout="horizontal"
         >
           <div className="flex items-center space-x-2">
-            <Input
-              type="number"
-              min="1"
-              max="100000"
+            <CommittedNumberInput
+              min={1}
+              max={100000}
               value={getSetting("ai_replace_max_chars") ?? 20000}
-              onChange={(e) => {
-                const val = parseInt(e.target.value, 10);
-                if (!isNaN(val) && val > 0) {
-                  void updateSetting("ai_replace_max_chars", val);
-                }
-              }}
+              onCommit={(chars) => updateSetting("ai_replace_max_chars", chars)}
               disabled={isUpdating("ai_replace_max_chars")}
               className="w-24"
             />

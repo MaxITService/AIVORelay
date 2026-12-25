@@ -2,12 +2,12 @@ import React from "react";
 import { useTranslation } from "react-i18next";
 import { type as getOsType } from "@tauri-apps/plugin-os";
 import { useSettings } from "../../hooks/useSettings";
-import { Input } from "../ui/Input";
 import { SettingContainer } from "../ui/SettingContainer";
 import { ExperimentalTag } from "../ui/ExperimentalTag";
 import { SettingsGroup } from "../ui/SettingsGroup";
 import { ToggleSwitch } from "../ui/ToggleSwitch";
 import { HandyShortcut } from "./HandyShortcut";
+import { CommittedNumberInput } from "./text-to-speech/CommittedNumberInput";
 
 const MAX_PASTE_DELAY_MS = 5000;
 
@@ -24,18 +24,6 @@ export const AnnotateScreenshotSettings: React.FC = () => {
   const pasteDelayMs = Number(
     getSetting("annotate_screenshot_paste_delay_ms" as any) ?? 300,
   );
-
-  const handlePasteDelayChange = (
-    event: React.ChangeEvent<HTMLInputElement>,
-  ) => {
-    const value = parseInt(event.target.value, 10);
-    if (!isNaN(value)) {
-      updateSetting(
-        "annotate_screenshot_paste_delay_ms" as any,
-        Math.min(MAX_PASTE_DELAY_MS, Math.max(0, value)),
-      );
-    }
-  };
 
   return (
     <SettingsGroup
@@ -98,13 +86,14 @@ export const AnnotateScreenshotSettings: React.FC = () => {
             layout="horizontal"
           >
             <div className="flex items-center space-x-2">
-              <Input
-                type="number"
+              <CommittedNumberInput
                 min={0}
                 max={MAX_PASTE_DELAY_MS}
                 step={50}
                 value={pasteDelayMs}
-                onChange={handlePasteDelayChange}
+                onCommit={(delayMs) =>
+                  updateSetting("annotate_screenshot_paste_delay_ms" as any, delayMs)
+                }
                 disabled={isUpdating(
                   "annotate_screenshot_paste_delay_ms" as any,
                 )}

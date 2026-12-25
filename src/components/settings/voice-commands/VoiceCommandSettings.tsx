@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { VoiceCommand, commands, ExecutionPolicy } from "@/bindings";
 import { HandyShortcut } from "../HandyShortcut";
+import { CommittedNumberInput } from "../text-to-speech/CommittedNumberInput";
 import { useVoiceCommandLogStore } from "@/stores/voiceCommandLogStore";
 import { ExtendedThinkingSection } from "../ExtendedThinkingSection";
 import { ProviderSelect } from "../PostProcessingSettingsApi/ProviderSelect";
@@ -1665,16 +1666,12 @@ export default function VoiceCommandSettings() {
               </span>
             </div>
             <div className="auto-run-controls">
-              <input
-                type="number"
-                min="1"
-                max="10"
+              <CommittedNumberInput
+                min={1}
+                max={10}
                 value={settings.voice_command_auto_run_seconds || 4}
-                onChange={(e) =>
-                  updateSetting(
-                    "voice_command_auto_run_seconds",
-                    Math.max(1, Math.min(10, parseInt(e.target.value) || 4)),
-                  )
+                onCommit={(seconds) =>
+                  updateSetting("voice_command_auto_run_seconds", seconds)
                 }
                 disabled={!settings.voice_command_auto_run}
                 className="auto-run-seconds-input"

@@ -14,7 +14,7 @@ import { HandyShortcut } from "../HandyShortcut";
 import { ToggleSwitch } from "../../ui/ToggleSwitch";
 import { Dropdown } from "../../ui/Dropdown";
 import { Slider } from "../../ui/Slider";
-import { Input } from "../../ui/Input";
+import { CommittedNumberInput } from "../text-to-speech/CommittedNumberInput";
 import { Textarea } from "../../ui/Textarea";
 import { TellMeMore } from "../../ui/TellMeMore";
 import { useTranslation } from "react-i18next";
@@ -808,8 +808,7 @@ export const UserInterfaceSettings: React.FC = () => {
                   }%)`,
                 }}
               />
-              <Input
-                type="number"
+              <CommittedNumberInput
                 min={SONIOX_LIVE_PREVIEW_CURSOR_OFFSET_MIN}
                 max={SONIOX_LIVE_PREVIEW_CURSOR_OFFSET_MAX}
                 step={1}
@@ -818,18 +817,14 @@ export const UserInterfaceSettings: React.FC = () => {
                   SONIOX_LIVE_PREVIEW_CURSOR_OFFSET_MIN,
                   SONIOX_LIVE_PREVIEW_CURSOR_OFFSET_MAX,
                 )}
-                onChange={(event) => {
-                  const parsed = Number.parseInt(event.target.value, 10);
-                  if (Number.isNaN(parsed)) {
-                    return;
-                  }
+                onCommit={(value) =>
                   updatePxSetting(
                     "soniox_live_preview_cursor_offset_px",
-                    parsed,
+                    value,
                     SONIOX_LIVE_PREVIEW_CURSOR_OFFSET_MIN,
                     SONIOX_LIVE_PREVIEW_CURSOR_OFFSET_MAX,
-                  );
-                }}
+                  )
+                }
                 className="w-24"
                 disabled={
                   !sonioxLivePreviewEnabled ||
@@ -897,8 +892,7 @@ export const UserInterfaceSettings: React.FC = () => {
                       }%)`,
                     }}
                   />
-                  <Input
-                    type="number"
+                  <CommittedNumberInput
                     min={SONIOX_LIVE_PREVIEW_CUSTOM_COORD_MIN}
                     max={SONIOX_LIVE_PREVIEW_CUSTOM_COORD_MAX}
                     step={1}
@@ -907,18 +901,14 @@ export const UserInterfaceSettings: React.FC = () => {
                       SONIOX_LIVE_PREVIEW_CUSTOM_COORD_MIN,
                       SONIOX_LIVE_PREVIEW_CUSTOM_COORD_MAX,
                     )}
-                    onChange={(event) => {
-                      const parsed = Number.parseInt(event.target.value, 10);
-                      if (Number.isNaN(parsed)) {
-                        return;
-                      }
+                    onCommit={(value) =>
                       updatePxSetting(
                         "soniox_live_preview_custom_x_px",
-                        parsed,
+                        value,
                         SONIOX_LIVE_PREVIEW_CUSTOM_COORD_MIN,
                         SONIOX_LIVE_PREVIEW_CUSTOM_COORD_MAX,
-                      );
-                    }}
+                      )
+                    }
                     className="w-24"
                     disabled={
                       !sonioxLivePreviewEnabled ||
@@ -983,8 +973,7 @@ export const UserInterfaceSettings: React.FC = () => {
                       }%)`,
                     }}
                   />
-                  <Input
-                    type="number"
+                  <CommittedNumberInput
                     min={SONIOX_LIVE_PREVIEW_CUSTOM_COORD_MIN}
                     max={SONIOX_LIVE_PREVIEW_CUSTOM_COORD_MAX}
                     step={1}
@@ -993,18 +982,14 @@ export const UserInterfaceSettings: React.FC = () => {
                       SONIOX_LIVE_PREVIEW_CUSTOM_COORD_MIN,
                       SONIOX_LIVE_PREVIEW_CUSTOM_COORD_MAX,
                     )}
-                    onChange={(event) => {
-                      const parsed = Number.parseInt(event.target.value, 10);
-                      if (Number.isNaN(parsed)) {
-                        return;
-                      }
+                    onCommit={(value) =>
                       updatePxSetting(
                         "soniox_live_preview_custom_y_px",
-                        parsed,
+                        value,
                         SONIOX_LIVE_PREVIEW_CUSTOM_COORD_MIN,
                         SONIOX_LIVE_PREVIEW_CUSTOM_COORD_MAX,
-                      );
-                    }}
+                      )
+                    }
                     className="w-24"
                     disabled={
                       !sonioxLivePreviewEnabled ||
@@ -1099,8 +1084,7 @@ export const UserInterfaceSettings: React.FC = () => {
                       }%)`,
                     }}
                   />
-                  <Input
-                    type="number"
+                  <CommittedNumberInput
                     min={SONIOX_LIVE_PREVIEW_CUSTOM_WIDTH_MIN}
                     max={SONIOX_LIVE_PREVIEW_CUSTOM_WIDTH_MAX}
                     step={1}
@@ -1109,18 +1093,14 @@ export const UserInterfaceSettings: React.FC = () => {
                       SONIOX_LIVE_PREVIEW_CUSTOM_WIDTH_MIN,
                       SONIOX_LIVE_PREVIEW_CUSTOM_WIDTH_MAX,
                     )}
-                    onChange={(event) => {
-                      const parsed = Number.parseInt(event.target.value, 10);
-                      if (Number.isNaN(parsed)) {
-                        return;
-                      }
+                    onCommit={(value) =>
                       updatePxSetting(
                         "soniox_live_preview_custom_width_px",
-                        parsed,
+                        value,
                         SONIOX_LIVE_PREVIEW_CUSTOM_WIDTH_MIN,
                         SONIOX_LIVE_PREVIEW_CUSTOM_WIDTH_MAX,
-                      );
-                    }}
+                      )
+                    }
                     className="w-24"
                     disabled={
                       !sonioxLivePreviewEnabled ||
@@ -1185,8 +1165,7 @@ export const UserInterfaceSettings: React.FC = () => {
                       }%)`,
                     }}
                   />
-                  <Input
-                    type="number"
+                  <CommittedNumberInput
                     min={SONIOX_LIVE_PREVIEW_CUSTOM_HEIGHT_MIN}
                     max={SONIOX_LIVE_PREVIEW_CUSTOM_HEIGHT_MAX}
                     step={1}
@@ -1195,18 +1174,14 @@ export const UserInterfaceSettings: React.FC = () => {
                       SONIOX_LIVE_PREVIEW_CUSTOM_HEIGHT_MIN,
                       SONIOX_LIVE_PREVIEW_CUSTOM_HEIGHT_MAX,
                     )}
-                    onChange={(event) => {
-                      const parsed = Number.parseInt(event.target.value, 10);
-                      if (Number.isNaN(parsed)) {
-                        return;
-                      }
+                    onCommit={(value) =>
                       updatePxSetting(
                         "soniox_live_preview_custom_height_px",
-                        parsed,
+                        value,
                         SONIOX_LIVE_PREVIEW_CUSTOM_HEIGHT_MIN,
                         SONIOX_LIVE_PREVIEW_CUSTOM_HEIGHT_MAX,
-                      );
-                    }}
+                      )
+                    }
                     className="w-24"
                     disabled={
                       !sonioxLivePreviewEnabled ||

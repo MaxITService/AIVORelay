@@ -11,6 +11,7 @@ import { TellMeMore } from "../../ui/TellMeMore";
 import { commands, type ConnectorStatus } from "@/bindings";
 import { useSettings } from "../../../hooks/useSettings";
 import { HandyShortcut } from "../HandyShortcut";
+import { CommittedNumberInput } from "../text-to-speech/CommittedNumberInput";
 import { Input } from "../../ui/Input";
 import { Select } from "../../ui/Select";
 import { SettingContainer } from "../../ui/SettingContainer";
@@ -106,8 +107,8 @@ export const BrowserConnectorSettings: React.FC = () => {
   const [passwordInput, setPasswordInput] = useState(settings?.connector_password ?? "");
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [corsInput, setCorsInput] = useState(normalizeCorsValue(settings?.connector_cors));
-  const [showPassword, setShowPassword] = useState(false);
   const [corsError, setCorsError] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
   const [showCopiedTooltip, setShowCopiedTooltip] = useState(false);
   const [isExportingExtension, setIsExportingExtension] = useState(false);
   const [exportPathInput, setExportPathInput] = useState("");
@@ -180,8 +181,8 @@ export const BrowserConnectorSettings: React.FC = () => {
 
   useEffect(() => {
     setCorsInput(normalizeCorsValue(settings?.connector_cors));
-  }, [settings?.connector_cors]);
     setCorsError(null);
+  }, [settings?.connector_cors]);
 
   useEffect(() => {
     let isMounted = true;
@@ -1360,15 +1361,9 @@ export const BrowserConnectorSettings: React.FC = () => {
                   grouped={true}
                 >
                   <div className="flex items-center gap-2">
-                    <Input
-                      type="number"
+                    <CommittedNumberInput
                       value={settings?.send_to_extension_with_selection_quick_tap_threshold_ms ?? 500}
-                      onChange={(event) => {
-                        const val = parseInt(event.target.value, 10);
-                        if (!isNaN(val) && val > 0) {
-                          void updateSetting("send_to_extension_with_selection_quick_tap_threshold_ms", val);
-                        }
-                      }}
+                      onCommit={(ms) => updateSetting("send_to_extension_with_selection_quick_tap_threshold_ms", ms)}
                       disabled={!settings?.send_to_extension_with_selection_allow_no_voice || isUpdating("send_to_extension_with_selection_quick_tap_threshold_ms")}
                       min={100}
                       max={2000}
