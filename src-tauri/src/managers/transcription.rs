@@ -15,7 +15,7 @@ use log::{debug, error, info, warn};
 use serde::Serialize;
 use specta::Type;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Condvar, Mutex, MutexGuard, OnceLock, TryLockError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
@@ -527,6 +527,29 @@ pub struct LoadingGuard {
     loading_condvar: Arc<Condvar>,
 }
 
+/// Transcriptions that run or wait for the engine; the model must stay loaded for them.
+#[derive(Clone, Default)]
+struct ModelUsers(Arc<AtomicUsize>);
+
+struct ModelUserGuard(ModelUsers);
+
+impl ModelUsers {
+    fn enter(&self) -> ModelUserGuard {
+        self.0.fetch_add(1, Ordering::AcqRel);
+        ModelUserGuard(self.clone())
+    }
+
+    fn any(&self) -> bool {
+        self.0.load(Ordering::Acquire) != 0
+    }
+}
+
+impl Drop for ModelUserGuard {
+    fn drop(&mut self) {
+        self.0.0.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
 impl Drop for LoadingGuard {
     fn drop(&mut self) {
         let mut is_loading = match self.is_loading.lock() {
@@ -970,6 +993,7 @@ fn push_chunk_trace(
 
 #[derive(Clone)]
 pub struct TranscriptionManager {
+    model_users: ModelUsers,
     engine: Arc<Mutex<Option<LoadedEngine>>>,
     language_detector: Arc<crate::language_detection::LanguageDetector>,
     model_manager: Arc<ModelManager>,
@@ -1074,6 +1098,7 @@ impl TranscriptionManager {
             last_activity: Arc::new(AtomicU64::new(Self::now_ms())),
             operation_generation: Arc::new(AtomicU64::new(0)),
             reload_requested: Arc::new(AtomicBool::new(false)),
+            model_users: ModelUsers::default(),
             stream_router: Arc::new(StreamRouter::new()),
             active_stream_worker: Arc::new(AtomicU64::new(0)),
             active_engine_lease: Arc::new(AtomicU64::new(0)),
@@ -1116,7 +1141,7 @@ impl TranscriptionManager {
                     let is_recording = app_handle_cloned
                         .try_state::<Arc<AudioRecordingManager>>()
                         .map_or(false, |manager| manager.is_recording());
-                    if is_recording {
+                    if is_recording || manager_cloned.model_users.any() {
                         manager_cloned.touch_activity();
                         continue;
                     }
@@ -1880,6 +1905,10 @@ impl TranscriptionManager {
         if settings.model_unload_timeout != ModelUnloadTimeout::Immediately {
             return;
         }
+        // Whoever still uses or waits for the model unloads it when done.
+        if self.model_users.any() {
+            return;
+        }
 
         let mut engine = match self.engine.try_lock() {
             Ok(engine) => engine,
@@ -2423,6 +2452,7 @@ impl TranscriptionManager {
         }
 
         // Update last activity timestamp
+        let model_user = self.model_users.enter();
         self.begin_operation();
         self.touch_activity();
 
@@ -2432,6 +2462,7 @@ impl TranscriptionManager {
 
         if audio.is_empty() {
             debug!("Empty audio vector");
+            drop(model_user);
             self.maybe_unload_immediately("empty audio");
             return Ok(String::new());
         }
@@ -2677,6 +2708,7 @@ impl TranscriptionManager {
             );
         }
 
+        drop(model_user);
         self.maybe_unload_immediately("transcription");
 
         Ok(final_result)
@@ -2701,6 +2733,7 @@ impl TranscriptionManager {
     ) -> Result<(String, Option<crate::language_detection::LanguageDecision>)> {
         check_cancelled()?;
         // Update last activity timestamp
+        let model_user = self.model_users.enter();
         self.begin_operation();
         self.touch_activity();
 
@@ -2896,7 +2929,8 @@ impl TranscriptionManager {
 
         let final_result = filtered_result;
 
-        if settings.model_unload_timeout == ModelUnloadTimeout::Immediately {
+        drop(model_user);
+        if settings.model_unload_timeout == ModelUnloadTimeout::Immediately && !self.model_users.any() {
             info!("Immediately unloading model after transcription");
             if let Err(e) = self.unload_model() {
                 error!("Failed to immediately unload model: {}", e);
@@ -3123,6 +3157,7 @@ impl TranscriptionManager {
         OutputLanguageEvidence,
         Vec<String>,
     )> {
+        let _model_user = self.model_users.enter();
         self.begin_operation();
         self.touch_activity();
 
@@ -4509,6 +4544,18 @@ mod tests {
 
     fn languages(codes: &[&str]) -> Vec<String> {
         codes.iter().map(|code| (*code).to_string()).collect()
+    }
+
+    #[test]
+    fn model_stays_loaded_while_a_transcription_waits_behind_another() {
+        let users = ModelUsers::default();
+        assert!(!users.any());
+        let file = users.enter();
+        let waiting_dictation = users.clone().enter();
+        drop(file);
+        assert!(users.any());
+        drop(waiting_dictation);
+        assert!(!users.any());
     }
 
     #[test]
