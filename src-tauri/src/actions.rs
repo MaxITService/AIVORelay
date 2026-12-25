@@ -16901,6 +16901,11 @@ pub async fn preview_flush_action(app: AppHandle) -> Result<(), String> {
     })?;
 
     if let Some((operation_id, _, settings)) = active_recording_settings_for_binding(&app, &binding_id) {
+        // A native stream already shows its text in the Preview, so nothing waits for a flush.
+        if app.state::<Arc<TranscriptionManager>>().is_streaming() {
+            crate::managers::preview_output_mode::set_error(&app, None);
+            return Ok(());
+        }
         if settings.transcription_provider == TranscriptionProvider::Local
             && settings.local_preview_auto_flush_enabled
         {
