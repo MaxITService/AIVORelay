@@ -2403,6 +2403,11 @@ impl TranscriptionManager {
                 {
                     return Ok(());
                 }
+                // A dictation waiting behind the file relies on this same model;
+                // one that needs another model would have claimed a newer load.
+                if self.model_users.any() {
+                    return Ok(());
+                }
                 if !*is_loading {
                     *is_loading = true;
                     break;
