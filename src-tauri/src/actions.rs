@@ -7957,6 +7957,21 @@ fn should_replay_soniox_live_timeout(
         && (preview_output_only_enabled || !had_stream_output)
 }
 
+/// Keeps the audio of a failed live dictation in History so it can be retried.
+async fn save_failed_live_dictation(
+    app: &AppHandle,
+    binding_id: &str,
+    samples: &[f32],
+    post_process_requested: bool,
+) {
+    if !is_transcribe_binding_id(binding_id) {
+        return;
+    }
+    if let Some(file_name) = save_recording_wav_for_history(app, samples).await {
+        save_failed_transcription_entry(app, file_name, post_process_requested);
+    }
+}
+
 fn handle_live_transcription_failure_after_stop(
     app: &AppHandle,
     binding_id: &str,
@@ -12756,6 +12771,7 @@ impl ShortcutAction for TranscribeAction {
                                 handle_remote_transcription_error(&ah, &error, false);
                             }
                             end_streaming_paste_session_after_output_queue(&ah, recording_operation_id, streaming_clipboard_timeout_ms);
+                            save_failed_live_dictation(&ah, &binding_id, &samples, force_post_process).await;
                             finish_guard.finish();
                             return;
                         }
@@ -13085,6 +13101,7 @@ impl ShortcutAction for TranscribeAction {
                                         recording_operation_id,
                                         streaming_clipboard_timeout_ms,
                                     );
+                                    save_failed_live_dictation(&ah, &binding_id, &samples, force_post_process).await;
                                     finish_guard.finish();
                                     return;
                                 }
@@ -13130,6 +13147,7 @@ impl ShortcutAction for TranscribeAction {
                                 recording_operation_id,
                                 streaming_clipboard_timeout_ms,
                             );
+                            save_failed_live_dictation(&ah, &binding_id, &samples, force_post_process).await;
                             finish_guard.finish();
                             return;
                         }
