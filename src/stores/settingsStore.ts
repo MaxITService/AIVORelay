@@ -20,12 +20,7 @@ import type { ProfileOutputSettings } from "@/lib/profileOutputSettings";
 
 export type ChineseScript = "as_transcribed" | "simplified" | "traditional" | "traditional_tw" | "traditional_hk";
 export type MicrophoneNoiseCancellationMethod = "rnnoise" | "dpdfnet4";
-export type CustomPromptVariable = {
-  id: string;
-  name: string;
-  value: string;
-  enabled: boolean;
-};
+export type { CustomPromptVariable } from "@/bindings";
 export type Settings = GeneratedSettings & {
   allow_shared_profile_shortcuts?: boolean;
   shared_shortcut_show_profile?: boolean;
@@ -43,7 +38,6 @@ export type Settings = GeneratedSettings & {
   transcription_output_defaults?: ProfileOutputSettings;
   post_process_skip_short_enabled?: boolean;
   post_process_skip_short_min_words?: number;
-  custom_prompt_variables?: CustomPromptVariable[];
 };
 
 const withActiveProfilePostProcessingEnabled = (

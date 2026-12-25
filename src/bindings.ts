@@ -1162,6 +1162,17 @@ async changeLlmSttAudioCompressionSetting(compression: LlmAudioCompression) : Pr
 }
 },
 /**
+ * Debug option: send the audio to OpenAI while the recording is made.
+ */
+async changeLlmSttStreamUploadSetting(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_llm_stt_stream_upload_setting", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Global permission for explicitly selected Astra API fallback routes.
  */
 async changeAstraCodexApiFallbackSetting(enabled: boolean) : Promise<Result<null, string>> {
@@ -1768,6 +1779,30 @@ async changePostProcessLiveStreamInsertSetting(enabled: boolean, profileId: stri
     else return { status: "error", error: e  as any };
 }
 },
+/**
+ * Global preference: skip automatic LLM post-processing for dictations shorter
+ * than `post_process_skip_short_min_words`.
+ */
+async changePostProcessSkipShortEnabledSetting(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_post_process_skip_short_enabled_setting", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Global preference: minimum word count required to run automatic LLM
+ * post-processing when short-dictation skipping is enabled (clamped to 1..=500).
+ */
+async changePostProcessSkipShortMinWordsSetting(minWords: number) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_post_process_skip_short_min_words_setting", { minWords }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async changePostProcessReasoningEnabledSetting(enabled: boolean) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_post_process_reasoning_enabled_setting", { enabled }) };
@@ -2115,6 +2150,14 @@ async setPostProcessSelectedPrompt(id: string) : Promise<Result<null, string>> {
     else return { status: "error", error: e  as any };
 }
 },
+async changeCustomPromptVariablesSetting(variables: CustomPromptVariable[]) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_custom_prompt_variables_setting", { variables }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async changePostProcessBenchmarkCollapsedSetting(collapsed: boolean) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_post_process_benchmark_collapsed_setting", { collapsed }) };
@@ -2384,6 +2427,14 @@ async changeQueueRecordingDuringProcessingSetting(enabled: boolean) : Promise<Re
     else return { status: "error", error: e  as any };
 }
 },
+async changeSaveCancelledRecordingsInHistorySetting(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_save_cancelled_recordings_in_history_setting", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async changeFilterSilenceSetting(enabled: boolean) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_filter_silence_setting", { enabled }) };
@@ -2411,6 +2462,46 @@ async changeRecordingAutoStopTimeoutSecondsSetting(seconds: number) : Promise<Re
 async changeRecordingAutoStopPasteSetting(paste: boolean) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_recording_auto_stop_paste_setting", { paste }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async changeRecordingSilenceAutoStopEnabledSetting(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_recording_silence_auto_stop_enabled_setting", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async changeRecordingSilenceAutoStopSecondsSetting(seconds: number) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_recording_silence_auto_stop_seconds_setting", { seconds }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async changeRecordingSpokenEndWordEnabledSetting(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_recording_spoken_end_word_enabled_setting", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async changeRecordingSpokenEndWordPhrasesSetting(phrases: string[]) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_recording_spoken_end_word_phrases_setting", { phrases }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async changeRecordingSpokenEndWordStripSetting(strip: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_recording_spoken_end_word_strip_setting", { strip }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -2832,6 +2923,30 @@ async changeSendScreenshotToExtensionPushToTalkSetting(enabled: boolean) : Promi
     else return { status: "error", error: e  as any };
 }
 },
+async changeAnnotateScreenshotEnabledSetting(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_annotate_screenshot_enabled_setting", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async changeAnnotateScreenshotPushToTalkSetting(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_annotate_screenshot_push_to_talk_setting", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async changeAnnotateScreenshotPasteDelayMsSetting(delayMs: number) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_annotate_screenshot_paste_delay_ms_setting", { delayMs }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async changeAppLanguageSetting(language: string) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_app_language_setting", { language }) };
@@ -3058,6 +3173,30 @@ async changeOutputWhitespaceLeadingModeSetting(mode: OutputWhitespaceMode) : Pro
 async changeOutputWhitespaceTrailingModeSetting(mode: OutputWhitespaceMode) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_output_whitespace_trailing_mode_setting", { mode }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async changeSmartSpacingEnabledSetting(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_smart_spacing_enabled_setting", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async changeSmartSpacingFixCaseSetting(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_smart_spacing_fix_case_setting", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async changeSmartSpacingJoinSentencesSetting(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_smart_spacing_join_sentences_setting", { enabled }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -4070,6 +4209,24 @@ async llmHasStoredApiKey(feature: LlmFeature, providerId: string) : Promise<Resu
 }
 },
 /**
+ * Tests the currently configured (or overridden) LLM Post-Processing connection.
+ *
+ * - HTTP/API providers: validates Base URL via `url_security`, checks key availability
+ * via `secure_keys` (allowing keyless local Custom endpoints such as Ollama / LM Studio),
+ * and performs a minimal bounded-timeout completion request to verify reachability,
+ * authentication, and model ID validity.
+ * - Subscription CLI providers (`cli_*`): runs the bounded CLI availability and sign-in check.
+ * - Apple Intelligence: checks on-device availability.
+ */
+async testPostProcessConnection(providerId: string | null, model: string | null, baseUrl: string | null) : Promise<Result<PostProcessConnectionTestResult, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("test_post_process_connection", { providerId, model, baseUrl }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Show an error overlay for debugging purposes.
  * Takes an error category string and displays the corresponding overlay.
  */
@@ -4812,6 +4969,17 @@ async regionCaptureConfirm(region: SelectedRegion) : Promise<Result<null, string
 }
 },
 /**
+ * Called from the annotate overlay when user confirms a composited annotated screenshot PNG.
+ */
+async regionCaptureConfirmAnnotated(imageBase64: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("region_capture_confirm_annotated", { imageBase64 }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
  * Called from the overlay when user cancels region capture.
  */
 async regionCaptureCancel() : Promise<void> {
@@ -5472,6 +5640,10 @@ astra_codex_idle_timeout_minutes?: number;
  */
 astra_fast_mode?: boolean; llm_stt_audio_compression?: LlmAudioCompression;
 /**
+ * Send compressed audio to OpenAI's Astra while recording (Debug, default off).
+ */
+llm_stt_stream_upload?: boolean;
+/**
  * Allows explicitly selected Astra API fallback routes (global, default off).
  */
 astra_codex_api_fallback?: boolean;
@@ -5637,7 +5809,17 @@ convert_lf_to_crlf?: boolean; clipboard_handling?: ClipboardHandling; clipboard_
 /**
  * Insert the streamed LLM answer live into the target window while it is generated.
  */
-post_process_live_stream_insert?: boolean; beta_cli_post_processing_enabled?: boolean; post_process_cli?: CliSettings; post_process_provider_id?: string; post_process_providers?: PostProcessProvider[]; post_process_api_keys?: SecretMap; post_process_models?: Partial<{ [key in string]: string }>; post_process_prompts?: LLMPrompt[]; post_process_selected_prompt_id?: string | null; post_process_benchmark_collapsed?: boolean; post_process_benchmark_system_prompt?: string; post_process_benchmark_user_message?: string; post_process_benchmark_log?: LlmPostProcessBenchmarkResult[];
+post_process_live_stream_insert?: boolean;
+/**
+ * Skip automatic LLM post-processing when a dictation has fewer words than
+ * `post_process_skip_short_min_words`.
+ */
+post_process_skip_short_enabled?: boolean;
+/**
+ * Minimum word count required to run automatic LLM post-processing when
+ * `post_process_skip_short_enabled` is enabled (clamped to 1..=500).
+ */
+post_process_skip_short_min_words?: number; beta_cli_post_processing_enabled?: boolean; post_process_cli?: CliSettings; post_process_provider_id?: string; post_process_providers?: PostProcessProvider[]; post_process_api_keys?: SecretMap; post_process_models?: Partial<{ [key in string]: string }>; post_process_prompts?: LLMPrompt[]; custom_prompt_variables?: CustomPromptVariable[]; post_process_selected_prompt_id?: string | null; post_process_benchmark_collapsed?: boolean; post_process_benchmark_system_prompt?: string; post_process_benchmark_user_message?: string; post_process_benchmark_log?: LlmPostProcessBenchmarkResult[];
 /**
  * When true, the benchmark uses the currently selected post-processing prompt as the system
  * prompt instead of the separate custom benchmark system prompt field.
@@ -5687,7 +5869,12 @@ mute_immediately?: boolean; pause_media_while_recording?: boolean;
  * Start a recording requested while the previous one is processing once
  * that processing finishes, instead of ignoring the request.
  */
-queue_recording_during_processing?: boolean; filter_silence?: boolean; vad_backend?: VadBackend; dictation_whisper_chunking?: boolean; whisper_chunk_min_secs?: number; whisper_chunk_max_secs?: number; file_transcription_chunking_mode?: FileTranscriptionChunkingMode; file_transcription_chunking_max_minutes?: number;
+queue_recording_during_processing?: boolean;
+/**
+ * Save cancelled dictation recordings to History as playable audio entries
+ * without transcribing or pasting them (Advanced, default off).
+ */
+save_cancelled_recordings_in_history?: boolean; filter_silence?: boolean; vad_backend?: VadBackend; dictation_whisper_chunking?: boolean; whisper_chunk_min_secs?: number; whisper_chunk_max_secs?: number; file_transcription_chunking_mode?: FileTranscriptionChunkingMode; file_transcription_chunking_max_minutes?: number;
 /**
  * Optional microphone-only preamp in dB, saved per microphone device name.
  */
@@ -5707,7 +5894,11 @@ microphone_noise_cancellation_method?: MicrophoneNoiseCancellationMethod; connec
 /**
  * Whether the "Send Transcription + Screenshot to Extension" action is enabled (risky feature)
  */
-send_screenshot_to_extension_enabled?: boolean; send_screenshot_to_extension_push_to_talk?: boolean; app_language?: string; connector_password?: SecretString;
+send_screenshot_to_extension_enabled?: boolean; send_screenshot_to_extension_push_to_talk?: boolean;
+/**
+ * Whether the "Draw on Screen while Talking" annotated screenshot workflow is enabled
+ */
+annotate_screenshot_enabled?: boolean; annotate_screenshot_push_to_talk?: boolean; annotate_screenshot_paste_delay_ms?: number; app_language?: string; connector_password?: SecretString;
 /**
  * Whether the user explicitly set the connector password (disables auto-generation)
  */
@@ -5941,6 +6132,20 @@ output_whitespace_leading_mode?: OutputWhitespaceMode;
  */
 output_whitespace_trailing_mode?: OutputWhitespaceMode;
 /**
+ * Context-aware spacing and capitalization around the active cursor (opt-in, default OFF).
+ */
+smart_spacing_enabled?: boolean;
+/**
+ * When Smart Spacing is enabled, fix first-word capitalization mid-sentence and match
+ * replaced selection case.
+ */
+smart_spacing_fix_case?: boolean;
+/**
+ * When Smart Spacing is enabled, remove AivoRelay's own stray trailing period when
+ * continuing an unfinished sentence.
+ */
+smart_spacing_join_sentences?: boolean;
+/**
  * Whether to filter filler words (uh, um, hmm, etc.) from transcriptions
  */
 filler_word_filter_enabled?: boolean;
@@ -5982,6 +6187,26 @@ recording_auto_stop_timeout_seconds?: number;
  * When true, auto-stop pastes normally; when false, cancels/wipes the recording
  */
 recording_auto_stop_paste?: boolean;
+/**
+ * Whether VAD silence auto-stop is enabled for hands-free toggle dictation
+ */
+recording_silence_auto_stop_enabled?: boolean;
+/**
+ * Seconds of silence after speech before auto-stopping (1.0..=15.0, default 2.5)
+ */
+recording_silence_auto_stop_seconds?: number;
+/**
+ * Finish a Toggle-mode live dictation when the transcript ends with an end phrase
+ */
+recording_spoken_end_word_enabled?: boolean;
+/**
+ * Phrases that finish the recording
+ */
+recording_spoken_end_word_phrases?: string[];
+/**
+ * Remove the matched end phrase from the transcript
+ */
+recording_spoken_end_word_strip?: boolean;
 /**
  * Extra trailing capture time for local STT paths after hotkey release (0..1500 ms)
  */
@@ -6128,6 +6353,7 @@ export type ClipboardHandling =
  * Restore all supported formats using an AivoRelay HWND as the documented clipboard owner.
  */
 "restore_advanced_owned"
+export type ConnectionTestErrorKind = "config" | "auth" | "not_found" | "rate_limited" | "timeout" | "tls" | "network" | "provider_error" | "cli_unavailable"
 /**
  * Status info returned to frontend
  */
@@ -6151,6 +6377,7 @@ server_error: string | null }
 export type ConvertTtsBatchRequest = { clientId: string; scan: TtsBatchScanResult; mp3Bitrate: number; opusBitrate: number }
 export type ConvertTtsTextFileRequest = { inputPath: string; outputPath: string; outputFormat: TtsOutputFormat; mp3Bitrate: number; opusBitrate: number }
 export type ConvertTtsTextFileResponse = { operation_id: string; output_path: string; source_character_count: number; processed_character_count: number; chunk_count: number; resumed_chunks: number; output_format: TtsOutputFormat; mp3_bitrate_kbps: number | null; opus_bitrate_kbps: number | null }
+export type CustomPromptVariable = { id: string; name: string; value: string; enabled?: boolean }
 export type CustomSounds = { start: boolean; stop: boolean }
 export type DecapitalizeOverlayStateResponse = { decapitalizeEligible: boolean; decapitalizeArmed: boolean }
 export type DeepgramFileTranscriptionOptions = { diarize: boolean | null; multichannel: boolean | null }
@@ -6428,6 +6655,10 @@ effectiveEffort: string | null;
  */
 source: string; learned: boolean; disableRejected: boolean }
 export type ModelUnloadTimeout = "never" | "immediately" | "min_2" | "min_5" | "min_10" | "min_15" | "hour_1" | "sec_5"
+/**
+ * Physical monitor bounds relative to the virtual screen origin (0, 0).
+ */
+export type MonitorBounds = { x: number; y: number; width: number; height: number; scale_factor: number; is_primary: boolean }
 export type NativeRegionCaptureMode =
 /**
  * Most performant: transparent picker over the live desktop.
@@ -6491,6 +6722,7 @@ export type PasteMethod = "ctrl_v" | "direct" | "none" | "shift_insert" | "ctrl_
 export type PermissionAccess = "allowed" | "denied" | "unknown"
 export type PlaintextKeyStorageStatus = { available: boolean; enabled: boolean; path: string | null; default_path: string | null; custom_location: boolean; missing: boolean; problem: string | null }
 export type PortableStorageStatus = { active_mode: StorageMode; configured_mode: StorageMode; portable_path: string; desktop_path: string }
+export type PostProcessConnectionTestResult = { ok: boolean; message: string; latencyMs: number; model: string | null; errorKind: ConnectionTestErrorKind | null }
 /**
  * Why an LLM post-processing attempt did not produce a complete answer.
  * `Failed`: no LLM output was used. `Interrupted`: the answer broke off
@@ -6597,7 +6829,19 @@ export type RegenerateTtsHistoryResponse = { sourceEntryId: number; newEntry: Tt
 /**
  * Response for get_data command
  */
-export type RegionCaptureData = { screenshot: string | null; virtual_screen: VirtualScreenInfo }
+export type RegionCaptureData = { screenshot: string | null; virtual_screen: VirtualScreenInfo; mode: RegionCaptureOverlayMode; monitors: MonitorBounds[]; active_monitor_index: number | null }
+/**
+ * Overlay interaction mode for the native region capture window.
+ */
+export type RegionCaptureOverlayMode =
+/**
+ * Existing plain region selection (used by Send Screenshot to Extension).
+ */
+"select" |
+/**
+ * Frozen-background freehand/shape annotation + smart crop.
+ */
+"annotate"
 export type RemoteSttDebugMode = "normal" | "verbose"
 export type RemoteSttKeyReuseOffer = {
 /**
