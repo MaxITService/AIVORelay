@@ -291,6 +291,10 @@ impl ElevenLabsRealtimeManager {
         Ok(())
     }
 
+    pub fn session_text(&self) -> Option<String> {
+        self.coordinator.lock().active_session.as_ref().map(|session| session.final_text.lock().clone())
+    }
+
     pub fn has_active_session(&self) -> bool {
         self.coordinator.lock().active_session.is_some()
     }

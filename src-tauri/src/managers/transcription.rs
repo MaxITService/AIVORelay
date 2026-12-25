@@ -981,6 +981,7 @@ pub struct TranscriptionManager {
     active_stream_worker: Arc<AtomicU64>,
     active_engine_lease: Arc<AtomicU64>,
     stream_active: Arc<AtomicBool>,
+    stream_committed_text: Arc<Mutex<String>>,
     next_stream_worker_id: Arc<AtomicU64>,
     file_transcription_cancel_requested: Arc<AtomicBool>,
     shutdown_signal: Arc<AtomicBool>,
@@ -1073,6 +1074,7 @@ impl TranscriptionManager {
             active_stream_worker: Arc::new(AtomicU64::new(0)),
             active_engine_lease: Arc::new(AtomicU64::new(0)),
             stream_active: Arc::new(AtomicBool::new(false)),
+            stream_committed_text: Arc::new(Mutex::new(String::new())),
             next_stream_worker_id: Arc::new(AtomicU64::new(1)),
             file_transcription_cancel_requested: Arc::new(AtomicBool::new(false)),
             shutdown_signal: Arc::new(AtomicBool::new(false)),
@@ -1183,6 +1185,13 @@ impl TranscriptionManager {
         Arc::clone(&self.stream_router)
     }
 
+    /// Committed text of the running native stream.
+    pub fn stream_session_text(&self) -> Option<String> {
+        self.is_streaming().then(|| {
+            self.stream_committed_text.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        })
+    }
+
     pub fn is_streaming(&self) -> bool {
         self.stream_router.is_open() || self.stream_active.load(Ordering::Acquire)
     }
@@ -1196,6 +1205,7 @@ impl TranscriptionManager {
         spoken_languages: Vec<String>,
         detection_mode: crate::language_detection::LanguageDetectionMode,
     ) {
+        self.stream_committed_text.lock().unwrap_or_else(|e| e.into_inner()).clear();
         if self.stream_router.is_open() || self.active_stream_worker.load(Ordering::Acquire) != 0 {
             warn!("start_stream called while a stream worker is already active");
             return;
@@ -1491,10 +1501,13 @@ impl TranscriptionManager {
                                     if let Some(end_word) = &end_word {
                                         end_word.observe_text(&full);
                                     }
+                                    *self.stream_committed_text.lock().unwrap_or_else(|e| e.into_inner()) = committed.clone();
+                                    let (preview_final, preview_tail) =
+                                        crate::managers::preview_output_mode::preview_text_for_session(&committed, &tentative);
                                     crate::overlay::emit_live_preview_update(
                                         &self.app_handle,
-                                        &committed,
-                                        &tentative,
+                                        &preview_final,
+                                        &preview_tail,
                                     );
                                 }
                                 perf.maybe_log();
@@ -1547,7 +1560,7 @@ impl TranscriptionManager {
                                 }
                                 crate::overlay::emit_live_preview_update(
                                     &self.app_handle,
-                                    &converted_final,
+                                    &crate::managers::preview_output_mode::preview_text_for_session(&converted_final, "").0,
                                     "",
                                 );
                                 Some(FinalizedStreamText {

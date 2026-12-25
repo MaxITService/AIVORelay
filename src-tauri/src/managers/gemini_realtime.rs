@@ -780,6 +780,10 @@ impl GeminiRealtimeManager {
         Ok(())
     }
 
+    pub fn session_text(&self) -> Option<String> {
+        self.active_session.lock().as_ref().map(|session| session.final_text.lock().clone())
+    }
+
     pub fn has_active_session(&self) -> bool {
         self.active_session.lock().is_some()
     }
