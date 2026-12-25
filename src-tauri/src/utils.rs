@@ -305,11 +305,28 @@ pub(crate) fn spawn_save_cancelled_recording_file(app: &AppHandle, file_name: St
 /// Centralized cancellation function that can be called from anywhere in the app.
 /// Handles cancelling both recording and transcription operations and updates UI state.
 /// This also cancels any ongoing Processing work (transcription, LLM, etc.).
+/// A file transcription keeps running: failed dictations end up here too.
 pub fn cancel_current_operation(app: &AppHandle) {
     let Some(guard) = session_manager::try_begin_operation_control(app, None) else {
         return;
     };
     cancel_current_operation_guarded(app, &guard);
+}
+
+/// Cancel chosen by the user outside a dictation (tray, CLI). Stops the current
+/// dictation; with none in progress, stops the running file transcription.
+pub fn cancel_from_user(app: &AppHandle) {
+    let idle = matches!(
+        &*session_manager::lock_session_state(
+            &app.state::<session_manager::ManagedSessionState>(),
+            "cancel from user",
+        ),
+        session_manager::SessionState::Idle
+    );
+    cancel_current_operation(app);
+    if idle {
+        crate::commands::file_transcription::cancel_file_transcription();
+    }
 }
 
 fn should_save_cancelled_recording_for_binding(
@@ -452,8 +469,6 @@ pub(crate) fn cancel_current_operation_guarded(
     let tm = app.state::<Arc<TranscriptionManager>>();
     tm.cancel_stream();
     tm.cancel_transcription();
-    tm.cancel_file_transcription();
-    crate::commands::file_transcription::cancel_file_transcription();
     tm.maybe_unload_immediately("cancellation");
     crate::platform_shortcuts::notify_cancel(app);
 

@@ -35,7 +35,7 @@ pub(crate) fn dispatch(app: &AppHandle, command: RemoteCommand) {
 
 fn execute_recording(app: &AppHandle, action: RecordingCommand) -> Result<(), String> {
     if action == RecordingCommand::Cancel {
-        utils::cancel_current_operation(app);
+        utils::cancel_from_user(app);
     } else {
         // The shortcut coordinator owns start/stop parity with hotkeys.
         crate::platform_shortcuts::send_recording(app, action);
