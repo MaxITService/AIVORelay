@@ -96,11 +96,11 @@ pub struct CliArgs {
     pub tts_speed: Option<f32>,
 
     /// Override Murf's integer rate control for this conversion only.
-    #[arg(long, value_name = "INTEGER", requires = "convert_file")]
+    #[arg(long, value_name = "INTEGER", requires = "convert_file", allow_negative_numbers = true)]
     pub tts_murf_rate: Option<i8>,
 
     /// Override Murf's integer pitch control for this conversion only.
-    #[arg(long, value_name = "INTEGER", requires = "convert_file")]
+    #[arg(long, value_name = "INTEGER", requires = "convert_file", allow_negative_numbers = true)]
     pub tts_murf_pitch: Option<i8>,
 
     /// Override Murf Gen2 variation for this conversion only.
@@ -1123,5 +1123,15 @@ mod tests {
         assert!(
             CliArgs::try_parse_from(["aivorelay", "tts-history", "list", "--limit", "0",]).is_err()
         );
+    }
+
+    #[test]
+    fn murf_rate_and_pitch_accept_negative_values() {
+        let args = CliArgs::try_parse_from([
+            "aivorelay", "--convert-file", "input.txt",
+            "--tts-murf-rate", "-10", "--tts-murf-pitch", "-5",
+        ])
+        .expect("Murf slows speech down with negative values");
+        assert_eq!((args.tts_murf_rate, args.tts_murf_pitch), (Some(-10), Some(-5)));
     }
 }
