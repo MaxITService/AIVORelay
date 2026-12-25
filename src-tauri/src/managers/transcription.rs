@@ -1215,6 +1215,7 @@ impl TranscriptionManager {
         let rx = self.stream_router.open();
         self.stream_active.store(false, Ordering::Release);
         let manager = self.clone();
+        let end_word = crate::spoken_end_word::observer(None);
         thread::spawn(move || {
             manager.run_stream_worker(
                 rx,
@@ -1225,6 +1226,7 @@ impl TranscriptionManager {
                 chinese_script_override,
                 spoken_languages,
                 detection_mode,
+                end_word,
             )
         });
     }
@@ -1239,6 +1241,7 @@ impl TranscriptionManager {
         chinese_script_override: Option<ChineseScript>,
         spoken_languages: Vec<String>,
         detection_mode: crate::language_detection::LanguageDetectionMode,
+        end_word: Option<crate::spoken_end_word::Observer>,
     ) {
         let _worker = StreamWorkerGuard {
             worker_id,
@@ -1484,6 +1487,9 @@ impl TranscriptionManager {
                                         ) {
                                             callback(delta);
                                         }
+                                    }
+                                    if let Some(end_word) = &end_word {
+                                        end_word.observe_text(&full);
                                     }
                                     crate::overlay::emit_live_preview_update(
                                         &self.app_handle,

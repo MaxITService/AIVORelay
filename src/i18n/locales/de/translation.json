@@ -3603,6 +3603,19 @@
         "seconds": "Sekunden",
         "note": "Funktioniert im Umschaltmodus (und bei kurzem Tippen im Automatikmodus). Die Stille wird erst gezählt, nachdem Sie zu sprechen begonnen haben, und beginnt von vorn, sobald Sie weitersprechen."
       },
+      "spokenEndWord": {
+        "title": "Gesprochenes Endwort",
+        "description": "Sagen Sie eine Stoppphrase, um eine freihändige Aufnahme ohne Tastatur zu beenden.",
+        "phrasesTitle": "Stoppphrasen",
+        "phrasesDescription": "Die Aufnahme endet, wenn Ihre Äußerung mit einer dieser Phrasen endet, zum Beispiel „over“. Eine Phrase kann aus mehreren Wörtern bestehen; dasselbe Wort mitten im Satz wird ignoriert.",
+        "placeholder": "over, Aufnahme beenden",
+        "add": "Hinzufügen",
+        "remove": "„{{phrase}}“ entfernen",
+        "empty": "Fügen Sie mindestens eine Phrase hinzu, um diese Funktion zu nutzen.",
+        "stripTitle": "Endwort aus dem Text entfernen",
+        "stripDescription": "Die Stoppphrase wird weder eingefügt noch gespeichert.",
+        "note": "Funktioniert im <mode>Umschaltmodus (Toggle)</mode> mit <models>Live-/Streaming-Spracherkennung</models> (Soniox, Deepgram, Gemini, OpenAI, Reson8, ElevenLabs oder ein lokales Streaming-Modell). Wird bei gehaltener Taste (Push-to-Talk) und in der Live-Systemtontranskription ignoriert."
+      },
       "voiceApiTitle": "Stimme API",
       "tellMeMore": {
         "title": "Erweiterte Einstellungen erklärt",

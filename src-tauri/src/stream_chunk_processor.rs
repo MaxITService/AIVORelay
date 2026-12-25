@@ -117,6 +117,8 @@ pub struct StreamChunkProcessor {
     leading_mode: OutputWhitespaceMode,
     leading_applied: bool,
     last_output_character: Option<char>,
+    /// Spoken end-word gate of this recording operation.
+    end_word: Option<(u64, crate::spoken_end_word::Gate)>,
 }
 
 impl StreamChunkProcessor {
@@ -142,7 +144,26 @@ impl StreamChunkProcessor {
             leading_mode: settings.output_whitespace_leading_mode,
             leading_applied: false,
             last_output_character: None,
+            end_word: None,
         }
+    }
+
+    pub(crate) fn set_end_word_gate(&mut self, operation_id: u64, gate: crate::spoken_end_word::Gate) {
+        self.end_word = Some((operation_id, gate));
+    }
+
+    /// Instant stop keeps finalized text, including what only the gate held back.
+    pub(crate) fn take_end_word_hold(&mut self) -> String {
+        let Some((operation_id, gate)) = &mut self.end_word else {
+            return String::new();
+        };
+        let held = gate.flush(crate::spoken_end_word::keeps_phrase(*operation_id));
+        // Behind a safety buffer it is dropped together with that buffer.
+        if held.is_empty() || self.stable_tail_words > 0 {
+            return String::new();
+        }
+        self.pending_raw.push_str(&held);
+        self.flush()
     }
 
     pub fn push_chunk(&mut self, raw_chunk: &str) -> String {
@@ -150,7 +171,14 @@ impl StreamChunkProcessor {
             return String::new();
         }
 
-        self.pending_raw.push_str(raw_chunk);
+        match &mut self.end_word {
+            Some((operation_id, gate)) => {
+                let bypass = crate::spoken_end_word::gate_bypassed(*operation_id);
+                let released = gate.push(raw_chunk, bypass);
+                self.pending_raw.push_str(&released);
+            }
+            None => self.pending_raw.push_str(raw_chunk),
+        }
         let stable_end = stable_prefix_end(&self.pending_raw, self.stable_tail_words);
         if stable_end == 0 {
             return String::new();
@@ -162,6 +190,11 @@ impl StreamChunkProcessor {
     }
 
     pub fn flush(&mut self) -> String {
+        if let Some((operation_id, gate)) = &mut self.end_word {
+            let bypass = crate::spoken_end_word::keeps_phrase(*operation_id);
+            let held = gate.flush(bypass);
+            self.pending_raw.push_str(&held);
+        }
         if self.pending_raw.is_empty() {
             return String::new();
         }

@@ -370,6 +370,7 @@ pub fn start_silence_auto_stop(app: &AppHandle, binding_id: &str, operation_id: 
             );
 
             if let Some(action) = transcribe_action_for_binding(&binding_id) {
+                crate::spoken_end_word::note_silence_stop(operation_id);
                 action.stop(&app_clone, &binding_id, "silence_auto_stop");
                 reset_toggle_state(&app_clone, &binding_id);
             } else {

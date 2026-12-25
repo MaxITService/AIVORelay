@@ -348,7 +348,7 @@ impl DeepgramRealtimeManager {
             &mut write, &mut read, audio_rx, control_rx, Arc::clone(&final_text),
             options.keepalive_interval_seconds.clamp(MIN_KEEPALIVE_INTERVAL_SECONDS, MAX_KEEPALIVE_INTERVAL_SECONDS),
             self.app_handle.clone(), super::history_replay::HISTORY_REPLAY_BINDING.to_string(),
-            None, options.diarize, api_key, Some(Arc::new(|_| {})),
+            None, options.diarize, api_key, Some(Arc::new(|_| {})), None,
         );
         replay.run_audio(
             samples, audio_tx, frame_16khz_mono_to_pcm_s16le_bytes,
@@ -406,6 +406,7 @@ impl DeepgramRealtimeManager {
         let live_sound_session_id = (binding_id
             == crate::actions::LIVE_SOUND_TRANSCRIPTION_BINDING_ID)
             .then(crate::managers::live_sound_transcription::current_session_id);
+        let end_word = crate::spoken_end_word::observer(Some(binding_id));
         let api_key_for_task = api_key.trim().to_string();
         let session_audio_tx = audio_tx.clone();
 
@@ -443,6 +444,7 @@ impl DeepgramRealtimeManager {
                     options.diarize,
                     &api_key_for_task,
                     on_final_chunk,
+                    end_word,
                 )
                 .await
             }
@@ -538,6 +540,7 @@ impl DeepgramRealtimeManager {
         diarize: bool,
         api_key: &str,
         on_final_chunk: Option<FinalChunkCallback>,
+        end_word: Option<crate::spoken_end_word::Observer>,
     ) -> Result<()>
     where
         S: Sink<Message, Error = tokio_tungstenite::tungstenite::Error> + Unpin,
@@ -692,6 +695,13 @@ impl DeepgramRealtimeManager {
                             }
 
                             let mut interim_text = if is_final { String::new() } else { transcript };
+                            if let Some(end_word) = &end_word {
+                                if chunk_text.is_empty() {
+                                    end_word.observe("", &interim_text);
+                                } else {
+                                    end_word.observe(&format!("{} ", chunk_text), &interim_text);
+                                }
+                            }
                             if !interim_text.is_empty() && on_final_chunk.is_none() {
                                 interim_text = crate::text_replacement_decapitalize::preview_decapitalize_next_chunk_realtime(&interim_text);
                             }

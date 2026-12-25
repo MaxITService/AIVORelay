@@ -371,6 +371,7 @@ impl Reson8RealtimeManager {
         let live_sound_session_id = (binding_id
             == crate::actions::LIVE_SOUND_TRANSCRIPTION_BINDING_ID)
             .then(crate::managers::live_sound_transcription::current_session_id);
+        let end_word = crate::spoken_end_word::observer(Some(binding_id));
         let api_key_for_task = api_key.trim().to_string();
         let session_audio_tx = audio_tx.clone();
         let session_control_tx = control_tx.clone();
@@ -413,6 +414,7 @@ impl Reson8RealtimeManager {
                     binding_id_for_task.clone(),
                     live_sound_session_id,
                     show_preview,
+                    end_word,
                 )
                 .only_current({
                     let app = app_handle_for_task.clone();
@@ -1197,6 +1199,7 @@ fn build_runtime_session_events(
     binding_id: String,
     live_sound_session_id: Option<u64>,
     show_preview: bool,
+    end_word: Option<crate::spoken_end_word::Observer>,
 ) -> SessionEvents {
     let preview_eligible = show_preview
         && binding_id != crate::actions::LIVE_SOUND_TRANSCRIPTION_BINDING_ID
@@ -1208,6 +1211,9 @@ fn build_runtime_session_events(
 
     SessionEvents {
         on_interim: Box::new(move |raw_text| {
+            if let Some(end_word) = &end_word {
+                end_word.observe("", raw_text);
+            }
             if is_live_sound {
                 if let Some(session_id) = live_sound_session_id {
                     crate::managers::live_sound_transcription::set_interim_result_if_session_matches(
@@ -1231,6 +1237,9 @@ fn build_runtime_session_events(
             }
         }),
         on_final: Box::new(move |delta, raw_text, _accumulated| {
+            if let Some(end_word) = &end_word {
+                end_word.observe(delta, "");
+            }
             if is_live_sound {
                 if let Some(session_id) = live_sound_session_id {
                     let trimmed = delta.trim();

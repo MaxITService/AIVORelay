@@ -165,7 +165,7 @@ impl OpenAiRealtimeWhisperManager {
         let drive = Self::run_session_loop(
             &mut write, &mut read, audio_rx, control_rx, Arc::clone(&final_text),
             self.app_handle.clone(), super::history_replay::HISTORY_REPLAY_BINDING.to_string(),
-            None, Self::live_commit_interval_ms_for_delay(options.delay), Some(Arc::new(|_| {})),
+            None, Self::live_commit_interval_ms_for_delay(options.delay), Some(Arc::new(|_| {})), None,
         );
         replay.run_audio(
             samples, audio_tx, resample_16khz_f32_to_24khz_pcm16,
@@ -217,6 +217,11 @@ impl OpenAiRealtimeWhisperManager {
         let live_sound_session_id = (binding_id
             == crate::actions::LIVE_SOUND_TRANSCRIPTION_BINDING_ID)
             .then(crate::managers::live_sound_transcription::current_session_id);
+        let end_word = crate::spoken_end_word::observer(Some(binding_id)).map(|observer| {
+            observer.with_commit_interval(Duration::from_millis(
+                Self::live_commit_interval_ms_for_delay(options.delay),
+            ))
+        });
         let api_key_for_task = api_key.trim().to_string();
         let session_audio_tx = audio_tx.clone();
 
@@ -271,6 +276,7 @@ impl OpenAiRealtimeWhisperManager {
                     live_sound_session_id,
                     Self::live_commit_interval_ms_for_delay(options.delay),
                     on_final_chunk,
+                    end_word,
                 )
                 .await
             }
@@ -621,6 +627,7 @@ impl OpenAiRealtimeWhisperManager {
         live_sound_session_id: Option<u64>,
         live_commit_interval_ms: u64,
         on_final_chunk: Option<FinalChunkCallback>,
+        end_word: Option<crate::spoken_end_word::Observer>,
     ) -> Result<()>
     where
         S: Sink<Message, Error = tokio_tungstenite::tungstenite::Error> + Unpin,
@@ -729,6 +736,9 @@ impl OpenAiRealtimeWhisperManager {
                             }
 
                             interim_text.push_str(delta);
+                            if let Some(end_word) = &end_word {
+                                end_word.observe("", &interim_text);
+                            }
                             let mut preview_interim = interim_text.clone();
                             if on_final_chunk.is_none() {
                                 preview_interim = crate::text_replacement_decapitalize::preview_decapitalize_next_chunk_realtime(&preview_interim);
@@ -768,6 +778,9 @@ impl OpenAiRealtimeWhisperManager {
                                 .trim()
                                 .to_string();
                             interim_text.clear();
+                            if let Some(end_word) = &end_word {
+                                end_word.observe(&format!("{} ", transcript), "");
+                            }
                             if transcript.is_empty() {
                                 if finish_requested && audio_input_closed && pending_commits == 0 && uncommitted_audio_bytes == 0 {
                                     break;

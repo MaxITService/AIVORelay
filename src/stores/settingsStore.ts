@@ -747,6 +747,18 @@ settingUpdaters.error_overlay_auto_hide_ms = (value) =>
   invoke("change_recording_silence_auto_stop_seconds_setting", {
     seconds: Number(value),
   });
+(settingUpdaters as any).recording_spoken_end_word_enabled = (value: any) =>
+  invoke("change_recording_spoken_end_word_enabled_setting", {
+    enabled: Boolean(value),
+  });
+(settingUpdaters as any).recording_spoken_end_word_phrases = (value: any) =>
+  invoke("change_recording_spoken_end_word_phrases_setting", {
+    phrases: value,
+  });
+(settingUpdaters as any).recording_spoken_end_word_strip = (value: any) =>
+  invoke("change_recording_spoken_end_word_strip_setting", {
+    strip: Boolean(value),
+  });
 (settingUpdaters as any).extra_recording_buffer_ms = (value: any) =>
   invoke("change_extra_recording_buffer_setting", {
     valueMs: Math.round(Number(value)),
