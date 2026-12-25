@@ -175,6 +175,8 @@ struct LiveSoundTranscriptionRuntime {
     final_raw_blocks: Vec<RawSpeakerBlock>,
     interim_raw_blocks: Vec<RawSpeakerBlock>,
     elevenlabs_segments: Vec<ElevenLabsFinalSegmentRecord>,
+    /// Segments up to this index were removed by the user on this connection.
+    elevenlabs_removed_through: Option<u64>,
     speaker_normalization_state: SpeakerBlockNormalizationState,
     final_segment_timestamps_ms: Vec<u64>,
     interim_segment_timestamps_ms: Vec<u64>,
@@ -212,6 +214,7 @@ impl LiveSoundTranscriptionRuntime {
         // Every ElevenLabs connection numbers its segments from zero, so the
         // finished ones must not be found by index any more.
         let finished = std::mem::take(&mut self.elevenlabs_segments);
+        self.elevenlabs_removed_through = None;
         self.final_raw_blocks.extend(finished.into_iter().flat_map(elevenlabs_segment_blocks));
         // A stream that carries its own spacing starts without a space.
         let last_block = self.final_raw_blocks.last_mut()
@@ -224,7 +227,21 @@ impl LiveSoundTranscriptionRuntime {
         }
     }
 
+    /// Forgets the segments the user removed, so that late speaker labels for
+    /// them do not bring their text back.
+    fn remove_elevenlabs_segments(&mut self) {
+        let last = self.elevenlabs_segments.drain(..).filter_map(|seg| seg.segment_index).max();
+        self.elevenlabs_removed_through = self.elevenlabs_removed_through.max(last);
+    }
+
     fn apply_elevenlabs_packet(&mut self, packet: ElevenLabsLivePacket) {
+        if let ElevenLabsLivePacket::Committed { segment_index: Some(index), .. }
+        | ElevenLabsLivePacket::Diarized { segment_index: Some(index), .. } = &packet
+        {
+            if self.elevenlabs_removed_through.is_some_and(|last| *index <= last) {
+                return;
+            }
+        }
         match packet {
             ElevenLabsLivePacket::Partial { text, words } => {
                 self.interim_text = text.trim().to_string();
@@ -766,7 +783,7 @@ pub fn clear_transcript(app: &AppHandle) -> Result<(), String> {
         state.interim_text.clear();
         state.final_raw_blocks.clear();
         state.interim_raw_blocks.clear();
-        state.elevenlabs_segments.clear();
+        state.remove_elevenlabs_segments();
         state.speaker_normalization_state = SpeakerBlockNormalizationState::default();
         state.final_segment_timestamps_ms.clear();
         state.interim_segment_timestamps_ms.clear();
@@ -789,7 +806,7 @@ fn replace_final_text_in_state(state: &mut LiveSoundTranscriptionRuntime, final_
     state.interim_text.clear();
     state.final_raw_blocks.clear();
     state.interim_raw_blocks.clear();
-    state.elevenlabs_segments.clear();
+    state.remove_elevenlabs_segments();
     state.speaker_normalization_state = SpeakerBlockNormalizationState::default();
     state.final_segment_timestamps_ms.truncate(1);
     state.interim_segment_timestamps_ms.clear();
@@ -982,6 +999,28 @@ mod tests {
         }
         assert_eq!(runtime.final_text, "First Second");
         assert_eq!(segments(&mut runtime), [(Some(0), "First".into()), (Some(1), "Second".into())]);
+    }
+
+    #[test]
+    fn late_speaker_labels_do_not_bring_removed_text_back() {
+        let committed = |text: &str, index| ElevenLabsLivePacket::Committed {
+            text: text.to_string(), segment_index: Some(index),
+        };
+        let diarized = |text: &str, index| ElevenLabsLivePacket::Diarized {
+            segment_index: Some(index), text: text.to_string(), words: vec![word(text, Some("spk_0"))],
+        };
+        let mut runtime = LiveSoundTranscriptionRuntime::default();
+        runtime.begin_recording();
+        runtime.apply_elevenlabs_packet(committed("Old", 0));
+        replace_final_text_in_state(&mut runtime, String::new());
+        runtime.apply_elevenlabs_packet(diarized("Old", 0));
+        assert_eq!(runtime.final_text, "");
+        runtime.apply_elevenlabs_packet(committed("New", 1));
+        runtime.apply_elevenlabs_packet(diarized("New", 1));
+        assert_eq!(runtime.final_text, "New");
+        runtime.begin_recording();
+        runtime.apply_elevenlabs_packet(committed("Next", 0));
+        assert_eq!(runtime.final_text, "New Next");
     }
 
     #[test]
