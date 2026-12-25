@@ -821,7 +821,15 @@ pub fn list_ui_file_jobs(
         if validate_ui_job_id(&job_id).is_err() {
             continue;
         }
-        let Some(mut manifest) = read_ui_job_candidates(&entry.path())?
+        // One damaged job must not hide the others.
+        let candidates = match read_ui_job_candidates(&entry.path()) {
+            Ok(candidates) => candidates,
+            Err(error) => {
+                log::warn!("Skipping unreadable TTS job {job_id}: {error:#}");
+                continue;
+            }
+        };
+        let Some(mut manifest) = candidates
             .into_iter()
             .filter(|job| job.schema_version == SCHEMA_VERSION && job.job_id == job_id)
             .max_by_key(|job| job.generation)
@@ -833,11 +841,16 @@ pub fn list_ui_file_jobs(
             UiFileJobStatus::Preparing | UiFileJobStatus::Running | UiFileJobStatus::Retrying
         );
         if was_left_in_flight && active_job_id != Some(manifest.job_id.as_str()) {
-            manifest.completed_chunks = ui_job_completed_chunks(&manifest)?;
+            match ui_job_completed_chunks(&manifest) {
+                Ok(completed) => manifest.completed_chunks = completed,
+                Err(error) => log::warn!("Could not count the finished parts of TTS job {job_id}: {error:#}"),
+            }
             manifest.status = UiFileJobStatus::Interrupted;
             manifest.last_error = Some("AivoRelay closed before this conversion finished".into());
             touch_ui_job(&mut manifest);
-            persist_ui_file_job(cache_root, &manifest)?;
+            if let Err(error) = persist_ui_file_job(cache_root, &manifest) {
+                log::warn!("{error:#}");
+            }
         }
         if manifest.status == UiFileJobStatus::Completed {
             completed_jobs.push(manifest);
@@ -2688,5 +2701,25 @@ mod tests {
 
         assert_eq!(sig_a, sig_b);
         assert_ne!(sig_a, sig_c);
+    }
+
+    #[test]
+    fn a_corrupt_saved_job_does_not_hide_the_others() {
+        let directory = temp_directory("corrupt-list");
+        fs::create_dir(&directory).unwrap();
+        let create = |name: &str| create_ui_file_job(
+            &directory, directory.join(format!("{name}.txt")), directory.join(format!("{name}.mp3")),
+            name.to_string(), TtsSettings::default(),
+        ).unwrap().job_id;
+        let (broken, healthy) = (create("broken"), create("healthy"));
+        for slot in UI_JOB_SLOTS {
+            fs::write(ui_job_root(&directory, &broken).join(slot), "{").unwrap();
+        }
+
+        let jobs = list_ui_file_jobs(&directory, None).unwrap();
+        assert_eq!(jobs.iter().map(|job| job.job_id.as_str()).collect::<Vec<_>>(), [healthy]);
+        // The damaged record stays on disk; only the listing skips it.
+        assert!(ui_job_root(&directory, &broken).exists());
+        fs::remove_dir_all(directory).unwrap();
     }
 }
