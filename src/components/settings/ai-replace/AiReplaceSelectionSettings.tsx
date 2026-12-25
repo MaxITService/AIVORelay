@@ -83,8 +83,7 @@ interface PromptEditorProps {
 
 const PromptEditor: React.FC<PromptEditorProps> = ({ settingKey, rows = 3 }) => {
   const { t } = useTranslation();
-  const resetSetting = useSettingsStore((state) => state.resetSetting);
-  const { draft, setDraft, persistDraft } = usePersistedSettingText(settingKey);
+  const { draft, setDraft, persistDraft, resetToDefault } = usePersistedSettingText(settingKey);
 
   return (
     <div className="relative">
@@ -99,7 +98,7 @@ const PromptEditor: React.FC<PromptEditorProps> = ({ settingKey, rows = 3 }) => 
       <button
         type="button"
         onMouseDown={(event) => event.preventDefault()}
-        onClick={() => void resetSetting(settingKey)}
+        onClick={resetToDefault}
         title={t("common.reset", "Reset to default")}
         aria-label={t("common.reset", "Reset to default")}
         className="absolute top-1.5 right-1.5 flex items-center justify-center h-6 w-6 text-(--ink-3,#b8b8b8) hover:text-white transition-colors rounded bg-(--raised,#232323)/90 hover:bg-(--lifted,#2d2d2d) border border-(--line,#3d3d3d) hover:border-(--line-strong,#5a5a5a)"
