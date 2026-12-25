@@ -2815,6 +2815,8 @@ fn start_recording_with_feedback_with_settings(
                 "recording-blocked-model-downloading",
                 serde_json::json!({ "model_id": model_id, "model_name": model.name }),
             );
+            // The error notice refreshes the tray, which locks the session itself.
+            drop(state_guard);
             crate::plus_overlay_state::show_error_overlay(app, crate::plus_overlay_state::OverlayErrorCategory::ModelDownloading);
             return false;
         }
@@ -2841,6 +2843,7 @@ fn start_recording_with_feedback_with_settings(
                 if plan.detects() && manager.language_detector_path().is_none() {
                     let downloading = manager.language_detector_download_progress().is_some();
                     let _ = app.emit("recording-blocked-language-detector", serde_json::json!({ "downloading": downloading }));
+                    drop(state_guard);
                     crate::plus_overlay_state::show_error_overlay(app, if downloading {
                         crate::plus_overlay_state::OverlayErrorCategory::LanguageDetectorDownloading
                     } else {

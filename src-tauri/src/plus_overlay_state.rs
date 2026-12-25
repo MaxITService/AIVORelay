@@ -1050,9 +1050,8 @@ pub fn show_send_selected_text_error_overlay(
             );
             return;
         }
-        show_send_selected_text_error_overlay_unchecked(app, error_message, auto_hide_ms);
+        // The error notice refreshes the tray, which locks the session itself.
         drop(state_guard);
-        return;
     }
 
     show_send_selected_text_error_overlay_unchecked(app, error_message, auto_hide_ms);
