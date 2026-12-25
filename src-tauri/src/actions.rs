@@ -13952,18 +13952,8 @@ impl ShortcutAction for TranscribeAction {
                                 crate::spoken_end_word::flush_native(recording_operation_id),
                                 operation_stamp,
                             );
-                            crate::managers::preview_output_mode::set_error(&ah, Some(message));
-                            if uses_streaming_insert && !preview_output_only_enabled {
-                                end_streaming_paste_session_after_output_queue(
-                                    &ah,
-                                    recording_operation_id,
-                                    streaming_clipboard_timeout_ms,
-                                );
-                            } else if preview_output_only_enabled && !invoked_from_preview_action {
-                                close_preview_output_mode_workflow(&ah, true);
-                            }
-                            finish_guard.finish();
-                            return;
+                            warn!("{}; transcribing the complete recording", message);
+                            None
                         }
                     }
                 } else {
@@ -13972,6 +13962,11 @@ impl ShortcutAction for TranscribeAction {
             } else {
                 None
             };
+            // The complete recording is transcribed instead, and none of it is inserted yet.
+            let insert_native_fallback = is_native_streaming_insert
+                && !preview_output_only_enabled
+                && native_stream_text.is_none()
+                && !ah.state::<Arc<TranscriptionManager>>().stream_delivered_text();
 
             // The terminal delta has been delivered; insert what the end-word gate still holds.
             insert_end_word_remainder(
@@ -14334,6 +14329,23 @@ impl ShortcutAction for TranscribeAction {
                 } else if invoked_from_preview_action {
                     update_preview_text_for_output_mode(&ah, &final_text);
                     play_result_ready_sound(&ah);
+                }
+            }
+
+            if insert_native_fallback {
+                let app_for_paste = ah.clone();
+                let text = final_text.clone();
+                if let Err(error) = crate::output_dispatch::run(move || {
+                    if operation_stamp.was_cancelled(&app_for_paste) {
+                        return;
+                    }
+                    if let Err(error) = crate::clipboard::paste_stream_chunk_for_operation(
+                        text, app_for_paste, recording_operation_id,
+                    ) {
+                        warn!("Failed to insert the complete transcription: {}", error);
+                    }
+                }) {
+                    warn!("Failed to queue the complete transcription insert: {}", error);
                 }
             }
 
