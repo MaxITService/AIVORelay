@@ -469,6 +469,23 @@ fn configured_fallback_stages(settings: &AppSettings) -> Vec<Stage> {
     }).collect()
 }
 
+/// A replacement key may belong to a different billing account: it gets its own
+/// pause, and a key added while a chain runs is never used by that chain.
+fn bind_api_keys(stages: &mut [Stage], settings: &AppSettings, remote: &RemoteSttSettings) {
+    if !settings.astra_codex_api_fallback {
+        return;
+    }
+    for stage in stages {
+        if let StageTarget::Fallback(route) = &stage.target {
+            stage.initial_key_id = api_fallback_for_route(remote, route, stage.key_slot)
+                .map(|(_, _, key)| super::remote_stt_keys::key_id(&key));
+            if let Some(key_id) = &stage.initial_key_id {
+                stage.step_id = fallback::bound_step_id(&stage.step_id, key_id);
+            }
+        }
+    }
+}
+
 fn fallback_route_matches(left: &AstraFallbackRoute, right: &AstraFallbackRoute) -> bool {
     match (left, right) {
         (AstraFallbackRoute::CodexProfile { profile: a }, AstraFallbackRoute::CodexProfile { profile: b }) => {
@@ -616,6 +633,7 @@ pub(crate) fn fallback_status(app: &AppHandle) -> Vec<fallback::FallbackStatus> 
         ),
     }];
     stages.extend(configured_fallback_stages(&settings));
+    bind_api_keys(&mut stages, &settings, remote);
 
     stages
         .iter()
@@ -781,16 +799,7 @@ async fn transcribe_codex_chain(
         ),
     }];
     stages.extend(configured_fallback_stages(initial_settings));
-    // A replacement key may belong to a different billing account. Keep only
-    // request-local fingerprints and never use a key added during this chain.
-    if initial_settings.astra_codex_api_fallback {
-        for stage in &mut stages {
-            if let StageTarget::Fallback(route) = &stage.target {
-                stage.initial_key_id = api_fallback_for_route(remote, route, stage.key_slot)
-                    .map(|(_, _, key)| super::remote_stt_keys::key_id(&key));
-            }
-        }
-    }
+    bind_api_keys(&mut stages, initial_settings, remote);
 
     let mut visited = HashSet::new();
     let mut attempted = Vec::new();
