@@ -1363,6 +1363,9 @@ impl Worker {
         }
         command
             .env(LOG_LEVEL_ENV, log::max_level().as_str())
+            // With NV_coopmat2, NVIDIA GPUs under load lose the device, hang or
+            // return wrong text (llama.cpp #35145). KHR_coopmat is as fast.
+            .env("GGML_VK_DISABLE_COOPMAT2", "1")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
