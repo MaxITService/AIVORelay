@@ -60,6 +60,33 @@ fn append_elevenlabs_word_token(target: &mut String, token: &str) {
     target.push_str(trimmed);
 }
 
+/// Adds `text` to a transcript. Without `add_separator` the text carries its own
+/// spacing, as in token streams where a chunk may start in the middle of a word.
+fn append_transcript_text(target: &mut String, text: &str, add_separator: bool) {
+    let mut text = if add_separator { text.trim() } else { text };
+    if target.trim().is_empty() {
+        target.clear();
+        text = text.trim_start();
+    } else if target.ends_with(char::is_whitespace) {
+        text = text.trim_start();
+    } else if add_separator && !text.is_empty() {
+        target.push(' ');
+    }
+    target.push_str(text);
+}
+
+fn unattributed_block(text: &str) -> RawSpeakerBlock {
+    RawSpeakerBlock {
+        speaker_key: UNATTRIBUTED_SPEAKER_KEY.to_string(),
+        default_name: Some(UNATTRIBUTED_SPEAKER_NAME.to_string()),
+        text: text.to_string(),
+    }
+}
+
+fn elevenlabs_segment_blocks(segment: ElevenLabsFinalSegmentRecord) -> Vec<RawSpeakerBlock> {
+    segment.diarized_blocks.unwrap_or_else(|| vec![unattributed_block(&segment.committed_text)])
+}
+
 fn raw_speaker_blocks_from_elevenlabs_words(words: &[ElevenLabsLiveWord]) -> Vec<RawSpeakerBlock> {
     let has_any_speaker = words.iter().any(|word| {
         word.speaker_id
@@ -158,31 +185,43 @@ struct LiveSoundTranscriptionRuntime {
 
 impl LiveSoundTranscriptionRuntime {
     fn push_final_text(&mut self, text: &str, add_separator: bool) {
-        let trimmed = text.trim();
-        if trimmed.is_empty() {
+        append_transcript_text(&mut self.final_text, text, add_separator);
+    }
+
+    fn append_final_result(&mut self, text: &str, raw_blocks: Vec<RawSpeakerBlock>, add_separator: bool) {
+        self.push_final_text(text, add_separator);
+        if !raw_blocks.is_empty() {
+            self.final_raw_blocks.extend(raw_blocks);
             return;
         }
-
-        if self.final_text.trim().is_empty() {
-            self.final_text = trimmed.to_string();
-            return;
+        // Text without a speaker keeps its place among the blocks that have one.
+        match self.final_raw_blocks.last_mut() {
+            Some(last) if last.speaker_key == UNATTRIBUTED_SPEAKER_KEY => {
+                append_transcript_text(&mut last.text, text, add_separator);
+            }
+            _ if !text.trim().is_empty() => self.final_raw_blocks.push(unattributed_block(text)),
+            _ => {}
         }
+    }
 
-        let ends_with_whitespace = self
-            .final_text
-            .chars()
-            .last()
-            .map(char::is_whitespace)
-            .unwrap_or(false);
-        let starts_with_whitespace = trimmed
-            .chars()
-            .next()
-            .map(char::is_whitespace)
-            .unwrap_or(false);
-        if add_separator && !ends_with_whitespace && !starts_with_whitespace {
-            self.final_text.push(' ');
+    /// Prepares the kept transcript for the text of a new recording.
+    fn begin_recording(&mut self) {
+        self.interim_text.clear();
+        self.interim_raw_blocks.clear();
+        self.interim_segment_timestamps_ms.clear();
+        // Every ElevenLabs connection numbers its segments from zero, so the
+        // finished ones must not be found by index any more.
+        let finished = std::mem::take(&mut self.elevenlabs_segments);
+        self.final_raw_blocks.extend(finished.into_iter().flat_map(elevenlabs_segment_blocks));
+        // A stream that carries its own spacing starts without a space.
+        let last_block = self.final_raw_blocks.last_mut()
+            .filter(|block| block.speaker_key == UNATTRIBUTED_SPEAKER_KEY)
+            .map(|block| &mut block.text);
+        for text in [Some(&mut self.final_text), last_block].into_iter().flatten() {
+            if text.chars().next_back().is_some_and(|ch| !ch.is_whitespace()) {
+                text.push(' ');
+            }
         }
-        self.final_text.push_str(trimmed);
     }
 
     fn apply_elevenlabs_packet(&mut self, packet: ElevenLabsLivePacket) {
@@ -233,11 +272,7 @@ impl LiveSoundTranscriptionRuntime {
                 let trimmed = text.trim();
                 let mut blocks = raw_speaker_blocks_from_elevenlabs_words(&words);
                 if blocks.is_empty() && !trimmed.is_empty() {
-                    blocks.push(RawSpeakerBlock {
-                        speaker_key: UNATTRIBUTED_SPEAKER_KEY.to_string(),
-                        default_name: Some(UNATTRIBUTED_SPEAKER_NAME.to_string()),
-                        text: trimmed.to_string(),
-                    });
+                    blocks.push(unattributed_block(trimmed));
                 }
 
                 let existing_idx = segment_index
@@ -350,68 +385,42 @@ impl LiveSoundTranscriptionRuntime {
             .filter(|_| self.recording)
             .map(|deadline| remaining_seconds(deadline.saturating_duration_since(Instant::now())));
 
-        let has_elevenlabs_diarized = self.processed_final_text.is_none()
-            && self
-                .elevenlabs_segments
-                .iter()
-                .any(|seg| seg.diarized_blocks.is_some());
+        let blocks: Vec<RawSpeakerBlock> = self
+            .final_raw_blocks
+            .iter()
+            .cloned()
+            .chain(self.elevenlabs_segments.iter().cloned().flat_map(elevenlabs_segment_blocks))
+            .collect();
+        let has_speakers = blocks.iter().any(|block| block.speaker_key.trim() != UNATTRIBUTED_SPEAKER_KEY)
+            || self.elevenlabs_segments.iter().any(|seg| seg.diarized_blocks.is_some());
 
         let mut final_segments: Vec<LiveSoundTranscriptSegmentPayload> = Vec::new();
-        if has_elevenlabs_diarized {
-            let blocks: Vec<RawSpeakerBlock> = self.elevenlabs_segments.iter().flat_map(|seg| {
-                seg.diarized_blocks.clone().unwrap_or_else(|| vec![RawSpeakerBlock {
-                    speaker_key: UNATTRIBUTED_SPEAKER_KEY.to_string(),
-                    default_name: Some(UNATTRIBUTED_SPEAKER_NAME.to_string()),
-                    text: seg.committed_text.clone(),
-                }])
-            }).collect();
+        if has_speakers {
             Self::normalize_blocks_without_burning_unattributed(
                 &blocks,
                 &mut self.speaker_normalization_state,
                 &mut final_segments,
                 false,
             );
-        } else {
-            final_segments = normalize_raw_speaker_blocks_with_state(
-                self.final_raw_blocks.clone(),
-                &mut self.speaker_normalization_state,
-            )
-            .into_iter()
-            .map(|block| LiveSoundTranscriptSegmentPayload {
-                speaker_id: Some(block.speaker_id),
-                speaker_label: Some(block.default_name),
-                text: block.text,
-                is_interim: false,
-                timestamp_ms: 0,
-            })
-            .collect();
         }
 
-        if final_segments.is_empty() && !self.final_text.trim().is_empty() {
-            final_segments.push(LiveSoundTranscriptSegmentPayload {
-                speaker_id: None,
-                speaker_label: None,
-                text: self.final_text.clone(),
-                is_interim: false,
-                timestamp_ms: 0,
-            });
-        } else if !has_elevenlabs_diarized {
-            if let Some(processed_text) = self
-                .processed_final_text
-                .as_ref()
-                .filter(|text| !text.trim().is_empty())
-            {
-                final_segments.insert(
-                    0,
-                    LiveSoundTranscriptSegmentPayload {
-                        speaker_id: None,
-                        speaker_label: None,
-                        text: processed_text.clone(),
-                        is_interim: false,
-                        timestamp_ms: 0,
-                    },
-                );
-            }
+        // The blocks hold only what was added after LLM processing.
+        let unlabelled_text = if final_segments.is_empty() {
+            Some(&self.final_text)
+        } else {
+            self.processed_final_text.as_ref()
+        };
+        if let Some(text) = unlabelled_text.filter(|text| !text.trim().is_empty()) {
+            final_segments.insert(
+                0,
+                LiveSoundTranscriptSegmentPayload {
+                    speaker_id: None,
+                    speaker_label: None,
+                    text: text.clone(),
+                    is_interim: false,
+                    timestamp_ms: 0,
+                },
+            );
         }
 
         let mut interim_segments: Vec<LiveSoundTranscriptSegmentPayload> = Vec::new();
@@ -652,9 +661,7 @@ pub fn activate_session(
         state.processing_llm = false;
         state.binding_id = Some(binding_id);
         state.error_message = None;
-        state.interim_text.clear();
-        state.interim_raw_blocks.clear();
-        state.interim_segment_timestamps_ms.clear();
+        state.begin_recording();
         state.session_id = session_id;
         state.auto_stop_deadline = auto_stop_deadline;
         Ok(())
@@ -797,10 +804,7 @@ pub fn append_final_result_if_session_matches(
     add_separator: bool,
 ) {
     update_state_if_session_matches(app, session_id, move |state| {
-        state.push_final_text(final_text, add_separator);
-        if !raw_blocks.is_empty() {
-            state.final_raw_blocks.extend(raw_blocks);
-        }
+        state.append_final_result(final_text, raw_blocks, add_separator);
     });
 }
 
@@ -953,5 +957,75 @@ mod tests {
         assert_eq!(finalized.segments[0].speaker_id, Some(0));
         assert_eq!(finalized.segments[1].speaker_id, Some(1));
         assert_eq!(finalized.segments[1].text, "Second pending");
+    }
+
+    fn block(speaker: &str, text: &str) -> RawSpeakerBlock {
+        RawSpeakerBlock { speaker_key: speaker.to_string(), default_name: None, text: text.to_string() }
+    }
+
+    fn segments(runtime: &mut LiveSoundTranscriptionRuntime) -> Vec<(Option<u32>, String)> {
+        runtime.to_payload().segments.into_iter().map(|segment| (segment.speaker_id, segment.text)).collect()
+    }
+
+    #[test]
+    fn a_second_elevenlabs_recording_keeps_its_text() {
+        let mut runtime = LiveSoundTranscriptionRuntime::default();
+        for (text, speaker) in [("First", "spk_0"), ("Second", "spk_1")] {
+            runtime.begin_recording();
+            // Every connection numbers its segments from zero.
+            runtime.apply_elevenlabs_packet(ElevenLabsLivePacket::Committed {
+                text: text.to_string(), segment_index: Some(0),
+            });
+            runtime.apply_elevenlabs_packet(ElevenLabsLivePacket::Diarized {
+                segment_index: Some(0), text: text.to_string(), words: vec![word(text, Some(speaker))],
+            });
+        }
+        assert_eq!(runtime.final_text, "First Second");
+        assert_eq!(segments(&mut runtime), [(Some(0), "First".into()), (Some(1), "Second".into())]);
+    }
+
+    #[test]
+    fn text_without_speakers_stays_visible_next_to_text_with_speakers() {
+        let mut runtime = LiveSoundTranscriptionRuntime::default();
+        runtime.append_final_result("Plain one.", Vec::new(), true);
+        runtime.append_final_result("Plain two.", Vec::new(), true);
+        assert_eq!(segments(&mut runtime), [(None, "Plain one. Plain two.".into())]);
+        runtime.begin_recording();
+        runtime.append_final_result("Labelled.", vec![block("0", "Labelled.")], true);
+        runtime.begin_recording();
+        runtime.append_final_result("Plain three.", Vec::new(), true);
+        assert_eq!(segments(&mut runtime), [
+            (None, "Plain one. Plain two.".into()),
+            (Some(0), "Labelled.".into()),
+            (None, "Plain three.".into()),
+        ]);
+    }
+
+    #[test]
+    fn text_added_after_llm_processing_follows_the_processed_text() {
+        let mut runtime = LiveSoundTranscriptionRuntime::default();
+        runtime.append_final_result("draft", Vec::new(), true);
+        replace_final_text_in_state(&mut runtime, "Processed.".to_string());
+        runtime.begin_recording();
+        runtime.append_final_result("Plain.", Vec::new(), true);
+        assert_eq!(segments(&mut runtime), [(None, "Processed. Plain.".into())]);
+        runtime.append_final_result("Labelled.", vec![block("0", "Labelled.")], true);
+        assert_eq!(segments(&mut runtime), [
+            (None, "Processed.".into()), (None, "Plain.".into()), (Some(0), "Labelled.".into()),
+        ]);
+    }
+
+    #[test]
+    fn token_stream_spacing_is_kept() {
+        let mut runtime = LiveSoundTranscriptionRuntime::default();
+        for chunk in ["Hel", "lo", " world", ".", " ", "Next "] {
+            runtime.append_final_result(chunk, Vec::new(), false);
+        }
+        runtime.append_final_result(" one", Vec::new(), false);
+        assert_eq!(runtime.final_text, "Hello world. Next one");
+        runtime.begin_recording();
+        runtime.append_final_result("Later", Vec::new(), false);
+        assert_eq!(runtime.final_text, "Hello world. Next one Later");
+        assert_eq!(segments(&mut runtime), [(None, "Hello world. Next one Later".into())]);
     }
 }
