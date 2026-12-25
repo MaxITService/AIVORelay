@@ -230,6 +230,11 @@ impl CoordinatorState {
         self.hold = Some(Hold { pressed_at: Instant::now(), locked: true });
     }
 
+    /// `Some(false)` while a key that is still down owns the recording.
+    pub(super) fn hold_locked(&self) -> Option<bool> {
+        self.hold.as_ref().map(|hold| hold.locked)
+    }
+
     /// A Preview action restarted the recording while its key is still down:
     /// the release still ends it, measured from the original press.
     pub(super) fn observe_held_recording(&mut self, binding_id: String, pressed_at: Instant) {

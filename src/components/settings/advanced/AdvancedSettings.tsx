@@ -7,6 +7,7 @@ import { AdminAutostartSettings, AutostartToggle } from "../AutostartToggle";
 import { TellMeMore } from "../../ui/TellMeMore";
 import { RecordingAutoStop } from "../RecordingAutoStop";
 import { RecordingSilenceAutoStop } from "../RecordingSilenceAutoStop";
+import { RecordingSpokenEndWord } from "../RecordingSpokenEndWord";
 import { AccelerationSelector } from "../AccelerationSelector";
 import { MuteWhileRecording } from "../MuteWhileRecording";
 import { PauseMediaWhileRecording } from "../PauseMediaWhileRecording";
@@ -56,6 +57,7 @@ export const AdvancedSettings: React.FC = () => {
         <PortableStorageSettings />
         <RecordingAutoStop descriptionMode="tooltip" grouped={true} />
         <RecordingSilenceAutoStop descriptionMode="tooltip" grouped={true} />
+        <RecordingSpokenEndWord descriptionMode="tooltip" grouped={true} />
         <MuteWhileRecording descriptionMode="tooltip" grouped={true} />
         <PauseMediaWhileRecording descriptionMode="tooltip" grouped={true} />
         <QueueRecordingDuringProcessing descriptionMode="tooltip" grouped={true} />

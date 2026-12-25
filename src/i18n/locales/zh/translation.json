@@ -3487,6 +3487,19 @@
         "seconds": "秒",
         "note": "适用于切换模式（Toggle）及自动模式下的短按。仅在检测到语音后才开始计时，继续说话会立即重置计时。"
       },
+      "spokenEndWord": {
+        "title": "语音结束词",
+        "description": "说出停止短语即可结束免手持录音，无需触碰键盘。",
+        "phrasesTitle": "停止短语",
+        "phrasesDescription": "当您的话语以其中一个短语结尾时，录音即结束，例如“over”。短语可以由多个词组成；句子中间的相同词语会被忽略。",
+        "placeholder": "over, 完毕",
+        "add": "添加",
+        "remove": "移除“{{phrase}}”",
+        "empty": "请至少添加一个短语以使用此功能。",
+        "stripTitle": "从转录文本中移除结束词",
+        "stripDescription": "插入和保存的文本中不包含停止短语。",
+        "note": "适用于使用<models>实时/流式语音识别</models>（Soniox、Deepgram、Gemini、OpenAI、Reson8、ElevenLabs 或本地流式模型）的<mode>切换模式（Toggle）</mode>。按住快捷键时（按键通话）以及系统声音实时转录中不生效。"
+      },
       "voiceApiTitle": "语音 API",
       "tellMeMore": {
         "title": "了解更多：微调引擎",

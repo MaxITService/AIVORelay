@@ -594,6 +594,7 @@ impl GeminiRealtimeManager {
         let live_sound_session_id = (binding_id
             == crate::actions::LIVE_SOUND_TRANSCRIPTION_BINDING_ID)
             .then(crate::managers::live_sound_transcription::current_session_id);
+        let end_word = crate::spoken_end_word::observer(Some(binding_id));
         let api_key_for_task = api_key.trim().to_string();
         let session_audio_tx = audio_tx.clone();
         let session_control_tx = control_tx.clone();
@@ -656,6 +657,7 @@ impl GeminiRealtimeManager {
                     Duration::from_secs(GEMINI_LIVE_SAFE_FINALIZE_SECS),
                     Arc::clone(&time_limit_completion),
                     Arc::clone(&output_window_for_task),
+                    end_word,
                 )
                 .await
             }
@@ -872,6 +874,7 @@ impl GeminiRealtimeManager {
         time_limit_duration: Duration,
         time_limit_completion: Arc<Mutex<Option<GeminiTimeLimitCompletion>>>,
         output_window: Arc<GeminiOutputWindow>,
+        end_word: Option<crate::spoken_end_word::Observer>,
     ) -> Result<()>
     where
         S: Sink<Message, Error = tokio_tungstenite::tungstenite::Error> + Unpin,
@@ -889,6 +892,9 @@ impl GeminiRealtimeManager {
         let window_for_interim = Arc::clone(&output_window);
         let events = SessionEvents {
             live_text: Box::new(move |text| {
+                if let Some(end_word) = &end_word {
+                    end_word.observe_text(text);
+                }
                 emit_live_text(&app_for_text, &binding_for_text, live_sound_session_id, text);
             }),
             setup_complete: Box::new(move || {

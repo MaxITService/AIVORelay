@@ -3603,6 +3603,19 @@
         "seconds": "seconds",
         "note": "Works in Toggle mode (and quick taps in Auto mode). Waits for speech to begin before counting silence, and resets whenever you resume speaking."
       },
+      "spokenEndWord": {
+        "title": "Spoken End-Word",
+        "description": "Say a stop phrase to finish a hands-free recording, without touching the keyboard.",
+        "phrasesTitle": "Stop Phrases",
+        "phrasesDescription": "The recording finishes when your speech ends with one of these phrases, for example \"over\". A phrase can be several words; the same word in the middle of a sentence is ignored.",
+        "placeholder": "over, stop recording",
+        "add": "Add",
+        "remove": "Remove \"{{phrase}}\"",
+        "empty": "Add at least one phrase to use this feature.",
+        "stripTitle": "Remove End-Word from Transcript",
+        "stripDescription": "Leave the stop phrase out of the inserted and saved text.",
+        "note": "Works in <mode>Toggle mode</mode> with <models>live/streaming speech-to-text</models> (Soniox, Deepgram, Gemini, OpenAI, Reson8, ElevenLabs or a local streaming model). Ignored while the shortcut is held (Push-to-Talk) and in Live Sound Transcription."
+      },
       "voiceApiTitle": "Voice API",
       "tellMeMore": {
         "title": "Tell me more: Fine-tuning the Engine",

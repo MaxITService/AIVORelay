@@ -5453,6 +5453,16 @@ pub struct AppSettings {
     /// Seconds of silence after speech before auto-stopping (1.0..=15.0, default 2.5)
     #[serde(default = "default_recording_silence_auto_stop_seconds")]
     pub recording_silence_auto_stop_seconds: f32,
+    // ==================== Spoken End-Word ====================
+    /// Finish a Toggle-mode live dictation when the transcript ends with an end phrase
+    #[serde(default)]
+    pub recording_spoken_end_word_enabled: bool,
+    /// Phrases that finish the recording
+    #[serde(default = "default_recording_spoken_end_word_phrases")]
+    pub recording_spoken_end_word_phrases: Vec<String>,
+    /// Remove the matched end phrase from the transcript
+    #[serde(default = "default_true")]
+    pub recording_spoken_end_word_strip: bool,
     /// Extra trailing capture time for local STT paths after hotkey release (0..1500 ms)
     #[serde(default)]
     pub extra_recording_buffer_ms: u64,
@@ -5516,6 +5526,10 @@ pub(crate) fn normalize_recording_silence_auto_stop_seconds(seconds: f32) -> f32
     } else {
         DEFAULT_RECORDING_SILENCE_AUTO_STOP_SECONDS
     }
+}
+
+fn default_recording_spoken_end_word_phrases() -> Vec<String> {
+    vec!["over".to_string()]
 }
 
 fn default_whisper_gpu_device() -> Option<String> {
@@ -8043,6 +8057,10 @@ pub fn get_default_settings() -> AppSettings {
         recording_auto_stop_paste: false,
         recording_silence_auto_stop_enabled: false,
         recording_silence_auto_stop_seconds: default_recording_silence_auto_stop_seconds(),
+        // Spoken End-Word
+        recording_spoken_end_word_enabled: false,
+        recording_spoken_end_word_phrases: default_recording_spoken_end_word_phrases(),
+        recording_spoken_end_word_strip: true,
         extra_recording_buffer_ms: 0,
         dictation_quick_tap_threshold_ms: default_dictation_quick_tap_threshold_ms(),
         lazy_stream_close: false,

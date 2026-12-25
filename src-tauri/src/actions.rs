@@ -930,6 +930,28 @@ impl CloudLiveOutputRoute {
     }
 }
 
+/// Queues text released by the spoken end-word gate behind earlier live chunks.
+fn insert_end_word_remainder(app: &AppHandle, text: String, operation_stamp: OperationStamp) {
+    if text.is_empty() {
+        return;
+    }
+    let app = app.clone();
+    if let Err(error) = crate::output_dispatch::run(move || {
+        if operation_stamp.was_cancelled(&app) {
+            return;
+        }
+        if let Err(error) = crate::clipboard::paste_stream_chunk_for_operation(
+            text,
+            app,
+            operation_stamp.operation_id,
+        ) {
+            warn!("Failed to insert text held for the spoken end word: {}", error);
+        }
+    }) {
+        warn!("Failed to queue text held for the spoken end word: {}", error);
+    }
+}
+
 fn set_soniox_stream_emitted(binding_id: &str, emitted: bool) {
     if let Ok(mut map) = SONIOX_STREAM_EMITTED.lock() {
         map.insert(binding_id.to_string(), emitted);
@@ -3012,6 +3034,13 @@ fn start_recording_with_feedback_with_settings(
     // so cancelling a note recording never sends audio to any remote provider.
     let use_live_streaming =
         should_use_live_streaming(&settings) && binding_id != NOTE_RECORD_BINDING_ID;
+    crate::spoken_end_word::arm(
+        app,
+        &settings,
+        binding_id,
+        operation_id,
+        use_live_streaming || use_native_local_streaming,
+    );
     let mut gemini_stream_callback: Option<crate::audio_toolkit::StreamFrameCallback> = None;
     if use_live_streaming {
         match settings.transcription_provider {
@@ -3078,6 +3107,11 @@ fn start_recording_with_feedback_with_settings(
         let on_committed_text = native_stream_direct_output.then(|| {
             let app_handle = app.clone();
             Arc::new(move |chunk: String| {
+                let chunk =
+                    crate::spoken_end_word::push_native(operation_stamp.operation_id, chunk);
+                if chunk.is_empty() {
+                    return;
+                }
                 let app_for_paste = app_handle.clone();
                 if let Err(error) = crate::output_dispatch::run(move || {
                     if operation_stamp.was_cancelled(&app_for_paste) {
@@ -11261,8 +11295,13 @@ impl TranscribeAction {
                 &binding_id,
                 &settings,
             );
-            if matches!(live_output_route, CloudLiveOutputRoute::DirectLive(_)) {
+            if let CloudLiveOutputRoute::DirectLive(processor) = &live_output_route {
                 set_soniox_stream_emitted(&binding_id, false);
+                if let Some(gate) = crate::spoken_end_word::gate(recording_operation_id) {
+                    if let Ok(mut processor) = processor.lock() {
+                        processor.set_end_word_gate(recording_operation_id, gate);
+                    }
+                }
             }
 
             match settings.transcription_provider {
@@ -12513,6 +12552,13 @@ impl ShortcutAction for TranscribeAction {
                     } else {
                         soniox_live_manager.cancel();
                     }
+                    // Finalized text held back as a possible end word is still kept.
+                    let held = stream_processor
+                        .as_ref()
+                        .and_then(|processor| processor.lock().ok())
+                        .map(|mut processor| processor.take_end_word_hold())
+                        .unwrap_or_default();
+                    insert_end_word_remainder(&ah, held, operation_stamp);
                     if !preview_output_only_enabled {
                         end_streaming_paste_session_after_output_queue(
                             &ah,
@@ -12597,6 +12643,16 @@ impl ShortcutAction for TranscribeAction {
                         .finish_session(live_finalize_timeout_ms)
                         .await
                 };
+                let mut end_word_only = false;
+                let transcription_result = transcription_result.map(|text| {
+                    match crate::spoken_end_word::strip_final(recording_operation_id, &text) {
+                        Some(stripped) => {
+                            end_word_only = stripped.trim().is_empty();
+                            stripped
+                        }
+                        None => text,
+                    }
+                });
                 // Buffered output takes the early-finalized text through the standard insertion below.
                 if early_gemini_deadline.is_some() && !buffered_output {
                     if !finish_guard.is_current() || operation_stamp.was_cancelled(&ah) {
@@ -12676,7 +12732,7 @@ impl ShortcutAction for TranscribeAction {
                         end_streaming_paste_session_after_output_queue(
                             &ah, recording_operation_id, streaming_clipboard_timeout_ms,
                         );
-                        if !had_gemini_output && !gemini_realtime_manager.runtime_error_was_reported(Some(recording_operation_id), None, None) {
+                        if !had_gemini_output && !end_word_only && !gemini_realtime_manager.runtime_error_was_reported(Some(recording_operation_id), None, None) {
                             report_empty_transcription(
                                 &ah, operation_stamp, stop_context.recording_elapsed,
                                 recording_settings.dictation_quick_tap_threshold_ms, true,
@@ -12902,7 +12958,12 @@ impl ShortcutAction for TranscribeAction {
                             {
                                 TranscriptionOutcome::Success(text, _) => {
                                     recovered_from_soniox_replay = true;
-                                    text
+                                    crate::spoken_end_word::strip_final(recording_operation_id, &text)
+                                        .map(|stripped| {
+                                            end_word_only = stripped.trim().is_empty();
+                                            stripped
+                                        })
+                                        .unwrap_or(text)
                                 }
                                 TranscriptionOutcome::Cancelled => {
                                     if !preview_output_only_enabled {
@@ -12947,6 +13008,11 @@ impl ShortcutAction for TranscribeAction {
                                 change_tray_icon(&ah, TrayIconState::Idle);
                                 if !invoked_from_preview_action {
                                     let text_to_insert = current_preview_buffer_text();
+                                    let text_to_insert = crate::spoken_end_word::strip_final(
+                                        recording_operation_id,
+                                        &text_to_insert,
+                                    )
+                                    .unwrap_or(text_to_insert);
                                     if let Err(err) = finalize_preview_workflow_after_stop(
                                         &ah,
                                         text_to_insert,
@@ -13210,7 +13276,7 @@ impl ShortcutAction for TranscribeAction {
                     let gemini_runtime_error_shown = is_gemini_live_provider
                         && gemini_realtime_manager.runtime_error_was_reported(Some(recording_operation_id), None, None);
                     let empty_error_shown = !invoked_from_realtime_error
-                        && !gemini_runtime_error_shown && !had_live_output
+                        && !gemini_runtime_error_shown && !had_live_output && !end_word_only
                         && report_empty_transcription(
                             &ah, operation_stamp, stop_context.recording_elapsed,
                             recording_settings.dictation_quick_tap_threshold_ms, false,
@@ -13787,6 +13853,11 @@ impl ShortcutAction for TranscribeAction {
                         Err(err) => {
                             let message =
                                 format!("Native local streaming finalization failed: {}", err);
+                            insert_end_word_remainder(
+                                &ah,
+                                crate::spoken_end_word::flush_native(recording_operation_id),
+                                operation_stamp,
+                            );
                             crate::managers::preview_output_mode::set_error(&ah, Some(message));
                             if uses_streaming_insert && !preview_output_only_enabled {
                                 end_streaming_paste_session_after_output_queue(
@@ -13807,6 +13878,13 @@ impl ShortcutAction for TranscribeAction {
             } else {
                 None
             };
+
+            // The terminal delta has been delivered; insert what the end-word gate still holds.
+            insert_end_word_remainder(
+                &ah,
+                crate::spoken_end_word::flush_native(recording_operation_id),
+                operation_stamp,
+            );
 
             let mut local_inference_time = None;
             let (transcription, samples, pre_saved_file_name, post_process_requested, language_decision) =
@@ -13884,6 +13962,18 @@ impl ShortcutAction for TranscribeAction {
                 return;
             }
 
+            let mut end_word_only = false;
+            let transcription = match crate::spoken_end_word::strip_final(
+                recording_operation_id,
+                &transcription,
+            ) {
+                Some(stripped) => {
+                    end_word_only = stripped.trim().is_empty();
+                    stripped
+                }
+                None => transcription,
+            };
+
             if is_blank_transcription(&transcription) {
                 let had_preview_output = has_local_preview_prefix
                     || (preview_output_only_enabled && preview_has_new_output());
@@ -13907,9 +13997,13 @@ impl ShortcutAction for TranscribeAction {
                     }
                 }
                 if let Some(file_name) = pre_saved_file_name {
-                    save_failed_transcription_entry(&ah, file_name, post_process_requested);
+                    if end_word_only && !had_preview_output {
+                        discard_pre_saved_recording(&ah, &file_name);
+                    } else {
+                        save_failed_transcription_entry(&ah, file_name, post_process_requested);
+                    }
                 }
-                let empty_error_shown = !had_preview_output && report_empty_transcription(
+                let empty_error_shown = !had_preview_output && !end_word_only && report_empty_transcription(
                     &ah, operation_stamp, stop_context.recording_elapsed,
                     recording_settings.dictation_quick_tap_threshold_ms, false,
                 );

@@ -388,7 +388,7 @@ impl SonioxRealtimeManager {
             &mut write, &mut read, audio_rx, control_rx, Arc::clone(&final_text),
             keepalive_interval_seconds, self.app_handle.clone(),
             super::history_replay::HISTORY_REPLAY_BINDING.to_string(),
-            None, false, Some(Arc::new(|_| {})),
+            None, false, Some(Arc::new(|_| {})), None,
         );
         replay.run_audio(
             samples, audio_tx, frame_16khz_mono_to_pcm_s16le_bytes,
@@ -451,6 +451,7 @@ impl SonioxRealtimeManager {
         let live_sound_session_id = (binding_id
             == crate::actions::LIVE_SOUND_TRANSCRIPTION_BINDING_ID)
             .then(crate::managers::live_sound_transcription::current_session_id);
+        let end_word = crate::spoken_end_word::observer(Some(binding_id));
         let session_audio_tx = audio_tx.clone();
 
         let join_handle = tauri::async_runtime::spawn(async move {
@@ -493,6 +494,7 @@ impl SonioxRealtimeManager {
                     live_sound_session_id,
                     show_preview,
                     on_final_chunk,
+                    end_word,
                 )
                 .await
             }
@@ -607,6 +609,7 @@ impl SonioxRealtimeManager {
         live_sound_session_id: Option<u64>,
         show_preview: bool,
         on_final_chunk: Option<FinalChunkCallback>,
+        end_word: Option<crate::spoken_end_word::Observer>,
     ) -> Result<()>
     where
         S: Sink<Message, Error = tokio_tungstenite::tungstenite::Error> + Unpin,
@@ -716,6 +719,9 @@ impl SonioxRealtimeManager {
 
                             if is_finished_payload || finalization_complete {
                                 interim_text.clear();
+                            }
+                            if let Some(end_word) = &end_word {
+                                end_word.observe(&chunk_text, &interim_text);
                             }
 
                             if !interim_text.is_empty() && on_final_chunk.is_none() {

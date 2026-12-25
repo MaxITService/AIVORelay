@@ -9681,6 +9681,47 @@ pub fn change_recording_auto_stop_paste_setting(app: AppHandle, paste: bool) -> 
     Ok(())
 }
 
+// ============================================================================
+// Spoken End-Word Settings
+// ============================================================================
+
+#[tauri::command]
+#[specta::specta]
+pub fn change_recording_spoken_end_word_enabled_setting(
+    app: AppHandle,
+    enabled: bool,
+) -> Result<(), String> {
+    let mut settings = settings::get_settings(&app);
+    settings.recording_spoken_end_word_enabled = enabled;
+    settings::write_settings(&app, settings);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn change_recording_spoken_end_word_phrases_setting(
+    app: AppHandle,
+    phrases: Vec<String>,
+) -> Result<(), String> {
+    let mut settings = settings::get_settings(&app);
+    settings.recording_spoken_end_word_phrases =
+        crate::spoken_end_word::normalize_phrases(phrases);
+    settings::write_settings(&app, settings);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn change_recording_spoken_end_word_strip_setting(
+    app: AppHandle,
+    strip: bool,
+) -> Result<(), String> {
+    let mut settings = settings::get_settings(&app);
+    settings.recording_spoken_end_word_strip = strip;
+    settings::write_settings(&app, settings);
+    Ok(())
+}
+
 #[tauri::command]
 #[specta::specta]
 pub fn change_recording_silence_auto_stop_enabled_setting(

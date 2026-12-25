@@ -17,10 +17,30 @@ pub(crate) mod secure_input;
 use state::{CoordinatorState, Effect, InputEvent, ShortcutActivation, RELEASE_GRACE};
 use crate::session_manager::{self, ManagedSessionState, SessionState};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 use crate::cli::RecordingCommand;
+
+/// The recording operation that a held key owns (push-to-talk, or a hold in
+/// hold-or-toggle). Kept after the release, while that recording finalizes.
+static HELD_OPERATION: AtomicU64 = AtomicU64::new(0);
+
+pub(crate) fn recording_is_key_held(operation_id: u64) -> bool {
+    HELD_OPERATION.load(Ordering::SeqCst) == operation_id
+}
+
+fn publish_hold(runtime: &RuntimeState) {
+    let Some(operation) = runtime.operation else { return };
+    match runtime.machine.hold_locked() {
+        Some(false) => HELD_OPERATION.store(operation, Ordering::SeqCst),
+        Some(true) => {
+            let _ = HELD_OPERATION.compare_exchange(operation, 0, Ordering::SeqCst, Ordering::SeqCst);
+        }
+        None => {}
+    }
+}
 
 struct QueuedInput { event: InputEvent, received_at: Instant }
 /// `Rejected` input was refused as busy on arrival. It still reports where the
@@ -494,6 +514,7 @@ pub(crate) fn install(app: &AppHandle) {
         let mut gesture: Option<SharedGesture> = None;
         loop {
             sync_held_recording(&runtime);
+            publish_hold(&runtime);
             let deadline = runtime.machine.grace_deadline().into_iter()
                 .chain(gesture.as_ref().and_then(SharedGesture::deadline)).min();
             let command = if let Some(deadline) = deadline {

@@ -443,6 +443,7 @@ impl ElevenLabsRealtimeManager {
         let live_sound_session_id = (binding_id
             == crate::actions::LIVE_SOUND_TRANSCRIPTION_BINDING_ID)
             .then(crate::managers::live_sound_transcription::current_session_id);
+        let end_word = crate::spoken_end_word::observer(Some(binding_id));
         let api_key_for_task = api_key.trim().to_string();
         let show_preview = options.show_preview;
         let diarize = options.diarize;
@@ -483,6 +484,7 @@ impl ElevenLabsRealtimeManager {
                     binding_id_for_task.clone(),
                     show_preview,
                     on_packet,
+                    end_word,
                 ).only_current({
                     let app = app_handle_for_task.clone();
                     let lease = Arc::clone(&lease_for_task);
@@ -1551,6 +1553,7 @@ fn build_runtime_session_events(
     binding_id: String,
     show_preview: bool,
     on_packet: Option<ElevenLabsLivePacketCallback>,
+    end_word: Option<crate::spoken_end_word::Observer>,
 ) -> SessionEvents {
     let preview_eligible = show_preview
         && binding_id != crate::actions::LIVE_SOUND_TRANSCRIPTION_BINDING_ID
@@ -1565,6 +1568,9 @@ fn build_runtime_session_events(
 
     SessionEvents {
         on_partial: Box::new(move |text, words| {
+            if let Some(end_word) = &end_word {
+                end_word.observe("", text);
+            }
             if preview_eligible {
                 let preview_final_text = crate::overlay::get_soniox_live_preview_state().final_text;
                 crate::overlay::emit_soniox_live_preview_update(
@@ -1580,7 +1586,10 @@ fn build_runtime_session_events(
                 });
             }
         }),
-        on_committed: Box::new(move |_delta, committed_trimmed, _accumulated, segment_index| {
+        on_committed: Box::new(move |delta, committed_trimmed, _accumulated, segment_index| {
+            if let Some(end_word) = &end_word {
+                end_word.observe(delta, "");
+            }
             if preview_eligible && !committed_trimmed.is_empty() {
                 let preview_final_text = crate::overlay::get_soniox_live_preview_state().final_text;
                 if let Some(piece) = normalize_elevenlabs_chunk(&preview_final_text, committed_trimmed) {

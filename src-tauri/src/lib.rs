@@ -46,6 +46,7 @@ mod distribution;
 #[cfg(any(test, target_os = "linux"))]
 mod primary_selection;
 mod recording_auto_stop;
+mod spoken_end_word;
 mod recording_model_loading;
 mod recording_silence_auto_stop;
 mod remote_control;
@@ -1674,6 +1675,9 @@ pub fn run(cli_args: CliArgs) {
         shortcut::change_recording_auto_stop_paste_setting,
         shortcut::change_recording_silence_auto_stop_enabled_setting,
         shortcut::change_recording_silence_auto_stop_seconds_setting,
+        shortcut::change_recording_spoken_end_word_enabled_setting,
+        shortcut::change_recording_spoken_end_word_phrases_setting,
+        shortcut::change_recording_spoken_end_word_strip_setting,
         shortcut::change_extra_recording_buffer_setting,
         shortcut::change_dictation_quick_tap_threshold_setting,
         shortcut::change_lazy_stream_close_setting,
