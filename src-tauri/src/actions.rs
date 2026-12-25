@@ -6396,6 +6396,12 @@ async fn run_local_preview_flush(
         }
         return Ok(());
     }
+    if matches!(result, Ok(Some(_))) {
+        // Transcribed audio needs no recovery, even when it held no speech.
+        if let Ok(mut runtime) = LOCAL_PREVIEW_AUTO_FLUSH.lock() {
+            runtime.clear_recovery_audio(&binding_id, operation_id);
+        }
+    }
     let flush_error = result.as_ref().err().cloned();
     if flush_error.is_some() || min_samples == LOCAL_PREVIEW_MANUAL_MIN_SAMPLES {
         crate::managers::preview_output_mode::set_error(&app, flush_error.clone());
@@ -6413,11 +6419,7 @@ async fn run_local_preview_flush(
         .lock()
         .ok()
         .is_some_and(|runtime| runtime.has_recovery_audio(&binding_id, operation_id));
-    if published.is_some() {
-        if let Ok(mut runtime) = LOCAL_PREVIEW_AUTO_FLUSH.lock() {
-            runtime.clear_recovery_audio(&binding_id, operation_id);
-        }
-    } else if recovery_audio_pending {
+    if recovery_audio_pending {
         if let Ok(mut runtime) = LOCAL_PREVIEW_AUTO_FLUSH.lock() {
             runtime.stop_timer_if_matches(&binding_id, operation_id);
         }
