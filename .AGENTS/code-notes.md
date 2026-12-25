@@ -307,6 +307,6 @@ See [[.AGENTS/non-windows-platforms|non-windows-platforms.md]].
 - This zip is a normal bundled resource so GitHub Actions can include it without needing the sibling `AIVORelay-relay` repo at build time.
 - The connector has no shared default password. On startup, the desktop app replaces missing or legacy shared credentials with a unique random secret before the server can accept connections.
 - The connector settings page exports this zip into an unpacked folder for `chrome://extensions -> Load unpacked`, then patches that exported copy with a per-export `manifest.key`, derived Chrome extension ID, exact `chrome-extension://<id>` connector origin, and a new generated connector password. An unprovisioned Relay source checkout cannot connect until the user enters the app's password.
-- Connector password transitions accept both the current and pending password until the extension sends `password_ack`. An unacknowledged pending password expires after two minutes, leaving the current password unchanged.
+- Connector password transitions accept both the current and pending password until the extension sends `password_ack`. A pending password never expires; it is kept until acknowledged or replaced by another change.
 - To refresh the bundled zip after changing the extension repo, run `.AGENTS/rebuild-browser-connector-bundle.ps1` locally.
 - The script copies only the runtime extension files from the sibling `AIVORelay-relay` repo and excludes `.git`, docs, demos, and other non-runtime files.

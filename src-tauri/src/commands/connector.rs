@@ -2,7 +2,7 @@
 //!
 //! Commands to control and query the connector server status.
 
-use crate::managers::connector::{active_pending_password, ConnectorManager, ConnectorStatus};
+use crate::managers::connector::{ConnectorManager, ConnectorStatus};
 use crate::settings::{get_settings, write_settings_checked};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use rsa::pkcs8::EncodePublicKey;
@@ -345,7 +345,6 @@ fn apply_exported_extension_pairing(
     settings.connector_password = connector_password.to_string().into();
     settings.connector_password_user_set = false;
     settings.connector_pending_password = None.into();
-    settings.connector_pending_password_issued_at_ms = 0;
     settings.connector_last_export_dir = export_dir.to_string_lossy().to_string();
     settings.connector_last_export_extension_id = extension_id.to_string();
     settings.connector_last_export_manifest_key = manifest_key.to_string();
@@ -506,8 +505,11 @@ fn export_bundled_extension_blocking(
 
     let (manifest_key, extension_id, connector_password, reused_existing_id) =
         if known_export_for_path {
-            let effective_password = active_pending_password(&app, &current_settings)
-                .unwrap_or_else(|| current_settings.connector_password.to_string());
+            let effective_password = current_settings
+                .connector_pending_password
+                .as_deref()
+                .unwrap_or(&current_settings.connector_password)
+                .to_string();
             (
                 current_settings.connector_last_export_manifest_key.clone(),
                 current_settings.connector_last_export_extension_id.clone(),

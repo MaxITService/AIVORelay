@@ -189,9 +189,11 @@ pub async fn get_app_settings(app: AppHandle) -> Result<AppSettings, String> {
     settings.ai_replace_api_keys.clear();
     settings.voice_command_api_keys.clear();
 
-    // The pending connector secret is internal two-phase-rotation state and is
-    // never consumed by the frontend.
-    settings.connector_pending_password = None.into();
+    // The user sees one connector password: the newest one, even while the
+    // extension has not picked it up yet.
+    if let Some(pending) = std::mem::take(&mut settings.connector_pending_password).as_deref() {
+        settings.connector_password = pending.to_string().into();
+    }
 
     Ok(settings)
 }

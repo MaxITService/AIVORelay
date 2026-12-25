@@ -5201,12 +5201,10 @@ pub struct AppSettings {
     /// Whether the user explicitly set the connector password (disables auto-generation)
     #[serde(default)]
     pub connector_password_user_set: bool,
-    /// Pending password awaiting acknowledgement from extension (two-phase commit)
+    /// New password the extension has not acknowledged yet. Both passwords are
+    /// accepted until it does, however long the extension stays offline.
     #[serde(default)]
     pub connector_pending_password: SecretOptionString,
-    /// Timestamp (Unix ms) when the pending connector password was issued.
-    #[serde(default)]
-    pub connector_pending_password_issued_at_ms: i64,
     /// Last extension export directory created by AivoRelay for the browser connector.
     #[serde(default)]
     pub connector_last_export_dir: String,
@@ -7969,7 +7967,6 @@ pub fn get_default_settings() -> AppSettings {
         connector_password: SecretString::default(),
         connector_password_user_set: false,
         connector_pending_password: None.into(),
-        connector_pending_password_issued_at_ms: 0,
         connector_last_export_dir: String::new(),
         connector_last_export_extension_id: String::new(),
         connector_last_export_manifest_key: String::new(),
