@@ -107,6 +107,7 @@ export const BrowserConnectorSettings: React.FC = () => {
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [corsInput, setCorsInput] = useState(normalizeCorsValue(settings?.connector_cors));
   const [showPassword, setShowPassword] = useState(false);
+  const [corsError, setCorsError] = useState<string | null>(null);
   const [showCopiedTooltip, setShowCopiedTooltip] = useState(false);
   const [isExportingExtension, setIsExportingExtension] = useState(false);
   const [exportPathInput, setExportPathInput] = useState("");
@@ -180,6 +181,7 @@ export const BrowserConnectorSettings: React.FC = () => {
   useEffect(() => {
     setCorsInput(normalizeCorsValue(settings?.connector_cors));
   }, [settings?.connector_cors]);
+    setCorsError(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -421,10 +423,23 @@ export const BrowserConnectorSettings: React.FC = () => {
     }
   };
 
-  const handleCorsBlur = () => {
+  const handleCorsBlur = async () => {
     const trimmed = corsInput.trim();
-    if (trimmed !== normalizeCorsValue(settings?.connector_cors)) {
-      void updateSetting("connector_cors", trimmed);
+    if (trimmed === normalizeCorsValue(settings?.connector_cors)) {
+      setCorsError(null);
+      return;
+    }
+
+    setCorsError(null);
+    try {
+      const result = await commands.changeConnectorCorsSetting(trimmed);
+      if (result.status === "error") {
+        setCorsError(result.error);
+      } else {
+        await refreshSettings();
+      }
+    } catch (error) {
+      setCorsError(String(error));
     }
   };
 
@@ -1906,12 +1921,21 @@ export const BrowserConnectorSettings: React.FC = () => {
             <Input
               type="text"
               value={corsInput}
-              onChange={(event) => setCorsInput(event.target.value)}
-              onBlur={handleCorsBlur}
+              onChange={(event) => {
+                setCorsInput(event.target.value);
+                setCorsError(null);
+              }}
+              onBlur={() => void handleCorsBlur()}
               placeholder={t("settings.browserConnector.connection.cors.placeholder")}
               disabled={settings?.connector_allow_any_cors ?? true}
-              className="w-full font-mono"
+              className={`w-full font-mono ${corsError ? "border-red-500" : ""}`}
             />
+            {corsError && (
+              <div className="mt-2 text-sm text-red-400 flex items-center gap-1">
+                <AlertTriangle className="w-3 h-3" />
+                {corsError}
+              </div>
+            )}
           </SettingContainer>
         </div>
 
