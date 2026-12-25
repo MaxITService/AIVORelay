@@ -6036,8 +6036,9 @@ pub(crate) fn should_use_native_local_streaming(
     profile: Option<&TranscriptionProfile>,
     binding_id: &str,
 ) -> bool {
-    binding_id != LIVE_SOUND_TRANSCRIPTION_BINDING_ID
-        && binding_id != NOTE_RECORD_BINDING_ID
+    // Only dictation finalizes the stream; other actions transcribe the whole
+    // recording and need the engine that a stream would hold.
+    is_transcribe_binding_id(binding_id)
         && local_model_supports_native_streaming(app, settings)
         && (should_route_output_to_preview(settings, profile)
             || native_streaming_live_output_enabled(settings))
