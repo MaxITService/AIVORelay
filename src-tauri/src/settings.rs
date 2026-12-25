@@ -8707,82 +8707,6 @@ fn ensure_default_tts_synthesis_presets(settings: &mut AppSettings) -> bool {
     true
 }
 
-fn ensure_builtin_file_tts_target_chars(settings: &mut AppSettings) -> bool {
-    let should_migrate = {
-        let scope = &settings.tts.file_synthesis;
-        scope.selected_preset_id.starts_with("builtin_tts_")
-            && scope
-                .models
-                .iter()
-                .find(|entry| entry.model_key == scope.active_model_key)
-                .is_some_and(|entry| {
-                    entry.config.target_chars == default_tts_interactive_target_chars()
-                })
-    };
-    if !should_migrate {
-        return false;
-    }
-
-    let target_chars = default_tts_file_target_chars();
-    let scope = &mut settings.tts.file_synthesis;
-    let active_model_key = scope.active_model_key.clone();
-    if let Some(entry) = scope
-        .models
-        .iter_mut()
-        .find(|entry| entry.model_key == active_model_key)
-    {
-        entry.config.target_chars = target_chars;
-    }
-    settings.tts.file_target_chars = target_chars;
-    true
-}
-
-fn ensure_provider_recommended_interactive_target_chars(settings: &mut AppSettings) -> bool {
-    let legacy_target = default_tts_interactive_target_chars();
-    let mut changed = false;
-
-    for preset in &mut settings.tts.synthesis_presets {
-        if !preset.id.starts_with("builtin_tts_") || preset.config.target_chars != legacy_target {
-            continue;
-        }
-        if let Some(target) = preset
-            .config
-            .provider
-            .recommended_interactive_target_chars()
-        {
-            preset.config.target_chars = target;
-            changed = true;
-        }
-    }
-
-    for entry in &mut settings.tts.interactive_synthesis.models {
-        if entry.config.target_chars != legacy_target {
-            continue;
-        }
-        if let Some(target) = entry
-            .config
-            .provider
-            .recommended_interactive_target_chars()
-        {
-            entry.config.target_chars = target;
-            changed = true;
-        }
-    }
-
-    if settings.tts.interactive_target_chars == legacy_target {
-        if let Some(target) = settings
-            .tts
-            .provider
-            .recommended_interactive_target_chars()
-        {
-            settings.tts.interactive_target_chars = target;
-            changed = true;
-        }
-    }
-
-    changed
-}
-
 fn ensure_preview_delete_last_word_binding(settings: &mut AppSettings) -> bool {
     let preview_delete_last_word_binding = build_preview_delete_last_word_binding(
         settings
@@ -9213,8 +9137,6 @@ fn repair_runtime_settings(settings: &mut AppSettings) -> bool {
     changed |= ensure_default_bindings(settings);
     changed |= ensure_send_selected_text_bindings(settings);
     changed |= ensure_default_tts_synthesis_presets(settings);
-    changed |= ensure_provider_recommended_interactive_target_chars(settings);
-    changed |= ensure_builtin_file_tts_target_chars(settings);
     changed |= ensure_preview_delete_last_word_binding(settings);
     changed |= migrate_legacy_settings_fields(settings);
     changed |= normalize_whisper_accelerator(settings);
@@ -11831,81 +11753,38 @@ mod tests {
     }
 
     #[test]
-    fn legacy_provider_chunk_targets_migrate_without_overwriting_custom_values() {
+    fn chosen_tts_chunk_size_survives_loading() {
+        let chosen = default_tts_interactive_target_chars();
         let mut settings = get_default_settings();
-        assert!(ensure_default_tts_synthesis_presets(&mut settings));
-        let legacy_target = default_tts_interactive_target_chars();
-
-        settings.tts.provider = TtsProvider::Deepgram;
-        settings.tts.interactive_target_chars = legacy_target;
-        for preset in &mut settings.tts.synthesis_presets {
-            if preset.config.provider == TtsProvider::Deepgram {
-                preset.config.target_chars = legacy_target;
-            }
-        }
-
-        let mut deepgram = recommended_tts_synthesis_preset(
-            TtsProvider::Deepgram,
-            TtsOperationScope::Interactive,
-        )
+        repair_runtime_settings(&mut settings);
+        settings
+            .tts
+            .select_scope_provider(TtsOperationScope::Interactive, TtsProvider::Deepgram)
+            .unwrap();
+        settings.tts.file_target_chars = chosen;
+        settings
+            .tts
+            .load_synthesis_preset(TtsOperationScope::File, "builtin_tts_soniox_maya")
+            .unwrap();
+        settings.tts.interactive_target_chars = chosen;
+        let active_model_key = settings.tts.interactive_synthesis.active_model_key.clone();
+        settings
+            .tts
+            .interactive_synthesis
+            .models
+            .iter_mut()
+            .find(|entry| entry.model_key == active_model_key)
             .unwrap()
-            .config;
-        deepgram.target_chars = legacy_target;
-        let deepgram_key = deepgram.model_key();
-        let mut elevenlabs = recommended_tts_synthesis_preset(
-            TtsProvider::ElevenLabs,
-            TtsOperationScope::Interactive,
-        )
-            .unwrap()
-            .config;
-        elevenlabs.target_chars = 700;
-        let elevenlabs_key = elevenlabs.model_key();
-        settings.tts.interactive_synthesis.models = vec![
-            TtsModelSynthesisSettings {
-                model_key: deepgram_key.clone(),
-                config: deepgram,
-            },
-            TtsModelSynthesisSettings {
-                model_key: elevenlabs_key.clone(),
-                config: elevenlabs,
-            },
-        ];
-        settings.tts.interactive_synthesis.active_model_key = deepgram_key.clone();
+            .config
+            .target_chars = chosen;
 
-        assert!(ensure_provider_recommended_interactive_target_chars(
-            &mut settings
-        ));
-        assert_eq!(
-            settings.tts.interactive_target_chars,
-            DEEPGRAM_RECOMMENDED_INTERACTIVE_TARGET_CHARS
-        );
-        assert_eq!(
-            settings
-                .tts
-                .interactive_synthesis
-                .models
-                .iter()
-                .find(|entry| entry.model_key == deepgram_key)
-                .unwrap()
-                .config
-                .target_chars,
-            DEEPGRAM_RECOMMENDED_INTERACTIVE_TARGET_CHARS
-        );
-        assert_eq!(
-            settings
-                .tts
-                .interactive_synthesis
-                .models
-                .iter()
-                .find(|entry| entry.model_key == elevenlabs_key)
-                .unwrap()
-                .config
-                .target_chars,
-            700
-        );
-        assert!(!ensure_provider_recommended_interactive_target_chars(
-            &mut settings
-        ));
+        repair_runtime_settings(&mut settings);
+
+        let tts = &settings.tts;
+        assert_eq!(tts.interactive_target_chars, chosen);
+        assert_eq!(tts.interactive_synthesis.active_config().unwrap().target_chars, chosen);
+        assert_eq!(tts.file_target_chars, chosen);
+        assert_eq!(tts.file_synthesis.active_config().unwrap().target_chars, chosen);
     }
 
     #[test]
@@ -11925,29 +11804,6 @@ mod tests {
         assert_eq!(
             settings.tts.file_synthesis.selected_preset_id,
             "builtin_tts_soniox_maya"
-        );
-    }
-
-    #[test]
-    fn legacy_builtin_file_tts_chunk_size_migrates_to_file_default() {
-        let mut settings = get_default_settings();
-        assert!(ensure_default_tts_synthesis_presets(&mut settings));
-        settings.tts.file_target_chars = default_tts_interactive_target_chars();
-        settings
-            .tts
-            .load_synthesis_preset(TtsOperationScope::File, "builtin_tts_soniox_maya")
-            .unwrap();
-
-        assert!(ensure_builtin_file_tts_target_chars(&mut settings));
-        assert_eq!(settings.tts.file_target_chars, default_tts_file_target_chars());
-        assert_eq!(
-            settings
-                .tts
-                .file_synthesis
-                .active_config()
-                .unwrap()
-                .target_chars,
-            default_tts_file_target_chars()
         );
     }
 
