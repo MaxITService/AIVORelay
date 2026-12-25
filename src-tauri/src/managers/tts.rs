@@ -5911,7 +5911,7 @@ fn normalize_source_text(path: &Path, source: &str) -> String {
 /// Link labels, headings, lists, tables, and code content remain; URL targets,
 /// HTML, and formatting syntax do not.
 pub fn normalize_markdown_for_speech(markdown: &str) -> String {
-    use pulldown_cmark::{Event, Options, Parser, TagEnd};
+    use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 
     let normalized_newlines = markdown.replace("\r\n", "\n").replace('\r', "\n");
     let without_frontmatter = if let Some(rest) = normalized_newlines.strip_prefix("---\n") {
@@ -5933,22 +5933,18 @@ pub fn normalize_markdown_for_speech(markdown: &str) -> String {
         }
     }
 
-    let parser = Parser::new_ext(&source, Options::all());
+    // Math would swallow the text between two dollar amounts.
+    let parser = Parser::new_ext(&source, Options::all() - Options::ENABLE_MATH);
     let mut output = String::with_capacity(source.len());
     for event in parser {
         match event {
-            Event::Text(text) | Event::Code(text) => {
-                if output
-                    .chars()
-                    .last()
-                    .is_some_and(|last| !last.is_whitespace())
-                    && text.chars().next().is_some_and(|first| {
-                        !matches!(first, '.' | ',' | ';' | ':' | '!' | '?' | ')' | ']' | '}')
-                    })
-                {
-                    output.push(' ');
-                }
-                output.push_str(&text);
+            Event::Text(text) | Event::Code(text) => output.push_str(&text),
+            Event::InlineHtml(html) if html.to_ascii_lowercase().starts_with("<br") => {
+                output.push('\n');
+            }
+            // A nested list follows the text of its parent item directly.
+            Event::Start(Tag::List(_)) if !output.is_empty() && !output.ends_with('\n') => {
+                output.push('\n');
             }
             Event::SoftBreak | Event::HardBreak | Event::Rule => {
                 if !output.ends_with('\n') {
@@ -7632,5 +7628,18 @@ mod tests {
         // Lists still split between their lines.
         let list = semantic_chunks("1. Red apple\n2. Pear\n3. Green, long cucumber", 22, 200);
         assert_eq!(list[0].text, "1. Red apple\n2. Pear\n");
+    }
+
+    #[test]
+    fn markdown_normalization_does_not_split_words_or_drop_dollar_amounts() {
+        for (source, expected) in [
+            ("**un**believable and it's `x`-ray", "unbelievable and it’s x-ray"),
+            ("(**bold**) \"[link](https://example.com)\"", "(bold) “link”"),
+            ("It costs $5 and $6 today", "It costs $5 and $6 today"),
+            ("One<br>two", "One\ntwo"),
+            ("- Alpha\n  - Beta\n- Gamma", "Alpha\nBeta\nGamma"),
+        ] {
+            assert_eq!(normalize_markdown_for_speech(source), expected, "{source}");
+        }
     }
 }
