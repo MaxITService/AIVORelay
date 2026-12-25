@@ -14429,14 +14429,6 @@ impl ShortcutAction for SendToExtensionAction {
     }
 
     fn stop(&self, app: &AppHandle, binding_id: &str, _shortcut_str: &str) {
-        let cm = Arc::clone(&app.state::<Arc<ConnectorManager>>());
-        if !cm.is_online() {
-            // Extension went offline - take session to trigger cleanup via Drop
-            let _ = session_manager::take_session_if_matches(app, binding_id);
-            let _ = take_recording_app_context(binding_id);
-            return;
-        }
-
         let stop_context = match prepare_stop_recording(app, binding_id) {
             Some(context) => context,
             None => return, // No active session - nothing to do
@@ -14514,6 +14506,17 @@ impl ShortcutAction for SendToExtensionAction {
                 return;
             }
 
+            if !cm.is_online() {
+                // The extension left while the user was speaking; the text is in History.
+                change_tray_icon(&ah, TrayIconState::Idle);
+                crate::plus_overlay_state::show_error_overlay(
+                    &ah,
+                    crate::plus_overlay_state::OverlayErrorCategory::ExtensionOffline,
+                );
+                finish_guard.finish();
+                return;
+            }
+
             match cm.queue_message(&final_text) {
                 Ok(id) => debug!("Connector message queued with id: {}", id),
                 Err(e) => error!("Failed to queue connector message: {}", e),
@@ -14579,14 +14582,6 @@ impl ShortcutAction for SendToExtensionWithSelectionAction {
     }
 
     fn stop(&self, app: &AppHandle, binding_id: &str, _shortcut_str: &str) {
-        let cm = Arc::clone(&app.state::<Arc<ConnectorManager>>());
-        if !cm.is_online() {
-            // Extension went offline - take session to trigger cleanup via Drop
-            let _ = session_manager::take_session_if_matches(app, binding_id);
-            let _ = take_recording_app_context(binding_id);
-            return;
-        }
-
         let stop_context = match prepare_stop_recording(app, binding_id) {
             Some(context) => context,
             None => return, // No active session - nothing to do
@@ -14677,6 +14672,17 @@ impl ShortcutAction for SendToExtensionWithSelectionAction {
             };
 
             if !finish_guard.is_current() {
+                finish_guard.finish();
+                return;
+            }
+
+            if !cm.is_online() {
+                // The extension left while the user was speaking; the text is in History.
+                change_tray_icon(&ah, TrayIconState::Idle);
+                crate::plus_overlay_state::show_error_overlay(
+                    &ah,
+                    crate::plus_overlay_state::OverlayErrorCategory::ExtensionOffline,
+                );
                 finish_guard.finish();
                 return;
             }
@@ -15055,9 +15061,13 @@ impl ShortcutAction for SendScreenshotToExtensionAction {
     fn stop(&self, app: &AppHandle, binding_id: &str, _shortcut_str: &str) {
         let cm = Arc::clone(&app.state::<Arc<ConnectorManager>>());
         if !cm.is_online() {
-            // Extension went offline - take session to trigger cleanup via Drop
-            let _ = session_manager::take_session_if_matches(app, binding_id);
+            // The extension went offline while the user was speaking.
+            crate::utils::cancel_current_operation(app);
             let _ = take_recording_app_context(binding_id);
+            crate::plus_overlay_state::show_error_overlay(
+                app,
+                crate::plus_overlay_state::OverlayErrorCategory::ExtensionOffline,
+            );
             return;
         }
 
