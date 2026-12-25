@@ -666,6 +666,10 @@ pub fn start(app: &AppHandle, session_id: u64) -> Result<(), String> {
         }
     }
 
+    let streams_ended: Vec<_> = std::iter::once(&recorder)
+        .chain(mic_recorder.as_ref())
+        .map(AudioRecorder::stream_ended)
+        .collect();
     *guard = Some(LiveSoundAudioSession {
         session_id,
         primary_source: source,
@@ -678,11 +682,35 @@ pub fn start(app: &AppHandle, session_id: u64) -> Result<(), String> {
         mic_recorder,
         realtime,
     });
+    for ended in streams_ended {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            ended.cancelled().await;
+            handle_lost_device(&app, session_id);
+        });
+    }
     info!(
         "Live sound audio pipeline started (live_streaming={}, both_mode={})",
         use_live, is_both
     );
     Ok(())
+}
+
+/// An unplugged device ends its stream while the session still looks like it records.
+fn handle_lost_device(app: &AppHandle, session_id: u64) {
+    let current = SESSION.lock().is_ok_and(|guard| {
+        guard.as_ref().is_some_and(|session| session.session_id == session_id)
+    });
+    if !current {
+        return; // A regular stop closes the streams too.
+    }
+    warn!("Live sound capture device stopped delivering audio");
+    crate::managers::live_sound_transcription::set_error_if_session_matches(
+        app,
+        session_id,
+        Some("The audio device was disconnected. Recording stopped.".to_string()),
+    );
+    stop_if_session_matches(app, session_id);
 }
 
 /// Stop the Live Sound audio pipeline.
