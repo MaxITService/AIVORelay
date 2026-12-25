@@ -216,6 +216,40 @@ pub(crate) fn remove_model_files(root: &Path, filename: &str, is_directory: bool
     Ok(removed)
 }
 
+/// True when `path`, or anything inside it, was created or changed since `cutoff`.
+/// Command-line runs share these folders with the open app, so startup cleanup
+/// must leave files that another process may still be writing.
+/// Anything that cannot be inspected counts as in use.
+fn touched_since(path: &Path, cutoff: std::time::SystemTime) -> bool {
+    let Ok(metadata) = std::fs::symlink_metadata(path) else {
+        return true;
+    };
+    // Unpacked files keep the archive's modification time, so check creation too.
+    let modified = metadata.modified();
+    let created = metadata.created();
+    if (modified.is_err() && created.is_err())
+        || modified.is_ok_and(|time| time >= cutoff)
+        || created.is_ok_and(|time| time >= cutoff)
+    {
+        return true;
+    }
+    if !metadata.is_dir() {
+        return false;
+    }
+    let Ok(entries) = std::fs::read_dir(path) else {
+        return true;
+    };
+    entries
+        .into_iter()
+        .any(|entry| entry.map_or(true, |entry| touched_since(&entry.path(), cutoff)))
+}
+
+pub(crate) fn touched_recently(path: &Path) -> bool {
+    std::time::SystemTime::now()
+        .checked_sub(std::time::Duration::from_secs(60 * 60))
+        .map_or(true, |cutoff| touched_since(path, cutoff))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -444,5 +478,23 @@ mod tests {
         assert!(remove_model_files(&temp.0, "linked", true).is_err());
         fs::remove_dir_all(&temp.0).unwrap();
         assert!(outside.0.join("keep").is_file());
+    }
+
+    #[test]
+    fn files_another_process_is_writing_count_as_in_use() {
+        let directory = tempfile::tempdir().unwrap();
+        let nested = directory.path().join("model");
+        std::fs::create_dir(&nested).unwrap();
+        let now = std::time::SystemTime::now();
+        let hour = std::time::Duration::from_secs(60 * 60);
+        // An unpacked file carries the old date stored in the archive.
+        let file = std::fs::File::create(nested.join("weights.bin")).unwrap();
+        file.set_modified(now - hour * 1000).unwrap();
+        drop(file);
+
+        assert!(super::touched_recently(directory.path()));
+        assert!(super::touched_recently(&nested.join("weights.bin")));
+        assert!(super::touched_recently(&directory.path().join("missing")));
+        assert!(!super::touched_since(directory.path(), now + hour));
     }
 }
