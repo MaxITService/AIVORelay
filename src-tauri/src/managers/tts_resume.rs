@@ -35,6 +35,9 @@ const RAW_PCM_FILE: &str = "audio.pcm";
 const ENCODED_PARTIAL_FILE: &str = "audio.output.partial";
 const LEASE_FILE: &str = "lease.lock";
 const UI_JOBS_ROOT: &str = "ui-file-jobs";
+const FILE_LLM_CLEANUP_ROOT: &str = "file-llm-cleanup";
+const FILE_LLM_CLEANUP_MAX_AGE: std::time::Duration =
+    std::time::Duration::from_secs(30 * 24 * 60 * 60);
 const UI_JOB_SLOTS: [&str; 2] = ["job-0.json", "job-1.json"];
 const UI_JOB_SOURCE_FILE: &str = "source.txt";
 const UI_LLM_CLEANUP_PREFIX: &str = "llm-cleanup-";
@@ -961,24 +964,124 @@ pub(crate) fn load_ui_llm_cleanup_prefix(
     chunks: &[TtsChunk],
 ) -> Result<Vec<String>> {
     validate_ui_job_id(job_id)?;
+    load_llm_cleanup_prefix_at(
+        &ui_job_root(cache_root, job_id),
+        cleanup_fingerprint,
+        chunks,
+    )
+}
+
+/// Where AI-cleaned text is kept for a file conversion that has no saved job
+/// (command line, watched folder, TTS History).
+pub(crate) fn file_llm_cleanup_root(
+    cache_root: &Path,
+    namespace: Option<&str>,
+    output_path: &Path,
+) -> PathBuf {
+    let key = match namespace {
+        Some(namespace) => format!("namespace:{namespace}"),
+        None => format!("output:{}", output_path_identity(output_path)),
+    };
+    cache_root
+        .join(FILE_LLM_CLEANUP_ROOT)
+        .join(sha256_hex(key.as_bytes()))
+}
+
+pub(crate) fn persist_file_llm_cleanup_chunk(
+    root: &Path,
+    cleanup_fingerprint: &str,
+    chunk: &TtsChunk,
+    total_chunks: usize,
+    output: &str,
+) -> Result<()> {
+    reject_link_if_present(root)?;
+    if !root.exists() {
+        if let Some(store) = root.parent() {
+            reject_link_if_present(store)?;
+            prune_file_llm_cleanup(store);
+        }
+        fs::create_dir_all(root)?;
+    }
+    persist_llm_cleanup_chunk_at(root, cleanup_fingerprint, chunk, total_chunks, output)
+}
+
+/// Drops text left by conversions that failed long ago and were never repeated.
+fn prune_file_llm_cleanup(store: &Path) {
+    let Ok(entries) = fs::read_dir(store) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let expired = entry
+            .metadata()
+            .and_then(|metadata| metadata.modified())
+            .ok()
+            .and_then(|modified| modified.elapsed().ok())
+            .is_some_and(|age| age > FILE_LLM_CLEANUP_MAX_AGE);
+        if expired {
+            if let Err(error) = discard_llm_cleanup_at(&entry.path()) {
+                log::warn!("Could not remove old TTS AI cleanup: {error:#}");
+            }
+        }
+    }
+}
+
+pub(crate) fn discard_llm_cleanup_at(root: &Path) -> Result<()> {
+    reject_link_if_present(root)?;
+    if !root.exists() {
+        return Ok(());
+    }
+    clear_ui_llm_cleanup_from(root, 1)?;
+    cleanup_ui_llm_temporaries(root)?;
+    fs::remove_dir(root)?;
+    Ok(())
+}
+
+/// Automatic watcher recovery may only use already-cleaned text. A stale
+/// source or prompt must not trigger new requests or erase the old cleanup.
+pub(crate) fn load_watcher_llm_cleanup(
+    root: &Path,
+    cleanup_fingerprint: &str,
+    chunks: &[TtsChunk],
+) -> Result<Vec<String>> {
+    reject_link_if_present(root)?;
+    let mut outputs = Vec::with_capacity(chunks.len());
+    let mut bytes = 0usize;
+    for chunk in chunks {
+        let path = ui_llm_cleanup_checkpoint_path(root, chunk.index);
+        let checkpoint = read_ui_llm_cleanup_checkpoint(&path)?
+            .ok_or_else(|| anyhow!("Saved TTS AI cleanup is incomplete"))?;
+        validate_ui_llm_cleanup_checkpoint(&checkpoint, cleanup_fingerprint, chunk, chunks.len())?;
+        bytes = bytes.saturating_add(checkpoint.output.len());
+        if bytes > MAX_TTS_PROCESSED_TEXT_BYTES {
+            return Err(anyhow!("Saved TTS AI cleanup exceeds the processed-text limit"));
+        }
+        outputs.push(checkpoint.output);
+    }
+    Ok(outputs)
+}
+
+pub(crate) fn load_llm_cleanup_prefix_at(
+    root: &Path,
+    cleanup_fingerprint: &str,
+    chunks: &[TtsChunk],
+) -> Result<Vec<String>> {
     if cleanup_fingerprint.trim().is_empty() {
         return Err(anyhow!("The TTS AI cleanup fingerprint is empty"));
     }
-    let root = ui_job_root(cache_root, job_id);
-    reject_link_if_present(&root)?;
+    reject_link_if_present(root)?;
     if !root.exists() {
         return Ok(Vec::new());
     }
-    cleanup_ui_llm_temporaries(&root)?;
+    cleanup_ui_llm_temporaries(root)?;
 
     let mut outputs = Vec::with_capacity(chunks.len());
     let mut total_output_bytes = 0usize;
     for chunk in chunks {
-        let checkpoint_path = ui_llm_cleanup_checkpoint_path(&root, chunk.index);
+        let checkpoint_path = ui_llm_cleanup_checkpoint_path(root, chunk.index);
         let checkpoint = match read_ui_llm_cleanup_checkpoint(&checkpoint_path) {
             Ok(Some(checkpoint)) => checkpoint,
             Ok(None) => {
-                clear_ui_llm_cleanup_from(&root, chunk.index)?;
+                clear_ui_llm_cleanup_from(root, chunk.index)?;
                 break;
             }
             Err(error) => {
@@ -987,7 +1090,7 @@ pub(crate) fn load_ui_llm_cleanup_prefix(
                     chunk.index,
                     error
                 );
-                clear_ui_llm_cleanup_from(&root, chunk.index)?;
+                clear_ui_llm_cleanup_from(root, chunk.index)?;
                 break;
             }
         };
@@ -1003,7 +1106,7 @@ pub(crate) fn load_ui_llm_cleanup_prefix(
                 chunk.index,
                 error
             );
-            clear_ui_llm_cleanup_from(&root, chunk.index)?;
+            clear_ui_llm_cleanup_from(root, chunk.index)?;
             break;
         }
         let separator_bytes = if outputs.is_empty() { 0 } else { 2 };
@@ -1015,12 +1118,12 @@ pub(crate) fn load_ui_llm_cleanup_prefix(
             log::warn!(
                 "Discarding TTS AI cleanup checkpoints beyond the 16 MiB processed-text limit"
             );
-            clear_ui_llm_cleanup_from(&root, chunk.index)?;
+            clear_ui_llm_cleanup_from(root, chunk.index)?;
             break;
         }
         outputs.push(checkpoint.output);
     }
-    clear_ui_llm_cleanup_from(&root, chunks.len().saturating_add(1))?;
+    clear_ui_llm_cleanup_from(root, chunks.len().saturating_add(1))?;
     Ok(outputs)
 }
 
@@ -1033,6 +1136,22 @@ pub(crate) fn persist_ui_llm_cleanup_chunk(
     output: &str,
 ) -> Result<()> {
     validate_ui_job_id(job_id)?;
+    persist_llm_cleanup_chunk_at(
+        &ui_job_root(cache_root, job_id),
+        cleanup_fingerprint,
+        chunk,
+        total_chunks,
+        output,
+    )
+}
+
+fn persist_llm_cleanup_chunk_at(
+    root: &Path,
+    cleanup_fingerprint: &str,
+    chunk: &TtsChunk,
+    total_chunks: usize,
+    output: &str,
+) -> Result<()> {
     if cleanup_fingerprint.trim().is_empty()
         || chunk.index == 0
         || chunk.index > total_chunks
@@ -1041,9 +1160,8 @@ pub(crate) fn persist_ui_llm_cleanup_chunk(
     {
         return Err(anyhow!("Refusing an invalid TTS AI cleanup checkpoint"));
     }
-    let root = ui_job_root(cache_root, job_id);
-    reject_link_if_present(&root)?;
-    let metadata = fs::metadata(&root)
+    reject_link_if_present(root)?;
+    let metadata = fs::metadata(root)
         .with_context(|| format!("Missing TTS job directory {}", root.display()))?;
     if !metadata.is_dir() {
         return Err(anyhow!("The TTS job path is not a directory"));
@@ -1068,7 +1186,7 @@ pub(crate) fn persist_ui_llm_cleanup_chunk(
         ));
     }
 
-    let destination = ui_llm_cleanup_checkpoint_path(&root, chunk.index);
+    let destination = ui_llm_cleanup_checkpoint_path(root, chunk.index);
     reject_link_if_present(&destination)?;
     if destination.exists() {
         let existing = fs::read(&destination)?;
@@ -1435,6 +1553,11 @@ pub fn discard_managed(cache_root: &Path, namespace: &str) -> Result<()> {
     if namespace.trim().is_empty() {
         return Err(anyhow!("TTS resume namespace must not be empty"));
     }
+    discard_llm_cleanup_at(&file_llm_cleanup_root(
+        cache_root,
+        Some(namespace),
+        Path::new(""),
+    ))?;
     let root = cache_root
         .join(MANAGED_ROOT)
         .join(sha256_hex(namespace.as_bytes()));
@@ -2582,6 +2705,60 @@ mod tests {
         assert!(list_ui_file_jobs(&directory, None).unwrap().is_empty());
         assert!(!ui_job_root(&directory, &job.job_id).exists());
         assert_eq!(fs::read(&output).unwrap(), b"completed audio");
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn file_conversion_without_a_job_keeps_paid_ai_cleanup() {
+        let directory = temp_directory("file-llm-cleanup");
+        fs::create_dir(&directory).unwrap();
+        let chunks = vec![
+            TtsChunk {
+                index: 1,
+                text: "First part.".to_string(),
+                character_count: 11,
+                boundary_after: TtsBoundary::Sentence,
+            },
+            TtsChunk {
+                index: 2,
+                text: " Second part.".to_string(),
+                character_count: 13,
+                boundary_after: TtsBoundary::End,
+            },
+        ];
+        let output = directory.join("book.mp3");
+        let by_output = file_llm_cleanup_root(&directory, None, &output);
+        let by_namespace = file_llm_cleanup_root(&directory, Some("history-7"), &output);
+        assert_ne!(by_output, by_namespace);
+        for root in [&by_output, &by_namespace] {
+            persist_file_llm_cleanup_chunk(root, "fingerprint", &chunks[0], 2, "Clean first.")
+                .unwrap();
+            assert_eq!(
+                load_llm_cleanup_prefix_at(root, "fingerprint", &chunks).unwrap(),
+                vec!["Clean first.".to_string()]
+            );
+        }
+
+        // Watcher recovery must stop before requesting any missing parts.
+        assert!(load_watcher_llm_cleanup(&by_output, "fingerprint", &chunks).is_err());
+        persist_file_llm_cleanup_chunk(&by_output, "fingerprint", &chunks[1], 2, "Clean second.")
+            .unwrap();
+        assert!(load_watcher_llm_cleanup(&by_output, "other", &chunks).is_err());
+        assert_eq!(
+            load_watcher_llm_cleanup(&by_output, "fingerprint", &chunks).unwrap(),
+            ["Clean first.", "Clean second."]
+        );
+
+        discard_managed(&directory, "history-7").unwrap();
+        assert!(!by_namespace.exists());
+        assert!(by_output.exists());
+
+        // Another prompt or model must not reuse the old text.
+        assert!(load_llm_cleanup_prefix_at(&by_output, "other", &chunks)
+            .unwrap()
+            .is_empty());
+        discard_llm_cleanup_at(&by_output).unwrap();
+        assert!(!by_output.exists());
         fs::remove_dir_all(directory).unwrap();
     }
 
