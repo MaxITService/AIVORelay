@@ -16,7 +16,7 @@
 //! - Keep the protocol narrow: only expose the headers, methods, and payload shapes
 //!   that the extension actually needs.
 
-use crate::settings::{get_settings, write_settings, write_settings_checked};
+use crate::settings::{get_settings, write_settings_checked};
 use axum::{
     body::Body,
     extract::{Path, Query, State},
