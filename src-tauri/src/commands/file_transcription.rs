@@ -1548,7 +1548,13 @@ async fn transcribe_audio_file_inner(
         };
 
         if let Some(loaded_override) = loaded_override {
-            tm.finish_file_transcription_model_override(loaded_override)?;
+            // The transcript is already finished; a failed restore must not lose it.
+            if let Err(error) = tm.finish_file_transcription_model_override(loaded_override) {
+                log::warn!("{error}");
+                if result.is_ok() {
+                    append_info_message(&mut info_message, error);
+                }
+            }
         }
 
         let (text, segs, meta) = result?;
