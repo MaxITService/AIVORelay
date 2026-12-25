@@ -1840,11 +1840,7 @@ impl TtsManager {
                 ) {
                     return;
                 }
-                for path in event
-                    .paths
-                    .into_iter()
-                    .filter(|path| is_supported_text_path(path))
-                {
+                for path in watched_event_text_paths(event, recursive) {
                     let queued = {
                         let mut watched = seen.lock();
                         queue_watched_path(&mut watched, path.clone())
@@ -6166,6 +6162,28 @@ fn ensure_disk_reserve(output_path: &Path, reserve_mb: u32, additional_bytes: u6
     Ok(())
 }
 
+/// Text files named by a watcher event. A folder moved into the watched tree
+/// is reported once, without events for the files already inside it.
+fn watched_event_text_paths(event: notify::Event, recursive: bool) -> Vec<PathBuf> {
+    let scan_folders = recursive && matches!(event.kind, notify::EventKind::Create(_));
+    let mut text_paths = Vec::new();
+    for path in event.paths {
+        if scan_folders
+            && fs::symlink_metadata(&path).is_ok_and(|metadata| {
+                metadata.is_dir() && !metadata_is_reparse_point(&metadata)
+            })
+        {
+            match collect_supported_text_paths(&path, true) {
+                Ok(paths) => text_paths.extend(paths),
+                Err(error) => log::warn!("Failed to scan a new watched folder: {error:#}"),
+            }
+        } else if is_supported_text_path(&path) {
+            text_paths.push(path);
+        }
+    }
+    text_paths
+}
+
 fn queue_watched_path(seen: &mut HashSet<PathBuf>, path: PathBuf) -> bool {
     seen.insert(path)
 }
@@ -7162,6 +7180,26 @@ mod tests {
         assert_eq!(third, output.join("book").join("chapter-6.mp3"));
 
         fs::remove_dir_all(output).unwrap();
+    }
+
+    #[test]
+    fn folder_moved_into_a_recursive_watch_queues_its_text_files() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("moved");
+        fs::create_dir_all(folder.join("nested")).unwrap();
+        fs::write(folder.join("a.txt"), "a").unwrap();
+        fs::write(folder.join("image.png"), "x").unwrap();
+        fs::write(folder.join("nested").join("b.md"), "b").unwrap();
+        let event = notify::Event::new(notify::EventKind::Create(notify::event::CreateKind::Any))
+            .add_path(folder.clone());
+
+        let mut paths = watched_event_text_paths(event.clone(), true);
+        paths.sort();
+        assert_eq!(
+            paths,
+            vec![folder.join("a.txt"), folder.join("nested").join("b.md")]
+        );
+        assert!(watched_event_text_paths(event, false).is_empty());
     }
 
     #[test]
