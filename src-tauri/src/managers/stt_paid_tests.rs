@@ -527,6 +527,56 @@ async fn stt_paid_mp3_live_chunks() {
     report.assert_ok();
 }
 
+async fn openai_live(key: &str, samples: &[f32]) -> Result<(String, Vec<String>, Duration), String> {
+    use super::openai_realtime_whisper::{
+        OpenAiRealtimeWhisperManager, OpenAiRealtimeWhisperOptions,
+    };
+
+    let manager =
+        OpenAiRealtimeWhisperManager::new(app()).map_err(|error| error.to_string())?;
+    let (chunks, on_chunk) = chunk_collector();
+    manager
+        .start_session(
+            LIVE_SOUND_TRANSCRIPTION_BINDING_ID,
+            key,
+            OpenAiRealtimeWhisperOptions {
+                language: Some("en".to_string()),
+                ..Default::default()
+            },
+            Some(on_chunk),
+        )
+        .map_err(|error| format!("{error:#}"))?;
+    feed_live(samples, |frame| manager.push_audio_frame(frame)).await;
+    let started = Instant::now();
+    let text = manager
+        .finish_session(FINISH_TIMEOUT_MS)
+        .await
+        .map_err(|error| format!("{error:#}"))?;
+    let chunks = chunks.lock().clone();
+    Ok((text, chunks, started.elapsed()))
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "paid OpenAI requests with the saved key"]
+async fn stt_paid_openai_live() {
+    let settings = gemini_settings(
+        crate::url_security::REMOTE_STT_PRESET_OPENAI,
+        super::openai_realtime_whisper::OPENAI_REALTIME_WHISPER_MODEL,
+    );
+    let key = get_remote_stt_api_key(&settings.remote_stt).expect("no saved OpenAI key");
+    let mut report = Report::default();
+
+    let speech = openai_live(&key, speech().await).await;
+    report.record(
+        "OpenAI live",
+        speech.and_then(|(text, chunks, finalize)| check_live(&text, &chunks, finalize)),
+    );
+    // OpenAI rejects a commit of less than 100 ms, so a shorter rest must be padded.
+    let short = openai_live(&key, &silence(60)).await;
+    report.record("OpenAI live, 60 ms of audio", short.map(|(text, ..)| format!("{text:?}")));
+    report.assert_ok();
+}
+
 const DEEPGRAM_MODEL: &str = "nova-3";
 
 async fn deepgram_live(key: &str, samples: &[f32]) -> Result<String, String> {
