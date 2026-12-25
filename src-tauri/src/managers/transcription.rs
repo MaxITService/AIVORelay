@@ -982,6 +982,7 @@ pub struct TranscriptionManager {
     active_engine_lease: Arc<AtomicU64>,
     stream_active: Arc<AtomicBool>,
     stream_committed_text: Arc<Mutex<String>>,
+    stream_delivered_text: Arc<AtomicBool>,
     next_stream_worker_id: Arc<AtomicU64>,
     file_transcription_cancel_requested: Arc<AtomicBool>,
     shutdown_signal: Arc<AtomicBool>,
@@ -1075,6 +1076,7 @@ impl TranscriptionManager {
             active_engine_lease: Arc::new(AtomicU64::new(0)),
             stream_active: Arc::new(AtomicBool::new(false)),
             stream_committed_text: Arc::new(Mutex::new(String::new())),
+            stream_delivered_text: Arc::new(AtomicBool::new(false)),
             next_stream_worker_id: Arc::new(AtomicU64::new(1)),
             file_transcription_cancel_requested: Arc::new(AtomicBool::new(false)),
             shutdown_signal: Arc::new(AtomicBool::new(false)),
@@ -1192,6 +1194,11 @@ impl TranscriptionManager {
         })
     }
 
+    /// Whether the last native stream already sent text to the target window.
+    pub fn stream_delivered_text(&self) -> bool {
+        self.stream_delivered_text.load(Ordering::Acquire)
+    }
+
     pub fn is_streaming(&self) -> bool {
         self.stream_router.is_open() || self.stream_active.load(Ordering::Acquire)
     }
@@ -1206,6 +1213,7 @@ impl TranscriptionManager {
         detection_mode: crate::language_detection::LanguageDetectionMode,
     ) {
         self.stream_committed_text.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.stream_delivered_text.store(false, Ordering::Release);
         if self.stream_router.is_open() || self.active_stream_worker.load(Ordering::Acquire) != 0 {
             warn!("start_stream called while a stream worker is already active");
             return;
@@ -1495,6 +1503,7 @@ impl TranscriptionManager {
                                                 &committed,
                                             ),
                                         ) {
+                                            self.stream_delivered_text.store(true, Ordering::Release);
                                             callback(delta);
                                         }
                                     }
@@ -1556,6 +1565,7 @@ impl TranscriptionManager {
                                         &converted_final,
                                     ),
                                 ) {
+                                    self.stream_delivered_text.store(true, Ordering::Release);
                                     callback(delta);
                                 }
                                 crate::overlay::emit_live_preview_update(
