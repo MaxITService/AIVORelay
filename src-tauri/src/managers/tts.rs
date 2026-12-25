@@ -1442,6 +1442,8 @@ impl TtsManager {
         settings: &TtsSettings,
         scope: TtsLlmScope,
         mut ui_job: Option<&mut tts_resume::UiFileJobManifest>,
+        cleanup_store: Option<&Path>,
+        require_resume_checkpoint: bool,
     ) -> Result<String> {
         let mut app_settings = crate::settings::get_settings(&self.app_handle);
         // CLI and History regeneration may supply temporary TTS overrides.
@@ -1455,7 +1457,11 @@ impl TtsManager {
                 return Err(anyhow!("There is no text for TTS AI cleanup"));
             }
             let cleanup_fingerprint = tts_llm::cleanup_fingerprint(&config, &input_chunks)?;
-            let resumed_cleanup = if let Some(job) = ui_job.as_deref_mut() {
+            let resumed_cleanup = if require_resume_checkpoint {
+                let store = cleanup_store.ok_or_else(|| anyhow!("Missing watcher cleanup store"))?;
+                tts_resume::load_watcher_llm_cleanup(store, &cleanup_fingerprint, &input_chunks)
+                    .context("No matching AI cleanup for the saved watcher conversion. The pre-existing file was skipped without an API request")?
+            } else if let Some(job) = ui_job.as_deref_mut() {
                 let resumed = tts_resume::load_ui_llm_cleanup_prefix(
                     &self.cache_root,
                     &job.job_id,
@@ -1469,6 +1475,14 @@ impl TtsManager {
                 tts_resume::touch_ui_job(job);
                 tts_resume::persist_ui_file_job(&self.cache_root, job)?;
                 resumed
+            } else if let Some(store) = cleanup_store {
+                // Saved parts only avoid paying twice; losing them must not
+                // stop the conversion.
+                tts_resume::load_llm_cleanup_prefix_at(store, &cleanup_fingerprint, &input_chunks)
+                    .unwrap_or_else(|error| {
+                        log::warn!("Could not read saved TTS AI cleanup: {error:#}");
+                        Vec::new()
+                    })
             } else {
                 Vec::new()
             };
@@ -1495,6 +1509,16 @@ impl TtsManager {
                         job.last_error = None;
                         tts_resume::touch_ui_job(job);
                         tts_resume::persist_ui_file_job(&self.cache_root, job)?;
+                    } else if let Some(store) = cleanup_store {
+                        if let Err(error) = tts_resume::persist_file_llm_cleanup_chunk(
+                            store,
+                            &cleanup_fingerprint,
+                            chunk,
+                            input_chunks.len(),
+                            output,
+                        ) {
+                            log::warn!("Could not save TTS AI cleanup: {error:#}");
+                        }
                     }
                     Ok(())
                 },
@@ -2184,6 +2208,8 @@ impl TtsManager {
                 settings,
                 TtsLlmScope::Interactive,
                 None,
+                None,
+                false,
             )
             .await
         {
@@ -2951,6 +2977,16 @@ impl TtsManager {
             }
         };
         let settings = &resolved_settings;
+        let cleanup_store = ui_job.is_none().then(|| {
+            tts_resume::file_llm_cleanup_root(&self.cache_root, resume_namespace, output_path)
+        });
+        let discard_cleanup_store = || {
+            if let Some(store) = cleanup_store.as_deref() {
+                if let Err(error) = tts_resume::discard_llm_cleanup_at(store) {
+                    log::warn!("Could not remove saved TTS AI cleanup: {error:#}");
+                }
+            }
+        };
         let (processed_character_count, chunks) = if saved_plan_available {
             let job = ui_job.as_ref().expect("saved UI job checked above");
             (
@@ -2967,11 +3003,16 @@ impl TtsManager {
                     settings,
                     preprocessing_scope,
                     ui_job.as_mut(),
+                    cleanup_store.as_deref(),
+                    require_resume_checkpoint,
                 )
                 .await
             {
                 Ok(processed) => processed,
                 Err(error) => {
+                    if self.active_operation_id.load(Ordering::SeqCst) != operation_id {
+                        discard_cleanup_store();
+                    }
                     if let Some(job) = ui_job.as_mut() {
                         job.status = self.ui_job_error_status(operation_id);
                         job.last_error = Some(error.to_string());
@@ -3220,6 +3261,7 @@ impl TtsManager {
                 resume_workspace.discard();
             }
         } else if cancelled || (resolved.is_ok() && resume_namespace.is_none()) {
+            discard_cleanup_store();
             resume_workspace.discard();
         }
         resolved
