@@ -4,7 +4,6 @@ import { invoke } from "@tauri-apps/api/core";
 import AnnotateOverlay, { type AnnotateData } from "./AnnotateOverlay";
 import {
   createRegionWithinBounds,
-  logicalScreenBounds,
   MIN_REGION_SIZE,
   moveRegionWithinBounds,
   resizeRegionWithinBounds,
@@ -71,10 +70,11 @@ export default function RegionCaptureOverlay() {
   // Confirm region selection (used by Enter key and double-click)
   const handleConfirm = useCallback((regionToConfirm?: Region) => {
     const r = regionToConfirm || region;
-    if (r && virtualScreen && r.width >= MIN_REGION_SIZE && r.height >= MIN_REGION_SIZE) {
+    const bounds = containerRef.current?.getBoundingClientRect();
+    if (r && virtualScreen && bounds && r.width >= MIN_REGION_SIZE && r.height >= MIN_REGION_SIZE) {
       setError(null);
       void invoke("region_capture_confirm", {
-        region: toPhysicalRegion(r, virtualScreen),
+        region: toPhysicalRegion(r, virtualScreen, bounds),
       }).catch((invokeError) => {
         console.error("Failed to confirm region capture:", invokeError);
         setError(String(invokeError));
@@ -100,8 +100,8 @@ export default function RegionCaptureOverlay() {
           handleConfirm(savedRegion);
         } else {
           // No valid selection → send full screen
-          const fullScreen: Region = { x: 0, y: 0, ...logicalScreenBounds(virtualScreen) };
-          handleConfirm(fullScreen);
+          const rect = containerRef.current?.getBoundingClientRect();
+          if (rect) handleConfirm({ x: 0, y: 0, width: rect.width, height: rect.height });
         }
       });
     },

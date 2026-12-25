@@ -667,6 +667,7 @@ pub async fn open_region_picker(
             crate::webview_hardening::disable_browser_accelerator_keys(&window);
             crate::webview_recovery::watch(&window);
             debug!("Region capture overlay window created");
+            cover_virtual_screen(&window, &virtual_info);
 
             // Show the window - frontend will fetch data via command when ready
             let _ = window.show();
@@ -688,6 +689,22 @@ pub async fn open_region_picker(
         Ok(result) => result,
         Err(_) => {
             RegionCaptureResult::Error("Region capture channel closed unexpectedly".to_string())
+        }
+    }
+}
+
+/// Window builders take logical units of an unknown monitor; the screen is measured in pixels.
+#[cfg(target_os = "windows")]
+fn cover_virtual_screen(window: &tauri::WebviewWindow, screen: &VirtualScreenInfo) {
+    // Moving to a monitor with another scale resizes the window, so place it twice.
+    for _ in 0..2 {
+        let placed = window
+            .set_position(tauri::PhysicalPosition::new(screen.offset_x, screen.offset_y))
+            .and_then(|()| {
+                window.set_size(tauri::PhysicalSize::new(screen.total_width, screen.total_height))
+            });
+        if let Err(error) = placed {
+            error!("Failed to cover the screen with the capture overlay: {}", error);
         }
     }
 }
@@ -790,6 +807,7 @@ pub async fn open_annotate_overlay(
             crate::webview_hardening::disable_browser_accelerator_keys(&window);
             crate::webview_recovery::watch(&window);
             debug!("Annotate screenshot overlay window created");
+            cover_virtual_screen(&window, &virtual_info);
 
             let _ = window.show();
             let _ = window.set_focus();

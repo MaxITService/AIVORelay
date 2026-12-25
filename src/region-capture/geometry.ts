@@ -118,29 +118,24 @@ export function resizeRegionWithinBounds(
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
-export function logicalScreenBounds(screen: VirtualScreenGeometry): Bounds {
-  const scale = screen.scale_factor || 1;
-  return {
-    width: screen.total_width / scale,
-    height: screen.total_height / scale,
-  };
-}
-
+/** `bounds` is the real size of the overlay, which covers the whole screen. */
 export function toPhysicalRegion(
   region: Region,
   screen: VirtualScreenGeometry,
+  bounds: Bounds,
 ): Region {
-  const scale = screen.scale_factor || 1;
-  const bounded = clampRegionToBounds(region, logicalScreenBounds(screen));
-  const left = clamp(Math.round(bounded.x * scale), 0, screen.total_width);
-  const top = clamp(Math.round(bounded.y * scale), 0, screen.total_height);
+  const scaleX = screen.total_width / bounds.width;
+  const scaleY = screen.total_height / bounds.height;
+  const bounded = clampRegionToBounds(region, bounds);
+  const left = clamp(Math.round(bounded.x * scaleX), 0, screen.total_width);
+  const top = clamp(Math.round(bounded.y * scaleY), 0, screen.total_height);
   const right = clamp(
-    Math.round((bounded.x + bounded.width) * scale),
+    Math.round((bounded.x + bounded.width) * scaleX),
     left,
     screen.total_width,
   );
   const bottom = clamp(
-    Math.round((bounded.y + bounded.height) * scale),
+    Math.round((bounded.y + bounded.height) * scaleY),
     top,
     screen.total_height,
   );
