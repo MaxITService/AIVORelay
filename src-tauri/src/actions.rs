@@ -263,6 +263,8 @@ struct LocalPreviewAutoFlushRuntime {
     sliding_lm_in_flight: HashSet<String>,
     sliding_lm_dirty: HashSet<String>,
     sliding_lm_states: HashMap<String, SlidingLmWindowState>,
+    /// In-flight flushes whose text was cleared before it arrived.
+    discarded_flushes: HashMap<String, u64>,
 }
 
 static LOCAL_PREVIEW_AUTO_FLUSH: Lazy<Mutex<LocalPreviewAutoFlushRuntime>> =
@@ -6179,11 +6181,20 @@ impl LocalPreviewAutoFlushRuntime {
         }
         let (sender, receiver) = tokio::sync::oneshot::channel();
         self.in_flight.insert(binding_id.to_string(), (operation_id, receiver));
+        self.discarded_flushes.remove(binding_id);
         Some(sender)
     }
 
+    /// Clear: a fragment still being transcribed must not come back afterwards.
+    fn discard_flush(&mut self, binding_id: &str, operation_id: u64) {
+        self.clear_recovery_audio(binding_id, operation_id);
+        if self.in_flight.get(binding_id).is_some_and(|(owner, _)| *owner == operation_id) {
+            self.discarded_flushes.insert(binding_id.to_string(), operation_id);
+        }
+    }
+
     fn retain_recovery_audio(&mut self, binding_id: &str, operation_id: u64, samples: Vec<f32>) {
-        if samples.is_empty() {
+        if samples.is_empty() || self.discarded_flushes.get(binding_id) == Some(&operation_id) {
             return;
         }
         self.recovery_audio.insert(binding_id.to_string(), (operation_id, samples));
@@ -6218,9 +6229,14 @@ impl LocalPreviewAutoFlushRuntime {
         binding_id: &str,
         operation_id: u64,
         sender: tokio::sync::oneshot::Sender<LocalFlushResult>,
-        result: LocalFlushResult,
+        mut result: LocalFlushResult,
     ) -> Option<LocalFlushResult> {
         use session_manager::SessionState;
+        if self.discarded_flushes.get(binding_id) == Some(&operation_id) {
+            self.discarded_flushes.remove(binding_id);
+            self.clear_recovery_audio(binding_id, operation_id);
+            result = Ok(None);
+        }
         // Stop owns the result even if it hasn't taken the receiver yet. After
         // timeout the receiver is gone and the worker has no publication path.
         if matches!(owner, SessionState::Processing { operation_id: current, .. }
@@ -6273,6 +6289,30 @@ fn publish_local_preview_flush(app: &AppHandle, text: &str) -> Option<(String, S
     crate::managers::preview_output_mode::set_recording_prefix_text(app, next_final.clone());
     crate::overlay::emit_live_preview_update(app, &next_final, "");
     Some((next_final, text))
+}
+
+/// Clear also covers local audio recorded before it that is not in the Preview yet.
+fn discard_unflushed_local_preview(app: &AppHandle) {
+    let Some(binding_id) = crate::managers::preview_output_mode::get_state_payload().binding_id else {
+        return;
+    };
+    let Some((operation_id, _, settings)) = active_recording_settings_for_binding(app, &binding_id) else {
+        return;
+    };
+    // A native stream already holds that audio; Clear drops its text instead.
+    if settings.transcription_provider != TranscriptionProvider::Local
+        || app.state::<Arc<TranscriptionManager>>().is_streaming()
+    {
+        return;
+    }
+    if let Ok(mut runtime) = LOCAL_PREVIEW_AUTO_FLUSH.lock() {
+        runtime.discard_flush(&binding_id, operation_id);
+    }
+    if let Err(err) = app.state::<Arc<AudioRecordingManager>>()
+        .flush_recording(&binding_id, operation_id, 0, 0)
+    {
+        warn!("Failed to drop the audio recorded before Clear: {}", err);
+    }
 }
 
 async fn run_local_preview_flush(
@@ -7554,6 +7594,20 @@ mod local_preview_text_tests {
         )
         .await;
         assert_eq!(result, Err("capture failed".to_string()));
+    }
+
+    #[test]
+    fn clear_discards_the_fragment_being_transcribed() {
+        let mut runtime = LocalPreviewAutoFlushRuntime::default();
+        let sender = runtime.begin_flush("dictate", 1).unwrap();
+        runtime.discard_flush("dictate", 1);
+        runtime.retain_recovery_audio("dictate", 1, vec![1.0]);
+        assert!(!runtime.has_recovery_audio("dictate", 1));
+        let owner = session_manager::SessionState::Processing { binding_id: "dictate".into(), operation_id: 1 };
+        let mut pending = runtime.take_flush("dictate", 1).unwrap();
+        assert!(runtime.finish_flush(&owner, "dictate", 1, sender, Ok(Some("old".into()))).is_none());
+        assert_eq!(pending.try_recv(), Ok(Ok(None)));
+        assert!(runtime.discarded_flushes.is_empty());
     }
 
     #[test]
@@ -16604,6 +16658,7 @@ pub fn preview_clear_action(app: AppHandle) -> Result<(), String> {
         }
     }
 
+    discard_unflushed_local_preview(&app);
     // A native stream keeps running after Clear and keeps returning its whole text.
     let native_session_text = app.state::<Arc<TranscriptionManager>>()
         .stream_session_text()
