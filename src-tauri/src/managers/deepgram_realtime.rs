@@ -633,7 +633,10 @@ impl DeepgramRealtimeManager {
                                 .unwrap_or_default();
 
                             if msg_type == "Metadata" {
-                                break;
+                                if close_stream_sent {
+                                    break;
+                                }
+                                continue;
                             }
 
                             Self::check_ws_error_payload(&payload, Some(api_key))?;
@@ -760,7 +763,10 @@ impl DeepgramRealtimeManager {
                             }
                         }
                         Message::Ping(_) | Message::Pong(_) | Message::Binary(_) => {}
-                        Message::Close(_) => break,
+                        Message::Close(_) if close_stream_sent => break,
+                        Message::Close(_) => {
+                            return Err(anyhow!("Deepgram WebSocket closed before the recording ended"));
+                        }
                         _ => {}
                     }
                 }
@@ -939,7 +945,7 @@ fn frame_16khz_mono_to_pcm_s16le_bytes(frame: &[f32]) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{DeepgramRealtimeManager, DeepgramRealtimeOptions};
+    use super::*;
 
     #[test]
     fn nova_3_medical_auto_language_maps_to_multi() {
@@ -1022,5 +1028,42 @@ mod tests {
 
         let results = serde_json::json!({ "type": "Results" });
         assert!(DeepgramRealtimeManager::check_ws_error_payload(&results, Some(key)).is_ok());
+    }
+
+    /// Runs a session whose server closes the connection, before or after the
+    /// app has asked for the end of the stream.
+    async fn session_closed_by_server(after_finish: bool) -> Result<()> {
+        use tokio_tungstenite::tungstenite::Error;
+        let (sent_tx, mut sent) = futures::channel::mpsc::unbounded::<Message>();
+        let mut write = Box::pin(sent_tx.sink_map_err(|_| Error::ConnectionClosed));
+        let (events, mut read) = futures::channel::mpsc::unbounded::<Result<Message, Error>>();
+        let (audio_tx, audio_rx) = mpsc::channel(4);
+        let (control_tx, control_rx) = mpsc::unbounded_channel();
+        let session = DeepgramRealtimeManager::run_session_loop(
+            &mut write, &mut read, audio_rx, control_rx, Arc::new(Mutex::new(String::new())), 5,
+            crate::test_app_handle().clone(),
+            crate::managers::history_replay::HISTORY_REPLAY_BINDING.to_string(),
+            None, false, "", None, None,
+        );
+        let server = async move {
+            let mut audio_tx = Some(audio_tx);
+            if after_finish {
+                control_tx.send(ControlMessage::Finish).unwrap();
+                audio_tx.take();
+                while let Some(message) = sent.next().await {
+                    if matches!(&message, Message::Text(text) if text.contains("CloseStream")) { break; }
+                }
+            }
+            events.unbounded_send(Ok(Message::Close(None))).unwrap();
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            drop((audio_tx, control_tx));
+        };
+        timeout(Duration::from_secs(5), async { tokio::join!(session, server).0 }).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_server_close_during_dictation_is_an_error() {
+        assert!(session_closed_by_server(false).await.is_err());
+        session_closed_by_server(true).await.unwrap();
     }
 }
