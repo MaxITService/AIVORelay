@@ -4,6 +4,7 @@ import { useSettings } from "../../hooks/useSettings";
 import { ToggleSwitch } from "../ui/ToggleSwitch";
 import { Input } from "../ui/Input";
 import { SettingContainer } from "../ui/SettingContainer";
+import { ExperimentalTag } from "../ui/ExperimentalTag";
 
 const MIN_SILENCE_SECONDS = 1.0;
 const MAX_SILENCE_SECONDS = 15.0;
@@ -85,7 +86,7 @@ export const RecordingSilenceAutoStop: React.FC<
     <div className="flex flex-col">
       <SettingContainer
         id="settings-recording-silence-auto-stop"
-        title={t("settings.advanced.silenceAutoStop.title")}
+        title={<>{t("settings.advanced.silenceAutoStop.title")} <ExperimentalTag /></>}
         description={t("settings.advanced.silenceAutoStop.description")}
         descriptionMode={descriptionMode}
         grouped={grouped}

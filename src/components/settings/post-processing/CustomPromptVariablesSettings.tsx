@@ -16,6 +16,7 @@ import {
 } from "@/lib/promptVariables";
 import { SettingsGroup } from "@/components/ui/SettingsGroup";
 import { SettingContainer } from "@/components/ui/SettingContainer";
+import { ExperimentalTag } from "@/components/ui/ExperimentalTag";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
@@ -455,10 +456,15 @@ const CustomPromptVariablesSettingsComponent: React.FC = () => {
       )}
     >
       <SettingContainer
-        title={t(
-          "settings.postProcessing.customVariables.cardTitle",
-          "Reusable Prompt Variables",
-        )}
+        title={
+          <>
+            {t(
+              "settings.postProcessing.customVariables.cardTitle",
+              "Reusable Prompt Variables",
+            )}{" "}
+            <ExperimentalTag />
+          </>
+        }
         description={t(
           "settings.postProcessing.customVariables.cardDescription",
           "Store personal context, style rules, project details, or contact names in one place. Disabled variables expand to empty text, and built-in variables always take precedence.",

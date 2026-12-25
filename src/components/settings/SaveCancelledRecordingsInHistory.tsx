@@ -1,6 +1,7 @@
 import React from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { ToggleSwitch } from "../ui/ToggleSwitch";
+import { ExperimentalTag } from "../ui/ExperimentalTag";
 import { useSettings } from "../../hooks/useSettings";
 import { useNavigationStore } from "../../stores/navigationStore";
 
@@ -47,6 +48,7 @@ export const SaveCancelledRecordingsInHistory: React.FC<SaveCancelledRecordingsI
         }
         isUpdating={isUpdating("save_cancelled_recordings_in_history")}
         label={t("settings.advanced.saveCancelledRecordingsInHistory.label")}
+        labelSuffix={<ExperimentalTag />}
         description={description}
         descriptionMode={descriptionMode}
         grouped={grouped}

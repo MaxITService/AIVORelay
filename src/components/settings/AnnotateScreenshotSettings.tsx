@@ -4,6 +4,7 @@ import { type as getOsType } from "@tauri-apps/plugin-os";
 import { useSettings } from "../../hooks/useSettings";
 import { Input } from "../ui/Input";
 import { SettingContainer } from "../ui/SettingContainer";
+import { ExperimentalTag } from "../ui/ExperimentalTag";
 import { SettingsGroup } from "../ui/SettingsGroup";
 import { ToggleSwitch } from "../ui/ToggleSwitch";
 import { HandyShortcut } from "./HandyShortcut";
@@ -43,7 +44,7 @@ export const AnnotateScreenshotSettings: React.FC = () => {
     >
       <SettingContainer
         id="settings-annotate-screenshot"
-        title={t("settings.advanced.annotateScreenshot.enableLabel")}
+        title={<>{t("settings.advanced.annotateScreenshot.enableLabel")} <ExperimentalTag /></>}
         description={t("settings.advanced.annotateScreenshot.enableDescription")}
         descriptionMode="tooltip"
         grouped={true}
