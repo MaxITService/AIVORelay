@@ -561,6 +561,28 @@ impl Drop for LoadingGuard {
     }
 }
 
+#[derive(Clone, Default)]
+struct AtomicFlag(Arc<AtomicBool>);
+
+impl AtomicFlag {
+    fn raise(&self) -> AtomicFlagGuard {
+        self.0.store(true, Ordering::SeqCst);
+        AtomicFlagGuard(self.0.clone())
+    }
+
+    fn is_raised(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
+struct AtomicFlagGuard(Arc<AtomicBool>);
+
+impl Drop for AtomicFlagGuard {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
 pub struct FileTranscriptionCancelGuard {
     cancel_requested: Arc<AtomicBool>,
 }
@@ -1011,6 +1033,9 @@ pub struct TranscriptionManager {
     stream_delivered_text: Arc<AtomicBool>,
     next_stream_worker_id: Arc<AtomicU64>,
     file_transcription_cancel_requested: Arc<AtomicBool>,
+    /// True while a file transcription holds the engine, so cancelling a
+    /// dictation leaves the file alone and the other way round.
+    file_transcription_in_engine: AtomicFlag,
     shutdown_signal: Arc<AtomicBool>,
     watcher_handle: Arc<Mutex<Option<thread::JoinHandle<()>>>>,
     is_loading: Arc<Mutex<bool>>,
@@ -1107,6 +1132,7 @@ impl TranscriptionManager {
             stream_delivered_text: Arc::new(AtomicBool::new(false)),
             next_stream_worker_id: Arc::new(AtomicU64::new(1)),
             file_transcription_cancel_requested: Arc::new(AtomicBool::new(false)),
+            file_transcription_in_engine: AtomicFlag::default(),
             shutdown_signal: Arc::new(AtomicBool::new(false)),
             watcher_handle: Arc::new(Mutex::new(None)),
             is_loading: Arc::new(Mutex::new(false)),
@@ -1697,7 +1723,7 @@ impl TranscriptionManager {
 
     pub fn cancel_stream(&self) {
         if self.stream_router.is_open() || self.active_stream_worker.load(Ordering::Acquire) != 0 {
-            native_engine_supervisor().cancel();
+            self.cancel_dictation_engine_work();
         }
         if let Some(tx) = self.stream_router.take() {
             let _ = tx.send(StreamCmd::Cancel);
@@ -1706,9 +1732,20 @@ impl TranscriptionManager {
     }
 
     pub fn cancel_file_transcription(&self) {
-        native_engine_supervisor().cancel();
+        // Request first: a file that takes the engine after the check below
+        // sees the request before it starts.
         self.file_transcription_cancel_requested
-            .store(true, Ordering::Relaxed);
+            .store(true, Ordering::SeqCst);
+        if self.file_transcription_in_engine.is_raised() {
+            native_engine_supervisor().cancel();
+        }
+    }
+
+    /// Stop the engine's work unless it belongs to a file transcription.
+    fn cancel_dictation_engine_work(&self) {
+        if !self.file_transcription_in_engine.is_raised() {
+            native_engine_supervisor().cancel();
+        }
     }
 
     pub fn begin_file_transcription_operation(&self) -> FileTranscriptionCancelGuard {
@@ -1728,7 +1765,7 @@ impl TranscriptionManager {
 
     pub fn is_file_transcription_cancel_requested(&self) -> bool {
         self.file_transcription_cancel_requested
-            .load(Ordering::Relaxed)
+            .load(Ordering::SeqCst)
     }
 
     fn run_cancelable_file_transcription<T, F>(&self, run: F) -> Result<T>
@@ -1776,9 +1813,9 @@ impl TranscriptionManager {
         })
     }
 
-    /// Cancel native work immediately without waiting for the engine lease.
+    /// Cancel native dictation work immediately without waiting for the engine lease.
     pub fn cancel_transcription(&self) {
-        native_engine_supervisor().cancel();
+        self.cancel_dictation_engine_work();
         self.cancel_stream();
     }
 
@@ -1802,7 +1839,9 @@ impl TranscriptionManager {
         let stream_generation = self.next_stream_worker_id.load(Ordering::Acquire);
         let operation_generation = self.operation_generation.load(Ordering::Acquire);
         if cancel_running {
-            self.cancel_transcription();
+            // An explicit unload stops a file transcription too.
+            native_engine_supervisor().cancel();
+            self.cancel_stream();
         }
         let manager = Arc::clone(self);
         thread::spawn(move || {
@@ -3237,6 +3276,7 @@ impl TranscriptionManager {
 
         let (result, meta) = {
             let mut engine_guard = self.engine.lock().unwrap();
+            let _in_engine = self.file_transcription_in_engine.raise();
             let engine = engine_guard.as_mut().ok_or_else(|| {
                 anyhow::anyhow!("Model failed to load. Please check your model settings.")
             })?;

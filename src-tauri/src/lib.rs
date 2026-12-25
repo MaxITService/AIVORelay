@@ -991,10 +991,7 @@ fn initialize_core_logic(app_handle: &AppHandle) {
                     log::info!("Model unload requested via tray.");
                 }
                 "cancel" => {
-                    use crate::utils::cancel_current_operation;
-
-                    // Use centralized cancellation that handles all operations
-                    cancel_current_operation(app);
+                    crate::utils::cancel_from_user(app);
                 }
                 "quit" => {
                     APP_QUIT_REQUESTED.store(true, Ordering::SeqCst);
