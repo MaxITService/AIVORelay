@@ -48,6 +48,43 @@ fn push_token_text(target: &mut String, token: &TimedTranscriptToken) {
     target.push_str(&token.text);
 }
 
+/// Chinese and Japanese characters, which are written without spaces.
+fn is_unspaced_script(ch: char) -> bool {
+    matches!(ch, '\u{3000}'..='\u{30FF}' | '\u{3400}'..='\u{4DBF}' | '\u{4E00}'..='\u{9FFF}'
+        | '\u{F900}'..='\u{FAFF}' | '\u{FF00}'..='\u{FFEF}' | '\u{20000}'..='\u{3FFFF}')
+}
+
+/// Whether a cue may be split between `previous` and the token after it.
+fn starts_new_word(previous: &TimedTranscriptToken, token: &TimedTranscriptToken) -> bool {
+    let (Some(last), Some(first)) = (previous.text.chars().next_back(), token.text.chars().next())
+    else {
+        return true;
+    };
+    token.prepend_space
+        || last.is_whitespace()
+        || first.is_whitespace()
+        || (first.is_alphanumeric() && (is_unspaced_script(last) || is_unspaced_script(first)))
+        || token.start - previous.end >= SUBTITLE_SPLIT_PAUSE_SECONDS
+        // Scripts such as Thai have no spaces at all; keep such runs within one cue.
+        || token.end - previous.start > SUBTITLE_MAX_CUE_DURATION_SECONDS
+        || previous.text.chars().count() + token.text.chars().count() > SUBTITLE_MAX_CUE_CHARS
+}
+
+/// Joins the parts of a word, which some providers send as separate tokens.
+fn join_word_parts<'a>(tokens: impl Iterator<Item = &'a TimedTranscriptToken>) -> Vec<TimedTranscriptToken> {
+    let mut words: Vec<TimedTranscriptToken> = Vec::new();
+    for token in tokens {
+        match words.last_mut() {
+            Some(word) if !starts_new_word(word, token) => {
+                word.text.push_str(&token.text);
+                word.end = word.end.max(token.end);
+            }
+            _ => words.push(token.clone()),
+        }
+    }
+    words
+}
+
 /// Groups provider word/token timings into readable subtitle cues while
 /// preserving the provider's real audio alignment.
 pub fn timed_tokens_to_subtitle_segments(tokens: &[TimedTranscriptToken]) -> Vec<SubtitleSegment> {
@@ -79,7 +116,7 @@ pub fn timed_tokens_to_subtitle_segments(tokens: &[TimedTranscriptToken]) -> Vec
         current_text.clear();
     };
 
-    for token in valid_tokens {
+    for token in &join_word_parts(valid_tokens) {
         let mut candidate = current_text.clone();
         push_token_text(&mut candidate, token);
         let has_current = !current_text.is_empty();
@@ -446,5 +483,64 @@ mod tests {
         let segments = timed_tokens_to_subtitle_segments(&tokens);
         assert_eq!(segments[0].text, "Beautiful day.");
         assert_eq!(segments[0].end, 1.0);
+    }
+
+    /// Tokens the way Soniox sends them: spacing is part of the token text.
+    fn stream_token(start: f32, end: f32, text: &str) -> TimedTranscriptToken {
+        TimedTranscriptToken { prepend_space: false, ..timed_token(start, end, text) }
+    }
+
+    fn cue_texts(tokens: &[TimedTranscriptToken]) -> Vec<String> {
+        timed_tokens_to_subtitle_segments(tokens).into_iter().map(|cue| cue.text).collect()
+    }
+
+    #[test]
+    fn a_cue_never_ends_in_the_middle_of_a_word() {
+        let long = "word ".repeat(16);
+        assert_eq!(
+            cue_texts(&[
+                stream_token(0.0, 1.0, long.trim_end()),
+                stream_token(1.0, 1.2, " beau"),
+                stream_token(1.2, 1.4, "ti"),
+                stream_token(1.4, 1.6, "ful"),
+            ]),
+            [long.trim_end(), "beautiful"]
+        );
+        assert_eq!(
+            cue_texts(&[
+                stream_token(0.0, 5.0, "So"),
+                stream_token(5.0, 5.9, " beau"),
+                stream_token(5.9, 6.2, "tiful"),
+            ]),
+            ["So", "beautiful"]
+        );
+    }
+
+    #[test]
+    fn a_decimal_point_does_not_end_a_cue() {
+        assert_eq!(
+            cue_texts(&[
+                stream_token(0.0, 1.0, "Pi is"),
+                stream_token(1.0, 1.4, " 3"),
+                stream_token(1.4, 1.5, "."),
+                stream_token(1.5, 1.8, "14"),
+                stream_token(1.8, 1.9, "."),
+                stream_token(1.9, 2.4, " Next"),
+            ]),
+            ["Pi is 3.14.", "Next"]
+        );
+    }
+
+    #[test]
+    fn chinese_token_streams_still_split_after_a_sentence() {
+        assert_eq!(
+            cue_texts(&[
+                stream_token(0.0, 0.8, "你"),
+                stream_token(0.8, 1.2, "好"),
+                stream_token(1.2, 1.3, "。"),
+                stream_token(1.3, 2.0, "再见"),
+            ]),
+            ["你好。", "再见"]
+        );
     }
 }
