@@ -101,6 +101,127 @@ impl Deadlines {
     }
 }
 
+/// Once the model has run on this GPU, a hang is judged by the speed seen
+/// there: this many times the slowest run so far, but never sooner than the
+/// floor, so a GPU busy with a game or a cold start isn't mistaken for hung.
+const HANG_MARGIN: f64 = 10.0;
+const HANG_FLOOR: Duration = Duration::from_secs(15);
+/// Hello and load limit for a GPU that just failed. The model file is cached
+/// by then, so this only cuts short a driver that is still stuck.
+const RECOVERY_LOAD_FLOOR: Duration = Duration::from_secs(20);
+/// Another hang this soon after the last one goes straight to CPU.
+const HANG_RETRY_GAP: Duration = Duration::from_secs(5 * 60);
+/// How long CPU stands in after the GPU failed during work. Doubles while the
+/// GPU keeps failing.
+const GPU_REST: Duration = Duration::from_secs(5 * 60);
+const GPU_REST_MAX: Duration = Duration::from_secs(60 * 60);
+
+/// The slowest work seen for one model on one GPU.
+#[derive(Debug, Clone, PartialEq)]
+struct Pace {
+    path: PathBuf,
+    device: String,
+    load: Duration,
+    /// Seconds of work per second of audio, for batch runs and stream calls.
+    run: Option<f64>,
+    stream: Option<f64>,
+}
+
+/// Seconds of work per second of audio. Work has a fixed cost however short
+/// the audio, so under a second counts as one.
+fn work_ratio(samples: usize, elapsed: Duration) -> f64 {
+    elapsed.as_secs_f64() / (samples as f64 / SAMPLE_RATE).max(1.0)
+}
+
+fn learned_deadline(ratio: Option<f64>, samples: usize, fixed: Duration) -> Duration {
+    let Some(ratio) = ratio else { return fixed };
+    let seconds = (samples as f64 / SAMPLE_RATE).max(1.0) * ratio * HANG_MARGIN;
+    Duration::from_secs_f64(seconds.min(fixed.as_secs_f64())).max(HANG_FLOOR.min(fixed))
+}
+
+/// What the owner knows about how the GPU has been behaving.
+#[derive(Default)]
+struct GpuHealth {
+    pace: Option<Pace>,
+    /// A failure on the GPU since its last successful run. The first backend
+    /// error or hang only restarts the worker on the GPU: it is often a
+    /// one-off driver reset that a fresh process doesn't see. A second one
+    /// marks the GPU unavailable, like a crash.
+    failed: bool,
+    last_hang: Option<Instant>,
+    /// When to give a GPU that failed during work another chance.
+    retry_at: Option<Instant>,
+    rest: Option<Duration>,
+}
+
+impl GpuHealth {
+    fn loaded(&mut self, path: &std::path::Path, device: &str, took: Duration) {
+        match &mut self.pace {
+            Some(pace) if pace.path == path && pace.device == device => {
+                pace.load = pace.load.max(took);
+            }
+            pace => {
+                *pace = Some(Pace {
+                    path: path.to_path_buf(),
+                    device: device.to_string(),
+                    load: took,
+                    run: None,
+                    stream: None,
+                });
+            }
+        }
+    }
+
+    fn succeeded(&mut self) {
+        self.failed = false;
+        self.rest = None;
+    }
+
+    /// Whether to retry on the GPU after `failure`. If not, the GPU rests.
+    fn retry_now(&mut self, failure: &Failure, now: Instant) -> bool {
+        let first = !std::mem::replace(&mut self.failed, true);
+        let retry = match failure {
+            Failure::Backend(_) => first,
+            Failure::Hung(_) => {
+                let recent = self
+                    .last_hang
+                    .replace(now)
+                    .is_some_and(|last| now.duration_since(last) < HANG_RETRY_GAP);
+                // Without a known speed the wait was already a long one.
+                let known = self
+                    .pace
+                    .as_ref()
+                    .is_some_and(|pace| pace.run.is_some() || pace.stream.is_some());
+                first && known && !recent
+            }
+            _ => false,
+        };
+        if !retry {
+            let rest = self.rest.map_or(GPU_REST, |rest| (rest * 2).min(GPU_REST_MAX));
+            self.rest = Some(rest);
+            self.retry_at = Some(now + rest);
+        }
+        retry
+    }
+
+    fn rested(&mut self, now: Instant) -> bool {
+        self.retry_at.take_if(|at| now >= *at).is_some()
+    }
+
+    /// Hello and load limits for the next worker with GPU backends.
+    fn start_limits(&self) -> (Duration, Duration) {
+        if !self.failed {
+            return (HELLO_TIMEOUT, LOAD_TIMEOUT);
+        }
+        let load = self.pace.as_ref().map_or(LOAD_TIMEOUT, |pace| {
+            pace.load
+                .mul_f64(HANG_MARGIN)
+                .clamp(RECOVERY_LOAD_FLOOR, LOAD_TIMEOUT)
+        });
+        (RECOVERY_LOAD_FLOOR, load)
+    }
+}
+
 fn ms_to_samples(ms: i64) -> usize {
     (ms.max(0) as usize) * (SAMPLE_RATE as usize / 1000)
 }
@@ -213,7 +334,8 @@ struct Shared {
     gpu_allowed: bool,
     /// A worker with GPU backends crashed or hung (in backend init, device
     /// listing, model load or inference). Models load in CPU-only workers,
-    /// and devices are not listed again, until [`EngineSupervisor::retry_gpu`].
+    /// and devices are not listed again, until [`EngineSupervisor::retry_gpu`]
+    /// or, after a failure during work, until the GPU has rested.
     gpu_unavailable: AtomicBool,
     /// The loaded model (logically: it stays loaded while its worker is
     /// replaced after a crash or cancel).
@@ -240,7 +362,7 @@ impl Shared {
     /// and crashes or hangs doing so, the GPU is marked unavailable.
     fn probe_devices(&self) {
         let cpu_only = !self.gpu_allowed;
-        match self.hello(cpu_only, true) {
+        match self.hello(cpu_only, true, HELLO_TIMEOUT) {
             Ok(worker) => drop(worker),
             Err(failure) => {
                 error!(
@@ -258,9 +380,14 @@ impl Shared {
 
     /// Start a worker and say hello, publishing its device list if it lists
     /// one.
-    fn hello(&self, cpu_only: bool, list_devices: bool) -> Result<Worker, Failure> {
+    fn hello(
+        &self,
+        cpu_only: bool,
+        list_devices: bool,
+        limit: Duration,
+    ) -> Result<Worker, Failure> {
         let mut worker = Worker::spawn(cpu_only).map_err(Failure::Spawn)?;
-        match worker.call(&Request::Hello { list_devices }, None, HELLO_TIMEOUT)? {
+        match worker.call(&Request::Hello { list_devices }, None, limit)? {
             Response::Hello { devices } => {
                 if let Some(devices) = devices {
                     self.set_devices(devices);
@@ -290,6 +417,15 @@ impl Shared {
 
     fn gpu_unavailable(&self) -> bool {
         self.gpu_unavailable.load(Ordering::Acquire)
+    }
+
+    /// Forget the GPU failure, if any. Returns whether there was one.
+    fn retry_gpu(&self, reason: &str) -> bool {
+        let was = self.gpu_unavailable.swap(false, Ordering::AcqRel);
+        if was {
+            info!("Transcription GPU no longer marked unavailable: {}", reason);
+        }
+        was
     }
 
     /// `reason` is logged when this changes the state.
@@ -346,7 +482,7 @@ impl EngineSupervisor {
             spec: None,
             stream: None,
             unloads_done: 0,
-            gpu_backend_error: false,
+            gpu: GpuHealth::default(),
         };
         thread::Builder::new()
             .name("transcribe-engine".into())
@@ -398,9 +534,7 @@ impl EngineSupervisor {
     /// the GPU failure, if any, so the next load may use (and list) the GPU
     /// again. A new failure sets the flag again.
     pub fn retry_gpu(&self, reason: &str) {
-        if self.shared.gpu_unavailable.swap(false, Ordering::AcqRel) {
-            info!("Transcription GPU no longer marked unavailable: {}", reason);
-        }
+        self.shared.retry_gpu(reason);
     }
 
     /// The loaded model. A snapshot; never waits on the queue.
@@ -442,6 +576,7 @@ impl EngineSupervisor {
                 closed: Arc::clone(&closed),
                 on_progress: Box::new(on_progress),
                 pending_ms: 0,
+                slowest: 0.0,
             },
             run,
             stream,
@@ -629,6 +764,8 @@ struct ActiveStream {
     /// Audio received but not yet committed, which finalize must still
     /// decode; sizes the feed and finalize deadlines.
     pending_ms: i64,
+    /// Slowest call so far (see [`work_ratio`]).
+    slowest: f64,
 }
 
 struct Owner {
@@ -641,11 +778,7 @@ struct Owner {
     stream: Option<ActiveStream>,
     /// Unload commands processed, against [`Shared::unloads_requested`].
     unloads_done: u64,
-    /// A backend error on the GPU since its last successful run. The first
-    /// one only restarts the worker on the GPU: a lost device is often a
-    /// one-off driver reset that a fresh process doesn't see. A second one
-    /// marks the GPU unavailable, like a crash.
-    gpu_backend_error: bool,
+    gpu: GpuHealth,
 }
 
 impl Owner {
@@ -699,6 +832,7 @@ impl Owner {
 
     fn load(&mut self, spec: LoadSpec) -> Result<LoadedInfo, EngineError> {
         self.unload();
+        self.bring_gpu_back();
         self.spec = Some(spec);
         let result = self.start();
         if result.is_err() {
@@ -724,6 +858,18 @@ impl Owner {
         *lock(&self.shared.loaded) = None;
     }
 
+    /// Give a GPU that failed during work another chance once it has rested,
+    /// instead of staying on the much slower CPU until the app restarts.
+    fn bring_gpu_back(&mut self) {
+        if !self.gpu.rested(Instant::now()) || !self.shared.retry_gpu("trying it again after a rest") {
+            return;
+        }
+        if self.spec.as_ref().is_some_and(|spec| !spec.pinned() && !spec.cpu_only()) {
+            // The next use starts a fresh worker, which may use the GPU.
+            self.worker = None;
+        }
+    }
+
     /// The spec a fresh worker should load: CPU while the GPU is marked
     /// unavailable, unless the device was chosen explicitly.
     fn effective_spec(&self, spec: &LoadSpec) -> LoadSpec {
@@ -745,8 +891,13 @@ impl Owner {
     /// see the CPU, so it doesn't list.
     fn start_worker(&self, spec: &LoadSpec) -> Result<(Worker, LoadedInfo), Failure> {
         let cpu_only = self.cpu_only_worker(spec);
-        let mut worker = self.shared.hello(cpu_only, !cpu_only)?;
-        let info = worker.load(spec)?;
+        let (hello, load) = if cpu_only {
+            (HELLO_TIMEOUT, LOAD_TIMEOUT)
+        } else {
+            self.gpu.start_limits()
+        };
+        let mut worker = self.shared.hello(cpu_only, !cpu_only, hello)?;
+        let info = worker.load(spec, load)?;
         Ok((worker, info))
     }
 
@@ -777,6 +928,9 @@ impl Owner {
             worker.control.pid,
             started.elapsed().as_millis()
         );
+        if info.on_gpu {
+            self.gpu.loaded(&spec.path, &info.device, started.elapsed());
+        }
         self.publish_loaded(&info);
         self.worker = Some(worker);
         Ok(info)
@@ -813,17 +967,16 @@ impl Owner {
 
     /// Drop a worker that crashed, hung or hit a backend error (its handle
     /// already logged the details and native output). If it was on a GPU,
-    /// mark the GPU unavailable so the next worker uses CPU, except after a
-    /// first backend error (see [`Owner::gpu_backend_error`]). Returns
-    /// whether it was on a GPU.
+    /// mark the GPU unavailable so the next worker uses CPU, unless it is
+    /// worth another try (see [`GpuHealth::retry_now`]). Returns whether it
+    /// was on a GPU.
     fn worker_lost(&mut self, during: &str, failure: &Failure) -> bool {
         // Dropping the handle reaps the process.
         let info = self.worker.take().and_then(|worker| worker.info.clone());
         let pinned = self.spec.as_ref().is_some_and(LoadSpec::pinned);
         match info {
             Some(info) if info.on_gpu => {
-                if matches!(failure, Failure::Backend(_)) && !self.gpu_backend_error {
-                    self.gpu_backend_error = true;
+                if self.gpu.retry_now(failure, Instant::now()) {
                     warn!(
                         "{failure} during {during} on GPU '{}' ({}); restarting the worker",
                         info.device, info.backend
@@ -843,6 +996,22 @@ impl Owner {
     /// Deadlines for the device the current worker's model runs on.
     fn deadlines(&self) -> Deadlines {
         Deadlines::for_device(self.worker_on_gpu())
+    }
+
+    /// Deadline for a batch run. An explicitly chosen device gets no second
+    /// try, so it always has the full time.
+    fn run_deadline(&self, samples: usize) -> Duration {
+        learned_deadline(self.pace().and_then(|pace| pace.run), samples, self.deadlines().run(samples))
+    }
+
+    /// Deadline for a stream feed or finalize.
+    fn stream_deadline(&self, samples: usize) -> Duration {
+        learned_deadline(self.pace().and_then(|pace| pace.stream), samples, self.deadlines().audio(samples))
+    }
+
+    fn pace(&self) -> Option<&Pace> {
+        let pinned = self.spec.as_ref().is_some_and(LoadSpec::pinned);
+        self.gpu.pace.as_ref().filter(|_| self.worker_on_gpu() && !pinned)
     }
 
     fn worker_on_gpu(&self) -> bool {
@@ -896,16 +1065,20 @@ impl Owner {
         result
     }
 
-    /// A run succeeded; a later backend error on the GPU is a new one.
-    fn run_succeeded(&mut self) {
+    /// A run or stream succeeded; a later failure on the GPU is a new one.
+    fn run_succeeded(&mut self, slowest: f64, select: fn(&mut Pace) -> &mut Option<f64>) {
         if self.worker_on_gpu() {
-            self.gpu_backend_error = false;
+            self.gpu.succeeded();
+            if let Some(pace) = &mut self.gpu.pace {
+                let seen = select(pace);
+                *seen = Some(seen.map_or(slowest, |seen| seen.max(slowest)));
+            }
         }
     }
 
     /// Retry once after a crash, hang or backend error, on CPU if it happened
-    /// on the GPU. A first backend error on the GPU retries on a fresh GPU
-    /// worker first, without using up that retry. Not after a hang or backend
+    /// on the GPU. A first backend error or hang on the GPU retries on a fresh
+    /// GPU worker first, without using up that retry. Not after a hang or backend
     /// error on CPU, and never for an explicitly chosen device.
     fn transcribe(
         &mut self,
@@ -919,6 +1092,7 @@ impl Owner {
             options: run.clone(),
         };
         let mut retried = false;
+        self.bring_gpu_back();
         loop {
             if self.shared.cancelled_since(epoch) {
                 return Err(EngineError::Cancelled);
@@ -926,10 +1100,11 @@ impl Owner {
             // A respawn here runs under the load deadline; the run's own
             // deadline starts only once the model is loaded.
             self.ensure_worker()?;
-            let deadline = self.deadlines().run(pcm.len());
+            let deadline = self.run_deadline(pcm.len());
+            let started = Instant::now();
             match self.call_work(&request, Some(pcm), deadline, epoch) {
                 Ok(Response::Transcript(transcript)) => {
-                    self.run_succeeded();
+                    self.run_succeeded(work_ratio(pcm.len(), started.elapsed()), |pace| &mut pace.run);
                     return Ok(transcript);
                 }
                 Ok(other) => return Err(unexpected(&other).into()),
@@ -938,7 +1113,7 @@ impl Owner {
                     let pinned = self.spec.as_ref().is_some_and(LoadSpec::pinned);
                     let failed_on_cpu =
                         !on_gpu && matches!(failure, Failure::Hung(_) | Failure::Backend(_));
-                    // Still allowed after a first backend error on the GPU.
+                    // Still allowed after a first backend error or hang there.
                     let fresh_gpu = on_gpu && !self.shared.gpu_unavailable();
                     if pinned || failed_on_cpu || (retried && !fresh_gpu) {
                         return Err(failure.into());
@@ -965,6 +1140,7 @@ impl Owner {
         if self.shared.cancelled_since(active.epoch) {
             return Err(EngineError::Cancelled);
         }
+        self.bring_gpu_back();
         self.ensure_worker()?;
         let worker = self.worker.as_mut().expect("worker was just ensured");
         let request = Request::StreamBegin {
@@ -1002,9 +1178,8 @@ impl Owner {
             return;
         }
         let epoch = stream.epoch;
-        let deadline = self
-            .deadlines()
-            .audio(pcm.len() + ms_to_samples(stream.pending_ms));
+        let samples = pcm.len() + ms_to_samples(stream.pending_ms);
+        let deadline = self.stream_deadline(samples);
         let started = Instant::now();
         match self.call_work(&Request::Feed, Some(pcm), deadline, epoch) {
             Ok(Response::Fed { update, text }) => {
@@ -1012,6 +1187,7 @@ impl Owner {
                     return;
                 };
                 stream.pending_ms = pending_ms(&update);
+                stream.slowest = stream.slowest.max(work_ratio(samples, started.elapsed()));
                 let progress = StreamProgress {
                     update,
                     text,
@@ -1053,7 +1229,8 @@ impl Owner {
         if self.worker.is_none() {
             return Ok(None);
         }
-        let deadline = self.deadlines().audio(ms_to_samples(stream.pending_ms));
+        let samples = ms_to_samples(stream.pending_ms);
+        let deadline = self.stream_deadline(samples);
         let started = Instant::now();
         match self.call_work(&Request::Finalize { want_language }, None, deadline, epoch) {
             Ok(Response::Finalized {
@@ -1061,7 +1238,9 @@ impl Owner {
                 text,
                 language,
             }) => {
-                self.run_succeeded();
+                // Learned from whole streams only: early feeds just buffer.
+                let slowest = stream.slowest.max(work_ratio(samples, started.elapsed()));
+                self.run_succeeded(slowest, |pace| &mut pace.stream);
                 Ok(Some(Finalized {
                     update,
                     text,
@@ -1253,13 +1432,13 @@ impl Worker {
         Ok(worker)
     }
 
-    fn load(&mut self, spec: &LoadSpec) -> Result<LoadedInfo, Failure> {
+    fn load(&mut self, spec: &LoadSpec, limit: Duration) -> Result<LoadedInfo, Failure> {
         let request = Request::Load {
             path: spec.path.clone(),
             backend: spec.backend,
             device: spec.device.clone(),
         };
-        match self.call(&request, None, LOAD_TIMEOUT)? {
+        match self.call(&request, None, limit)? {
             Response::Loaded(info) => {
                 self.info = Some(info.clone());
                 Ok(info)
@@ -1535,6 +1714,60 @@ mod unit_tests {
 
         assert_eq!(ms_to_samples(1500), 24_000);
         assert_eq!(ms_to_samples(-5), 0);
+    }
+
+    #[test]
+    fn a_known_speed_shortens_the_wait_for_a_hang() {
+        let secs = |s: usize| s * 16_000;
+        let fixed = GPU_DEADLINES.run(secs(28));
+        assert_eq!(learned_deadline(None, secs(28), fixed), fixed);
+        // A fast GPU: noticed at the floor instead of after 280 s.
+        assert_eq!(learned_deadline(Some(0.01), secs(28), fixed), HANG_FLOOR);
+        // A slow one keeps ten times what it needs.
+        let slow = learned_deadline(Some(0.5), secs(28), fixed);
+        assert!((slow.as_secs_f64() - 140.0).abs() < 0.01, "{slow:?}");
+        // Never longer than without a known speed.
+        assert_eq!(learned_deadline(Some(5.0), secs(28), fixed), fixed);
+        // Short clips have a fixed cost.
+        assert_eq!(work_ratio(1_600, Duration::from_secs(2)), 2.0);
+    }
+
+    #[test]
+    fn a_first_hang_retries_on_the_gpu_and_a_failing_gpu_rests() {
+        let hung = Failure::Hung(HANG_FLOOR);
+        let now = Instant::now();
+        let mut gpu = GpuHealth::default();
+        gpu.loaded(std::path::Path::new("model"), "gpu", Duration::from_secs(1));
+        assert_eq!(gpu.start_limits(), (HELLO_TIMEOUT, LOAD_TIMEOUT));
+        // This model never ran here: the wait was long, so no second one.
+        assert!(!gpu.retry_now(&hung, now));
+
+        let mut gpu = GpuHealth { pace: gpu.pace, ..Default::default() };
+        gpu.pace.as_mut().unwrap().run = Some(0.01);
+        assert!(gpu.retry_now(&hung, now));
+        assert_eq!(gpu.start_limits(), (RECOVERY_LOAD_FLOOR, RECOVERY_LOAD_FLOOR));
+        assert!(!gpu.rested(now + GPU_REST_MAX), "a retry is not a rest");
+        // Hung again in the fresh worker: CPU for a while, then the GPU again.
+        assert!(!gpu.retry_now(&hung, now));
+        assert!(!gpu.rested(now + GPU_REST - Duration::from_secs(1)));
+        assert!(gpu.rested(now + GPU_REST));
+        assert!(!gpu.rested(now + GPU_REST), "only once per failure");
+        // Still broken: rests twice as long, without another GPU retry.
+        let later = now + GPU_REST;
+        assert!(!gpu.retry_now(&Failure::Backend(String::new()), later));
+        assert!(!gpu.rested(later + GPU_REST));
+        assert!(gpu.rested(later + GPU_REST * 2));
+
+        // Working again, but hanging over and over: not worth 15 s each time.
+        gpu.succeeded();
+        let much_later = later + GPU_REST_MAX;
+        assert!(gpu.retry_now(&hung, much_later));
+        gpu.succeeded();
+        assert!(!gpu.retry_now(&hung, much_later + Duration::from_secs(60)));
+
+        // Another model or device starts without a known speed.
+        gpu.loaded(std::path::Path::new("other"), "gpu", Duration::from_secs(1));
+        assert_eq!(gpu.pace.as_ref().unwrap().run, None);
     }
 }
 
@@ -1842,6 +2075,32 @@ mod tests {
         assert!(info.on_gpu, "needs a GPU to test GPU backend errors");
         let transcript = engine.transcribe(pcm, RunOptions::default()).unwrap();
         println!("recovered on a fresh GPU worker: {}", transcript.text);
+        assert!(!engine.shared.gpu_unavailable());
+        assert!(engine.loaded().unwrap().on_gpu);
+        set_fault(None, false);
+    }
+
+    /// A GPU hang once the model's speed is known: noticed within seconds and
+    /// retried on the same GPU.
+    #[test]
+    #[ignore]
+    fn known_speed_gpu_hang_retries_on_gpu_soon() {
+        let pcm = test_pcm();
+        set_fault(Some("hang@run"), false);
+        // Already "fired", so the first run works.
+        let marker = std::env::temp_dir().join("handy-worker-fault-once");
+        std::fs::write(&marker, "").unwrap();
+        let engine = EngineSupervisor::new(true);
+        let info = engine.load(spec()).unwrap();
+        assert!(info.on_gpu, "needs a GPU to test GPU hangs");
+        let expected = engine.transcribe(pcm.clone(), RunOptions::default()).unwrap();
+        std::fs::remove_file(&marker).unwrap();
+        let t = Instant::now();
+        let transcript = engine.transcribe(pcm, RunOptions::default()).unwrap();
+        println!("recovered from a GPU hang in {:?}", t.elapsed());
+        assert!(marker.exists(), "the hang never fired");
+        assert_eq!(transcript.text, expected.text);
+        assert!(t.elapsed() < HANG_FLOOR + Duration::from_secs(15));
         assert!(!engine.shared.gpu_unavailable());
         assert!(engine.loaded().unwrap().on_gpu);
         set_fault(None, false);
