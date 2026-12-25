@@ -1714,8 +1714,12 @@ impl TranscriptionManager {
     }
 
     pub fn is_model_loaded(&self) -> bool {
-        let engine = self.lock_engine();
-        engine.is_some()
+        // Transcription holds the engine for its whole run; never wait for it here.
+        match self.engine.try_lock() {
+            Ok(engine) => engine.is_some(),
+            Err(TryLockError::WouldBlock) => true,
+            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner().is_some(),
+        }
     }
 
     fn is_model_loaded_for(&self, model_id: &str) -> bool {
