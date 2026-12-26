@@ -168,7 +168,9 @@
         "description": "Bu katmanlar WebView olmadan çalıştığı için daha az bellek kullanır. <mode>Yalnızca dikte modu</mode> için seçtiğiniz tasarımı normal modda da kullanabilirsiniz.",
         "disabled": "<toggle>Düşük bellek modu katmanı</toggle> kapalı.",
         "demo": "Ekranda göster",
+        "stopDemo": "Önizlemeyi iptal et",
         "demoFailed": "Katman gösterilemedi. Kaydın veya işlemenin bitmesini bekleyip tekrar deneyin.",
+        "stopDemoFailed": "Önizleme durdurulurken hata oluştu. Katman otomatik olarak gizlenecek.",
         "inNormalMode": {
           "required": "<setting>Pencere kapatılınca arayüzü bellekten kaldırma</setting> seçeneği açık olduğu için otomatik olarak etkinleştirildi.",
           "label": "Normal modda da kullan",

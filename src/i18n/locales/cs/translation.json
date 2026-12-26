@@ -148,7 +148,9 @@
         "description": "Tyto překryvy fungují bez WebView, takže spotřebují méně paměti. Vzhled pro <mode>režim pouze pro diktování</mode> můžete použít i v běžném režimu.",
         "disabled": "<toggle>Překryv v úsporném režimu</toggle> je vypnutý.",
         "demo": "Zobrazit na obrazovce",
+        "stopDemo": "Zrušit náhled",
         "demoFailed": "Překryv se nepodařilo zobrazit. Počkejte na dokončení nahrávání nebo zpracování a zkuste to znovu.",
+        "stopDemoFailed": "Chyba při ukončování náhledu. Překryv se skryje automaticky.",
         "inNormalMode": {
           "required": "Tato volba se zapíná automaticky při <setting>uvolnění paměti rozhraní po zavření okna</setting>.",
           "label": "Používat i v běžném režimu",

@@ -2484,6 +2484,7 @@
         "demo": "Show on screen",
         "stopDemo": "Stop preview",
         "demoFailed": "Couldn’t show the overlay. Wait for recording or processing to finish, then try again.",
+        "stopDemoFailed": "Error stopping the preview. The overlay will hide automatically.",
         "inNormalMode": {
           "required": "Enabled automatically when you <setting>unload the interface on close</setting>.",
           "label": "Use in normal mode too",

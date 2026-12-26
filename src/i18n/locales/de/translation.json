@@ -2482,7 +2482,9 @@
         "description": "Diese Overlays kommen ohne WebView aus und benötigen daher weniger Speicher. Das Design für den <mode>reinen Diktiermodus</mode> lässt sich auch im normalen Modus verwenden.",
         "disabled": "Das <toggle>Overlay im Speichersparmodus</toggle> ist ausgeschaltet.",
         "demo": "Auf dem Bildschirm anzeigen",
+        "stopDemo": "Vorschau abbrechen",
         "demoFailed": "Das Overlay konnte nicht angezeigt werden. Warten Sie, bis Aufnahme oder Verarbeitung beendet ist, und versuchen Sie es erneut.",
+        "stopDemoFailed": "Fehler beim Beenden der Vorschau. Das Overlay wird automatisch ausgeblendet.",
         "inNormalMode": {
           "required": "Automatisch aktiviert, weil <setting>die Oberfläche beim Schließen des Fensters entladen wird</setting>.",
           "label": "Auch im normalen Modus verwenden",
