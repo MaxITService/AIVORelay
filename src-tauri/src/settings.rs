@@ -4479,6 +4479,9 @@ pub struct AppSettings {
     pub first_start_wizard_skipped: bool,
     #[serde(default)]
     pub never_launch_webview: bool,
+    /// Windows: destroy the main window's WebView whenever the window is closed.
+    #[serde(default)]
+    pub unload_webview_on_close: bool,
     #[serde(default)]
     pub show_speech_only_mode_in_tray: bool,
     #[serde(default = "default_autostart_enabled")]
@@ -7735,6 +7738,7 @@ pub fn get_default_settings() -> AppSettings {
         start_hidden: default_start_hidden(),
         first_start_wizard_skipped: false,
         never_launch_webview: false,
+        unload_webview_on_close: false,
         show_speech_only_mode_in_tray: false,
         autostart_enabled: default_autostart_enabled(),
         autostart_as_admin_enabled: false,
@@ -10973,6 +10977,18 @@ mod tests {
 
         let settings: AppSettings = serde_json::from_value(value).unwrap();
         assert!(!settings.never_launch_webview);
+    }
+
+    #[test]
+    fn unload_webview_on_close_is_opt_in_for_existing_settings() {
+        let mut value = serde_json::to_value(get_default_settings()).unwrap();
+        value
+            .as_object_mut()
+            .unwrap()
+            .remove("unload_webview_on_close");
+
+        let settings: AppSettings = serde_json::from_value(value).unwrap();
+        assert!(!settings.unload_webview_on_close);
     }
 
     #[test]

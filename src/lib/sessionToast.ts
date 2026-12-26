@@ -64,6 +64,9 @@ const showTrackedToast = (
 
   const toastId = sonnerToast[level](resolvedMessage, {
     ...liveOptions,
+    // Sonner restarts its numeric IDs on every page, but notices outlive it.
+    ...(liveOptions.id == null && typeof window !== "undefined" && "__AIVORELAY_RESUME_SECTION__" in window
+      ? { id: crypto.randomUUID() } : {}),
     closeButton: liveOptions.closeButton ?? true,
     onDismiss: (dismissed) => {
       liveOptions.onDismiss?.(dismissed);

@@ -165,11 +165,12 @@
     "userInterface": {
       "lowMemoryOverlay": {
         "title": "Düşük bellek modu tasarımı",
-        "description": "Bu katmanlar WebView kullanılmadan çizilir ve neredeyse hiç bellek kullanmaz. <mode>Salt dikte modunda (daha az RAM)</mode> her zaman, normal modda ise aşağıdan açarsanız görünür.",
+        "description": "Bu katmanlar WebView olmadan çalıştığı için daha az bellek kullanır. <mode>Yalnızca dikte modu</mode> için seçtiğiniz tasarımı normal modda da kullanabilirsiniz.",
         "disabled": "<toggle>Düşük bellek modu katmanı</toggle> kapalı.",
         "demo": "Ekranda göster",
         "demoFailed": "Katman gösterilemedi. Kaydın veya işlemenin bitmesini bekleyip tekrar deneyin.",
         "inNormalMode": {
+          "required": "<setting>Pencere kapatılınca arayüzü bellekten kaldırma</setting> seçeneği açık olduğu için otomatik olarak etkinleştirildi.",
           "label": "Normal modda da kullan",
           "description": "Normal kayıt katmanının yerini alır ve o kapalıysa görünmez. Uygulama adı, düğmeler ve sürükleme kullanılamaz. Konum ayarı geçerli olmaya devam eder."
         },
@@ -258,7 +259,7 @@
           "description": "Ortadan dışa doğru dolan ince bir çizgi."
         },
         "paper_wave": {
-          "name": "Kâğıt dalga",
+          "name": "Kâğıt dalgası",
           "description": "Yumuşak pastel dalgalı açık renkli kapsül."
         },
         "constellation": {
@@ -342,6 +343,10 @@
     },
     "advanced": {
       "neverLaunchWebview": {
+        "unloadOnClose": "Pencere kapatılınca arayüzü bellekten kaldır (daha az RAM)",
+        "unloadOnCloseDescription": "Beta: Tüm özellikleri kullanmaya devam edebilirsiniz. Pencereyi kapattığınızda AivoRelay sistem tepsisinde çalışmaya devam eder. Dosyaları yazıya dönüştürme gibi işlemler tamamlandıktan sonra arayüzün kullandığı bellek serbest bırakılır. Pencereyi yeniden açmak biraz daha uzun sürer. Kayıt sırasında daha az bellek kullanan katman gösterilir.",
+        "unloadOnCloseRestart": "Bu değişikliği uygulamak için AivoRelay’i yeniden başlatın.",
+        "unloadOnCloseRestartNow": "Şimdi yeniden başlat",
         "description": "Beta: Tam arayüzü başlatmadan çalışarak bellek kullanımını azaltır. Dikte kısayolları, seçimi yapay zekâyla değiştirme, uygulamaya göre otomatik profiller ve sistem tepsisi simgesi kullanılabilir. Az bellek kullanan kayıt katmanı yalnızca Windows’ta kullanılabilir.",
         "warning": "Yalnızca yazıya dönüştürme, profille yazıya dönüştürme, seçimi yapay zekâyla değiştirme ve iptal kısayolları etkin kalır. Canlı önizleme, sesli komutlar, sesli okuma ve katmanı ile diğer arayüz özellikleri için tam arayüzle yeniden başlatın.",
         "trayIndicatorHint": "Kayıt sırasında sistem tepsisi simgesi yanıp sönebilir.",

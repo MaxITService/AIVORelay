@@ -111,6 +111,6 @@ window.addEventListener("storage", (event) => {
 });
 
 // Run language sync on init
-syncLanguageFromSettings();
+export const initialLanguageReady = syncLanguageFromSettings();
 
 export default i18n;

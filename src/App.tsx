@@ -35,6 +35,8 @@ import type { WindowsMicrophonePermissionStatus } from "./lib/types/windowsPermi
 import { queueIncomingAudio, shouldRouteAudioDrop } from "./components/settings/transcribe-file/incomingAudio";
 import { LANGUAGE_DETECTOR_ID } from "./components/settings/languageDetectorDownload";
 import { navigateToSettingsAnchor } from "./lib/anchorNavigation";
+import { webviewSession } from "./lib/webviewSession";
+import { listenUiRequest } from "./lib/uiRequests";
 import { getTranscriptionProfileAnchorId } from "./lib/transcriptionProfileNavigation";
 import { writeWindowState } from "./hooks/useWindowState";
 
@@ -93,6 +95,11 @@ const renderSettingsContent = (section: SidebarSection) => {
   );
 };
 
+// The section remembered by an unloaded interface may come from another version.
+if (!Object.prototype.hasOwnProperty.call(SECTIONS_CONFIG, useNavigationStore.getState().currentSection)) {
+  useNavigationStore.setState({ currentSection: "general", sectionHistory: ["general"] });
+}
+
 function App() {
   const isMulticolor = useIsMulticolor();
   const isWorkspace = useIsWorkspace();
@@ -102,7 +109,8 @@ function App() {
     return () => { void unlisten.then((stop) => stop()).catch(console.error); };
   }, []);
   const { t } = useTranslation();
-  const [showOnboarding, setShowOnboarding] = useState<boolean | null>(null);
+  const resumed = useRef(webviewSession.startupComplete).current;
+  const [showOnboarding, setShowOnboarding] = useState<boolean | null>(resumed ? false : null);
   const [onboardingFromDebug, setOnboardingFromDebug] = useState(false);
   const [missingModelDialog, setMissingModelDialog] = useState<
     (MissingModelSelectionNotice & { replacement_model: string }) | null
@@ -117,8 +125,8 @@ function App() {
     openHelpSearch,
   } = useNavigationStore();
   const { refreshSettings, refreshAudioDevices } = useSettings();
-  useSonioxV5RetirementNotice(showOnboarding === false, refreshSettings);
-  useLlmSttPromptUpdateNotice(showOnboarding === false);
+  useSonioxV5RetirementNotice(!resumed && showOnboarding === false, refreshSettings);
+  useLlmSttPromptUpdateNotice(!resumed && showOnboarding === false);
   const notifiedModelDownloadStarts = useRef(new Set<string>());
   const onDemandModelDownloads = useRef(new Set<string>());
   const settingsScrollRef = useRef<HTMLDivElement>(null);
@@ -274,8 +282,14 @@ function App() {
   }, [goBack, goForward, showOnboarding]);
 
   useEffect(() => {
-    checkOnboardingStatus();
-  }, []);
+    if (!resumed) void checkOnboardingStatus();
+  }, [resumed]);
+
+  useEffect(() => {
+    if (showOnboarding === false && "__AIVORELAY_RESUME_SECTION__" in window) {
+      webviewSession.startupComplete = true;
+    }
+  }, [showOnboarding]);
 
   useEffect(() => {
     let disposed = false;
@@ -395,11 +409,9 @@ function App() {
         toast.error(event.payload, { duration: ERROR_TOAST_DURATION_MS });
       },
     );
-    const unlistenRecording = listen<RecordingErrorPayload>(
+    const unlistenRecording = listenUiRequest<RecordingErrorPayload>(
       "recording-error",
-      (event) => {
-        const { error_type, detail } = event.payload;
-
+      ({ error_type, detail }) => {
         if (error_type === "no_input_device") {
           toast.error(t("errors.noInputDeviceTitle"), {
             duration: ERROR_TOAST_DURATION_MS,
@@ -445,7 +457,7 @@ function App() {
         description: t(payload === "elevationBlocked" ? "errors.elevationBlocked" : "errors.pasteFailed"),
       });
     });
-    const unlistenLiveWindow = listen<{ state: string; pendingChars: number }>("live-window-output-state", ({ payload }) => {
+    const showLiveWindowNotice = (payload: { state: string }) => {
       const id = "live-window-output";
       if (payload.state === "resumed" || payload.state === "previewed") {
         toast.dismiss(id);
@@ -466,15 +478,27 @@ function App() {
           } : undefined,
         });
       }
+    };
+    let needLiveSnapshot = "__AIVORELAY_RESUME_SECTION__" in window;
+    const unlistenLiveWindow = listen<{ state: string }>("live-window-output-state", ({ payload }) => {
+      needLiveSnapshot = false;
+      showLiveWindowNotice(payload);
     });
+    if (needLiveSnapshot) {
+      void unlistenLiveWindow.then(async () => {
+        if (!needLiveSnapshot) return;
+        const waiting = await invoke<boolean>("has_waiting_live_output");
+        if (needLiveSnapshot && waiting) showLiveWindowNotice({ state: "waiting" });
+      }).catch(console.error);
+    }
     const openModelDownloads = (detector: boolean) => navigateToSettingsAnchor({
       activateSection: () => useNavigationStore.getState().setSection("models"),
       targetId: detector ? "settings-language-detector-download" : "settings-section-models",
     });
-    const unlistenOpenModelDownloads = listen<{ detector: boolean }>("open-model-downloads", ({ payload }) => {
-      openModelDownloads(payload.detector);
+    const unlistenOpenModelDownloads = listenUiRequest<{ detector: boolean }>("open-model-downloads", ({ detector }) => {
+      openModelDownloads(detector);
     });
-    const unlistenOpenElevenLabsSettings = listen("open-elevenlabs-stt-settings", () => {
+    const unlistenOpenElevenLabsSettings = listenUiRequest("open-elevenlabs-stt-settings", () => {
       navigateToSettingsAnchor({
         activateSection: () => useNavigationStore.getState().setSection("models"),
         targetId: "settings-elevenlabs-zero-retention",
@@ -483,9 +507,9 @@ function App() {
         block: "nearest",
       });
     });
-    const unlistenOpenSettingsSection = listen<OpenSettingsSectionPayload>(
+    const unlistenOpenSettingsSection = listenUiRequest<OpenSettingsSectionPayload>(
       "open-settings-section",
-      ({ payload }) => {
+      (payload) => {
         const rawSection = payload?.section;
         if (
           typeof rawSection !== "string" ||
@@ -644,14 +668,15 @@ function App() {
       unlistenTtsHistory.then((unlisten) => unlisten());
       unlistenTtsBackground.then((unlisten) => unlisten());
       unlistenVoiceCommand.then((unlisten) => unlisten());
-      unlistenRecording.then((unlisten) => unlisten());
+      unlistenRecording();
       unlistenPaste.then((unlisten) => unlisten());
+      needLiveSnapshot = false;
       unlistenLiveWindow.then((unlisten) => unlisten());
       unlistenRecordingBlockedByDownload.then((unlisten) => unlisten());
       unlistenRecordingBlockedByDetector.then((unlisten) => unlisten());
-      unlistenOpenModelDownloads.then((unlisten) => unlisten());
-      unlistenOpenElevenLabsSettings.then((unlisten) => unlisten());
-      unlistenOpenSettingsSection.then((unlisten) => unlisten());
+      unlistenOpenModelDownloads();
+      unlistenOpenElevenLabsSettings();
+      unlistenOpenSettingsSection();
       unlistenModelState.then((unlisten) => unlisten());
       unlistenModelLoadSettingsRestored.then((unlisten) => unlisten());
       unlistenModelDownloadFailed.then((unlisten) => unlisten());
@@ -669,9 +694,8 @@ function App() {
     const failed = listen<string>("profile-language-change-failed", (event) => {
       toast.error(t("errors.profileLanguageChangeFailed"), { description: event.payload });
     });
-    const configure = listen<{ profileId: string; gemini: boolean }>("open-profile-languages", async (event) => {
+    const configure = listenUiRequest<{ profileId: string; gemini: boolean }>("open-profile-languages", async ({ profileId: id, gemini }) => {
       await refreshSettings();
-      const { profileId: id, gemini } = event.payload;
       writeWindowState(`profile-${id}-language-detection`, true);
       const anchor = getTranscriptionProfileAnchorId(id);
       navigateToSettingsAnchor({
@@ -685,7 +709,7 @@ function App() {
     return () => {
       void changed.then(stop => stop());
       void failed.then(stop => stop());
-      void configure.then(stop => stop());
+      configure();
     };
   }, [refreshSettings, setCurrentSection, t]);
 

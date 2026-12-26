@@ -78,6 +78,7 @@ mod utils;
 pub use utils::{apply_aivorelay_gdk_backend, disable_gamescope_wsi_layer};
 mod webview_hardening;
 mod webview_mode;
+mod webview_on_demand;
 pub mod webkit_renderer;
 mod webview_recovery;
 #[cfg(target_os = "windows")]
@@ -352,6 +353,9 @@ pub(crate) fn create_main_window(
         window_builder = window_builder.data_directory(data_dir.join("webview"));
     }
 
+    if webview_mode::on_demand() {
+        window_builder = window_builder.initialization_script(webview_on_demand::initialization_script());
+    }
     let main_window = window_builder.build()?;
     webview_hardening::disable_browser_accelerator_keys(&main_window);
     webview_recovery::watch(&main_window);
@@ -413,6 +417,17 @@ fn show_main_window(app: &AppHandle) {
         return;
     }
 
+    if webview_mode::on_demand() {
+        webview_on_demand::open(app);
+    } else if !show_existing_main_window(app) {
+        // Automatic WebView2 recovery may have closed the dead windows; an
+        // explicit request is the moment to try again.
+        webview_recovery::rebuild_for_user(app);
+    }
+}
+
+/// Returns `false` when there is no main window.
+fn show_existing_main_window(app: &AppHandle) -> bool {
     if let Some(main_window) = app.get_webview_window("main") {
         if let Err(e) = main_window.unminimize() {
             log::error!("Failed to unminimize window: {}", e);
@@ -432,10 +447,9 @@ fn show_main_window(app: &AppHandle) {
                 log::error!("Failed to set activation policy to Regular: {}", e);
             }
         }
+        true
     } else {
-        // Automatic WebView2 recovery may have closed the dead windows; an
-        // explicit request is the moment to try again.
-        webview_recovery::rebuild_for_user(app);
+        false
     }
 }
 
@@ -473,6 +487,9 @@ fn save_main_window_geometry(window: &tauri::Window, save_size: bool, save_posit
         return;
     }
 
+    if webview_mode::on_demand() {
+        webview_on_demand::remember_geometry(window);
+    }
     let settings = get_settings(&window.app_handle());
     if (!save_size || !settings.remember_window_size)
         && (!save_position || !settings.remember_window_position)
@@ -954,8 +971,7 @@ fn initialize_core_logic(app_handle: &AppHandle) {
                 "check_updates" => {
                     let settings = settings::get_settings(app);
                     if settings::update_checks_effectively_enabled(&settings) {
-                        show_main_window(app);
-                        let _ = app.emit("check-for-updates", ());
+                        let _ = webview_on_demand::request_ui(app, "check-for-updates", ());
                     }
                 }
                 "restart_troubleshoot" => {
@@ -1389,6 +1405,13 @@ pub fn run(cli_args: CliArgs) {
         shortcut::change_sound_theme_setting,
         shortcut::change_start_hidden_setting,
         shortcut::change_never_launch_webview_setting,
+        shortcut::change_unload_webview_on_close_setting,
+        webview_on_demand::is_webview_unloaded_on_close,
+        webview_on_demand::take_pending_ui_request,
+        webview_on_demand::has_waiting_live_output,
+        webview_on_demand::main_window_release_step,
+        webview_on_demand::session_toasts,
+        webview_on_demand::session_voice_results,
         shortcut::change_show_speech_only_mode_in_tray_setting,
         shortcut::change_autostart_setting,
         shortcut::is_admin_autostart_available,
@@ -2349,7 +2372,7 @@ pub fn run(cli_args: CliArgs) {
             }
 
             let settings = get_settings(app.handle());
-            webview_mode::initialize(settings.never_launch_webview);
+            webview_mode::initialize(settings.never_launch_webview, settings.unload_webview_on_close);
 
             let tauri_log_level: tauri_plugin_log::LogLevel = settings.log_level.into();
             let file_log_level: log::Level = tauri_log_level.into();
@@ -2376,7 +2399,15 @@ pub fn run(cli_args: CliArgs) {
             }
 
             commands::asset_preview::spawn_stale_preview_cleanup(&app_handle);
-            create_main_window(&app_handle, &settings, true)?;
+            if webview_mode::on_demand() {
+                webview_on_demand::track_session_events(&app_handle);
+                log::info!("The interface is unloaded whenever the main window is closed");
+                #[cfg(target_os = "windows")]
+                webview_mode::create_clipboard_owner_window(&app_handle)?;
+            }
+            if !webview_mode::on_demand() || !settings.start_hidden {
+                create_main_window(&app_handle, &settings, true)?;
+            }
 
             timed_startup("core logic", || initialize_core_logic(&app_handle));
 
@@ -2436,7 +2467,10 @@ pub fn run(cli_args: CliArgs) {
                     }
 
                     api.prevent_close();
-                    let _res = window.hide();
+                    match window.hide() {
+                        Ok(()) => webview_on_demand::main_window_closed(window.app_handle()),
+                        Err(err) => log::error!("Failed to hide the main window: {err}"),
+                    }
                     #[cfg(target_os = "macos")]
                     {
                         let res = window
@@ -2450,6 +2484,9 @@ pub fn run(cli_args: CliArgs) {
             }
             tauri::WindowEvent::Destroyed =>
             {
+                if window.label() == "main" {
+                    webview_on_demand::main_window_destroyed(window.app_handle());
+                }
                 #[cfg(target_os = "windows")]
                 if window.label() == "region_capture" {
                     region_capture::on_region_window_closed(&window.app_handle());
@@ -2484,7 +2521,10 @@ pub fn run(cli_args: CliArgs) {
             tauri::RunEvent::ExitRequested { code: None, api, .. } => {
                 // Rebuilding the webviews after a WebView2 crash briefly leaves
                 // the app without windows; that is not "all windows closed".
-                if webview_recovery::is_recovering() {
+                // Neither is an interface that is unloaded on purpose.
+                if webview_recovery::is_recovering()
+                    || (webview_mode::on_demand() && !APP_QUIT_REQUESTED.load(Ordering::SeqCst))
+                {
                     api.prevent_exit();
                 }
             }

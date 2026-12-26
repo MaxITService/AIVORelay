@@ -1,3 +1,4 @@
+import { useWebviewBusy } from "@/hooks/useWebviewBusy";
 import React, { useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { X } from "lucide-react";
@@ -34,6 +35,7 @@ export const RecordingSpokenEndWord: React.FC<RecordingSpokenEndWordProps> = ({
   const { t } = useTranslation();
   const { getSetting, updateSetting, isUpdating } = useSettings();
   const [draft, setDraft] = useState("");
+  useWebviewBusy(!!draft);
 
   const enabled =
     getSetting("recording_spoken_end_word_enabled" as any) ?? false;

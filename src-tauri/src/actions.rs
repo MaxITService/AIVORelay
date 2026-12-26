@@ -3366,19 +3366,20 @@ fn start_recording_with_feedback_with_settings(
             } else {
                 "unknown"
             };
+            let payload = RecordingErrorPayload { error_type, detail };
             #[cfg(target_os = "windows")]
-            if error_type == "microphone_permission_denied"
+            let open_main_window = error_type == "microphone_permission_denied"
                 && crate::commands::audio::get_windows_microphone_permission_status()
                     .overall_access
                     == crate::commands::audio::PermissionAccess::Denied
-                && !MICROPHONE_PERMISSION_WARNING_SHOWN.swap(true, Ordering::Relaxed)
-            {
-                crate::show_main_window(app);
+                && !MICROPHONE_PERMISSION_WARNING_SHOWN.swap(true, Ordering::Relaxed);
+            #[cfg(not(target_os = "windows"))]
+            let open_main_window = false;
+            if open_main_window {
+                let _ = crate::webview_on_demand::request_ui(app, "recording-error", payload);
+            } else {
+                let _ = app.emit("recording-error", payload);
             }
-            let _ = app.emit(
-                "recording-error",
-                RecordingErrorPayload { error_type, detail },
-            );
         } else {
             crate::plus_overlay_state::show_mic_error_overlay(app);
         }

@@ -131,12 +131,25 @@ export function createDelayedSave<T>(save: (value: T) => Promise<void>, delayMs:
   };
 }
 
+type Visibility = Partial<Record<Design, boolean>>;
+
+export function updateVisibleDesigns(
+  current: Visibility,
+  entries: Pick<IntersectionObserverEntry, "target" | "isIntersecting">[],
+): Visibility {
+  // Fast scrolling can report both entry and exit for a card in one batch.
+  const next = { ...current };
+  for (const entry of entries) {
+    const design = (entry.target as HTMLElement).dataset.design as Design;
+    next[design] = entry.isIntersecting;
+  }
+  return next;
+}
+
 const DesignPreview = ({
   preview,
-  playing,
 }: {
   preview: Preview | undefined;
-  playing: boolean;
 }) => {
   const frameStyle = preview
     ? (() => {
@@ -168,7 +181,7 @@ const DesignPreview = ({
             draggable={false}
             decoding="async"
             className="low-memory-overlay-strip"
-            data-playing={playing && preview.frame_count > 1 ? "true" : "false"}
+            data-playing={preview.frame_count > 1 ? "true" : "false"}
             style={{
               "--frame-count": preview.frame_count,
               animationDuration: `${preview.frame_count * preview.frame_duration_ms}ms`,
@@ -195,7 +208,10 @@ const advancedLink = (targetId: string) => (
 
 export const LowMemoryOverlayDesign = () => {
   const { t } = useTranslation();
-  const { getSetting, updateSetting } = useSettings();
+  const { getSetting, updateSetting, isUpdating } = useSettings();
+  // Only an on-demand window receives this startup marker. Changing the
+  // unload preference cannot switch the current session's overlay policy.
+  const unloadsOnClose = typeof window !== "undefined" && "__AIVORELAY_RESUME_SECTION__" in window;
   const selected = getSetting("low_memory_overlay_design") ?? "neon_bars";
   const savedColor = getSetting("low_memory_overlay_color") ?? "";
   // The color picker reports every step of a drag, so the draft is saved with a delay.
@@ -211,9 +227,10 @@ export const LowMemoryOverlayDesign = () => {
     setDraftColor(value);
     colorSave.schedule(value);
   };
+  const [startingDemo, setStartingDemo] = useState(false);
   const [demoFailed, setDemoFailed] = useState(false);
   const [previews, setPreviews] = useState<Partial<Record<Design, Preview>>>({});
-  const [visibleDesigns, setVisibleDesigns] = useState<Partial<Record<Design, boolean>>>({});
+  const [visibleDesigns, setVisibleDesigns] = useState<Visibility>({});
   const [documentVisible, setDocumentVisible] = useState(
     () => typeof document === "undefined" || !document.hidden,
   );
@@ -243,7 +260,7 @@ export const LowMemoryOverlayDesign = () => {
     };
 
     if (typeof IntersectionObserver === "undefined") {
-      const allVisible: Partial<Record<Design, boolean>> = {};
+      const allVisible: Visibility = {};
       for (const design of LOW_MEMORY_OVERLAY_DESIGNS) {
         allVisible[design] = true;
         queue.enqueue(design, onPreview);
@@ -267,18 +284,7 @@ export const LowMemoryOverlayDesign = () => {
 
     const visibleObserver = new IntersectionObserver(
       (entries) => {
-        setVisibleDesigns((current) => {
-          let next: Partial<Record<Design, boolean>> | null = null;
-          for (const entry of entries) {
-            const design = (entry.target as HTMLElement).dataset.design as Design | undefined;
-            if (!design) continue;
-            if (Boolean(current[design]) !== entry.isIntersecting) {
-              if (!next) next = { ...current };
-              next[design] = entry.isIntersecting;
-            }
-          }
-          return next ?? current;
-        });
+        setVisibleDesigns((current) => updateVisibleDesigns(current, entries));
       },
       { threshold: 0 },
     );
@@ -299,6 +305,7 @@ export const LowMemoryOverlayDesign = () => {
   }, [savedColor]);
 
   const showDemo = async () => {
+    setStartingDemo(true);
     setDemoFailed(false);
     try {
       // The backend draws the demo in the saved color.
@@ -306,6 +313,8 @@ export const LowMemoryOverlayDesign = () => {
       await invoke("show_low_memory_overlay_demo", { design: selected });
     } catch {
       setDemoFailed(true);
+    } finally {
+      setStartingDemo(false);
     }
   };
 
@@ -313,7 +322,7 @@ export const LowMemoryOverlayDesign = () => {
     <section
       id="low-memory-overlay-design"
       tabIndex={-1}
-      className="@container space-y-3 px-5 py-4 text-xs text-(--ink-2,#d7d7d7) outline-none"
+      className="@container wrap-anywhere space-y-3 px-5 py-4 text-xs text-(--ink-2,#d7d7d7) outline-none"
     >
       <h3 id="low-memory-overlay-heading" className="text-sm font-bold text-(--accent-soft,#ff8ebb)">
         {t(`${prefix}.title`)}
@@ -335,7 +344,10 @@ export const LowMemoryOverlayDesign = () => {
       <div className="-mx-5 @max-[32rem]:[&>#low-memory-overlay-color]:flex-col @max-[32rem]:[&>#low-memory-overlay-color]:items-stretch">
         <ToggleSwitch
           id="low-memory-overlay-in-normal-mode"
-          checked={getSetting("low_memory_overlay_in_normal_mode") ?? false}
+          // Unloading the interface leaves no WebView for the usual overlay.
+          checked={unloadsOnClose || (getSetting("low_memory_overlay_in_normal_mode") ?? false)}
+          disabled={unloadsOnClose}
+          isUpdating={isUpdating("low_memory_overlay_in_normal_mode")}
           onChange={(enabled) =>
             void updateSetting("low_memory_overlay_in_normal_mode", enabled)
           }
@@ -343,6 +355,14 @@ export const LowMemoryOverlayDesign = () => {
           description={t(`${prefix}.inNormalMode.description`)}
           grouped
         />
+        {unloadsOnClose && (
+          <p className="mx-6 -mt-2 mb-3 text-xs text-(--ink-2,#d7d7d7) multi:mx-5">
+            <Trans
+              i18nKey={`${prefix}.inNormalMode.required`}
+              components={{ setting: advancedLink("unload-webview-on-close") }}
+            />
+          </p>
+        )}
         <SettingContainer
           id="low-memory-overlay-color"
           title={t(`${prefix}.color.label`)}
@@ -350,7 +370,7 @@ export const LowMemoryOverlayDesign = () => {
           descriptionMode="inline"
           grouped
         >
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             {color && (
               <button
                 type="button"
@@ -372,7 +392,7 @@ export const LowMemoryOverlayDesign = () => {
               aria-label={t(`${prefix}.color.label`)}
               value={color || DEFAULT_CUSTOM_COLOR}
               onChange={(event) => pickColor(event.target.value)}
-              className="h-8 w-12 rounded border border-(--line,#3c3c3c) bg-transparent"
+              className="h-8 w-12 shrink-0 rounded border border-(--line,#3c3c3c) bg-transparent"
             />
           </div>
         </SettingContainer>
@@ -400,7 +420,7 @@ export const LowMemoryOverlayDesign = () => {
                       cardRefs.current[design] = node;
                     }}
                     data-design={design}
-                    className="flex min-w-0 cursor-pointer"
+                    className="relative flex min-w-0 cursor-pointer"
                   >
                     <input
                       type="radio"
@@ -418,8 +438,8 @@ export const LowMemoryOverlayDesign = () => {
                         : "border-(--line,#323232) bg-(--panel,#191919) hover:border-(--line-strong,#4a4a4a) hover:bg-(--raised,#202020)"
                     }`}>
                       <DesignPreview
-                        preview={previews[design]}
-                        playing={documentVisible && Boolean(visibleDesigns[design])}
+                        // Keep compressed strips ready, but release offscreen images and layers.
+                        preview={documentVisible && visibleDesigns[design] ? previews[design] : undefined}
                       />
                       <div className="font-semibold leading-snug text-(--ink,#ededed)">
                         {t(`${prefix}.${design}.name`)}
@@ -438,7 +458,8 @@ export const LowMemoryOverlayDesign = () => {
       <button
         type="button"
         onClick={() => void showDemo()}
-        className="rounded-md border border-(--line,#3c3c3c) bg-(--raised,#202020) px-3 py-1.5 font-medium text-(--ink,#ededed) hover:border-(--accent,#ff4d8d)"
+        disabled={startingDemo}
+        className="disabled:opacity-50 rounded-md border border-(--line,#3c3c3c) bg-(--raised,#202020) px-3 py-1.5 font-medium text-(--ink,#ededed) hover:border-(--accent,#ff4d8d)"
       >
         {t(`${prefix}.demo`)}
       </button>

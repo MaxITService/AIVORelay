@@ -35,7 +35,10 @@ static IN_NORMAL_MODE: AtomicBool = AtomicBool::new(false);
 
 pub(crate) fn active() -> bool {
     cfg!(windows)
-        && (crate::webview_mode::webviews_disabled() || IN_NORMAL_MODE.load(Ordering::Relaxed))
+        && (crate::webview_mode::webviews_disabled()
+            // A WebView overlay would keep the whole browser in memory.
+            || crate::webview_mode::on_demand()
+            || IN_NORMAL_MODE.load(Ordering::Relaxed))
 }
 
 pub(crate) fn init(settings: &AppSettings) {
@@ -60,7 +63,7 @@ pub(crate) fn apply_normal_mode_setting(_: &AppHandle) {}
 
 #[cfg(windows)]
 pub(crate) fn apply_normal_mode_setting(app: &AppHandle) {
-    if crate::webview_mode::webviews_disabled() {
+    if crate::webview_mode::webviews_disabled() || crate::webview_mode::on_demand() {
         return;
     }
     let handle = app.clone();
@@ -83,12 +86,6 @@ pub(crate) fn apply_normal_mode_setting(app: &AppHandle) {
         IN_NORMAL_MODE.store(enabled, Ordering::Relaxed);
         if let Some(window) = webview {
             let _ = window.hide();
-            let app = handle.clone();
-            window.on_window_event(move |event| {
-                if matches!(event, tauri::WindowEvent::Destroyed) {
-                    finish_pending_switch(&app);
-                }
-            });
             if let Err(error) = window.destroy() {
                 log::warn!("Failed to release recording overlay WebView: {error}");
                 IN_NORMAL_MODE.store(false, Ordering::Relaxed);

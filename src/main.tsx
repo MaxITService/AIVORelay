@@ -7,17 +7,19 @@ import { RenderCrashBoundary } from "./components/RenderCrashBoundary";
 import { ThemedToaster } from "./components/ThemedToaster";
 import { installFrontendErrorLogging } from "./lib/frontendErrorLog";
 import { initUiTheme } from "./lib/uiTheme";
+import { installWebviewRelease, restoreWebviewSession } from "./lib/webviewRelease";
 
 // Set platform before render so CSS can scope per-platform (e.g. scrollbar styles)
 document.documentElement.dataset.platform = platform();
 initUiTheme();
 
 // Initialize i18n
-import "./i18n";
+import { initialLanguageReady } from "./i18n";
 
 installFrontendErrorLogging();
 
-ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
+const root = ReactDOM.createRoot(document.getElementById("root") as HTMLElement);
+const render = () => root.render(
   <React.StrictMode>
     <ThemedToaster />
     <ActiveNoticeConnection />
@@ -26,3 +28,12 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
     </RenderCrashBoundary>
   </React.StrictMode>,
 );
+if ("__AIVORELAY_RESUME_SECTION__" in window) {
+  // Restore before mounting any notice, update or navigation listeners.
+  void Promise.all([initialLanguageReady, restoreWebviewSession().catch(console.error)]).then(() => {
+    render();
+    installWebviewRelease(() => root.unmount());
+  });
+} else {
+  render();
+}

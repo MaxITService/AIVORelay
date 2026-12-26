@@ -1,3 +1,4 @@
+import { useWebviewBusy } from "@/hooks/useWebviewBusy";
 import React, { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -235,6 +236,7 @@ export const LiveSoundTranscriptionSettings: React.FC = () => {
   const [selectedSpeakerNameProfileId, setSelectedSpeakerNameProfileId] = useState<string | null>(null);
   const [speakerNameProfileDraftName, setSpeakerNameProfileDraftName] = useState("");
   const [isSavingSpeakerNameProfile, setIsSavingSpeakerNameProfile] = useState(false);
+  useWebviewBusy(actionBusy !== null || isSaving || isSavingSpeakerNameProfile || editingSpeakerId !== null || speakerNames.size > 0);
   const [autoStopInput, setAutoStopInput] = useState<string>("");
   const [autoStopRemainingSeconds, setAutoStopRemainingSeconds] = useState<number | null>(null);
   const [showWhatIsThis, setShowWhatIsThis] = useState(false);

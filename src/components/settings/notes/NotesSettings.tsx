@@ -1,3 +1,4 @@
+import { useWebviewBusy, trackPageWork } from "@/hooks/useWebviewBusy";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { listen } from "@tauri-apps/api/event";
@@ -72,6 +73,7 @@ export const NotesSettings: React.FC = () => {
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const dirtyDraftRef = useRef(false);
+  useWebviewBusy(() => dirtyDraftRef.current || savingNote || libraryBusy);
   const draftSaveRef = useRef(0);
   const saveTimerRef = useRef<number | null>(null);
 
@@ -84,7 +86,7 @@ export const NotesSettings: React.FC = () => {
     dirtyDraftRef.current = false;
     const save = ++draftSaveRef.current;
     try {
-      const result = await commands.setNoteDraft(text);
+      const result = await trackPageWork(commands.setNoteDraft(text));
       if (result.status === "ok") return true;
       setErrorMessage(result.error);
     } catch (error) {
@@ -168,7 +170,7 @@ export const NotesSettings: React.FC = () => {
         saveTimerRef.current = null;
       }
       if (dirtyDraftRef.current) {
-        void commands.setNoteDraft(draftRef.current);
+        void trackPageWork(commands.setNoteDraft(draftRef.current));
       }
       void unlistenState.then((stop) => stop()).catch(() => undefined);
       void unlistenLibrary.then((stop) => stop()).catch(() => undefined);

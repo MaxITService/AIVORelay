@@ -146,11 +146,12 @@
     "userInterface": {
       "lowMemoryOverlay": {
         "title": "Style du mode économie de mémoire",
-        "description": "Ces superpositions sont dessinées sans WebView et n’utilisent presque pas de mémoire. Elles s’affichent toujours en <mode>mode dictée seule (moins de RAM)</mode>, et en mode normal si vous l’activez ci-dessous.",
+        "description": "Ces superpositions fonctionnent sans WebView et consomment donc moins de mémoire. Le style choisi pour le <mode>mode dictée seule</mode> peut aussi servir en mode normal.",
         "disabled": "La <toggle>superposition du mode économie de mémoire</toggle> est désactivée.",
         "demo": "Afficher à l’écran",
         "demoFailed": "Impossible d’afficher la superposition. Attendez la fin de l’enregistrement ou du traitement, puis réessayez.",
         "inNormalMode": {
+          "required": "Cette option s’active automatiquement si vous choisissez de <setting>libérer la mémoire de l’interface à la fermeture de la fenêtre</setting>.",
           "label": "Utiliser aussi en mode normal",
           "description": "Remplace la superposition d’enregistrement habituelle et reste masquée si celle-ci est désactivée. Le nom de l’application, les boutons et le déplacement ne sont pas disponibles. La position reste prise en compte."
         },
@@ -323,6 +324,10 @@
     },
     "advanced": {
       "neverLaunchWebview": {
+        "unloadOnClose": "Libérer la mémoire de l’interface à la fermeture de la fenêtre",
+        "unloadOnCloseDescription": "Bêta : toutes les fonctions restent disponibles. À la fermeture de la fenêtre, AivoRelay reste dans la zone de notification et termine les tâches en cours, comme la transcription de fichiers, avant de libérer la mémoire de l’interface. La fenêtre met un peu plus de temps à se rouvrir. Une superposition légère s’affiche pendant l’enregistrement.",
+        "unloadOnCloseRestart": "Redémarrez AivoRelay pour appliquer cette modification.",
+        "unloadOnCloseRestartNow": "Redémarrer maintenant",
         "description": "Bêta : le démarrage sans l’interface complète réduit la consommation de mémoire. Les raccourcis de dictée, le remplacement de la sélection par IA, les profils automatiques par application et l’icône de notification restent disponibles. Seul Windows propose une superposition d’enregistrement légère.",
         "warning": "Seuls les raccourcis de transcription, de transcription par profil, de remplacement de la sélection par IA et d’annulation restent actifs. L’aperçu en direct, les commandes vocales, la synthèse vocale et sa superposition ainsi que les autres fonctions de l’interface nécessitent un redémarrage avec l’interface complète.",
         "trayIndicatorHint": "L’icône de notification peut clignoter pendant l’enregistrement.",

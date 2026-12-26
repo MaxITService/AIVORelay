@@ -1,3 +1,4 @@
+import { useWebviewBusy } from "@/hooks/useWebviewBusy";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
@@ -91,6 +92,7 @@ export function TextReplacementPlayground({ rules, enabled, rulesBusy }: {
   const [preview, setPreview] = useState<{ signature: string; value: PreviewResult } | null>(null);
   const [error, setError] = useState("");
   const [checking, setChecking] = useState(false);
+  useWebviewBusy(checking);
   const requestId = useRef(0);
   const signature = useMemo(() => JSON.stringify([input, rules]), [input, rules]);
   const current = !rulesBusy && preview?.signature === signature ? preview.value : null;

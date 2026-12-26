@@ -2454,19 +2454,20 @@
     "userInterface": {
       "lowMemoryOverlay": {
         "title": "Design for low-memory mode",
-        "description": "These overlays are drawn without WebView, so they use almost no memory. They always appear in <mode>dictation-only mode (low memory)</mode>, and in normal mode if you turn that on below.",
+        "description": "These lightweight overlays use less memory because they run without WebView. Choose a design for <mode>dictation-only mode</mode> or use it in normal mode too.",
         "disabled": "The <toggle>low-memory recording overlay</toggle> is off.",
         "demo": "Show on screen",
         "demoFailed": "Couldn’t show the overlay. Wait for recording or processing to finish, then try again.",
         "inNormalMode": {
+          "required": "Enabled automatically when you <setting>unload the interface on close</setting>.",
           "label": "Use in normal mode too",
-          "description": "Replaces the usual recording overlay and stays hidden if that one is turned off. App name, buttons, and dragging are not available. Position still applies."
+          "description": "Replaces the standard recording overlay when it’s enabled. The position setting still applies. The lightweight overlay has no app name or buttons and can’t be dragged."
         },
         "color": {
           "label": "Color",
           "description": "Recolors every design in shades of one color.",
-          "own": "Design’s own",
-          "reset": "Design’s own colors"
+          "own": "Original colors",
+          "reset": "Restore original colors"
         },
         "groups": {
           "bars": "Bars",
@@ -3651,6 +3652,10 @@
       },
       "title": "Advanced",
       "neverLaunchWebview": {
+        "unloadOnClose": "Unload the interface when the window is closed (less RAM)",
+        "unloadOnCloseDescription": "Beta: All features remain available. When you close the window to the tray, AivoRelay finishes tasks such as file transcription before freeing the memory used by the interface. Reopening the window takes a little longer. Recordings use the lightweight overlay.",
+        "unloadOnCloseRestart": "Restart AivoRelay to apply this change.",
+        "unloadOnCloseRestartNow": "Restart now",
         "overlayEnabled": "Show overlay in low-memory mode",
         "overlayDescription": "Show a lightweight recording indicator during dictation, independently of the normal overlay.",
         "overlayDesignLink": "Choose design",

@@ -145,13 +145,14 @@
     "userInterface": {
       "lowMemoryOverlay": {
         "title": "Visual do modo de economia de memória",
-        "description": "Estas sobreposições são desenhadas sem WebView e quase não usam memória. Aparecem sempre no <mode>modo somente ditado (menos RAM)</mode> e, no modo normal, se você ativar abaixo.",
+        "description": "Estas sobreposições funcionam sem o WebView e consomem menos memória. Você também pode usar o visual do <mode>modo somente ditado</mode> no modo normal.",
         "disabled": "A <toggle>sobreposição do modo de economia de memória</toggle> está desativada.",
         "demo": "Mostrar na tela",
         "demoFailed": "Não foi possível mostrar a sobreposição. Aguarde o fim da gravação ou do processamento e tente novamente.",
         "inNormalMode": {
+          "required": "Esta opção é ativada automaticamente quando você escolhe <setting>liberar a memória da interface ao fechar a janela</setting>.",
           "label": "Usar também no modo normal",
-          "description": "Substitui a sobreposição de gravação habitual e fica oculta se ela estiver desativada. Nome do aplicativo, botões e arrastar não estão disponíveis. A posição continua valendo."
+          "description": "Substitui a sobreposição de gravação habitual e fica oculta se ela estiver desativada. A sobreposição não mostra o nome do aplicativo nem botões e não pode ser arrastada. A posição configurada continua em vigor."
         },
         "color": {
           "label": "Cor",
@@ -322,6 +323,10 @@
     },
     "advanced": {
       "neverLaunchWebview": {
+        "unloadOnClose": "Liberar a memória da interface ao fechar a janela",
+        "unloadOnCloseDescription": "Beta: todos os recursos continuam disponíveis. Ao fechar a janela, o AivoRelay permanece na bandeja do sistema e conclui as tarefas em andamento, como a transcrição de arquivos, antes de liberar a memória da interface. Abrir a janela novamente demora um pouco mais. Durante a gravação, o aplicativo usa uma sobreposição leve.",
+        "unloadOnCloseRestart": "Reinicie o AivoRelay para aplicar esta alteração.",
+        "unloadOnCloseRestartNow": "Reiniciar agora",
         "description": "Beta: iniciar sem a interface completa reduz o uso de memória. Os atalhos de ditado, a substituição da seleção por IA, os perfis automáticos por aplicativo e o ícone da bandeja continuam disponíveis. Só o Windows oferece uma sobreposição de gravação leve.",
         "warning": "Apenas os atalhos de transcrição, transcrição por perfil, substituição da seleção por IA e cancelamento continuam ativos. A prévia ao vivo, os comandos de voz, a síntese de voz e sua sobreposição e os demais recursos da interface exigem reiniciar com a interface completa.",
         "trayIndicatorHint": "O ícone da bandeja pode piscar durante a gravação.",

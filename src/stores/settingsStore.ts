@@ -45,6 +45,7 @@ export const LOW_MEMORY_OVERLAY_DESIGNS = [
 export type LowMemoryOverlayDesign = (typeof LOW_MEMORY_OVERLAY_DESIGNS)[number];
 export type { CustomPromptVariable } from "@/bindings";
 export type Settings = GeneratedSettings & {
+  unload_webview_on_close?: boolean;
   low_memory_overlay_enabled?: boolean;
   low_memory_overlay_design?: LowMemoryOverlayDesign;
   low_memory_overlay_in_normal_mode?: boolean;
@@ -259,6 +260,15 @@ const persistSettingInOrder = <T>(operation: () => Promise<T>): Promise<T> => {
   return result;
 };
 
+/** A completed write can enqueue another while the page is unloading. */
+export const settingsPersistenceSettled = async (): Promise<void> => {
+  let pending;
+  do {
+    pending = settingsPersistenceQueue;
+    await pending;
+  } while (pending !== settingsPersistenceQueue);
+};
+
 const persistRemoteSttSetting = (
   operation: () => Promise<unknown>,
   refreshSettings: () => Promise<unknown>,
@@ -308,6 +318,8 @@ const settingUpdaters: {
     commands.changeAudioFeedbackVolumeSetting(value as number),
   sound_theme: (value) => commands.changeSoundThemeSetting(value as string),
   start_hidden: (value) => commands.changeStartHiddenSetting(value as boolean),
+  unload_webview_on_close: (value) =>
+    invoke<void>("change_unload_webview_on_close_setting", { enabled: value as boolean }),
   never_launch_webview: (value) =>
     commands.changeNeverLaunchWebviewSetting(value as boolean),
   show_speech_only_mode_in_tray: (value) =>

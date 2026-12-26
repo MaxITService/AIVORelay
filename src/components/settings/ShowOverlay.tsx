@@ -1,3 +1,4 @@
+import { useWebviewBusy } from "@/hooks/useWebviewBusy";
 import { t as uiText } from "i18next";
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -224,6 +225,7 @@ export const ShowOverlay: React.FC<ShowOverlayProps> = React.memo(
       : errorOverlayAutoHideMs;
     const hasPendingErrorOverlayAutoHideChange =
       normalizedInputMs !== errorOverlayAutoHideMs;
+    useWebviewBusy(isEditingCustomPosition || isApplyingCustomPosition || hasPendingErrorOverlayAutoHideChange);
 
     const applyErrorOverlayDuration = () => {
       if (!hasValidInput) {

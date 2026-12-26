@@ -1,3 +1,4 @@
+import { useWebviewBusy } from "@/hooks/useWebviewBusy";
 import { t as uiText } from "i18next";
 import React, {
   useCallback,
@@ -313,6 +314,7 @@ function PresetCard({
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [customSampleText, setSampleText] = useState<string | null>(null);
+  useWebviewBusy(dirty || busy);
   const sampleText = customSampleText ?? t("sendSelectedText.presets.sampleText");
 
   useEffect(() => {
@@ -1385,6 +1387,7 @@ export default function SendSelectedTextSettings() {
   const featureGeneration = useRef(0);
   const historyGeneration = useRef(0);
   const optionsDirty = useRef(false);
+  useWebviewBusy(() => optionsDirty.current || optionsSaving || creatingPreset);
   const optionsRevision = useRef(0);
   const optionsSaveInFlight = useRef(false);
   const createPresetInFlight = useRef(false);

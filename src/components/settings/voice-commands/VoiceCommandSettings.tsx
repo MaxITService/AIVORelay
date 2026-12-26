@@ -1,3 +1,4 @@
+import { useWebviewBusy } from "@/hooks/useWebviewBusy";
 import { t as uiText } from "i18next";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useSettings } from "@/hooks/useSettings";
@@ -99,6 +100,7 @@ function VoiceCommandCard({
 }: VoiceCommandCardProps) {
   const { t } = useTranslation();
   const [isEditing, setIsEditing] = useState(false);
+  useWebviewBusy(isEditing);
   const [isExecutionOpen, setIsExecutionOpen] = useState(false);
   const [editName, setEditName] = useState(command.name);
   const [editPhrase, setEditPhrase] = useState(command.trigger_phrase);
@@ -351,6 +353,7 @@ export default function VoiceCommandSettings() {
     message: string;
   } | null>(null);
   const [isLlmSettingsOpen, setIsLlmSettingsOpen] = useState(false);
+  useWebviewBusy(mockStatus?.type === "loading");
   const [isFuzzyMatchingOpen, setIsFuzzyMatchingOpen] = useState(false);
   const osType = useMemo(detectOsType, []);
 

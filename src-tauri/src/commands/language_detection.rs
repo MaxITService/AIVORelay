@@ -3,7 +3,7 @@ use crate::settings::{get_settings, write_settings_checked};
 use serde::Serialize;
 use specta::Type;
 use std::sync::Arc;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, State};
 use crate::managers::model::ModelManager;
 
 #[derive(Serialize, Type)]
@@ -37,8 +37,7 @@ pub fn get_language_detector_download_status(manager: State<'_, Arc<ModelManager
 #[tauri::command]
 #[specta::specta]
 pub fn open_model_downloads(app: AppHandle, detector: bool) {
-    crate::show_main_window(&app);
-    let _ = app.emit("open-model-downloads", serde_json::json!({ "detector": detector }));
+    let _ = crate::webview_on_demand::request_ui(&app, "open-model-downloads", serde_json::json!({ "detector": detector }));
 }
 
 #[tauri::command]

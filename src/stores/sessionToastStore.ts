@@ -24,6 +24,13 @@ interface SessionToastStore {
 
 let nextToastId = 1;
 
+export type SessionToasts = Pick<SessionToastStore, "toasts" | "showErrors" | "showWarnings">;
+
+export function restoreSessionToasts(saved: SessionToasts) {
+  nextToastId = saved.toasts.length + 1;
+  useSessionToastStore.setState(saved);
+}
+
 // Intentionally in-memory only. This store must reset whenever the app restarts.
 export const useSessionToastStore = create<SessionToastStore>((set) => ({
   toasts: [],

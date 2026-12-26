@@ -694,9 +694,7 @@ pub fn open_settings_section(
     fallback_id: Option<String>,
 ) -> Result<(), String> {
     let payload = build_open_settings_section_payload(section, target_id, ready_id, fallback_id)?;
-    crate::show_main_window(&app);
-    app.emit("open-settings-section", payload)
-        .map_err(|error| error.to_string())
+    crate::webview_on_demand::request_ui(&app, "open-settings-section", payload)
 }
 
 #[cfg(test)]

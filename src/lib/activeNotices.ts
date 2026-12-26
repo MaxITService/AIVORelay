@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import i18n from "@/i18n";
+import { webviewSession } from "./webviewSession";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { isProviderLimit, limitsUrlForMessage } from "@/lib/providerLimits";
 import { toast } from "sonner";
@@ -10,10 +11,9 @@ import { useSessionToastStore } from "@/stores/sessionToastStore";
 
 // Startup repairs can happen before the webview subscribes. Show their retained
 // notices once whether they arrive through the initial snapshot or a live event.
-const shownShortcutRepairs = new Set<number>();
 function showShortcutRepair(notice: ActiveNotice): boolean {
-  if (!notice.source.startsWith("shortcut-migration:") || shownShortcutRepairs.has(notice.id)) return false;
-  shownShortcutRepairs.add(notice.id);
+  if (!notice.source.startsWith("shortcut-migration:") || webviewSession.shownShortcutRepairs.includes(notice.id)) return false;
+  webviewSession.shownShortcutRepairs.push(notice.id);
   const message = i18n.t("notices.duplicateShortcutRemoved");
   toast.warning(message, { description: notice.detail ?? undefined, duration: 15000,
     action: { label: i18n.t("notices.openSettings"), onClick: () => useNavigationStore.getState().setSection("general") } });

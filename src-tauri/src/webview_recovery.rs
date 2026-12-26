@@ -102,6 +102,7 @@ pub fn rebuild_for_user(app: &AppHandle) {
 /// Registers a WebView2 `ProcessFailed` listener on a freshly built window.
 #[cfg(target_os = "windows")]
 pub fn watch(window: &WebviewWindow) {
+    crate::webview_on_demand::watch_idle(window);
     let app = window.app_handle().clone();
     let label = window.label().to_string();
     let generation = GENERATION.load(Ordering::SeqCst);
@@ -297,20 +298,26 @@ fn on_process_failed(
             if stale {
                 return;
             }
+            let on_demand_main = label == MAIN_WINDOW_LABEL && crate::webview_mode::on_demand();
+            if on_demand_main {
+                crate::webview_on_demand::main_page_lost(app);
+            }
             if !take_auto_repair() {
                 log::error!(
                     "Not reloading '{label}': {MAX_AUTO_REPAIRS} automatic WebView2 repairs \
                      were already used within {} minutes",
                     AUTO_REPAIR_WINDOW.as_secs() / 60
                 );
-                return;
-            }
-            // WebView2 guidance: a dead render process is recovered by Reload().
-            log::info!("Reloading window '{label}' after its page process failed");
-            if let Some(core) = sender {
-                if let Err(err) = unsafe { core.Reload() } {
-                    log::error!("Failed to reload window '{label}': {err}");
+            } else if let Some(core) = sender {
+                // WebView2 guidance: a dead render process is recovered by Reload().
+                log::info!("Reloading window '{label}' after its page process failed");
+                match unsafe { core.Reload() } {
+                    Ok(()) => return,
+                    Err(err) => log::error!("Failed to reload window '{label}': {err}"),
                 }
+            }
+            if on_demand_main {
+                crate::webview_on_demand::discard_failed_renderer(app);
             }
         }
         COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE => {
@@ -413,7 +420,9 @@ fn begin_rebuild(app: AppHandle, trigger: RebuildTrigger) {
         main_was_minimized: main_window
             .map(|window| window.is_minimized().unwrap_or(false))
             .unwrap_or(false),
-        respawn_voice_button: windows.contains_key(VOICE_BUTTON_LABEL),
+        respawn_voice_button: windows.get(VOICE_BUTTON_LABEL).is_some_and(|window| {
+            !crate::webview_mode::on_demand() || window.is_visible().unwrap_or(false)
+        }),
         destroyed_labels: windows.keys().cloned().collect(),
     };
 
@@ -473,12 +482,21 @@ fn finish_rebuild(app: &AppHandle, plan: RebuildPlan) {
 
     let settings = crate::settings::get_settings(app);
     let user_requested = plan.trigger == RebuildTrigger::UserRequest;
-    let main_window = match crate::create_main_window(app, &settings, user_requested) {
-        Ok(window) => window,
-        Err(err) => {
-            log::error!("Failed to rebuild the main window: {err}");
-            return;
+    // A window that was closed stays unloaded when it is only created on demand.
+    let needs_main = !crate::webview_mode::on_demand()
+        || user_requested
+        || plan.main_was_visible
+        || plan.main_was_minimized;
+    let main_window = if needs_main {
+        match crate::create_main_window(app, &settings, user_requested) {
+            Ok(window) => Some(window),
+            Err(err) => {
+                log::error!("Failed to rebuild the main window: {err}");
+                return;
+            }
         }
+    } else {
+        None
     };
     crate::utils::create_recording_overlay(app);
     if plan.respawn_voice_button {
@@ -486,6 +504,10 @@ fn finish_rebuild(app: &AppHandle, plan: RebuildPlan) {
             log::warn!("Failed to respawn the voice activation button: {err}");
         }
     }
+    let Some(main_window) = main_window else {
+        log::info!("Webview windows rebuilt; the main window stays unloaded until it is opened");
+        return;
+    };
     if user_requested {
         crate::show_main_window(app);
     } else if plan.main_was_minimized {

@@ -1,12 +1,15 @@
+import { useWebviewBusy } from "@/hooks/useWebviewBusy";
 import React, { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
-import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { ProgressBar } from "../shared";
 import { useSettings } from "../../hooks/useSettings";
+import { listenUiRequest } from "../../lib/uiRequests";
+import { webviewSession } from "../../lib/webviewSession";
+import { setUpdateInstalling } from "../../lib/webviewRelease";
 import { useUpdateChecksLocked } from "../../hooks/useUpdateChecksLocked";
 import { ConfirmationModal } from "../ui/ConfirmationModal";
 import {
@@ -22,6 +25,7 @@ const UpdateChecker: React.FC<UpdateCheckerProps> = ({ className = "" }) => {
   const { t } = useTranslation();
   // Update checking state
   const [isChecking, setIsChecking] = useState(false);
+  useWebviewBusy(isChecking);
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const [isInstalling, setIsInstalling] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState(0);
@@ -44,24 +48,33 @@ const UpdateChecker: React.FC<UpdateCheckerProps> = ({ className = "" }) => {
   const downloadedBytesRef = useRef(0);
   const contentLengthRef = useRef(0);
 
+  const checkingRef = useRef(false);
+  const onDemand = "__AIVORELAY_RESUME_SECTION__" in window;
+  const checksReady = settingsLoaded && (!onDemand || updateChecksLocked !== null);
+
   useEffect(() => {
     // Wait for settings to load before doing anything
-    if (!settingsLoaded) return;
+    if (!checksReady) return;
 
     if (!updateChecksEnabled) {
       if (upToDateTimeoutRef.current) {
         clearTimeout(upToDateTimeoutRef.current);
       }
+      if (onDemand) webviewSession.updateAvailable = null;
       setIsChecking(false);
       setUpdateAvailable(false);
       setShowUpToDate(false);
       return;
     }
 
-    checkForUpdates();
+    if (onDemand && webviewSession.updateAvailable !== null) {
+      setUpdateAvailable(webviewSession.updateAvailable);
+    } else {
+      void checkForUpdates();
+    }
 
     // Listen for update check events
-    const updateUnlisten = listen("check-for-updates", () => {
+    const updateUnlisten = listenUiRequest("check-for-updates", () => {
       handleManualUpdateCheck();
     });
 
@@ -69,18 +82,23 @@ const UpdateChecker: React.FC<UpdateCheckerProps> = ({ className = "" }) => {
       if (upToDateTimeoutRef.current) {
         clearTimeout(upToDateTimeoutRef.current);
       }
-      updateUnlisten.then((fn) => fn());
+      updateUnlisten();
     };
-  }, [settingsLoaded, updateChecksEnabled]);
+  }, [checksReady, updateChecksEnabled]);
 
   // Update checking functions
   const checkForUpdates = async () => {
     if (!updateChecksEnabled || isChecking) return;
+    // A tray request can arrive while a freshly rebuilt footer is already
+    // checking. Its listener closes over the first render's isChecking.
+    if (onDemand && checkingRef.current) return;
 
     let update: Update | null = null;
     try {
+      checkingRef.current = true;
       setIsChecking(true);
       update = await check();
+      if (onDemand) webviewSession.updateAvailable = !!update;
 
       if (update) {
         setUpdateAvailable(true);
@@ -102,6 +120,7 @@ const UpdateChecker: React.FC<UpdateCheckerProps> = ({ className = "" }) => {
       console.error("Failed to check for updates:", error);
     } finally {
       await update?.close().catch(console.error);
+      checkingRef.current = false;
       setIsChecking(false);
       isManualCheckRef.current = false;
     }
@@ -117,6 +136,7 @@ const UpdateChecker: React.FC<UpdateCheckerProps> = ({ className = "" }) => {
     if (!updateChecksEnabled) return;
     let update: Update | null = null;
     try {
+      setUpdateInstalling(true);
       setIsInstalling(true);
       setDownloadProgress(0);
       downloadedBytesRef.current = 0;
@@ -165,6 +185,7 @@ const UpdateChecker: React.FC<UpdateCheckerProps> = ({ className = "" }) => {
       console.error("Failed to install update:", error);
     } finally {
       await update?.close().catch(console.error);
+      setUpdateInstalling(false);
       setIsInstalling(false);
       setDownloadProgress(0);
       downloadedBytesRef.current = 0;

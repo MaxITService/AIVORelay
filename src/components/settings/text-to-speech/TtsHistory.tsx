@@ -1,3 +1,5 @@
+import { useWebviewBusy } from "@/hooks/useWebviewBusy";
+import { detachedAudio } from "@/lib/pagePlayback";
 import React, {
   useCallback,
   useEffect,
@@ -390,6 +392,7 @@ export const TtsHistory: React.FC<TtsHistoryProps> = ({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busyEntryId, setBusyEntryId] = useState<number | null>(null);
+  useWebviewBusy(busyEntryId !== null);
   const [activeEntryId, setActiveEntryId] = useState<number | null>(null);
   const [loadedEntryId, setLoadedEntryId] = useState<number | null>(null);
   const [playbackTime, setPlaybackTime] = useState(0);
@@ -445,6 +448,7 @@ export const TtsHistory: React.FC<TtsHistoryProps> = ({
     playbackAbortRef.current = null;
     const audio = audioRef.current;
     if (audio) {
+      detachedAudio.delete(audio);
       audio.pause();
       audio.removeAttribute("src");
       audio.load();
@@ -601,6 +605,7 @@ export const TtsHistory: React.FC<TtsHistoryProps> = ({
       playbackPitchCompensationRef.current = prepared.pitchCompensation;
       const audio = new Audio(prepared.url);
       applyPlaybackRate(audio, 1 / prepared.pitchCompensation);
+      detachedAudio.add(audio);
       audioRef.current = audio;
       loadedEntryIdRef.current = entry.id;
       setLoadedEntryId(entry.id);

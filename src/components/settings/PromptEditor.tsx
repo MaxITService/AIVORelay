@@ -1,3 +1,4 @@
+import { useWebviewBusy } from "@/hooks/useWebviewBusy";
 import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { LLMPrompt } from "@/bindings";
@@ -120,6 +121,7 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
     !!selectedPrompt &&
     (draftName.trim() !== selectedPrompt.name ||
       draftText.trim() !== selectedPrompt.prompt.trim());
+  useWebviewBusy(isCreating ? !!draftName || draftText !== createSeedText : isDirty);
 
   const fields = (
     <>

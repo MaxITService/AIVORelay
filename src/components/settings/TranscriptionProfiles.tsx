@@ -1,3 +1,4 @@
+import { useWebviewBusy, trackPageWork } from "@/hooks/useWebviewBusy";
 import { navigateToSettingsAnchor } from "@/lib/anchorNavigation";
 import { selectLlmSttPromptUpdate } from "@/lib/astraPrompt";
 import { shortcutMessage } from "@/lib/utils/shortcutEngineErrorToast";
@@ -128,6 +129,7 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
   const isUpdating = isIdentityUpdating || isFormSaving;
   const [isEditingName, setIsEditingName] = useState(false);
   const [tempName, setTempName] = useState(profile.name);
+  useWebviewBusy(isUpdating || (isEditingName && tempName !== profile.name));
   const [renameError, setRenameError] = useState<string | null>(null);
   const [renameBackendNameError, setRenameBackendNameError] = useState<ProfileNameError | null>(null);
   const renamePendingRef = useRef(false);
@@ -881,7 +883,7 @@ export const TranscriptionProfiles: React.FC = () => {
 
   const queueProfileCommit = (id: string, commit: () => Promise<void>) => {
     const previous = profileCommitQueues.current.get(id) ?? Promise.resolve();
-    const pending = previous.catch(() => {}).then(commit);
+    const pending = trackPageWork(previous.catch(() => {}).then(commit));
     profileCommitQueues.current.set(id, pending);
     return pending;
   };

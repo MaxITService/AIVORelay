@@ -1,3 +1,4 @@
+import { useWebviewBusy } from "@/hooks/useWebviewBusy";
 import { t as uiText } from "i18next";
 import React from "react";
 import { useTranslation } from "react-i18next";
@@ -500,6 +501,7 @@ export const RecordingOverlaySettings: React.FC = () => {
   const [styleCodeDraft, setStyleCodeDraft] = React.useState("");
   const [styleToolsStatus, setStyleToolsStatus] = React.useState<string | null>(null);
   const [userPresetName, setUserPresetName] = React.useState("");
+  useWebviewBusy(!!userPresetName || isApplyingStyleCode || isApplyingPreset);
   const [pendingDeleteUserPreset, setPendingDeleteUserPreset] =
     React.useState<RecordingOverlayUserPreset | null>(null);
 

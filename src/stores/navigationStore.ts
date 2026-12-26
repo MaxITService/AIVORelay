@@ -17,6 +17,9 @@ interface NavigationState {
 }
 
 const MAX_SECTION_HISTORY = 100;
+const initialSection = (globalThis as {
+  __AIVORELAY_RESUME_SECTION__?: SidebarSection;
+}).__AIVORELAY_RESUME_SECTION__ ?? "general";
 
 const pushSection = (state: NavigationState, section: SidebarSection) => {
   if (section === state.currentSection) {
@@ -39,8 +42,8 @@ const pushSection = (state: NavigationState, section: SidebarSection) => {
 };
 
 export const useNavigationStore = create<NavigationState>((set, get) => ({
-  currentSection: "general",
-  sectionHistory: ["general"],
+  currentSection: initialSection,
+  sectionHistory: [initialSection],
   sectionHistoryIndex: 0,
   pendingHelpAnchor: null,
   pendingHelpSearchQuery: null,
