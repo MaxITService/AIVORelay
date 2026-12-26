@@ -327,9 +327,14 @@
     "advanced": {
       "neverLaunchWebview": {
         "groupTitle": "Utilisation de la mémoire",
-        "lightOverlay": "Utiliser une surcouche d’enregistrement légère",
-        "lightOverlayDescription": "L’indicateur d’enregistrement fonctionne sans WebView. La fenêtre principale et les autres fonctionnalités fonctionnent comme d’habitude.",
-        "lightOverlayAutomatic": "La surcouche légère est utilisée automatiquement lorsque la fenêtre principale peut être déchargée de la mémoire.",
+        "indicator": {
+          "standard": "Standard",
+          "lightweight": "Allégé",
+          "tray": "Désactivé (icône de notification uniquement)"
+        },
+        "lightOverlay": "Indicateur d’enregistrement",
+        "lightOverlayDescription": "L’indicateur allégé utilise moins de mémoire et fonctionne sans WebView.",
+        "lightOverlayAutomatic": "L’indicateur standard nécessite WebView et reste indisponible dans ce mode d’économie de mémoire.",
         "previewMemory": "Vous pouvez fermer la fenêtre principale et l’<preview>Aperçu en direct</preview> dans n’importe quel ordre. Les fenêtres d’aperçu masquées et inactives sont automatiquement déchargées de la mémoire au bout d’environ 30 à 40 secondes. WebView peut rester en mémoire tant que d’autres fenêtres en ont besoin.",
         "label": "Dictée uniquement — ne jamais charger WebView",
         "overrides": "Le mode dictée uniquement est prioritaire. Vos autres choix sont conservés.",
@@ -341,7 +346,7 @@
         "description": "Cette option économise le plus de mémoire. Après le redémarrage, les raccourcis de dictée et le remplacement de la sélection par l’IA fonctionnent sans aucune fenêtre WebView. L’aperçu en direct, les paramètres et la synthèse vocale seront de nouveau disponibles après un redémarrage avec l’interface complète.",
         "warning": "Seuls les raccourcis de transcription, de transcription par profil, de remplacement de la sélection par IA et d’annulation restent actifs. L’aperçu en direct, les commandes vocales, la synthèse vocale et sa superposition ainsi que les autres fonctions de l’interface nécessitent un redémarrage avec l’interface complète.",
         "trayIndicatorHint": "L’icône de notification peut clignoter pendant l’enregistrement.",
-        "overlayEnabled": "Afficher la superposition en mode économie de mémoire",
+        "overlayEnabled": "Afficher l’indicateur en mode dictée seule",
         "overlayDescription": "Afficher un indicateur d’enregistrement léger pendant la dictée, indépendamment de la superposition habituelle.",
         "overlayDesignLink": "Choisir le style"
       },

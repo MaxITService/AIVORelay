@@ -30,13 +30,41 @@ export const NeverLaunchWebView: React.FC = React.memo(() => {
   const showInTray = getSetting("show_speech_only_mode_in_tray") ?? false;
 
   const restartDisabled = isRestarting || isUpdating("never_launch_webview") ||
+    isUpdating("recording_overlay_enabled") || isUpdating("show_tray_icon") ||
     isUpdating("unload_webview_on_close") || isUpdating("low_memory_overlay_enabled") ||
     isUpdating("show_speech_only_mode_in_tray") || isUpdating("low_memory_overlay_in_normal_mode");
   const isWindows = getOsType() === "windows";
   const unloadOnClose = getSetting("unload_webview_on_close") ?? false;
   const [unloadsNow, setUnloadsNow] = useState<boolean | null>(null);
 
-  const automaticOverlay = unloadOnClose || unloadsNow === true;
+  const lightweightOnly = enabled || unloadOnClose || unloadsNow === true;
+  const visibilityKey = enabled ? "low_memory_overlay_enabled" : "recording_overlay_enabled";
+  const visible = getSetting(visibilityKey) ?? true;
+  const lightweight = getSetting("low_memory_overlay_in_normal_mode") ?? false;
+  const trayVisible = getSetting("show_tray_icon") ?? true;
+  const indicator = visible
+    ? (lightweightOnly || lightweight ? "lightweight" : "standard")
+    : (trayVisible ? "tray" : null);
+
+  const selectIndicator = async (choice: "standard" | "lightweight" | "tray") => {
+    setRestartError(null);
+    try {
+      // Prepare the selected indicator before changing visibility.
+      if (choice === "tray" && !trayVisible) {
+        await updateSetting("show_tray_icon", true, { throwOnError: true });
+      }
+      if (!lightweightOnly && choice !== "tray" && lightweight !== (choice === "lightweight")) {
+        await updateSetting("low_memory_overlay_in_normal_mode", choice === "lightweight", {
+          throwOnError: true,
+        });
+      }
+      if (visible !== (choice !== "tray")) {
+        await updateSetting(visibilityKey, choice !== "tray", { throwOnError: true });
+      }
+    } catch (error) {
+      setRestartError(error instanceof Error ? error.message : String(error));
+    }
+  };
 
   useEffect(() => {
     if (!isWindows) return;
@@ -70,18 +98,46 @@ export const NeverLaunchWebView: React.FC = React.memo(() => {
   return (
     <div className="wrap-anywhere">
       {isWindows && (
-        <ToggleSwitch
+        <fieldset
           id="memory-lightweight-overlay"
-          checked={automaticOverlay || (getSetting("low_memory_overlay_in_normal_mode") ?? false)}
-          disabled={isRestarting || enabled || automaticOverlay}
-          isUpdating={isUpdating("low_memory_overlay_in_normal_mode")}
-          onChange={(value) => void updateSetting("low_memory_overlay_in_normal_mode", value)}
-          label={t("settings.advanced.neverLaunchWebview.lightOverlay")}
-          description={t(automaticOverlay
-            ? "settings.advanced.neverLaunchWebview.lightOverlayAutomatic"
-            : "settings.advanced.neverLaunchWebview.lightOverlayDescription")}
-          grouped={true}
-        />
+          className="mx-6 my-4 min-w-0"
+          disabled={restartDisabled}
+        >
+          <legend id={enabled ? "low-memory-overlay-enabled" : undefined} className="text-sm font-medium">
+            {t("settings.advanced.neverLaunchWebview.lightOverlay")}
+          </legend>
+          <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-sm">
+            {(["standard", "lightweight", "tray"] as const).map((choice) => {
+              const unavailable = choice === "standard" && lightweightOnly;
+              return (
+                <label key={choice} className={`inline-flex items-center gap-2 ${unavailable ? "cursor-not-allowed opacity-50" : "cursor-pointer"}`}>
+                  <input
+                    type="radio"
+                    name="memory-recording-indicator"
+                    className="accent-primary multi:accent-(--accent)"
+                    value={choice}
+                    checked={indicator === choice}
+                    disabled={unavailable}
+                    onChange={() => void selectIndicator(choice)}
+                  />
+                  {t(`settings.advanced.neverLaunchWebview.indicator.${choice}`)}
+                </label>
+              );
+            })}
+          </div>
+          <div className="mt-2 text-xs text-text/70">
+            {t(lightweightOnly
+              ? "settings.advanced.neverLaunchWebview.lightOverlayAutomatic"
+              : "settings.advanced.neverLaunchWebview.lightOverlayDescription")}
+            <button
+              type="button"
+              className="ml-1 text-xs font-medium text-primary underline underline-offset-2 hover:text-primary/80 multi:text-(--accent)"
+              onClick={() => openInterfaceSettings("low-memory-overlay-design", "recording-overlay-settings")}
+            >
+              {t("settings.advanced.neverLaunchWebview.overlayDesignLink")}
+            </button>
+          </div>
+        </fieldset>
       )}
 
       {isWindows && (
@@ -185,7 +241,7 @@ export const NeverLaunchWebView: React.FC = React.memo(() => {
       <h3 className="mx-6 border-t border-current/10 pt-4 text-sm font-semibold">
         {t("settings.advanced.neverLaunchWebview.extras")}
       </h3>
-      {isWindows && (
+      {isWindows && !enabled && (
         <ToggleSwitch
           id="low-memory-overlay-enabled"
           checked={getSetting("low_memory_overlay_enabled") ?? true}
@@ -193,15 +249,6 @@ export const NeverLaunchWebView: React.FC = React.memo(() => {
           isUpdating={isUpdating("low_memory_overlay_enabled")}
           disabled={isRestarting}
           label={t("settings.advanced.neverLaunchWebview.overlayEnabled")}
-          labelSuffix={
-            <button
-              type="button"
-              className="ml-1 text-xs font-medium text-primary underline underline-offset-2 hover:text-primary/80 multi:text-(--accent)"
-              onClick={() => openInterfaceSettings("low-memory-overlay-design", "recording-overlay-settings")}
-            >
-              {t("settings.advanced.neverLaunchWebview.overlayDesignLink")}
-            </button>
-          }
           description={t("settings.advanced.neverLaunchWebview.overlayDescription")}
           descriptionMode="tooltip"
           grouped={true}

@@ -759,7 +759,7 @@
         },
         "advanced": {
           "title": "控制高级应用行为。",
-          "summary": "“高级”包含较少使用的控制项：启动行为、录音限制、播放静音和模型加速。如需在切换模式下免手持听写，可开启“静音自动停止（VAD）”，在说话停顿后自动结束录音；或开启“语音结束词”，说出“over”等停止短语来结束实时听写。开启“在历史记录中保存已取消的录音”后，已取消录音的音频会保留在<history>历史记录</history>中。\n在 Windows 上，“边说边在屏幕上画”可让您一边说话一边在冻结的屏幕截图上标注，随后将截图与文字一起粘贴。\n如需在 Windows 上降低内存占用，可开启“<unloadOnClose>关闭主窗口时释放内存</unloadOnClose>”。所有功能均保持可用，重启 AivoRelay 后生效。“<dictationOnly>仅听写，不加载 WebView</dictationOnly>”同样可以节省内存，但会停用听写以外的大多数功能。在 Windows 上，该模式有单独的录音指示器：“<lowMemoryToggle>在低内存模式下显示浮窗</lowMemoryToggle>”默认开启，外观可在“<lowMemoryDesign>低内存模式浮窗样式</lowMemoryDesign>”中选择。"
+          "summary": "“高级”包含较少使用的控制项：启动行为、录音限制、播放静音和模型加速。如需在切换模式下免手持听写，可开启“静音自动停止（VAD）”，在说话停顿后自动结束录音；或开启“语音结束词”，说出“over”等停止短语来结束实时听写。开启“在历史记录中保存已取消的录音”后，已取消录音的音频会保留在<history>历史记录</history>中。\n在 Windows 上，“边说边在屏幕上画”可让您一边说话一边在冻结的屏幕截图上标注，随后将截图与文字一起粘贴。\n如需在 Windows 上降低内存占用，可开启“<unloadOnClose>关闭主窗口时释放内存</unloadOnClose>”。所有功能均保持可用，重启 AivoRelay 后生效。“<dictationOnly>仅听写，不加载 WebView</dictationOnly>”同样可以节省内存，但会停用听写以外的大多数功能。在 Windows 上，该模式有单独的录音指示器：“<lowMemoryToggle>在仅听写模式下显示悬浮窗</lowMemoryToggle>”默认开启，外观可在“<lowMemoryDesign>低内存模式浮窗样式</lowMemoryDesign>”中选择。"
         }
       },
       "postProcessing": {
@@ -819,7 +819,7 @@
       },
       "userInterface": {
         "title": "自定义结果的显示方式。",
-        "summary": "打开“用户界面 → 录音浮窗 → 预设包”，点击某个预设即可更改录音指示器样式。您还可以保存自己的样式，并进行导出或导入。\n在 Windows 上，“低内存模式浮窗样式”提供 20 种轻量浮窗，“颜色”可将它们改为同一颜色的深浅色调。开启“<lowMemoryToggle>在低内存模式下显示浮窗</lowMemoryToggle>”时，它们会在仅听写模式中显示。如需在普通模式中使用，请开启“在普通模式下也使用”；开启“<unloadOnClose>关闭主窗口时释放内存</unloadOnClose>”时，此选项会自动启用。\n如需更改应用窗口的外观，请在同一页面选择“界面主题”；“工作区”主题提供缩放以及浅色和深色模式。"
+        "summary": "打开“用户界面 → 录音浮窗 → 预设包”，点击某个预设即可更改录音指示器样式。您还可以保存自己的样式，并进行导出或导入。\n在 Windows 上，“低内存模式浮窗样式”提供 20 种轻量浮窗，“颜色”可将它们改为同一颜色的深浅色调。开启“<lowMemoryToggle>在仅听写模式下显示悬浮窗</lowMemoryToggle>”时，它们会在仅听写模式中显示。如需在普通模式中使用，请开启“在普通模式下也使用”；开启“<unloadOnClose>关闭主窗口时释放内存</unloadOnClose>”时，此选项会自动启用。\n如需更改应用窗口的外观，请在同一页面选择“界面主题”；“工作区”主题提供缩放以及浅色和深色模式。"
       },
       "debug": {
         "title": "测试功能并诊断问题。",
@@ -3709,15 +3709,20 @@
       },
       "title": "高级",
       "neverLaunchWebview": {
-        "lightOverlay": "使用轻量录音浮窗",
-        "lightOverlayDescription": "录音指示器无需 WebView 即可运行。主窗口和其他功能照常使用。",
-        "lightOverlayAutomatic": "主窗口可以从内存中卸载时，会自动使用轻量录音浮窗。",
+        "indicator": {
+          "standard": "标准",
+          "lightweight": "轻量",
+          "tray": "关闭（仅显示托盘图标）"
+        },
+        "lightOverlay": "录音悬浮窗",
+        "lightOverlayDescription": "轻量悬浮窗无需 WebView，占用更少内存。",
+        "lightOverlayAutomatic": "标准悬浮窗需要 WebView，因此在此节省内存模式下不可用。",
         "unloadOnClose": "关闭主窗口时释放内存",
         "unloadOnCloseDescription": "关闭主窗口后，应用会留在系统托盘中，并在待处理任务完成后卸载主窗口。所有功能仍可使用。再次打开主窗口会稍慢。",
         "previewMemory": "主窗口和<preview>实时预览</preview>可以按任意顺序关闭。已隐藏且未在使用的预览窗口会在约 30–40 秒后自动卸载。其他窗口仍需要 WebView 时，它可能会留在内存中。",
         "unloadOnCloseRestart": "重启 AivoRelay 以应用此更改。",
         "unloadOnCloseRestartNow": "立即重启",
-        "overlayEnabled": "在低内存模式下显示浮窗",
+        "overlayEnabled": "在仅听写模式下显示悬浮窗",
         "overlayDescription": "听写时显示轻量录音指示器，不受普通浮窗设置的影响。",
         "overlayDesignLink": "选择样式",
         "groupTitle": "内存占用",

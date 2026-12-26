@@ -733,7 +733,7 @@
         },
         "advanced": {
           "title": "Kontrolle des fortgeschrittenen Anwendungsverhaltens.",
-          "summary": "Unter „Erweitert“ finden Sie seltener benötigte Optionen: Startverhalten, Aufnahmelimits, Stummschaltung der Wiedergabe und Modellbeschleunigung. Für freihändiges Diktieren im Umschaltmodus aktivieren Sie „Automatischer Stopp bei Stille (VAD)“, um die Aufnahme nach einer Sprechpause zu beenden, oder „Gesprochenes Endwort“, um ein Live-Diktat mit einer Stoppphrase wie „over“ abzuschließen. Mit „Abgebrochene Aufnahmen im Verlauf speichern“ bleibt das Audio abgebrochener Aufnahmen im <history>Verlauf</history> erhalten.\nUnter Windows können Sie mit „Beim Sprechen auf dem Bildschirm zeichnen“ einen eingefrorenen Screenshot markieren, während Sie sprechen. Das Bild wird danach zusammen mit dem Text eingefügt.\nUm unter Windows RAM zu sparen, aktivieren Sie „<unloadOnClose>Beim Schließen des Hauptfensters Speicher freigeben</unloadOnClose>“. Alle Funktionen bleiben verfügbar; starten Sie AivoRelay neu, um die Änderung zu übernehmen. „<dictationOnly>Nur diktieren – WebView nie laden</dictationOnly>“ spart ebenfalls Speicher, schaltet aber die meisten Funktionen außer dem Diktieren ab. Unter Windows hat dieser Modus eine eigene Aufnahmeanzeige: „<lowMemoryToggle>Overlay im Speichersparmodus anzeigen</lowMemoryToggle>“ ist standardmäßig aktiv, das Aussehen wählen Sie unter „<lowMemoryDesign>Design für den Speichersparmodus</lowMemoryDesign>“."
+          "summary": "Unter „Erweitert“ finden Sie seltener benötigte Optionen: Startverhalten, Aufnahmelimits, Stummschaltung der Wiedergabe und Modellbeschleunigung. Für freihändiges Diktieren im Umschaltmodus aktivieren Sie „Automatischer Stopp bei Stille (VAD)“, um die Aufnahme nach einer Sprechpause zu beenden, oder „Gesprochenes Endwort“, um ein Live-Diktat mit einer Stoppphrase wie „over“ abzuschließen. Mit „Abgebrochene Aufnahmen im Verlauf speichern“ bleibt das Audio abgebrochener Aufnahmen im <history>Verlauf</history> erhalten.\nUnter Windows können Sie mit „Beim Sprechen auf dem Bildschirm zeichnen“ einen eingefrorenen Screenshot markieren, während Sie sprechen. Das Bild wird danach zusammen mit dem Text eingefügt.\nUm unter Windows RAM zu sparen, aktivieren Sie „<unloadOnClose>Beim Schließen des Hauptfensters Speicher freigeben</unloadOnClose>“. Alle Funktionen bleiben verfügbar; starten Sie AivoRelay neu, um die Änderung zu übernehmen. „<dictationOnly>Nur diktieren – WebView nie laden</dictationOnly>“ spart ebenfalls Speicher, schaltet aber die meisten Funktionen außer dem Diktieren ab. Unter Windows hat dieser Modus eine eigene Aufnahmeanzeige: „<lowMemoryToggle>Overlay im reinen Diktiermodus anzeigen</lowMemoryToggle>“ ist standardmäßig aktiv, das Aussehen wählen Sie unter „<lowMemoryDesign>Design für den Speichersparmodus</lowMemoryDesign>“."
         }
       },
       "postProcessing": {
@@ -781,7 +781,7 @@
       },
       "userInterface": {
         "title": "Wählen Sie, wie Ergebnisse erscheinen.",
-        "summary": "Öffnen Sie „Oberfläche → Aufnahmeanzeige → Voreinstellungspakete“ und klicken Sie auf eine Voreinstellung, um die Aufnahmeanzeige zu ändern. Sie können auch einen eigenen Stil speichern, exportieren oder importieren.\nUnter Windows bietet „Design für den Speichersparmodus“ 20 schlanke Overlays; „Farbe“ färbt sie in Abstufungen einer Farbe ein. Sie erscheinen im reinen Diktiermodus, solange „<lowMemoryToggle>Overlay im Speichersparmodus anzeigen</lowMemoryToggle>“ aktiv ist. Für den normalen Betrieb aktivieren Sie „Auch im normalen Modus verwenden“; mit „<unloadOnClose>Beim Schließen des Hauptfensters Speicher freigeben</unloadOnClose>“ geschieht das automatisch.\nDas Aussehen des App-Fensters ändern Sie auf derselben Seite unter „Design der Oberfläche“; „Arbeitsbereich“ bietet zusätzlich Zoom sowie einen hellen und dunklen Modus."
+        "summary": "Öffnen Sie „Oberfläche → Aufnahmeanzeige → Voreinstellungspakete“ und klicken Sie auf eine Voreinstellung, um die Aufnahmeanzeige zu ändern. Sie können auch einen eigenen Stil speichern, exportieren oder importieren.\nUnter Windows bietet „Design für den Speichersparmodus“ 20 schlanke Overlays; „Farbe“ färbt sie in Abstufungen einer Farbe ein. Sie erscheinen im reinen Diktiermodus, solange „<lowMemoryToggle>Overlay im reinen Diktiermodus anzeigen</lowMemoryToggle>“ aktiv ist. Für den normalen Betrieb aktivieren Sie „Auch im normalen Modus verwenden“; mit „<unloadOnClose>Beim Schließen des Hauptfensters Speicher freigeben</unloadOnClose>“ geschieht das automatisch.\nDas Aussehen des App-Fensters ändern Sie auf derselben Seite unter „Design der Oberfläche“; „Arbeitsbereich“ bietet zusätzlich Zoom sowie einen hellen und dunklen Modus."
       },
       "debug": {
         "title": "Testmerkmale und Diagnoseprobleme.",
@@ -3683,15 +3683,20 @@
       },
       "title": "Erweitert",
       "neverLaunchWebview": {
-        "lightOverlay": "Speichersparendes Aufnahme-Overlay verwenden",
-        "lightOverlayDescription": "Die Aufnahmeanzeige funktioniert ohne WebView. Das Hauptfenster und die übrigen Funktionen lassen sich wie gewohnt nutzen.",
-        "lightOverlayAutomatic": "Das speichersparende Overlay wird automatisch verwendet, wenn das Hauptfenster aus dem Speicher entladen werden kann.",
+        "indicator": {
+          "standard": "Standard",
+          "lightweight": "Ressourcensparend",
+          "tray": "Aus (nur Infobereich)"
+        },
+        "lightOverlay": "Aufnahme-Overlay",
+        "lightOverlayDescription": "Das schlanke Overlay benötigt weniger Speicher und läuft ohne WebView.",
+        "lightOverlayAutomatic": "Das Standard-Overlay benötigt WebView und ist in diesem Speichersparmodus nicht verfügbar.",
         "unloadOnClose": "Beim Schließen des Hauptfensters Speicher freigeben",
         "unloadOnCloseDescription": "Wenn Sie das Hauptfenster schließen, bleibt AivoRelay im Infobereich aktiv. Sobald ausstehende Aufgaben abgeschlossen sind, wird das Hauptfenster aus dem Speicher entladen. Alle Funktionen bleiben verfügbar. Das erneute Öffnen dauert etwas länger.",
         "previewMemory": "Sie können das Hauptfenster und die <preview>Live-Vorschau</preview> in beliebiger Reihenfolge schließen. Ausgeblendete, inaktive Vorschaufenster werden nach etwa 30–40 Sekunden automatisch aus dem Speicher entladen. WebView kann im Speicher bleiben, solange andere Fenster es benötigen.",
         "unloadOnCloseRestart": "Starten Sie AivoRelay neu, um die Änderung zu übernehmen.",
         "unloadOnCloseRestartNow": "Jetzt neu starten",
-        "overlayEnabled": "Overlay im Speichersparmodus anzeigen",
+        "overlayEnabled": "Overlay im reinen Diktiermodus anzeigen",
         "overlayDescription": "Beim Diktieren eine kompakte Aufnahmeanzeige einblenden, unabhängig vom normalen Overlay.",
         "overlayDesignLink": "Design auswählen",
         "groupTitle": "Speichernutzung",

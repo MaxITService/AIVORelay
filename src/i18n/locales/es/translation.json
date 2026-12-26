@@ -326,9 +326,14 @@
     "advanced": {
       "neverLaunchWebview": {
         "groupTitle": "Uso de memoria",
-        "lightOverlay": "Usar una superposición de grabación ligera",
-        "lightOverlayDescription": "El indicador de grabación funciona sin WebView. La ventana principal y las demás funciones funcionan como de costumbre.",
-        "lightOverlayAutomatic": "La superposición ligera se usa automáticamente cuando se puede descargar la ventana principal de la memoria.",
+        "indicator": {
+          "standard": "Normal",
+          "lightweight": "Ligero",
+          "tray": "Desactivado (solo en la bandeja del sistema)"
+        },
+        "lightOverlay": "Indicador de grabación",
+        "lightOverlayDescription": "El indicador ligero consume menos memoria y funciona sin WebView.",
+        "lightOverlayAutomatic": "El indicador normal requiere WebView y no está disponible en este modo de ahorro de memoria.",
         "previewMemory": "Puedes cerrar la ventana principal y la <preview>Vista previa en directo</preview> en cualquier orden. Las ventanas de vista previa ocultas e inactivas se descargan automáticamente de la memoria al cabo de unos 30–40 segundos. WebView puede seguir en memoria mientras otras ventanas lo necesiten.",
         "label": "Solo dictado — no cargar nunca WebView",
         "overrides": "El modo de solo dictado tiene prioridad. Las demás opciones se conservan.",
@@ -340,7 +345,7 @@
         "description": "Es la opción que más memoria ahorra. Tras reiniciar, los atajos de dictado y la sustitución de la selección con IA funcionan sin ninguna ventana de WebView. La vista previa en directo, los ajustes y la síntesis de voz estarán disponibles cuando reinicies con la interfaz completa.",
         "warning": "Solo siguen activos los atajos de transcripción, transcripción por perfil, reemplazo de la selección con IA y cancelación. La vista previa en vivo, los comandos de voz, la síntesis de voz y su superposición, y las demás funciones de la interfaz requieren reiniciar con la interfaz completa.",
         "trayIndicatorHint": "El icono de la bandeja puede parpadear durante la grabación.",
-        "overlayEnabled": "Mostrar la superposición en el modo de bajo consumo de memoria",
+        "overlayEnabled": "Mostrar el indicador en el modo de solo dictado",
         "overlayDescription": "Mostrar un indicador de grabación ligero al dictar, independiente de la superposición habitual.",
         "overlayDesignLink": "Elegir diseño"
       },

@@ -326,9 +326,14 @@
     "advanced": {
       "neverLaunchWebview": {
         "groupTitle": "Uso de memória",
-        "lightOverlay": "Usar uma sobreposição de gravação leve",
-        "lightOverlayDescription": "O indicador de gravação funciona sem o WebView. A janela principal e os demais recursos funcionam como de costume.",
-        "lightOverlayAutomatic": "A sobreposição leve é usada automaticamente quando a janela principal pode ser removida da memória.",
+        "indicator": {
+          "standard": "Normal",
+          "lightweight": "Leve",
+          "tray": "Desativado (apenas na bandeja do sistema)"
+        },
+        "lightOverlay": "Indicador de gravação",
+        "lightOverlayDescription": "O indicador leve usa menos memória e funciona sem WebView.",
+        "lightOverlayAutomatic": "O indicador normal requer WebView e não está disponível neste modo de economia de memória.",
         "previewMemory": "Você pode fechar a janela principal e a <preview>Visualização ao vivo</preview> em qualquer ordem. As janelas de visualização ocultas e inativas são removidas automaticamente da memória após cerca de 30 a 40 segundos. O WebView pode permanecer na memória enquanto outras janelas precisarem dele.",
         "label": "Somente ditado — nunca carregar o WebView",
         "overrides": "O modo somente ditado tem prioridade. As outras opções ficam salvas.",
@@ -340,7 +345,7 @@
         "description": "Esta opção é a que mais economiza memória. Após reiniciar, os atalhos de ditado e a substituição da seleção por IA funcionam sem nenhuma janela do WebView. A visualização ao vivo, as configurações e a síntese de voz voltam a ficar disponíveis após reiniciar com a interface completa.",
         "warning": "Apenas os atalhos de transcrição, transcrição por perfil, substituição da seleção por IA e cancelamento continuam ativos. A prévia ao vivo, os comandos de voz, a síntese de voz e sua sobreposição e os demais recursos da interface exigem reiniciar com a interface completa.",
         "trayIndicatorHint": "O ícone da bandeja pode piscar durante a gravação.",
-        "overlayEnabled": "Mostrar sobreposição no modo de economia de memória",
+        "overlayEnabled": "Mostrar indicador no modo somente ditado",
         "overlayDescription": "Mostrar um indicador de gravação leve durante o ditado, independente da sobreposição normal.",
         "overlayDesignLink": "Escolher visual"
       },
