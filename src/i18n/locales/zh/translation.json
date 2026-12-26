@@ -6515,6 +6515,14 @@
       "noCommand": "未检测到命令",
       "generateFailed": "生成命令失败：{{value}}",
       "noMatchingCommand": "未找到匹配的命令：“{{value}}”"
+    },
+    "screenshot": {
+      "nativeRegionUnavailable": "内置区域截图在仅听写模式下不可用。",
+      "noVoiceInstruction": "未捕获到语音指令。请启用“允许轻点快发”，以在没有语音的情况下发送截图。",
+      "quickTapThresholdExceeded": "超出轻点阈值。请说出指令或更快轻点。",
+      "folderNotFound": "未找到截图文件夹：{{value}}",
+      "pathNotFolder": "截图路径不是文件夹：{{value}}",
+      "drawingUnavailable": "在仅听写模式下无法在截图上绘图。"
     }
   },
   "interfaceTheme": {
