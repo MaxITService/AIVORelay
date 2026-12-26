@@ -12462,13 +12462,24 @@ impl ShortcutAction for TranscribeAction {
                         Err(format!("Audio stop task failed: {error}"))
                     }
                 };
+                // Cancel can release Processing and admit a new capture during
+                // the device wait. Never finish a replacement provider session.
+                if !operation_stamp.is_current(&ah) || operation_stamp.was_cancelled(&ah) {
+                    if is_gemini_live_provider {
+                        gemini_realtime_manager.cancel_if_matches(Some(recording_operation_id));
+                    } else if is_reson8_live_provider {
+                        reson8_realtime_manager.cancel_if_matches(Some(recording_operation_id));
+                    } else if is_elevenlabs_live_provider {
+                        elevenlabs_realtime_manager.cancel_if_matches(Some(recording_operation_id));
+                    }
+                    if let Ok(Some(samples)) = stop_result {
+                        maybe_save_cancelled_dictation_recording(&ah, &binding_id, None, samples);
+                    }
+                    return;
+                }
                 let samples = match stop_result {
                     Ok(Some(samples)) => samples,
                     Err(message) => {
-                        if !finish_guard.is_current() {
-                            finish_guard.finish();
-                            return;
-                        }
                         rm.clear_stream_frame_callback();
                         soniox_live_manager.cancel();
                         deepgram_live_manager.cancel();
@@ -12481,21 +12492,6 @@ impl ShortcutAction for TranscribeAction {
                         return;
                     }
                     Ok(None) => {
-                        if (is_gemini_live_provider
-                            || is_reson8_live_provider
-                            || is_elevenlabs_live_provider)
-                            && (!operation_stamp.is_current(&ah) || operation_stamp.was_cancelled(&ah))
-                        {
-                            if is_gemini_live_provider {
-                                gemini_realtime_manager.cancel_if_matches(Some(recording_operation_id));
-                            } else if is_reson8_live_provider {
-                                reson8_realtime_manager.cancel_if_matches(Some(recording_operation_id));
-                            } else {
-                                elevenlabs_realtime_manager
-                                    .cancel_if_matches(Some(recording_operation_id));
-                            }
-                            return;
-                        }
                         if live_instant_stop {
                             if is_deepgram_live_provider {
                                 deepgram_live_manager.cancel();
@@ -12549,11 +12545,7 @@ impl ShortcutAction for TranscribeAction {
                                 }
                             }
                         }
-                        if (is_gemini_live_provider
-                            || is_reson8_live_provider
-                            || is_elevenlabs_live_provider)
-                            && (!operation_stamp.is_current(&ah) || operation_stamp.was_cancelled(&ah))
-                        {
+                        if !operation_stamp.is_current(&ah) || operation_stamp.was_cancelled(&ah) {
                             return;
                         }
                         if !preview_output_only_enabled {
@@ -12576,22 +12568,6 @@ impl ShortcutAction for TranscribeAction {
                         return;
                     }
                 };
-                if (is_gemini_live_provider
-                    || is_reson8_live_provider
-                    || is_elevenlabs_live_provider)
-                    && (!operation_stamp.is_current(&ah) || operation_stamp.was_cancelled(&ah))
-                {
-                    if is_gemini_live_provider {
-                        gemini_realtime_manager.cancel_if_matches(Some(recording_operation_id));
-                    } else if is_reson8_live_provider {
-                        reson8_realtime_manager.cancel_if_matches(Some(recording_operation_id));
-                    } else {
-                        elevenlabs_realtime_manager.cancel_if_matches(Some(recording_operation_id));
-                    }
-                    maybe_save_cancelled_dictation_recording(&ah, &binding_id, None, samples);
-                    return;
-                }
-
                 let had_stream_output = if is_deepgram_live_provider {
                     had_deepgram_stream_output
                 } else if is_openai_realtime_whisper_live_provider || is_gemini_live_provider {
