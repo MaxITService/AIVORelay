@@ -56,6 +56,7 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
 }) => {
   const { t } = useTranslation();
   const [isCreating, setIsCreating] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [draftName, setDraftName] = useState("");
   const [draftText, setDraftText] = useState("");
 
@@ -78,6 +79,18 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
     if (!promptId) return;
     onSelect(promptId);
     setIsCreating(false);
+  };
+
+  // The save callbacks refresh the selected prompt. Edits made before
+  // that refresh finishes would be overwritten by the selection effect.
+  const save = async (operation: () => Promise<void>) => {
+    if (isSaving) return;
+    setIsSaving(true);
+    try {
+      await operation();
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleCreate = async () => {
@@ -121,7 +134,7 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
     !!selectedPrompt &&
     (draftName.trim() !== selectedPrompt.name ||
       draftText.trim() !== selectedPrompt.prompt.trim());
-  useWebviewBusy(isCreating ? !!draftName || draftText !== createSeedText : isDirty);
+  useWebviewBusy(isSaving || (isCreating ? !!draftName || draftText !== createSeedText : isDirty));
 
   const fields = (
     <>
@@ -168,7 +181,7 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
       layout="stacked"
       grouped={grouped}
     >
-      <div className="space-y-3">
+      <fieldset disabled={isSaving} className="min-w-0 space-y-3">
         <div className="flex gap-2 min-w-0">
           <NameSortedDropdown
             sortKey={sortKey}
@@ -202,7 +215,7 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
             {fields}
             <div className="flex gap-2 pt-2">
               <Button
-                onClick={handleUpdate}
+                onClick={() => void save(handleUpdate)}
                 variant="primary"
                 size="md"
                 disabled={!draftName.trim() || !draftText.trim() || !isDirty}
@@ -210,7 +223,7 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
                 {t("settings.postProcessing.prompts.updatePrompt")}
               </Button>
               <Button
-                onClick={handleDelete}
+                onClick={() => void save(handleDelete)}
                 variant="secondary"
                 size="md"
                 disabled={!selectedId || !canDelete(selectedId)}
@@ -241,7 +254,7 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
                 }`}
               >
                 <Button
-                  onClick={handleCreate}
+                  onClick={() => void save(handleCreate)}
                   variant="primary"
                   size="md"
                   disabled={!isCreatePromptReady}
@@ -259,7 +272,7 @@ export const PromptEditor: React.FC<PromptEditorProps> = ({
             </div>
           </div>
         )}
-      </div>
+      </fieldset>
     </SettingContainer>
   );
 };
