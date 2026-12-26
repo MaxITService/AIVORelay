@@ -2691,7 +2691,10 @@
           "appearance": "Aussehen zurücksetzen",
           "appearanceTooltip": "Setzt das aktuelle Design zurück. Für die einfache Standardansicht deaktivieren Sie „Benutzerdefiniertes Overlay“.",
           "position": "Position zurücksetzen",
-          "appearanceDone": "Das Standarddesign des Overlays wurde wiederhergestellt."
+          "appearanceDone": "Das Standarddesign des Overlays wurde wiederhergestellt.",
+          "appearanceError": "Overlay-Aussehen konnte nicht zurückgesetzt werden: {{error}}",
+          "positionDone": "Overlay-Position zurückgesetzt.",
+          "positionError": "Overlay-Position konnte nicht zurückgesetzt werden: {{error}}"
         },
         "errorPreview": {
           "title": "Fehlervorschau",
@@ -2976,7 +2979,8 @@
           }
         },
         "collapse": "Zuklappen",
-        "expand": "Aufklappen"
+        "expand": "Aufklappen",
+        "saveError": "Overlay-Einstellung konnte nicht gespeichert werden: {{error}}"
       }
     },
     "general": {
@@ -5592,7 +5596,8 @@
           "cancel": "Abbrechen",
           "confirm": "Wie auch immer neu starten"
         },
-        "error": "Fehler beim Wechsel der Shortcut Engine"
+        "error": "Fehler beim Wechsel der Shortcut Engine",
+        "restartError": "Neustart fehlgeschlagen: {{error}}"
       },
       "logDirectory": {
         "title": "Verzeichnis der Protokolle",
