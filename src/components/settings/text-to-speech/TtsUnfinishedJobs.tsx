@@ -112,7 +112,9 @@ export const TtsUnfinishedJobs: React.FC<TtsUnfinishedJobsProps> = ({
 
   const refresh = useCallback(async () => {
     try {
-      const result = await invoke<TtsFileJob[]>("list_tts_file_jobs");
+      const { jobs: result } = await invoke<{ jobs: TtsFileJob[] }>(
+        "list_tts_file_jobs",
+      );
       setJobs(result);
       const runningJob = result.find(isInFlight);
       if (runningJob) {

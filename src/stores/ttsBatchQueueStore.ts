@@ -56,6 +56,8 @@ export type BatchFileResult = {
   warning?: string | null;
   operationId?: string | null;
   resumedChunks: number;
+  /** Finished audio was discarded because the speech settings changed. */
+  restarted?: boolean;
 };
 
 export type BatchSummary = {

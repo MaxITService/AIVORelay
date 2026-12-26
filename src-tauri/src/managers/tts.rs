@@ -578,19 +578,19 @@ pub(crate) struct ResolvedTtsResult<T> {
     pub settings: TtsSettings,
 }
 
-struct ActiveUiJobRegistration<'a> {
+struct ActiveJobRegistration<'a> {
     slot: &'a parking_lot::Mutex<Option<String>>,
     job_id: String,
 }
 
-impl<'a> ActiveUiJobRegistration<'a> {
+impl<'a> ActiveJobRegistration<'a> {
     fn new(slot: &'a parking_lot::Mutex<Option<String>>, job_id: String) -> Self {
         *slot.lock() = Some(job_id.clone());
         Self { slot, job_id }
     }
 }
 
-impl Drop for ActiveUiJobRegistration<'_> {
+impl Drop for ActiveJobRegistration<'_> {
     fn drop(&mut self) {
         let mut active = self.slot.lock();
         if active.as_deref() == Some(self.job_id.as_str()) {
@@ -632,6 +632,8 @@ pub struct TtsManager {
     next_batch_id: AtomicU64,
     ui_jobs_lock: parking_lot::Mutex<()>,
     active_ui_job: parking_lot::Mutex<Option<String>>,
+    /// Output path of the watched file being converted right now.
+    active_watched_output: parking_lot::Mutex<Option<String>>,
     finalization_lock: parking_lot::Mutex<()>,
     local_tts: LocalTtsRuntime,
     local_kokoro: KokoroTtsRuntime,
@@ -675,6 +677,7 @@ impl TtsManager {
             next_batch_id: AtomicU64::new(0),
             ui_jobs_lock: parking_lot::Mutex::new(()),
             active_ui_job: parking_lot::Mutex::new(None),
+            active_watched_output: parking_lot::Mutex::new(None),
             finalization_lock: parking_lot::Mutex::new(()),
             local_tts,
             local_kokoro,
@@ -1445,7 +1448,6 @@ impl TtsManager {
         scope: TtsLlmScope,
         mut ui_job: Option<&mut tts_resume::UiFileJobManifest>,
         cleanup_store: Option<&Path>,
-        require_resume_checkpoint: bool,
     ) -> Result<String> {
         let mut app_settings = crate::settings::get_settings(&self.app_handle);
         // CLI and History regeneration may supply temporary TTS overrides.
@@ -1459,11 +1461,7 @@ impl TtsManager {
                 return Err(anyhow!("There is no text for TTS AI cleanup"));
             }
             let cleanup_fingerprint = tts_llm::cleanup_fingerprint(&config, &input_chunks)?;
-            let resumed_cleanup = if require_resume_checkpoint {
-                let store = cleanup_store.ok_or_else(|| anyhow!("Missing watcher cleanup store"))?;
-                tts_resume::load_watcher_llm_cleanup(store, &cleanup_fingerprint, &input_chunks)
-                    .context("No matching AI cleanup for the saved watcher conversion. The pre-existing file was skipped without an API request")?
-            } else if let Some(job) = ui_job.as_deref_mut() {
+            let resumed_cleanup = if let Some(job) = ui_job.as_deref_mut() {
                 let resumed = tts_resume::load_ui_llm_cleanup_prefix(
                     &self.cache_root,
                     &job.job_id,
@@ -1971,6 +1969,36 @@ impl TtsManager {
             .await;
     }
 
+    /// Whether an interrupted watched file holds finished audio that changed
+    /// speech settings would discard. The file being converted right now is
+    /// left out: it finishes with the settings it started with.
+    pub fn has_unfinished_watched_audio(&self) -> Result<bool> {
+        let settings = crate::settings::get_settings(&self.app_handle)
+            .tts
+            .effective_for_scope(crate::settings::TtsOperationScope::File);
+        if !settings.watch_folder_enabled {
+            return Ok(false);
+        }
+        let (Ok(input_dir), Ok(output_dir)) = (
+            fs::canonicalize(settings.watch_input_directory.trim()),
+            fs::canonicalize(settings.watch_output_directory.trim()),
+        ) else {
+            return Ok(false);
+        };
+        let tasks = tts_resume::discover_watcher_tasks(&output_dir)?;
+        let active = self.active_watched_output.lock().clone();
+        Ok(tasks.iter().any(|task| {
+            watched_audio_is_at_risk(task, active.as_deref())
+                && watcher_resume_task_allowed(
+                    task,
+                    &input_dir,
+                    &output_dir,
+                    settings.watch_recursive,
+                    settings.output_format,
+                )
+        }))
+    }
+
     fn watcher_is_current(&self, generation: u64) -> bool {
         crate::settings::get_settings(&self.app_handle)
             .tts
@@ -2030,7 +2058,7 @@ impl TtsManager {
                 TtsOutputFormat::Opus => "opus",
                 TtsOutputFormat::Wav => "wav",
             };
-            let require_resume_checkpoint = resume_output_path.is_some();
+            let resuming = resume_output_path.is_some();
             let (conversion, output_path) = loop {
                 if !self.watcher_is_current(generation) {
                     return Ok(());
@@ -2052,6 +2080,25 @@ impl TtsManager {
                     return Ok(());
                 }
 
+                // The state may have changed while this file was queued: another
+                // run may have finished it, or the user may have cancelled it.
+                // A file saved again continues under the name it already has.
+                let resume_output_path = interrupted_watched_output(
+                    &canonical_input,
+                    resume_output_path.as_deref(),
+                    Path::new(settings.watch_input_directory.trim()),
+                    &output_dir,
+                    settings.watch_recursive,
+                    settings.output_format,
+                )?;
+                if resuming && resume_output_path.is_none() {
+                    log::info!(
+                        "Interrupted TTS folder conversion no longer needs to run: {}",
+                        input_path.display()
+                    );
+                    return Ok(());
+                }
+
                 let output_reservation = if resume_output_path.is_none() {
                     Some(reserve_watched_output_path(
                         &self.reserved_watched_outputs,
@@ -2067,6 +2114,10 @@ impl TtsManager {
                     .or_else(|| output_reservation.as_ref().map(WatchedOutputReservation::path))
                     .expect("watched output path is either resumed or reserved")
                     .to_path_buf();
+                let _active_output = ActiveJobRegistration::new(
+                    &self.active_watched_output,
+                    output_path.to_string_lossy().into_owned(),
+                );
 
                 match self
                     .convert_decoded_text_file_resolved(
@@ -2080,7 +2131,6 @@ impl TtsManager {
                             source_path: canonical_input.clone(),
                             output_path: output_path.clone(),
                         },
-                        require_resume_checkpoint,
                         None,
                     )
                     .await
@@ -2223,7 +2273,6 @@ impl TtsManager {
                 TtsLlmScope::Interactive,
                 None,
                 None,
-                false,
             )
             .await
         {
@@ -2549,7 +2598,6 @@ impl TtsManager {
             TtsLlmScope::File,
             None,
             ResumeOrigin::Manual,
-            false,
             None,
         )
         .await
@@ -2611,7 +2659,6 @@ impl TtsManager {
                 source_path: manifest.source_path.clone(),
                 output_path: manifest.output_path.clone(),
             },
-            false,
             operation_guard,
             None,
             Some(job_id),
@@ -2641,7 +2688,6 @@ impl TtsManager {
             scope,
             resume_namespace,
             ResumeOrigin::Manual,
-            false,
             None,
         )
         .await
@@ -2656,6 +2702,7 @@ impl TtsManager {
         settings: &TtsSettings,
         operation_guard: tokio::sync::OwnedMutexGuard<()>,
         cancellation: &TtsBatchCancellation,
+        on_restarted: impl FnOnce() + Send,
     ) -> Result<(ResolvedTtsResult<FileConversionResult>, String, String)> {
         if cancellation.is_cancelled() {
             return Err(anyhow!("Text-to-speech batch cancelled"));
@@ -2727,7 +2774,11 @@ impl TtsManager {
                             "Restarting TTS job {} from the beginning because its voice settings changed",
                             existing.job_id
                         );
+                        let had_audio = existing.summary().partial_available;
                         tts_resume::discard_ui_file_job(&self.cache_root, &existing.job_id)?;
+                        if had_audio {
+                            on_restarted();
+                        }
                         tts_resume::create_ui_file_job(
                             &self.cache_root,
                             canonical_input.clone(),
@@ -2765,7 +2816,6 @@ impl TtsManager {
                     source_path: canonical_input.clone(),
                     output_path: plan.output_path.clone(),
                 },
-                false,
                 operation_guard,
                 Some(cancellation),
                 Some(&job_id),
@@ -2891,7 +2941,6 @@ impl TtsManager {
         preprocessing_scope: TtsLlmScope,
         resume_namespace: Option<&str>,
         resume_origin: ResumeOrigin,
-        require_resume_checkpoint: bool,
         ui_job_id: Option<&str>,
     ) -> Result<ResolvedTtsResult<FileConversionResult>> {
         validate_enabled_independent_settings(settings)?;
@@ -2904,7 +2953,6 @@ impl TtsManager {
             preprocessing_scope,
             resume_namespace,
             resume_origin,
-            require_resume_checkpoint,
             operation_guard,
             None,
             ui_job_id,
@@ -2922,7 +2970,6 @@ impl TtsManager {
         preprocessing_scope: TtsLlmScope,
         resume_namespace: Option<&str>,
         resume_origin: ResumeOrigin,
-        require_resume_checkpoint: bool,
         _operation_guard: tokio::sync::OwnedMutexGuard<()>,
         batch_cancellation: Option<&TtsBatchCancellation>,
         ui_job_id: Option<&str>,
@@ -2936,7 +2983,7 @@ impl TtsManager {
         }
 
         let _active_ui_job = ui_job_id
-            .map(|job_id| ActiveUiJobRegistration::new(&self.active_ui_job, job_id.to_string()));
+            .map(|job_id| ActiveJobRegistration::new(&self.active_ui_job, job_id.to_string()));
 
         let mut ui_job = if let Some(job_id) = ui_job_id {
             let mut job = tts_resume::load_ui_file_job(&self.cache_root, job_id)?;
@@ -3001,6 +3048,9 @@ impl TtsManager {
                 }
             }
         };
+        // New watched files never get an output name that has saved progress.
+        let continues_watched_file = matches!(resume_origin, ResumeOrigin::Watcher { .. })
+            && tts_resume::output_workspace_root(output_path).exists();
         let (processed_character_count, chunks) = if saved_plan_available {
             let job = ui_job.as_ref().expect("saved UI job checked above");
             (
@@ -3018,7 +3068,6 @@ impl TtsManager {
                     preprocessing_scope,
                     ui_job.as_mut(),
                     cleanup_store.as_deref(),
-                    require_resume_checkpoint,
                 )
                 .await
             {
@@ -3026,6 +3075,10 @@ impl TtsManager {
                 Err(error) => {
                     if self.active_operation_id.load(Ordering::SeqCst) != operation_id {
                         discard_cleanup_store();
+                        // A cancelled file must not start again by itself later.
+                        if continues_watched_file {
+                            tts_resume::discard_for_output(output_path, resume_origin);
+                        }
                     }
                     if let Some(job) = ui_job.as_mut() {
                         job.status = self.ui_job_error_status(operation_id);
@@ -3087,12 +3140,6 @@ impl TtsManager {
                 return Err(output_appeared_while_waiting_error(output_path));
             }
             let resumed_chunks = resume_workspace.completed_chunks();
-            if require_resume_checkpoint && resumed_chunks == 0 {
-                resume_workspace.discard();
-                return Err(anyhow!(
-                    "The saved watcher checkpoint no longer matches the current source/settings; the pre-existing file was skipped without an API request"
-                ));
-            }
             ensure_disk_capacity(
                 output_path,
                 processed_character_count,
@@ -3118,6 +3165,23 @@ impl TtsManager {
         self.set_synthesis_plan(operation_id, chunks.len());
         if resumed_chunks > 0 {
             self.mark_resume_loaded(operation_id, resumed_chunks, chunks.len());
+        } else if continues_watched_file {
+            log::info!(
+                "Interrupted TTS folder conversion starts again from the beginning: {}",
+                input_path.display()
+            );
+            crate::notices::raise(
+                &self.app_handle,
+                "tts-folder",
+                None,
+                "warning",
+                "Interrupted file started again from the beginning",
+                Some("notices.watchedFileRestarted"),
+                input_path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned()),
+                None,
+            );
         }
         let raw_partial = resume_workspace.raw_path().to_path_buf();
         let encoded_partial = resume_workspace.encoded_partial_path();
@@ -5490,6 +5554,40 @@ fn reserve_watched_output_path(
     ))
 }
 
+fn watched_audio_is_at_risk(task: &WatcherResumeTask, active_output: Option<&str>) -> bool {
+    task.has_audio && active_output != Some(task.output_path.to_string_lossy().as_ref())
+}
+
+/// Finds the output of an interrupted conversion of this watched file that may
+/// still be continued, optionally only the one at `output_path`.
+fn interrupted_watched_output(
+    source_path: &Path,
+    output_path: Option<&Path>,
+    input_dir: &Path,
+    output_dir: &Path,
+    recursive: bool,
+    output_format: TtsOutputFormat,
+) -> Result<Option<PathBuf>> {
+    let input_root = fs::canonicalize(input_dir)?;
+    let output_root = fs::canonicalize(output_dir)?;
+    Ok(tts_resume::discover_watcher_tasks(&output_root)?
+        .into_iter()
+        .find(|task| {
+            tts_resume::paths_refer_to_same_output(&task.source_path, source_path)
+                && output_path.map_or(true, |output| {
+                    tts_resume::paths_refer_to_same_output(&task.output_path, output)
+                })
+                && watcher_resume_task_allowed(
+                    task,
+                    &input_root,
+                    &output_root,
+                    recursive,
+                    output_format,
+                )
+        })
+        .map(|task| task.output_path))
+}
+
 fn watcher_resume_task_allowed(
     task: &WatcherResumeTask,
     input_root: &Path,
@@ -6637,6 +6735,85 @@ mod tests {
             assert_eq!(status, 302, "{}", header.0);
             assert!(!reached_other, "{}", header.0);
         }
+    }
+
+    #[test]
+    fn only_interrupted_watched_files_with_audio_are_at_risk() {
+        let task = |has_audio| WatcherResumeTask {
+            source_path: PathBuf::from("in/book.txt"),
+            output_path: PathBuf::from("out/book.mp3"),
+            has_audio,
+        };
+        assert!(watched_audio_is_at_risk(&task(true), None));
+        assert!(watched_audio_is_at_risk(&task(true), Some("out/other.mp3")));
+        assert!(!watched_audio_is_at_risk(&task(true), Some("out/book.mp3")));
+        assert!(!watched_audio_is_at_risk(&task(false), None));
+    }
+
+    #[test]
+    fn interrupted_watched_file_continues_under_its_name_until_finished_or_cancelled() {
+        let root = std::env::temp_dir().join(format!(
+            "aivorelay-tts-watch-restart-{}",
+            chrono::Utc::now().timestamp_nanos_opt().unwrap()
+        ));
+        let (input, output) = (root.join("in"), root.join("out"));
+        fs::create_dir_all(&input).unwrap();
+        fs::create_dir_all(&output).unwrap();
+        let (input, output) = (
+            fs::canonicalize(input).unwrap(),
+            fs::canonicalize(output).unwrap(),
+        );
+        let source = input.join("book.txt");
+        fs::write(&source, "Text").unwrap();
+        let audio = output.join("book.txt.mp3");
+        let find = |wanted: Option<&Path>, format| {
+            interrupted_watched_output(&source, wanted, &input, &output, false, format).unwrap()
+        };
+        let open = |signature: &str| {
+            ResumeWorkspace::open_for_output(
+                &audio,
+                signature.to_string(),
+                2,
+                ResumeOrigin::Watcher {
+                    source_path: source.clone(),
+                    output_path: audio.clone(),
+                },
+            )
+            .unwrap()
+        };
+
+        // A file that was never started is not picked up.
+        assert_eq!(find(None, TtsOutputFormat::Mp3), None);
+
+        let mut workspace = open("old voice");
+        workspace.append_segment(1, &[1, 0]).unwrap();
+        drop(workspace);
+        assert_eq!(find(None, TtsOutputFormat::Mp3), Some(audio.clone()));
+        assert_eq!(find(Some(&audio), TtsOutputFormat::Mp3), Some(audio.clone()));
+        assert_eq!(find(Some(&output.join("other.mp3")), TtsOutputFormat::Mp3), None);
+        assert_eq!(find(None, TtsOutputFormat::Wav), None);
+
+        // Another voice starts the same output from the beginning.
+        let mut workspace = open("new voice");
+        assert_eq!(workspace.completed_chunks(), 0);
+        workspace.append_segment(1, &[2, 0]).unwrap();
+        drop(workspace);
+
+        // A finished output is never converted again.
+        fs::write(&audio, b"finished").unwrap();
+        assert_eq!(find(Some(&audio), TtsOutputFormat::Mp3), None);
+        fs::remove_file(&audio).unwrap();
+        assert!(find(Some(&audio), TtsOutputFormat::Mp3).is_some());
+
+        tts_resume::discard_for_output(
+            &audio,
+            ResumeOrigin::Watcher {
+                source_path: source.clone(),
+                output_path: audio.clone(),
+            },
+        );
+        assert_eq!(find(Some(&audio), TtsOutputFormat::Mp3), None);
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

@@ -33,6 +33,7 @@ type TtsFolderAutomationProps = {
   onFixProvider?: (
     reason: Exclude<TtsFolderProviderNotReadyReason, null>,
   ) => void;
+  unfinishedAudio?: boolean;
 };
 
 const ActionTooltip: React.FC<{
@@ -48,6 +49,7 @@ export const TtsFolderAutomation: React.FC<TtsFolderAutomationProps> = ({
   providerLabel,
   providerNotReadyReason,
   onFixProvider,
+  unfinishedAudio = false,
 }) => {
   const { t } = useTranslation();
   const enabled = Boolean(tts?.watch_folder_enabled ?? false);
@@ -303,6 +305,18 @@ export const TtsFolderAutomation: React.FC<TtsFolderAutomationProps> = ({
                     "Actively watching {{folder}} using {{provider}}.",
                 })}
               </span>
+            </div>
+          )}
+          {unfinishedAudio && (
+            <div
+              role="status"
+              className="mt-2 flex items-start gap-2.5 rounded-lg border border-amber-400/35 bg-amber-400/10 px-3.5 py-2.5 text-xs leading-relaxed text-amber-100"
+            >
+              <AlertTriangle
+                className="mt-0.5 h-4 w-4 shrink-0 text-amber-300"
+                aria-hidden="true"
+              />
+              <span>{t("textToSpeech.restartWarning.watched")}</span>
             </div>
           )}
         </div>

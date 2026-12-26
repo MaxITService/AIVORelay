@@ -54,7 +54,8 @@
     "history": "本次会话的错误与警告历史",
     "dismissHelp": "忽略通知不会取消正在进行的操作，相关消息仍会保留在会话历史中。",
     "openSettings": "打开设置",
-    "duplicateShortcutRemovedTitle": "已移除重复快捷键"
+    "duplicateShortcutRemovedTitle": "已移除重复快捷键",
+    "watchedFileRestarted": "中断的文件已从头开始转换"
   },
   "modelCleanup": {
     "remaining": "仍有文件保留",
@@ -944,7 +945,7 @@
       "output": "输出",
       "outputDescription": "Opus 可提供体积最小的高音质语音文件，MP3 兼容性最广，WAV 为无压缩格式且文件体积显著更大。",
       "resume": "断点续传",
-      "resumeDescription": "中断的转换任务会保留经校验的状态，使兼容任务能够继续执行，无需重复合成已完成的分段。",
+      "resumeDescription": "中断的转换会保留已生成的音频，并从中断处继续。如果语音设置发生更改，队列或监视文件夹中未完成的文件会丢弃这些音频，并从头开始转换。",
       "preprocessingSummary": "确定性替换规则在分段处理前于本地执行。规则结果完全可预测，且不会将文本发送至任何其他服务。",
       "literalRule": "字面量规则",
       "literalRuleDescription": "替换完全匹配的文本，可选择是否区分大小写。",
@@ -1514,7 +1515,8 @@
         "completed": "已完成",
         "skipped": "已跳过",
         "failed": "失败"
-      }
+      },
+      "restarted": "语音设置已更改，因此该文件已从头开始转换。"
     },
     "folder": {
       "title": "自动文件夹转换",
@@ -1723,6 +1725,10 @@
       "readyInteractive": "就绪：TTS 将使用 {{provider}} 朗读。",
       "readyFilesWithVoice": "就绪：文件转换将使用 {{provider}}（{{voice}}）。",
       "readyFiles": "就绪：文件转换将使用 {{provider}}。"
+    },
+    "restartWarning": {
+      "queued": "队列中有些文件已完成部分转换。更改提供商、语音、语速、停顿或文本处理后，已生成的音频会被丢弃，这些文件将从头开始转换。如需保留，请先在此处完成它们：",
+      "watched": "监视文件夹中有些文件已完成部分转换。更改提供商、语音、语速、停顿或文本处理后，已生成的音频会被丢弃，这些文件将在下次启动应用时从头开始转换。"
     }
   },
   "hotkeySidebar": {

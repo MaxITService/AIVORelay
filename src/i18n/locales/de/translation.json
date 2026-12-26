@@ -28,7 +28,8 @@
     "history": "Fehler und Warnungen dieser Sitzung",
     "dismissHelp": "Wenn du einen Hinweis schließt, läuft der Vorgang weiter. Die Nachricht bleibt im Sitzungsverlauf.",
     "openSettings": "Einstellungen öffnen",
-    "duplicateShortcutRemovedTitle": "Doppeltes Tastenkürzel entfernt"
+    "duplicateShortcutRemovedTitle": "Doppeltes Tastenkürzel entfernt",
+    "watchedFileRestarted": "Unterbrochene Datei beginnt von vorn"
   },
   "modelCleanup": {
     "remaining": "Dateien verbleiben",
@@ -918,7 +919,7 @@
       "output": "Ausgabe",
       "outputDescription": "Opus gibt kleinste hochwertige Sprachdateien, MP3 hat die breiteste Kompatibilität und WAV ist unkomprimiert und wesentlich größer.",
       "resume": "Fortsetzen",
-      "resumeDescription": "Interrupted Conversions behalten validierten Zustand, so dass kompatible Arbeit ohne Wiederholung abgeschlossene Stücke fortsetzen kann.",
+      "resumeDescription": "Eine unterbrochene Umwandlung behält ihr fertiges Audio und wird von dort fortgesetzt. Wenn sich die Spracheinstellungen ändern, verlieren unfertige Dateien in der Warteschlange oder im überwachten Ordner dieses Audio und beginnen von vorn.",
       "preprocessingSummary": "Deterministische Ersetzungen laufen lokal vor dem Chunken. Regeln sind vorhersehbar und senden keinen Text an einen anderen Dienst.",
       "literalRule": "Alphabetische Regel",
       "literalRuleDescription": "Ersetzt den genauen Text, optional unter Beachtung des Buchstabenfalles.",
@@ -1488,7 +1489,8 @@
         "completed": "Abgeschlossen",
         "skipped": "Übersprungen",
         "failed": "Fehlgeschlagen"
-      }
+      },
+      "restarted": "Die Spracheinstellungen wurden geändert, daher wurde diese Datei von vorn begonnen."
     },
     "folder": {
       "title": "Automatische Ordnerkonvertierung",
@@ -1697,6 +1699,10 @@
       "readyInteractive": "Bereit für Sprachausgabe mit {{provider}}.",
       "readyFilesWithVoice": "Bereit für Dateiumwandlung mit {{provider}} ({{voice}}).",
       "readyFiles": "Bereit für Dateiumwandlung mit {{provider}}."
+    },
+    "restartWarning": {
+      "queued": "Einige Dateien in der Warteschlange sind teilweise umgewandelt. Wenn Sie Anbieter, Stimme, Geschwindigkeit, Pausen oder Textverarbeitung ändern, wird ihr fertiges Audio verworfen und sie beginnen von vorn. Um es zu behalten, schließen Sie sie zuerst ab unter",
+      "watched": "Einige Dateien aus dem überwachten Ordner sind teilweise umgewandelt. Wenn Sie Anbieter, Stimme, Geschwindigkeit, Pausen oder Textverarbeitung ändern, wird ihr fertiges Audio verworfen und sie beginnen beim nächsten Start der App von vorn."
     }
   },
   "hotkeySidebar": {
