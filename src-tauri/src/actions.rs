@@ -11509,7 +11509,7 @@ impl TranscribeAction {
             crate::managers::astra_stt::begin_dictation_warmup(
                 recording_operation_id,
                 profile.map(|p| p.id.clone()),
-                &settings.remote_stt,
+                &settings,
                 prompt,
             );
         }

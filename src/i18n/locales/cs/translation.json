@@ -471,6 +471,11 @@
       }
     },
     "postProcessing": {
+      "cli": {
+        "inactiveCodexTitle": "Ponechat Codex spuštěný",
+        "inactiveCodexStt": "Diktování nepoužívá Codex, takže ho neponechá spuštěný. Vaše nastavení je uložené.",
+        "inactiveCodexPost": "Následné zpracování pomocí LLM nepoužívá Codex, takže ho neponechá spuštěný. Vaše nastavení je uložené."
+      },
       "title": "Následné zpracování",
       "disabledNotice": "Následné zpracování je nyní vypnuto. Pro konfiguraci jej zapněte v nastavení Ladění.",
       "api": {

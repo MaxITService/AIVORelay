@@ -471,6 +471,11 @@
       }
     },
     "postProcessing": {
+      "cli": {
+        "inactiveCodexTitle": "Manter o Codex em execução",
+        "inactiveCodexStt": "O ditado não usa o Codex, por isso não o manterá em execução. Sua preferência está salva.",
+        "inactiveCodexPost": "O pós-processamento com LLM não usa o Codex, por isso não o manterá em execução. Sua preferência está salva."
+      },
       "title": "Pós-Processamento",
       "disabledNotice": "O pós-processamento está atualmente desabilitado. Habilite-o nas configurações de Depuração para configurar.",
       "api": {

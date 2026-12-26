@@ -472,6 +472,11 @@
       }
     },
     "postProcessing": {
+      "cli": {
+        "inactiveCodexTitle": "Maintenir Codex en cours d’exécution",
+        "inactiveCodexStt": "La dictée n’utilise pas Codex et ne le maintiendra donc pas en cours d’exécution. Votre préférence est enregistrée.",
+        "inactiveCodexPost": "Le post-traitement par LLM n’utilise pas Codex et ne le maintiendra donc pas en cours d’exécution. Votre préférence est enregistrée."
+      },
       "title": "Post-traitement",
       "liveStreamInsert": {
         "title": "Insérer la réponse au fil de l'eau",

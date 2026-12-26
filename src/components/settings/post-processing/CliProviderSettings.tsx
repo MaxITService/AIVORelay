@@ -18,7 +18,7 @@ export const CliUnavailable = () => {
   </button> : null;
 };
 
-type Props = { kind: CliKind; state: ReturnType<typeof usePostProcessProviderState> };
+type Props = { kind: CliKind; state: ReturnType<typeof usePostProcessProviderState>; inactiveCodex?: boolean };
 
 export const CliProviderSettings = (props: Props) => {
   const { settings } = useSettings();
@@ -26,7 +26,7 @@ export const CliProviderSettings = (props: Props) => {
   return saved ? <Editor key={props.kind} saved={saved} {...props} /> : null;
 };
 
-const Editor = ({ kind, state, saved }: Props & { saved: CliOptions }) => {
+const Editor = ({ kind, state, saved, inactiveCodex }: Props & { saved: CliOptions }) => {
   const { settings, refreshSettings } = useSettings();
   const { t } = useTranslation();
   const c = (key: string) => t("settings.postProcessing.cli." + key);
@@ -43,13 +43,14 @@ const Editor = ({ kind, state, saved }: Props & { saved: CliOptions }) => {
   const rows = apiRows(settings?.post_process_providers ?? []);
   const choice = draft.api_fallback;
   const valid = validFallback(choice, rows);
-  const idle = draft.process_mode === "idle_timeout";
+  const idle = !inactiveCodex && draft.process_mode === "idle_timeout";
   useWebviewBusy(() => busy || JSON.stringify(draft) !== signature || minutes !== String(saved.idle_timeout_minutes));
   const save = async () => {
     setBusy(true);
     setFailed(false);
     try {
       await saveOptions(kind, { ...draft, path: draft.path?.trim() || null, profile: draft.profile?.trim() || null,
+        process_mode: inactiveCodex ? saved.process_mode : draft.process_mode,
         idle_timeout_minutes: idle ? Number(minutes) : saved.idle_timeout_minutes,
         api_fallback: choice && { ...choice, model: choice.model.trim() } });
       await refreshSettings();
@@ -70,8 +71,10 @@ const Editor = ({ kind, state, saved }: Props & { saved: CliOptions }) => {
     </div>
     {kind === "codex" && settings?.remote_stt?.provider_preset === "codex" &&
       <button type="button" className="underline" onClick={() => openCliSettings("models")}>{c("openAstra")}</button>}
-    <CliProcessMode mode={draft.process_mode} minutes={minutes} onMinutes={setMinutes}
-      disabled={busy} onMode={process_mode => setDraft({ ...draft, process_mode })} />
+    <CliProcessMode mode={inactiveCodex ? saved.process_mode : draft.process_mode}
+      minutes={inactiveCodex ? String(saved.idle_timeout_minutes) : minutes}
+      inactiveReason={inactiveCodex ? "post" : undefined}
+      disabled={busy} onMinutes={setMinutes} onMode={process_mode => setDraft({ ...draft, process_mode })} />
     <div id="post_processing-cli-fallback" tabIndex={-1} className="space-y-4">
       <label className="block">{c("fallback.title")}
         <select className="ml-3 rounded bg-background p-2" value={choice ? "api" : "error"}

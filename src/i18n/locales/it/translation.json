@@ -471,6 +471,11 @@
       }
     },
     "postProcessing": {
+      "cli": {
+        "inactiveCodexTitle": "Mantieni Codex in esecuzione",
+        "inactiveCodexStt": "La dettatura non usa Codex, quindi non lo manterrà in esecuzione. La tua preferenza è salvata.",
+        "inactiveCodexPost": "La post-elaborazione con LLM non usa Codex, quindi non lo manterrà in esecuzione. La tua preferenza è salvata."
+      },
       "title": "Post-Elaborazione",
       "disabledNotice": "La post-elaborazione è attualmente disattivata. Abilitala nelle opzioni di debug per configurarla.",
       "api": {

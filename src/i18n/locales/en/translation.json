@@ -4799,6 +4799,9 @@
     },
     "postProcessing": {
       "cli": {
+        "inactiveCodexTitle": "Keep Codex running",
+        "inactiveCodexStt": "Dictation isn’t using Codex, so it won’t keep Codex running. Your preference is saved.",
+        "inactiveCodexPost": "LLM post-processing isn’t using Codex, so it won’t keep Codex running. Your preference is saved.",
         "userMessageOnly": "Antigravity receives instructions and input as separate parts of one user message. Instructions have no system-level priority.",
         "experimental": "Experimental",
         "openProvider": "Open post-processing provider",

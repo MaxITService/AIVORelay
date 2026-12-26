@@ -471,6 +471,11 @@
       }
     },
     "postProcessing": {
+      "cli": {
+        "inactiveCodexTitle": "Utrzymuj Codex uruchomiony",
+        "inactiveCodexStt": "Dyktowanie nie korzysta z Codex, więc nie podtrzyma jego działania. Twoje ustawienie jest zapisane.",
+        "inactiveCodexPost": "Przetwarzanie końcowe przez LLM nie korzysta z Codex, więc nie podtrzyma jego działania. Twoje ustawienie jest zapisane."
+      },
       "title": "Postprocess",
       "disabledNotice": "Postprocess jest obecnie wyłączony. Włącz go w ustawieniach Debug, aby skonfigurować.",
       "api": {

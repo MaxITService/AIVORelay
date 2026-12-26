@@ -4799,6 +4799,9 @@
     },
     "postProcessing": {
       "cli": {
+        "inactiveCodexTitle": "Codex weiterlaufen lassen",
+        "inactiveCodexStt": "Die Diktierfunktion verwendet Codex nicht und lässt ihn daher nicht weiterlaufen. Ihre Einstellung bleibt gespeichert.",
+        "inactiveCodexPost": "Die LLM-Nachbearbeitung verwendet Codex nicht und lässt ihn daher nicht weiterlaufen. Ihre Einstellung bleibt gespeichert.",
         "userMessageOnly": "Antigravitation erhält Anweisungen und Eingaben als separate Teile einer Benutzernachricht. Anweisungen haben keine Priorität auf Systemebene.",
         "experimental": "Experimentell",
         "openProvider": "Offener Nachbearbeitungsanbieter",

@@ -5,7 +5,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::managers::stt_audio::AudioClip;
 use crate::managers::subscription_cli::pool::{self, Owner, SessionSpec, StartReason, Trigger, WarmKey};
-use crate::settings::CliKind;
+use crate::settings::{AppSettings, CliKind, TranscriptionProvider};
 pub(crate) use crate::managers::subscription_cli::pool::{
     invalidate_codex_path, shutdown_all as shutdown_codex, ProcessMode,
 };
@@ -15,12 +15,13 @@ tokio::task_local! {
     static DICTATION_RECORDING: u64;
 }
 
-pub(crate) fn initialize_codex_process_mode(mode: ProcessMode) {
-    pool::configure(CliKind::Codex, Owner::Astra, mode, true, Trigger::AppStart);
-}
-
-pub(crate) fn set_codex_process_mode(mode: ProcessMode) {
-    pool::configure(CliKind::Codex, Owner::Astra, mode, true, Trigger::SettingsChange);
+pub(crate) fn configure_codex_process(settings: &AppSettings, trigger: Trigger) {
+    pool::configure_astra(
+        super::codex_process_mode(settings),
+        super::codex_selected_for_idle(settings),
+        super::primary_cooldown_until_ms(settings),
+        trigger,
+    );
 }
 
 fn key(recording_id: u64) -> WarmKey {
@@ -34,10 +35,12 @@ fn spec(prompt: String) -> SessionSpec {
 pub(crate) fn begin_dictation_warmup(
     recording_id: u64,
     profile: Option<String>,
-    settings: &crate::settings::RemoteSttSettings,
+    settings: &AppSettings,
     prompt: String,
 ) {
-    if super::is_codex_route(settings) {
+    if settings.transcription_provider == TranscriptionProvider::RemoteOpenAiCompatible
+        && super::is_codex_route(&settings.remote_stt)
+    {
         pool::begin(key(recording_id), spec(prompt), StartReason {
             owner: Owner::Astra, trigger: Trigger::Dictation, profile,
         });

@@ -3139,12 +3139,14 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                 </SettingContainer>
               )}
 
-              {currentRemoteInterface === "astra_codex" && (
+              {isAstraInterface && (
                 <SttDetails label={t("settings.advanced.remoteStt.sections.process")}>
                 <CliProcessMode
                   astra grouped={grouped} descriptionMode={descriptionMode}
-                  mode={astraCodexProcessMode} minutes={astraCodexIdleTimeoutInput}
+                  mode={astraCodexProcessMode}
+                  minutes={currentRemoteInterface === "astra_codex" ? astraCodexIdleTimeoutInput : String(astraCodexIdleTimeoutMinutes)}
                   disabled={isUpdating("astra_codex_process_mode")}
+                  inactiveReason={currentRemoteInterface !== "astra_codex" ? "stt" : undefined}
                   onMode={(value) => void updateSetting("astra_codex_process_mode" as any, value as any,
                     { throwOnError: true }).catch((error) => toast.error(String(error)))}
                   onMinutes={setAstraCodexIdleTimeoutInput}

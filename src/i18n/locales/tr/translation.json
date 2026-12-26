@@ -491,6 +491,11 @@
       }
     },
     "postProcessing": {
+      "cli": {
+        "inactiveCodexTitle": "Codex’i çalışır durumda tut",
+        "inactiveCodexStt": "Dikte Codex’i kullanmadığı için onu çalışır durumda tutmaz. Tercihiniz kaydedildi.",
+        "inactiveCodexPost": "LLM ile son işlem Codex’i kullanmadığı için onu çalışır durumda tutmaz. Tercihiniz kaydedildi."
+      },
       "title": "Son İşlem",
       "disabledNotice": "Son işlem şu anda devre dışı. Yapılandırmak için Hata Ayıklama ayarlarında etkinleştirin.",
       "api": {

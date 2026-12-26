@@ -471,6 +471,11 @@
       }
     },
     "postProcessing": {
+      "cli": {
+        "inactiveCodexTitle": "Codex を起動したままにする",
+        "inactiveCodexStt": "音声入力では Codex を使用していないため、起動したままにはなりません。設定は保存されています。",
+        "inactiveCodexPost": "LLM による後処理では Codex を使用していないため、起動したままにはなりません。設定は保存されています。"
+      },
       "title": "後処理",
       "disabledNotice": "後処理は現在無効です。設定するにはデバッグ設定で有効にしてください。",
       "api": {

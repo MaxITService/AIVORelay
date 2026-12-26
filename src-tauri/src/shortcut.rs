@@ -4526,10 +4526,7 @@ pub fn change_astra_codex_process_mode_setting(
     let mut settings = settings::get_settings(&app);
     settings.astra_codex_process_mode = Some(mode);
     settings.astra_codex_keep_alive = mode == settings::AstraCodexProcessMode::Always;
-    let process_mode = crate::managers::astra_stt::codex_process_mode(&settings);
-    settings::write_settings_checked(&app, settings)?;
-    crate::managers::astra_stt::set_codex_process_mode(process_mode);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 /// Global preference: idle minutes before the Codex process is stopped in the
@@ -4540,10 +4537,7 @@ pub fn change_astra_codex_idle_timeout_setting(app: AppHandle, minutes: u32) -> 
     let mut settings = settings::get_settings(&app);
     settings.astra_codex_idle_timeout_minutes =
         settings::clamp_astra_codex_idle_timeout_minutes(minutes);
-    let process_mode = crate::managers::astra_stt::codex_process_mode(&settings);
-    settings::write_settings_checked(&app, settings)?;
-    crate::managers::astra_stt::set_codex_process_mode(process_mode);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 /// Global preference: request the faster service tier on every Astra route.

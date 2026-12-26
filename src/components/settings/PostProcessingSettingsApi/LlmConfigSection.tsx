@@ -1,4 +1,6 @@
-import { cliKind } from "@/lib/subscriptionCli";
+import { getActiveProfilePostProcessingEnabled } from "@/lib/postProcessingAvailability";
+import { cliKind, cliSettings } from "@/lib/subscriptionCli";
+import { CliProcessMode } from "../post-processing/CliProcessMode";
 import { CliProviderSettings, CliUnavailable } from "../post-processing/CliProviderSettings";
 import { openCliSettings } from "../post-processing/CliStatusPanel";
 import React from "react";
@@ -46,10 +48,16 @@ export const LlmConfigSection: React.FC<LlmConfigSectionProps> = ({
   reasoningSettingPrefix,
 }) => {
   const { t } = useTranslation();
-  const { refreshSettings, isUpdating } = useSettings();
+  const { settings, refreshSettings, isUpdating } = useSettings();
   const kind = cliKind(state.selectedProviderId);
   const unavailable = !state.useSameAsPostProcess &&
     state.selectedProviderId?.startsWith("cli_") && !state.selectedProvider;
+  const isPostProcessing = apiKeyFeature === "post_processing";
+  const codexInactiveInEditor = isPostProcessing && kind === "codex" &&
+    !getActiveProfilePostProcessingEnabled(settings);
+  const savedCodex = isPostProcessing && (kind !== "codex" || unavailable)
+    ? cliSettings(settings)?.post_process_cli?.codex
+    : undefined;
   const allowInsecureHttp = Boolean(
     (state.selectedProvider as any)?.allow_insecure_http ?? false,
   );
@@ -127,7 +135,7 @@ export const LlmConfigSection: React.FC<LlmConfigSectionProps> = ({
             </p>
           </div>
         </SettingContainer>
-      ) : kind ? <CliProviderSettings kind={kind} state={state} /> : (
+      ) : kind ? <CliProviderSettings kind={kind} state={state} inactiveCodex={codexInactiveInEditor} /> : (
         <>
           {state.isAppleProvider ? (
             <SettingContainer
@@ -286,7 +294,15 @@ export const LlmConfigSection: React.FC<LlmConfigSectionProps> = ({
         </>
       )}
 
-      {apiKeyFeature === "post_processing" && !unavailable && (
+      {savedCodex && (
+        <CliProcessMode
+          mode={savedCodex.process_mode}
+          minutes={String(savedCodex.idle_timeout_minutes)}
+          inactiveReason="post"
+        />
+      )}
+
+      {isPostProcessing && !unavailable && (
         <TestConnectionRow
           providerId={state.selectedProviderId}
           baseUrl={state.baseUrl}

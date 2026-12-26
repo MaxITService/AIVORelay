@@ -471,6 +471,11 @@
       }
     },
     "postProcessing": {
+      "cli": {
+        "inactiveCodexTitle": "Mantener Codex en ejecución",
+        "inactiveCodexStt": "El dictado no usa Codex, así que no lo mantendrá en ejecución. Tu preferencia se ha guardado.",
+        "inactiveCodexPost": "El posprocesamiento con LLM no usa Codex, así que no lo mantendrá en ejecución. Tu preferencia se ha guardado."
+      },
       "title": "Post Proceso",
       "disabledNotice": "El post procesamiento está actualmente deshabilitado. Habilítalo en la configuración de Depuración para configurarlo.",
       "api": {
