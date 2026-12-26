@@ -6478,7 +6478,12 @@
     "microphoneSuspended": "The computer went to sleep during this recording. The microphone will be reopened for the next recording.",
     "microphoneStoppedAudioKept": "The microphone stopped sending audio during this recording. The audio captured before that was kept, and the microphone will be reopened for the next recording. If this keeps happening, select another microphone in Settings.",
     "microphoneSentNothing": "The microphone did not send any audio during this recording. It will be reopened for the next recording. If this keeps happening, select another microphone in Settings.",
-    "microphoneSilent": "The microphone sent only digital silence. Check that it is not muted, or select another microphone in Settings."
+    "microphoneSilent": "The microphone sent only digital silence. Check that it is not muted, or select another microphone in Settings.",
+    "voiceCommand": {
+      "noCommand": "No command detected",
+      "generateFailed": "Failed to generate command: {{value}}",
+      "noMatchingCommand": "No matching command found for: '{{value}}'"
+    }
   },
   "interfaceTheme": {
     "title": "Interface Theme",

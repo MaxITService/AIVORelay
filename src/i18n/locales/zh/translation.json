@@ -6510,7 +6510,12 @@
     "microphoneSuspended": "录音期间计算机进入了睡眠状态。下次录音时会重新打开麦克风。",
     "microphoneStoppedAudioKept": "录音期间麦克风停止发送音频。此前录下的音频已保留，下次录音时会重新打开麦克风。如果反复出现，请在设置中选择其他麦克风。",
     "microphoneSentNothing": "录音期间麦克风没有发送任何音频。下次录音时会重新打开麦克风。如果反复出现，请在设置中选择其他麦克风。",
-    "microphoneSilent": "麦克风只发送了静音。请检查它是否已静音，或在设置中选择其他麦克风。"
+    "microphoneSilent": "麦克风只发送了静音。请检查它是否已静音，或在设置中选择其他麦克风。",
+    "voiceCommand": {
+      "noCommand": "未检测到命令",
+      "generateFailed": "生成命令失败：{{value}}",
+      "noMatchingCommand": "未找到匹配的命令：“{{value}}”"
+    }
   },
   "interfaceTheme": {
     "title": "界面主题",
