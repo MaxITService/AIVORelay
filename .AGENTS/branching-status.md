@@ -6,8 +6,9 @@ Before starting a new `main` -> branch sync, verify the target branch directly w
 
 ## release/microsoft-store
 
-Last synced commit from `main` is `c05ba9060` — fix(overlay): keep preview controls in sync across settings navigation.
+Last synced commit from `main` is `308cd4b9e` — feat(settings): explain memory savings and WebView tradeoffs inline.
 
+Current alignment (2026-12-26): main 308cd4b9e maps to Store 1cdeb8de8 (Codex lifecycle and memory settings). Main-only dev launcher e13d30845 excluded. Shared sources match. No Store build or tests.
 Current alignment (2026-12-26): main c05ba9060 maps to Store 87f6ccbaa (overlay preview controls, bindings, translations and experimental warning spacing). Shared sources match. No build or tests run.
 Current alignment (2026-12-26): main 81dbfb65f maps to Store ae8706b6a (generated TTS bindings). Bindings match. No build or tests run.
 Current alignment (2026-12-26): main 238c76bda maps to Store 315f7ce1b (everything since 1.0.67, version 1.0.68 and its What's New). Shared sources match. Store cargo check, Rust, frontend and TypeScript checks passed.
