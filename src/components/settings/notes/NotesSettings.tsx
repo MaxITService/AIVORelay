@@ -72,6 +72,7 @@ export const NotesSettings: React.FC = () => {
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const dirtyDraftRef = useRef(false);
+  const draftSaveRef = useRef(0);
   const saveTimerRef = useRef<number | null>(null);
 
   const flushDraftToBackend = useCallback(async (textToSave?: string) => {
@@ -81,12 +82,17 @@ export const NotesSettings: React.FC = () => {
     }
     const text = textToSave ?? draftRef.current;
     dirtyDraftRef.current = false;
-    const result = await commands.setNoteDraft(text);
-    if (result.status === "error") {
+    const save = ++draftSaveRef.current;
+    try {
+      const result = await commands.setNoteDraft(text);
+      if (result.status === "ok") return true;
       setErrorMessage(result.error);
-      return false;
+    } catch (error) {
+      setErrorMessage(String(error));
     }
-    return true;
+    // Still unsaved: an incoming state must not replace it.
+    if (save === draftSaveRef.current) dirtyDraftRef.current = true;
+    return false;
   }, []);
 
   const refreshCopies = useCallback(async () => {
