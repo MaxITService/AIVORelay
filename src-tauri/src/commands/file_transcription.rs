@@ -675,6 +675,40 @@ impl Drop for FileOperationGuard {
     }
 }
 
+/// Longest time a cancelled override load may keep other file operations out.
+const OVERRIDE_LOADER_RELEASE_LIMIT: Duration = Duration::from_secs(300);
+
+/// Holds `guard` until the override loader is done, without making the
+/// cancelled caller wait. The loader owns the sender for as long as it changes
+/// the model, so its disconnect marks the end even after a panic.
+fn release_after_override_loader<G, T>(guard: G, loader: mpsc::Receiver<T>, limit: Duration)
+where
+    G: Send + 'static,
+    T: Send + 'static,
+{
+    let deadline = Instant::now() + limit;
+    // If the thread cannot start, the closure is dropped and releases the guard.
+    let spawned = std::thread::Builder::new()
+        .name("file-override-release".to_string())
+        .spawn(move || {
+            let _guard = guard;
+            loop {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                match loader.recv_timeout(remaining) {
+                    Ok(_) => continue,
+                    Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                    Err(mpsc::RecvTimeoutError::Timeout) => {
+                        log::warn!("Cancelled override model load is still running; releasing file transcription");
+                        break;
+                    }
+                }
+            }
+        });
+    if let Err(error) = spawned {
+        log::warn!("Failed to wait for the cancelled override model load: {error}");
+    }
+}
+
 #[tauri::command]
 #[specta::specta]
 pub fn cancel_file_transcription() {
@@ -1454,6 +1488,11 @@ async fn transcribe_audio_file_inner(
                     if tm.is_file_transcription_cancel_requested() {
                         let _ =
                             load_decision_tx.send(FileTranscriptionOverrideLoadDecision::Restore);
+                        release_after_override_loader(
+                            file_operation_guard,
+                            load_result_rx,
+                            OVERRIDE_LOADER_RELEASE_LIMIT,
+                        );
                         return Err(FILE_TRANSCRIPTION_CANCELLED_MESSAGE.to_string());
                     }
 
@@ -1470,6 +1509,11 @@ async fn transcribe_audio_file_inner(
                 loaded_override = Some(load_result?);
                 if tm.is_file_transcription_cancel_requested() {
                     let _ = load_decision_tx.send(FileTranscriptionOverrideLoadDecision::Restore);
+                    release_after_override_loader(
+                        file_operation_guard,
+                        load_result_rx,
+                        OVERRIDE_LOADER_RELEASE_LIMIT,
+                    );
                     return Err(FILE_TRANSCRIPTION_CANCELLED_MESSAGE.to_string());
                 }
                 load_decision_tx
@@ -2724,6 +2768,34 @@ mod tests {
         let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
         let result = runtime.block_on(super::run_media_task::<()>(|| panic!("bad file")));
         assert_eq!(result.unwrap_err(), super::DAMAGED_MEDIA_MESSAGE);
+    }
+
+    #[test]
+    fn cancelled_override_load_holds_the_guard_until_the_loader_ends_or_times_out() {
+        use super::{mpsc, release_after_override_loader, Duration};
+
+        struct Guard(mpsc::Sender<()>);
+        impl Drop for Guard {
+            fn drop(&mut self) {
+                let _ = self.0.send(());
+            }
+        }
+        let wait = Duration::from_secs(10);
+
+        // A reported result is not the end: the loader still restores the model.
+        let (released_tx, released_rx) = mpsc::channel();
+        let (loader_tx, loader_rx) = mpsc::sync_channel(1);
+        release_after_override_loader(Guard(released_tx), loader_rx, wait);
+        loader_tx.send(()).unwrap();
+        assert!(released_rx.recv_timeout(Duration::from_millis(200)).is_err());
+        drop(loader_tx);
+        released_rx.recv_timeout(wait).unwrap();
+
+        // A loader that never ends cannot hold the guard forever.
+        let (released_tx, released_rx) = mpsc::channel();
+        let (_stuck_tx, stuck_rx) = mpsc::sync_channel::<()>(1);
+        release_after_override_loader(Guard(released_tx), stuck_rx, Duration::from_millis(50));
+        released_rx.recv_timeout(wait).unwrap();
     }
 
     #[test]
