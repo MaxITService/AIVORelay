@@ -905,9 +905,12 @@ impl OpenAiRealtimeWhisperManager {
             crate::overlay::hide_soniox_live_preview_window(&self.app_handle);
         };
 
-        let session = self.active_session.lock().take();
+        let session = self
+            .active_session
+            .lock()
+            .take_to_finish(|session| session.join_handle.inner().abort_handle());
 
-        let Some(session) = session else {
+        let Some((session, finish_id)) = session else {
             hide_preview(None);
             return Ok(String::new());
         };
@@ -926,6 +929,11 @@ impl OpenAiRealtimeWhisperManager {
 
         let wait_ms = timeout_ms.clamp(100, 20000) as u64;
         let join_result = timeout(Duration::from_millis(wait_ms), &mut join_handle).await;
+
+        if !self.active_session.lock().end_finish(finish_id) {
+            // Cancelled while finishing. The preview may already belong to a new recording.
+            return Ok(read_final_text());
+        }
 
         match join_result {
             Ok(Ok(Ok(()))) => {}
@@ -997,7 +1005,11 @@ impl OpenAiRealtimeWhisperManager {
             }
         };
 
-        let active = self.active_session.lock().take();
+        let active = {
+            let mut audio = self.active_session.lock();
+            audio.cancel_finishing();
+            audio.take()
+        };
 
         let cancelled_binding_id = active.as_ref().map(|session| session.binding_id.clone());
 

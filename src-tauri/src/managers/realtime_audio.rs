@@ -1,4 +1,5 @@
 use tokio::sync::mpsc::{error::TrySendError, Sender};
+use tokio::task::AbortHandle;
 
 /// Keep startup frames and their destination under the same manager lock.
 /// A producer must either join the pending batch or follow the complete batch
@@ -6,11 +7,12 @@ use tokio::sync::mpsc::{error::TrySendError, Sender};
 pub(super) struct RealtimeAudio<T> {
     pub active: Option<T>,
     pending: Vec<Vec<u8>>,
+    finishing: Option<AbortHandle>,
 }
 
 impl<T> RealtimeAudio<T> {
     pub fn new() -> Self {
-        Self { active: None, pending: Vec::new() }
+        Self { active: None, pending: Vec::new(), finishing: None }
     }
 
     pub fn push(
@@ -40,6 +42,30 @@ impl<T> RealtimeAudio<T> {
         self.pending.clear();
         self.active.take()
     }
+
+    /// Take the session to wait for its last text. Until `end_finish`, a cancel
+    /// can still stop its task through `cancel_finishing`.
+    pub fn take_to_finish(
+        &mut self,
+        abort_handle: impl FnOnce(&T) -> AbortHandle,
+    ) -> Option<(T, tokio::task::Id)> {
+        let session = self.take()?;
+        let handle = abort_handle(&session);
+        let id = handle.id();
+        self.finishing = Some(handle);
+        Some((session, id))
+    }
+
+    /// Returns false when the session was cancelled while it was finishing.
+    pub fn end_finish(&mut self, id: tokio::task::Id) -> bool {
+        self.finishing.take_if(|handle| handle.id() == id).is_some()
+    }
+
+    pub fn cancel_finishing(&mut self) {
+        if let Some(handle) = self.finishing.take() {
+            handle.abort();
+        }
+    }
 }
 
 #[cfg(test)]
@@ -63,6 +89,22 @@ mod tests {
         audio.push(vec![5], 3, |s| s).unwrap();
         assert_eq!(rx.try_recv().unwrap(), [5]);
         assert!(rx.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn cancel_stops_a_session_that_is_finishing() {
+        let mut audio = RealtimeAudio::new();
+        let (tx, _rx) = mpsc::channel(1);
+        audio.publish(tokio::spawn(std::future::pending::<()>()), &tx);
+        let (task, id) = audio.take_to_finish(|task| task.abort_handle()).unwrap();
+        audio.cancel_finishing();
+        assert!(task.await.unwrap_err().is_cancelled());
+        assert!(!audio.end_finish(id));
+
+        audio.publish(tokio::spawn(async {}), &tx);
+        let (task, id) = audio.take_to_finish(|task| task.abort_handle()).unwrap();
+        task.await.unwrap();
+        assert!(audio.end_finish(id));
     }
 
     #[test]
