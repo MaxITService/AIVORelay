@@ -13122,6 +13122,7 @@ impl ShortcutAction for TranscribeAction {
                                             &ah,
                                         );
                                     }
+                                    maybe_save_cancelled_dictation_recording(&ah, &binding_id, None, samples);
                                     finish_guard.finish();
                                     return;
                                 }
@@ -13196,6 +13197,7 @@ impl ShortcutAction for TranscribeAction {
                         "Discarding finalized or replayed live output for stale operation {}",
                         recording_operation_id
                     );
+                    maybe_save_cancelled_dictation_recording(&ah, &binding_id, None, samples);
                     finish_guard.finish();
                     return;
                 }
