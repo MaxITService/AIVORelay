@@ -1,4 +1,7 @@
-use crate::managers::tts::{FileConversionResult, TtsManager};
+use crate::managers::tts::{
+    deepgram_tts_supports_speed, openai_model_is_legacy_tts1, openai_tts1_supports_voice,
+    FileConversionResult, TtsManager, OPENAI_TTS1_DEFAULT_VOICE,
+};
 use crate::managers::tts_history::{
     apply_provider_synthesis_config, llm_cleanup_config_from_settings,
     provider_synthesis_config_from_settings, NewTtsHistoryEntry, TtsHistoryDeleteOutcome,
@@ -265,7 +268,12 @@ pub async fn regenerate_tts_history_entry_core(
         .tts
         .effective_for_scope(scope);
     let provider_was_overridden = request.provider.is_some();
+    let active_provider = settings.provider;
     settings.provider = request.provider.unwrap_or(source_entry.provider);
+    // Speed is shared, but its range and meaning differ between providers.
+    if settings.provider != active_provider {
+        settings.speed = 1.0;
+    }
     if !provider_was_overridden {
         let source_provider = settings.provider;
         set_model_and_voice(
@@ -514,6 +522,8 @@ fn apply_regeneration_llm_overrides(
         llm.model = model.to_string();
     }
     if let Some(key_source) = request.llm_key_source {
+        llm.own_key_providers.clear();
+        llm.custom_key_source = None;
         llm.key_source = key_source;
     }
     if let Some(base_url) = request.llm_custom_base_url.as_deref() {
@@ -730,8 +740,21 @@ fn set_model_and_voice(
         let model = nonempty_override("--model", model)?;
         match provider {
             TtsProvider::Soniox => settings.soniox_model = model,
-            TtsProvider::Deepgram => settings.deepgram_model = model,
-            TtsProvider::OpenAi => settings.openai_model = model,
+            TtsProvider::Deepgram => {
+                if !deepgram_tts_supports_speed(&model) {
+                    settings.speed = 1.0;
+                }
+                settings.deepgram_model = model;
+            }
+            TtsProvider::OpenAi => {
+                if openai_model_is_legacy_tts1(&model)
+                    && voice.is_none()
+                    && !openai_tts1_supports_voice(&settings.openai_voice)
+                {
+                    settings.openai_voice = OPENAI_TTS1_DEFAULT_VOICE.to_string();
+                }
+                settings.openai_model = model;
+            }
             TtsProvider::Murf => {
                 if !matches!(model.as_str(), "falcon-2.1" | "falcon-2" | "gen2") {
                     return Err("Murf model must be falcon-2.1, falcon-2 or gen2".to_string());
@@ -1179,6 +1202,18 @@ mod tests {
         assert!(inactive.preset_name.is_none());
         assert!(inactive.instructions.is_none());
         assert!(enforce_prompt_model_compatibility(&settings, true, prompt()).is_err());
+    }
+
+    #[test]
+    fn openai_tts1_replaces_an_unsupported_saved_voice() {
+        let mut settings = TtsSettings {
+            openai_voice: "marin".to_string(),
+            ..TtsSettings::default()
+        };
+        set_model_and_voice(&mut settings, TtsProvider::OpenAi, Some("tts-1"), None).unwrap();
+        assert_eq!(settings.openai_voice, OPENAI_TTS1_DEFAULT_VOICE);
+        set_model_and_voice(&mut settings, TtsProvider::OpenAi, None, Some("nova")).unwrap();
+        assert_eq!(settings.openai_voice, "nova");
     }
 
     #[test]
