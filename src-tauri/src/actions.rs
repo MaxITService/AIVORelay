@@ -8207,7 +8207,11 @@ async fn preview_delete_action(app: AppHandle, mode: PreviewDeleteMode) -> Resul
     );
     crate::managers::preview_output_mode::set_error(&app, None);
 
-    if was_recording && crate::managers::preview_output_mode::is_active_for_binding(&binding_id) {
+    // Deleting one character never stopped the recording.
+    if was_recording
+        && mode != PreviewDeleteMode::LastChar
+        && crate::managers::preview_output_mode::is_active_for_binding(&binding_id)
+    {
         let use_push_to_talk = match start_transcribe_binding_from_preview(&app, &binding_id) {
             Ok(use_push_to_talk) => use_push_to_talk,
             Err(err) => {
