@@ -1842,45 +1842,11 @@ export const useSettingsStore = create<SettingsStore>()(
       // A provider change is an explicit user choice and must not be
       // overwritten by a model download that finishes a moment later.
       invalidateModelDownloadActivationIntent();
-      const { settings, setUpdating } = get();
-      const updateKey = "transcription_provider";
-      const previousId = settings?.transcription_provider;
-      const hadSettings = settings !== null;
-
-      setUpdating(updateKey, true);
-
-      if (settings) {
-        set((state) => ({
-          settings: state.settings
-            ? { ...state.settings, transcription_provider: providerId as any }
-            : null,
-        }));
-      }
-
-      try {
-        const result = await persistSettingInOrder(() =>
-          commands.changeTranscriptionProviderSetting(providerId),
-        );
-        if (result.status === "error") {
-          throw new Error(result.error);
-        }
-      } catch (error) {
-        console.error("Failed to set transcription provider:", error);
-        if (hadSettings) {
-          set((state) => ({
-            settings:
-              state.settings?.transcription_provider === providerId
-                ? {
-                    ...state.settings,
-                    transcription_provider: previousId as any,
-                  }
-                : state.settings,
-          }));
-        }
-        throw error;
-      } finally {
-        setUpdating(updateKey, false);
-      }
+      await get().updateSetting(
+        "transcription_provider",
+        providerId as Settings["transcription_provider"],
+        { throwOnError: true },
+      );
     },
 
     // Generic updater for post-processing provider settings

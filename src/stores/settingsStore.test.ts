@@ -371,6 +371,25 @@ afterEach(() => {
   else Reflect.deleteProperty(globalThis, "window");
 });
 
+test("two failed provider switches restore the last saved provider", async () => {
+  useSettingsStore.getState().setSettings({
+    ...settings(), active_profile_id: "default", transcription_provider: "local",
+  });
+  const calls: unknown[] = [];
+  invokeBackend = async (command, args) => {
+    if (command === "change_transcription_provider_setting") calls.push(args.provider);
+    throw "disk full";
+  };
+  const store = useSettingsStore.getState();
+  const results = await Promise.allSettled([
+    store.setTranscriptionProvider("remote_soniox"),
+    store.setTranscriptionProvider("remote_deepgram"),
+  ]);
+  expect(results.map((result) => result.status)).toEqual(["rejected", "rejected"]);
+  expect(calls).toEqual(["remote_soniox", "remote_deepgram"]);
+  expect(useSettingsStore.getState().settings?.transcription_provider).toBe("local");
+});
+
 test("queued post-processing change stays attached to its original profile", async () => {
   const blocker = deferred();
   const calls: Array<{ command: string; args: Record<string, unknown> }> = [];
