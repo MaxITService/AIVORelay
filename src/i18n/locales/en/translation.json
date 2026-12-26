@@ -6483,6 +6483,14 @@
       "noCommand": "No command detected",
       "generateFailed": "Failed to generate command: {{value}}",
       "noMatchingCommand": "No matching command found for: '{{value}}'"
+    },
+    "screenshot": {
+      "nativeRegionUnavailable": "Native Region Capture is unavailable in dictation-only mode.",
+      "noVoiceInstruction": "No voice instruction captured. Enable Allow Quick Tap to send screenshot without voice.",
+      "quickTapThresholdExceeded": "Quick Tap threshold exceeded. Speak an instruction or tap faster.",
+      "folderNotFound": "Screenshot folder not found: {{value}}",
+      "pathNotFolder": "Screenshot path is not a folder: {{value}}",
+      "drawingUnavailable": "Drawing on a screenshot is unavailable in dictation-only mode."
     }
   },
   "interfaceTheme": {

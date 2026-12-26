@@ -6483,6 +6483,14 @@
       "noCommand": "Kein Befehl erkannt",
       "generateFailed": "Befehl konnte nicht generiert werden: {{value}}",
       "noMatchingCommand": "Kein passender Befehl gefunden für: '{{value}}'"
+    },
+    "screenshot": {
+      "nativeRegionUnavailable": "Die integrierte Bereichsaufnahme ist im reinen Diktiermodus nicht verfügbar.",
+      "noVoiceInstruction": "Keine Sprachanweisung erfasst. Aktivieren Sie „Schnelles Tippen zulassen“, um einen Screenshot ohne Sprache zu senden.",
+      "quickTapThresholdExceeded": "Schnelltipp-Schwelle überschritten. Sprechen Sie eine Anweisung oder tippen Sie schneller.",
+      "folderNotFound": "Screenshot-Ordner nicht gefunden: {{value}}",
+      "pathNotFolder": "Screenshot-Pfad ist kein Ordner: {{value}}",
+      "drawingUnavailable": "Das Zeichnen auf einem Screenshot ist im reinen Diktiermodus nicht verfügbar."
     }
   },
   "interfaceTheme": {

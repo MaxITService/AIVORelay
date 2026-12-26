@@ -15263,8 +15263,10 @@ impl ShortcutAction for SendScreenshotToExtensionAction {
         if settings.screenshot_capture_method == crate::settings::ScreenshotCaptureMethod::Native
             && crate::webview_mode::webviews_disabled()
         {
-            emit_screenshot_error(
+            emit_screenshot_error_localized(
                 app,
+                Some("errors.screenshot.nativeRegionUnavailable"),
+                None,
                 "Native Region Capture is unavailable in no-WebView mode.",
             );
             reset_toggle_state(app, binding_id);
@@ -15360,8 +15362,10 @@ impl ShortcutAction for SendScreenshotToExtensionAction {
 
             let final_voice_text = if voice_text.trim().is_empty() {
                 if !recording_settings.screenshot_allow_no_voice {
-                    emit_screenshot_error(
+                    emit_screenshot_error_localized(
                         &ah,
+                        Some("errors.screenshot.noVoiceInstruction"),
+                        None,
                         "No voice instruction captured. Enable Allow Quick Tap to send screenshot without voice.",
                     );
                     utils::hide_recording_overlay(&ah);
@@ -15382,8 +15386,10 @@ impl ShortcutAction for SendScreenshotToExtensionAction {
                         samples.len(),
                         quick_tap_threshold_samples
                     );
-                    emit_screenshot_error(
+                    emit_screenshot_error_localized(
                         &ah,
+                        Some("errors.screenshot.quickTapThresholdExceeded"),
+                        None,
                         "Quick Tap threshold exceeded. Speak an instruction or tap faster.",
                     );
                     utils::hide_recording_overlay(&ah);
@@ -15455,23 +15461,25 @@ impl ShortcutAction for SendScreenshotToExtensionAction {
             let screenshot_folder =
                 PathBuf::from(expand_env_vars(&recording_settings.screenshot_folder));
             if !screenshot_folder.exists() {
-                emit_screenshot_error(
+                let folder = screenshot_folder.display().to_string();
+                let message = format!("Screenshot folder not found: {}", folder);
+                emit_screenshot_error_localized(
                     &ah,
-                    &format!(
-                        "Screenshot folder not found: {}",
-                        screenshot_folder.display()
-                    ),
+                    Some("errors.screenshot.folderNotFound"),
+                    Some(folder),
+                    message,
                 );
                 finish_guard.finish();
                 return;
             }
             if !screenshot_folder.is_dir() {
-                emit_screenshot_error(
+                let folder = screenshot_folder.display().to_string();
+                let message = format!("Screenshot path is not a folder: {}", folder);
+                emit_screenshot_error_localized(
                     &ah,
-                    &format!(
-                        "Screenshot path is not a folder: {}",
-                        screenshot_folder.display()
-                    ),
+                    Some("errors.screenshot.pathNotFolder"),
+                    Some(folder),
+                    message,
                 );
                 finish_guard.finish();
                 return;
@@ -17722,7 +17730,12 @@ fn abort_annotate_screenshot(app: &AppHandle, operation_id: u64) {
 #[cfg(target_os = "windows")]
 fn start_annotate_screenshot(app: &AppHandle, binding_id: &str) {
     if crate::webview_mode::webviews_disabled() {
-        emit_screenshot_error(app, "Drawing on a screenshot is unavailable in no-WebView mode.");
+        emit_screenshot_error_localized(
+            app,
+            Some("errors.screenshot.drawingUnavailable"),
+            None,
+            "Drawing on a screenshot is unavailable in no-WebView mode.",
+        );
         reset_toggle_state(app, binding_id);
         return;
     }
