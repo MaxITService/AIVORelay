@@ -148,7 +148,9 @@
         "description": "Estas sobreposições funcionam sem o WebView e consomem menos memória. Você também pode usar o visual do <mode>modo somente ditado</mode> no modo normal.",
         "disabled": "A <toggle>sobreposição do modo de economia de memória</toggle> está desativada.",
         "demo": "Mostrar na tela",
+        "stopDemo": "Cancelar prévia",
         "demoFailed": "Não foi possível mostrar a sobreposição. Aguarde o fim da gravação ou do processamento e tente novamente.",
+        "stopDemoFailed": "Erro ao interromper a prévia. A sobreposição será ocultada automaticamente.",
         "inNormalMode": {
           "required": "Esta opção é ativada automaticamente quando você escolhe <setting>liberar a memória da interface ao fechar a janela</setting>.",
           "label": "Usar também no modo normal",

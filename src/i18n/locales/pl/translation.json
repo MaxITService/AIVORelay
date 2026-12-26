@@ -148,7 +148,9 @@
         "description": "Te nakładki działają bez WebView, więc zużywają mniej pamięci. Wybrany wygląd dla <mode>trybu samego dyktowania</mode> można zastosować również w trybie normalnym.",
         "disabled": "<toggle>Nakładka w trybie oszczędzania pamięci</toggle> jest wyłączona.",
         "demo": "Pokaż na ekranie",
+        "stopDemo": "Anuluj podgląd",
         "demoFailed": "Nie udało się wyświetlić nakładki. Poczekaj na zakończenie nagrywania lub przetwarzania i spróbuj ponownie.",
+        "stopDemoFailed": "Błąd podczas zatrzymywania podglądu. Nakładka ukryje się automatycznie.",
         "inNormalMode": {
           "required": "Opcja włącza się automatycznie po włączeniu <setting>zwalniania pamięci interfejsu przy zamykaniu okna</setting>.",
           "label": "Używaj też w trybie normalnym",

@@ -148,7 +148,9 @@
         "description": "Queste sovrimpressioni funzionano senza WebView e consumano meno memoria. Puoi usare lo stile della <mode>modalità solo dettatura</mode> anche in modalità normale.",
         "disabled": "La <toggle>sovrimpressione in modalità a basso consumo di memoria</toggle> è disattivata.",
         "demo": "Mostra sullo schermo",
+        "stopDemo": "Annulla anteprima",
         "demoFailed": "Impossibile mostrare la sovrimpressione. Attendi la fine della registrazione o dell’elaborazione e riprova.",
+        "stopDemoFailed": "Errore durante l’interruzione dell’anteprima. La sovrimpressione scomparirà automaticamente.",
         "inNormalMode": {
           "required": "Si attiva automaticamente se scegli di <setting>liberare la memoria dell’interfaccia alla chiusura della finestra</setting>.",
           "label": "Usa anche in modalità normale",

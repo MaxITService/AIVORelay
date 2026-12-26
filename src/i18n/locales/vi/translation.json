@@ -149,7 +149,9 @@
         "description": "Các lớp phủ này hoạt động không cần WebView nên dùng ít bộ nhớ hơn. Bạn cũng có thể dùng kiểu đã chọn cho <mode>chế độ chỉ đọc chính tả</mode> trong chế độ thường.",
         "disabled": "<toggle>Lớp phủ trong chế độ tiết kiệm bộ nhớ</toggle> đang tắt.",
         "demo": "Hiện trên màn hình",
+        "stopDemo": "Hủy bản xem trước",
         "demoFailed": "Không thể hiển thị lớp phủ. Hãy đợi ghi âm hoặc xử lý xong rồi thử lại.",
+        "stopDemoFailed": "Lỗi khi dừng xem trước. Lớp phủ sẽ tự động ẩn.",
         "inNormalMode": {
           "required": "Tùy chọn này tự động bật khi bạn chọn <setting>giải phóng bộ nhớ của giao diện lúc đóng cửa sổ</setting>.",
           "label": "Dùng cả trong chế độ thường",

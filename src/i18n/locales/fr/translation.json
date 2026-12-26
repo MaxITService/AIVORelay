@@ -149,7 +149,9 @@
         "description": "Ces superpositions fonctionnent sans WebView et consomment donc moins de mémoire. Le style choisi pour le <mode>mode dictée seule</mode> peut aussi servir en mode normal.",
         "disabled": "La <toggle>superposition du mode économie de mémoire</toggle> est désactivée.",
         "demo": "Afficher à l’écran",
+        "stopDemo": "Annuler l’aperçu",
         "demoFailed": "Impossible d’afficher la superposition. Attendez la fin de l’enregistrement ou du traitement, puis réessayez.",
+        "stopDemoFailed": "Erreur lors de l’arrêt de l’aperçu. La superposition se masquera automatiquement.",
         "inNormalMode": {
           "required": "Cette option s’active automatiquement si vous choisissez de <setting>libérer la mémoire de l’interface à la fermeture de la fenêtre</setting>.",
           "label": "Utiliser aussi en mode normal",

@@ -2508,7 +2508,9 @@
         "description": "这些浮窗无需 WebView，占用的内存更少。为<mode>仅听写模式</mode>选择的样式也可用于普通模式。",
         "disabled": "<toggle>低内存模式录音浮窗</toggle>已关闭。",
         "demo": "在屏幕上显示",
+        "stopDemo": "取消预览",
         "demoFailed": "无法显示浮窗。请等待录音或处理完成后重试。",
+        "stopDemoFailed": "停止预览时出现错误。浮窗将自动隐藏。",
         "inNormalMode": {
           "required": "由于已开启<setting>关闭窗口时释放界面占用的内存</setting>，此选项会自动启用。",
           "label": "在普通模式下也使用",
