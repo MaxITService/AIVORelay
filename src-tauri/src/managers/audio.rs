@@ -332,7 +332,12 @@ fn restore_mute(previously_muted: Option<bool>) {
 }
 
 #[cfg(target_os = "windows")]
-fn pause_media_playback() -> Vec<String> {
+type PausedMediaSession = windows::Media::Control::GlobalSystemMediaTransportControlsSession;
+#[cfg(not(target_os = "windows"))]
+type PausedMediaSession = String;
+
+#[cfg(target_os = "windows")]
+fn pause_media_playback() -> Vec<PausedMediaSession> {
     use windows::Media::Control::{
         GlobalSystemMediaTransportControlsSessionManager,
         GlobalSystemMediaTransportControlsSessionPlaybackStatus,
@@ -376,20 +381,12 @@ fn pause_media_playback() -> Vec<String> {
             continue;
         }
 
-        let source_id = session
-            .SourceAppUserModelId()
-            .map(|id| id.to_string_lossy())
-            .unwrap_or_default();
-
         match session
             .TryPauseAsync()
             .and_then(|operation| operation.get())
         {
-            Ok(true) => {
-                if !source_id.is_empty() {
-                    paused_sessions.push(source_id);
-                }
-            }
+            // Several sessions can share one app ID, including already paused ones.
+            Ok(true) => paused_sessions.push(session),
             Ok(false) => debug!("Media pause declined by session"),
             Err(err) => debug!("Media pause failed: {}", err),
         }
@@ -399,47 +396,8 @@ fn pause_media_playback() -> Vec<String> {
 }
 
 #[cfg(target_os = "windows")]
-fn resume_media_playback(paused_sessions: &[String]) {
-    use std::collections::HashSet;
-    use windows::Media::Control::GlobalSystemMediaTransportControlsSessionManager;
-
-    if paused_sessions.is_empty() {
-        return;
-    }
-
-    let paused_ids: HashSet<&str> = paused_sessions.iter().map(String::as_str).collect();
-    let manager = match GlobalSystemMediaTransportControlsSessionManager::RequestAsync()
-        .and_then(|operation| operation.get())
-    {
-        Ok(manager) => manager,
-        Err(err) => {
-            debug!("Media resume unavailable: {}", err);
-            return;
-        }
-    };
-
-    let sessions = match manager.GetSessions() {
-        Ok(sessions) => sessions,
-        Err(err) => {
-            debug!("Media resume failed to enumerate sessions: {}", err);
-            return;
-        }
-    };
-
-    let session_count = sessions.Size().unwrap_or(0);
-    for index in 0..session_count {
-        let Ok(session) = sessions.GetAt(index) else {
-            continue;
-        };
-        let source_id = session
-            .SourceAppUserModelId()
-            .map(|id| id.to_string_lossy())
-            .unwrap_or_default();
-
-        if !paused_ids.contains(source_id.as_str()) {
-            continue;
-        }
-
+fn resume_media_playback(paused_sessions: &[PausedMediaSession]) {
+    for session in paused_sessions {
         if let Err(err) = session.TryPlayAsync().and_then(|operation| operation.get()) {
             debug!("Media resume failed: {}", err);
         }
@@ -811,7 +769,7 @@ pub struct AudioRecordingManager {
     is_open: Arc<Mutex<bool>>,
     is_recording: Arc<Mutex<bool>>,
     mute_state: Arc<Mutex<MuteState>>,
-    paused_media_sessions: Arc<Mutex<Vec<String>>>,
+    paused_media_sessions: Arc<Mutex<Vec<PausedMediaSession>>>,
     close_generation: Arc<AtomicU64>,
     preroll_owner: Arc<AtomicU64>,
     cancel_generation: Arc<AtomicU64>,
