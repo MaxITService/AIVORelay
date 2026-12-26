@@ -1970,7 +1970,7 @@ fn reset_artifacts(root: &Path, raw_path: &Path) -> Result<()> {
     Ok(())
 }
 
-fn output_workspace_root(output_path: &Path) -> PathBuf {
+pub(crate) fn output_workspace_root(output_path: &Path) -> PathBuf {
     let mut directory_name = OsString::from(".");
     directory_name.push(
         output_path
