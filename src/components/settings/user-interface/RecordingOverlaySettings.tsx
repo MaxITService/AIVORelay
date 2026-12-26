@@ -19,6 +19,8 @@ import { navigateToSettingsAnchor } from "../../../lib/anchorNavigation";
 import { useNavigationStore } from "../../../stores/navigationStore";
 import { ShowOverlay, OverlayEffectSpaceNotice } from "../ShowOverlay";
 import { RecordingOverlayPreview } from "./RecordingOverlayPreview";
+import { LowMemoryOverlayDesign } from "./LowMemoryOverlayDesign";
+import { type as getOsType } from "@tauri-apps/plugin-os";
 import type {
   RecordingOverlayAnimatedBorderMode,
   RecordingOverlayBackgroundMode,
@@ -3017,6 +3019,9 @@ export const RecordingOverlaySettings: React.FC = () => {
       </section>
         </div>
       </fieldset>
+      {getOsType() === "windows" && !isRecordingOverlayCollapsed && (
+        <LowMemoryOverlayDesign />
+      )}
     </SettingsGroup>
     {!isRecordingOverlayCollapsed && floatingPreview}
     <ConfirmationModal

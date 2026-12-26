@@ -142,6 +142,111 @@
     "customModelsDetected": "Detected custom models: {{count}}"
   },
   "settings": {
+    "userInterface": {
+      "lowMemoryOverlay": {
+        "title": "省メモリモードのデザイン",
+        "description": "これらのオーバーレイは WebView を使わずに描画され、メモリをほとんど消費しません。<mode>音声入力専用モード（省メモリ）</mode>では常に表示され、通常モードでは下の設定をオンにすると表示されます。",
+        "disabled": "<toggle>省メモリモードのオーバーレイ</toggle>はオフです。",
+        "demo": "画面に表示",
+        "demoFailed": "オーバーレイを表示できませんでした。録音または処理が終わってから、もう一度お試しください。",
+        "inNormalMode": {
+          "label": "通常モードでも使用",
+          "description": "通常の録音オーバーレイの代わりに表示されます。通常のオーバーレイがオフの場合は表示されません。アプリ名、ボタン、ドラッグは使用できません。位置の設定は引き続き有効です。"
+        },
+        "color": {
+          "label": "色",
+          "description": "すべてのデザインを1つの色の濃淡に変更します。",
+          "own": "元の色",
+          "reset": "元の色に戻す"
+        },
+        "groups": {
+          "bars": "バー",
+          "lines": "ライン",
+          "round": "ラウンド",
+          "minimal": "ミニマル"
+        },
+        "neon_bars": {
+          "name": "ネオンバー",
+          "description": "暗いカプセルの中で音量バーが光ります。"
+        },
+        "flow_wave": {
+          "name": "滑らかな波",
+          "description": "声に合わせて滑らかな線が動きます。"
+        },
+        "pulse_orb": {
+          "name": "脈打つ球体",
+          "description": "話すと小さな球が膨らみます。"
+        },
+        "light_ink": {
+          "name": "淡い背景と墨色の線",
+          "description": "明るいカプセルに細い墨色のバーが並びます。"
+        },
+        "ember_bars": {
+          "name": "炎のバー",
+          "description": "炎のように立ち上がる温かなバーです。"
+        },
+        "dot_matrix": {
+          "name": "ドットマトリクス",
+          "description": "クラシックなディスプレイ風の光の格子です。"
+        },
+        "ribbon": {
+          "name": "リボン",
+          "description": "声に合わせて広がるグラデーションのリボンです。"
+        },
+        "vu_meter": {
+          "name": "VU メーター",
+          "description": "Hi-Fi機器のような針式メーターです。"
+        },
+        "aurora": {
+          "name": "オーロラ",
+          "description": "話すと明るく輝くやわらかなオーロラです。"
+        },
+        "heartbeat": {
+          "name": "ハートビート",
+          "description": "光の点が走るパルスラインです。"
+        },
+        "phosphor": {
+          "name": "オシロスコープ",
+          "description": "細かい方眼に浮かぶ緑のオシロスコープ波形です。"
+        },
+        "helix": {
+          "name": "らせん",
+          "description": "2本の光る帯が絡み合いながら動きます。"
+        },
+        "halo_ring": {
+          "name": "光輪",
+          "description": "暗い中心の周りを短い光線が囲みます。"
+        },
+        "ripple": {
+          "name": "波紋",
+          "description": "ひとことごとに広がる光の輪です。"
+        },
+        "eclipse": {
+          "name": "日食",
+          "description": "暗い円盤の周りにコロナが輝きます。"
+        },
+        "liquid_blob": {
+          "name": "リキッドドロップ",
+          "description": "声に合わせて形を変えるやわらかなしずくです。"
+        },
+        "tiny_dot": {
+          "name": "小さな点",
+          "description": "最小サイズ：回転する輪に包まれた光る点です。"
+        },
+        "hairline": {
+          "name": "ヘアライン",
+          "description": "中央から広がる細いラインです。"
+        },
+        "paper_wave": {
+          "name": "ペーパーウェーブ",
+          "description": "明るいカプセルにやさしいパステルの波が揺れます。"
+        },
+        "constellation": {
+          "name": "星座",
+          "description": "細い線で結ばれた光の点が漂います。"
+        }
+      }
+    },
     "liveSoundTranscription": {
       "audio": {
         "microphoneOnly": "このプラットフォームでは、Live Monitor はマイクを使用します。システム音声のキャプチャは現在 Windows でのみ利用できます。"
@@ -216,6 +321,14 @@
       }
     },
     "advanced": {
+      "neverLaunchWebview": {
+        "description": "ベータ版：フル画面のインターフェースを起動せず、メモリ使用量を抑えます。音声入力のショートカット、AI による選択範囲の置換、アプリ別の自動プロファイル、トレイアイコンは引き続き使えます。軽量な録音オーバーレイは Windows でのみ利用できます。",
+        "warning": "有効なショートカットは文字起こし、プロファイル別の文字起こし、AI による選択範囲の置換、キャンセルのみです。ライブプレビュー、音声コマンド、読み上げとそのオーバーレイなどの機能を使うには、通常のインターフェースで再起動してください。",
+        "trayIndicatorHint": "録音中にトレイアイコンを点滅させることができます。",
+        "overlayEnabled": "省メモリモードでオーバーレイを表示",
+        "overlayDescription": "通常のオーバーレイ設定に関係なく、音声入力中に軽量な録音インジケーターを表示します。",
+        "overlayDesignLink": "デザインを選択"
+      },
       "muteImmediately": {
         "label": "すぐにミュート",
         "description": "マイクの収録開始直後にシステム音をミュートし、開始音を省略して録音冒頭の背景音を減らします。マイク録音にのみ適用されます。"

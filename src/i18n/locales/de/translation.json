@@ -2452,6 +2452,109 @@
       "action": "Hilfe öffnen"
     },
     "userInterface": {
+      "lowMemoryOverlay": {
+        "title": "Design für den Speichersparmodus",
+        "description": "Windows zeichnet diese Overlays ohne WebView, daher brauchen sie kaum Speicher. Im <mode>reinen Diktiermodus (weniger RAM)</mode> erscheinen sie immer, im normalen Modus nur, wenn Sie das unten einschalten.",
+        "disabled": "Das <toggle>Overlay im Speichersparmodus</toggle> ist ausgeschaltet.",
+        "demo": "Auf dem Bildschirm anzeigen",
+        "demoFailed": "Das Overlay konnte nicht angezeigt werden. Warten Sie, bis Aufnahme oder Verarbeitung beendet ist, und versuchen Sie es erneut.",
+        "inNormalMode": {
+          "label": "Auch im normalen Modus verwenden",
+          "description": "Ersetzt das übliche Aufnahme-Overlay und bleibt ausgeblendet, wenn dieses ausgeschaltet ist. App-Name, Schaltflächen und Verschieben sind nicht verfügbar. Die Position gilt weiterhin."
+        },
+        "color": {
+          "label": "Farbe",
+          "description": "Färbt alle Designs in Tönen einer Farbe ein.",
+          "own": "Originalfarben",
+          "reset": "Originalfarben wiederherstellen"
+        },
+        "groups": {
+          "bars": "Balken",
+          "lines": "Linien",
+          "round": "Rund",
+          "minimal": "Minimal"
+        },
+        "neon_bars": {
+          "name": "Neonbalken",
+          "description": "Dunkle Kapsel mit leuchtenden Pegelbalken."
+        },
+        "flow_wave": {
+          "name": "Sanfte Welle",
+          "description": "Eine geschwungene Linie folgt Ihrer Stimme."
+        },
+        "pulse_orb": {
+          "name": "Pulsierende Kugel",
+          "description": "Eine kleine Kugel wächst beim Sprechen."
+        },
+        "light_ink": {
+          "name": "Helle Kapsel",
+          "description": "Helle Kapsel mit feinen dunklen Balken."
+        },
+        "ember_bars": {
+          "name": "Glutbalken",
+          "description": "Warme Balken, die wie Flammen aufsteigen."
+        },
+        "dot_matrix": {
+          "name": "Punktmatrix",
+          "description": "Leuchtpunktraster wie bei einer klassischen Anzeige."
+        },
+        "ribbon": {
+          "name": "Farbband",
+          "description": "Durchgehendes Verlaufsband, das mit Ihrer Stimme breiter wird."
+        },
+        "vu_meter": {
+          "name": "VU-Meter",
+          "description": "Zeigerinstrument wie an einer Hi-Fi-Anlage."
+        },
+        "aurora": {
+          "name": "Polarlicht",
+          "description": "Sanftes Polarlicht, das beim Sprechen heller leuchtet."
+        },
+        "heartbeat": {
+          "name": "Herzschlag",
+          "description": "Pulslinie mit einem wandernden Lichtpunkt."
+        },
+        "phosphor": {
+          "name": "Oszilloskop",
+          "description": "Grüne Oszilloskopspur auf einem feinen Raster."
+        },
+        "helix": {
+          "name": "Helix",
+          "description": "Zwei leuchtende Stränge, die sich umeinander winden."
+        },
+        "halo_ring": {
+          "name": "Strahlenring",
+          "description": "Kreis aus kurzen Strahlen um eine dunkle Mitte."
+        },
+        "ripple": {
+          "name": "Wellenringe",
+          "description": "Ringe, die sich mit jedem Wort ausbreiten."
+        },
+        "eclipse": {
+          "name": "Finsternis",
+          "description": "Dunkle Scheibe mit leuchtender Korona."
+        },
+        "liquid_blob": {
+          "name": "Flüssiger Tropfen",
+          "description": "Weicher Tropfen, der mit Ihrer Stimme die Form ändert."
+        },
+        "tiny_dot": {
+          "name": "Kleiner Punkt",
+          "description": "Der kleinste Stil: ein leuchtender Punkt mit drehendem Ring."
+        },
+        "hairline": {
+          "name": "Haarlinie",
+          "description": "Schmale Linie, die sich von der Mitte aus füllt."
+        },
+        "paper_wave": {
+          "name": "Papierwelle",
+          "description": "Helle Kapsel mit sanfter Pastellwelle."
+        },
+        "constellation": {
+          "name": "Sternbild",
+          "description": "Schwebende Lichtpunkte, verbunden durch feine Linien."
+        }
+      },
       "title": "Oberfläche",
       "voiceActivationButton": {
         "title": "Sprachaktivierungsknopf",
@@ -3548,10 +3651,13 @@
       },
       "title": "Erweitert",
       "neverLaunchWebview": {
+        "overlayEnabled": "Overlay im Speichersparmodus anzeigen",
+        "overlayDescription": "Beim Diktieren eine kompakte Aufnahmeanzeige einblenden, unabhängig vom normalen Overlay.",
+        "overlayDesignLink": "Design auswählen",
         "groupTitle": "Reiner Diktiermodus (weniger RAM)",
         "label": "Im reinen Diktiermodus starten (weniger RAM)",
-        "description": "Beta: Verwendet weniger RAM, indem die App ohne die vollständige Oberfläche läuft. Diktat-Tastenkürzel, KI-Ersetzung der Auswahl, automatische anwendungsabhängige Profile und das native Tray-Symbol bleiben verfügbar. Einstellungen, Overlays, TTS, Sprachbefehle, Browser Connector, Live Monitor, Dateitranskription, Verlauf, Update-Prüfungen und andere Funktionen der Oberfläche erfordern einen Neustart mit der vollständigen Oberfläche.",
-        "trayIndicatorHint": "Für eine sichtbare Aufzeichnungsanzeige in diesem Modus verwenden Sie das Symbol im Infobereich blinkend.",
+        "description": "Beta: Verwendet weniger RAM, indem die App ohne die vollständige Oberfläche läuft. Diktat-Tastenkürzel, KI-Ersetzung der Auswahl, automatische anwendungsabhängige Profile und das native Tray-Symbol bleiben verfügbar. Ein ressourcenschonendes Aufnahme-Overlay ist nur unter Windows verfügbar. Einstellungen, Live-Vorschau, TTS, Sprachbefehle, Browser Connector, Live Monitor, Dateitranskription, Verlauf, Update-Prüfungen und andere Funktionen der Oberfläche erfordern einen Neustart mit der vollständigen Oberfläche.",
+        "trayIndicatorHint": "Das Symbol im Infobereich kann während der Aufnahme blinken.",
         "trayIndicatorLink": "Aufnahmeanzeige im Infobereich konfigurieren",
         "showInTray": "Reinen Diktiermodus im Tray-Menü anzeigen",
         "showInTrayDescription": "Fügt dem Tray-Menü einen Befehl hinzu, der die App im reinen Diktiermodus neu startet und so weniger RAM verwendet. Solange dieser Modus aktiv ist, ist der Befehl zum Neustart mit der vollständigen Oberfläche immer verfügbar.",

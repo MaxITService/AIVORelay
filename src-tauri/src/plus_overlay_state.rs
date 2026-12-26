@@ -5,9 +5,11 @@
 //! Note: The "sending" state is handled by overlay.rs for consistency with other overlay states.
 
 use crate::managers::remote_stt::ELEVENLABS_ZERO_RETENTION_HINT;
+use crate::native_overlay;
 use crate::overlay;
 use crate::tray::{change_tray_icon, TrayIconState};
 use serde::Serialize;
+use std::cell::Cell;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager};
@@ -52,6 +54,42 @@ pub fn current_recording_overlay_generation() -> u64 {
     OVERLAY_GENERATION.load(Ordering::SeqCst)
 }
 
+// A synchronous UI-thread hide can overtake a worker's queued show within
+// the same generation. Only compare tickets that actually reached the UI.
+static NATIVE_UPDATE_TICKET: AtomicU64 = AtomicU64::new(0);
+static NATIVE_LAST_APPLIED: AtomicU64 = AtomicU64::new(0);
+
+thread_local! {
+    /// A guarded update already owns its place in the order. A hide inside it
+    /// must not take a newer ticket and outrank a show that is still queued.
+    static IN_GUARDED_UPDATE: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Queue a hide that only a later presentation can cancel. Transitions that
+/// advance the generation without presenting must not leave the overlay up.
+#[cfg(windows)]
+pub(crate) fn run_native_overlay_hide<F>(app: &AppHandle, action: F) -> bool
+where
+    F: FnOnce() + Send + 'static,
+{
+    if IN_GUARDED_UPDATE.get() {
+        action();
+        return true;
+    }
+    let ticket = NATIVE_UPDATE_TICKET.fetch_add(1, Ordering::SeqCst) + 1;
+    app.run_on_main_thread(move || {
+        if claim_native_update(&NATIVE_LAST_APPLIED, ticket) {
+            action();
+        }
+    })
+    .inspect_err(|error| log::warn!("Failed to queue native overlay hide: {error}"))
+    .is_ok()
+}
+
+fn claim_native_update(last: &AtomicU64, ticket: u64) -> bool {
+    last.fetch_max(ticket, Ordering::SeqCst) < ticket
+}
+
 /// Serialize guarded window operations on the UI thread. A worker must never
 /// hold an overlay lock while a Tauri window getter waits for that thread.
 /// Recheck ownership when the task executes, since it may become stale in the
@@ -68,10 +106,16 @@ where
         return false;
     }
 
+    let ticket = native_overlay::active()
+        .then(|| NATIVE_UPDATE_TICKET.fetch_add(1, Ordering::SeqCst) + 1);
     let app_clone = app.clone();
     if let Err(error) = app.run_on_main_thread(move || {
-        if OVERLAY_GENERATION.load(Ordering::SeqCst) == expected_generation {
+        if OVERLAY_GENERATION.load(Ordering::SeqCst) == expected_generation
+            && ticket.is_none_or(|t| claim_native_update(&NATIVE_LAST_APPLIED, t))
+        {
+            let outer = IN_GUARDED_UPDATE.replace(true);
             action(&app_clone);
+            IN_GUARDED_UPDATE.set(outer);
         }
     }) {
         log::warn!("Failed to queue recording overlay update: {error}");
@@ -105,14 +149,18 @@ pub(crate) fn schedule_recording_overlay_auto_hide<F>(
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_millis(auto_hide_ms));
         run_recording_overlay_update(&app_clone, expected_generation, move |app| {
-            if let Some(window) = app.get_webview_window("recording_overlay") {
-                let _ = window.emit("hide-overlay", ());
-            }
-            // Leave room for the selected exit animation.
-            let hide_delay_ms = overlay::recording_overlay_exit_hide_delay_ms(
-                crate::settings::get_settings(app).recording_overlay_exit_animation,
-            )
-            .max(300);
+            let hide_delay_ms = if native_overlay::active() {
+                native_overlay::hide(app, false);
+                native_overlay::FADE_MS
+            } else {
+                if let Some(window) = app.get_webview_window("recording_overlay") {
+                    let _ = window.emit("hide-overlay", ());
+                }
+                overlay::recording_overlay_exit_hide_delay_ms(
+                    crate::settings::get_settings(app).recording_overlay_exit_animation,
+                )
+                .max(300)
+            };
             let app_clone = app.clone();
             std::thread::spawn(move || {
                 std::thread::sleep(std::time::Duration::from_millis(hide_delay_ms));
@@ -855,7 +903,7 @@ fn show_error_overlay_internal(
         error_message.clone().or_else(|| error_envelope.as_ref().map(|e| e.user_message.clone())), Some("speech"));
     crate::tray::record_tray_error(app, category.display_text(), notice_id);
     let settings = crate::settings::get_settings(app);
-    if !settings.error_feedback_enabled || !settings.recording_overlay_enabled {
+    if !settings.error_feedback_enabled || !overlay::recording_overlay_enabled(&settings) {
         // Still need to reset tray icon even if overlay is disabled
         change_tray_icon(app, TrayIconState::Idle);
         if let Some(retry_session_id) = retry_session_id {
@@ -864,7 +912,7 @@ fn show_error_overlay_internal(
         return false;
     }
 
-    if let Some(overlay_window) = app.get_webview_window("recording_overlay") {
+    if native_overlay::active() || app.get_webview_window("recording_overlay").is_some() {
         let resolved_error_message =
             error_message.unwrap_or_else(|| category.display_text().to_string());
         let resolved_error_envelope = error_envelope.unwrap_or_else(|| {
@@ -889,9 +937,15 @@ fn show_error_overlay_internal(
             .unwrap_or_else(get_error_overlay_auto_hide_ms)
             .min(MAX_ERROR_OVERLAY_AUTO_HIDE_MS);
         run_recording_overlay_update(app, current_gen, move |app| {
-            overlay::set_recording_overlay_error_layout(app);
-            let _ = overlay_window.emit("show-overlay", payload);
-            overlay::show_positioned_recording_overlay_window(app);
+            if native_overlay::active() {
+                // Repaste Last also retries in dictation-only mode. Keep the
+                // retry entry until the same guarded cleanup as the web UI.
+                native_overlay::error(app, &payload);
+            } else if let Some(window) = app.get_webview_window("recording_overlay") {
+                overlay::set_recording_overlay_error_layout(app);
+                let _ = window.emit("show-overlay", payload);
+                overlay::show_positioned_recording_overlay_window(app);
+            }
             schedule_recording_overlay_auto_hide(
                 app,
                 current_gen,
@@ -1108,6 +1162,15 @@ pub fn show_mic_error_overlay(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn synchronous_native_hide_supersedes_a_queued_show_and_vice_versa() {
+        let last = AtomicU64::new(0);
+        assert!(claim_native_update(&last, 2)); // immediate hide
+        assert!(!claim_native_update(&last, 1)); // late show
+        assert!(claim_native_update(&last, 4)); // newer presentation
+        assert!(!claim_native_update(&last, 3)); // late hide
+    }
 
     #[test]
     fn stale_processing_transition_cannot_claim_an_error_generation() {

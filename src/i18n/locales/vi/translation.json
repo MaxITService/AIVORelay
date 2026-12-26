@@ -143,6 +143,111 @@
     "customModelsDetected": "Detected custom models: {{count}}"
   },
   "settings": {
+    "userInterface": {
+      "lowMemoryOverlay": {
+        "title": "Kiểu lớp phủ cho chế độ tiết kiệm bộ nhớ",
+        "description": "Các lớp phủ này được vẽ không cần WebView nên hầu như không tốn bộ nhớ. Chúng luôn xuất hiện trong <mode>chế độ chỉ đọc chính tả (ít RAM hơn)</mode>, còn ở chế độ thường thì chỉ khi bạn bật bên dưới.",
+        "disabled": "<toggle>Lớp phủ trong chế độ tiết kiệm bộ nhớ</toggle> đang tắt.",
+        "demo": "Hiện trên màn hình",
+        "demoFailed": "Không thể hiển thị lớp phủ. Hãy đợi ghi âm hoặc xử lý xong rồi thử lại.",
+        "inNormalMode": {
+          "label": "Dùng cả trong chế độ thường",
+          "description": "Thay thế lớp phủ ghi âm thông thường và không hiện nếu lớp phủ đó đang tắt. Không có tên ứng dụng, nút và thao tác kéo. Cài đặt vị trí vẫn được áp dụng."
+        },
+        "color": {
+          "label": "Màu",
+          "description": "Đổi mọi kiểu sang các sắc độ của một màu.",
+          "own": "Màu gốc",
+          "reset": "Khôi phục màu gốc"
+        },
+        "groups": {
+          "bars": "Thanh",
+          "lines": "Đường sóng",
+          "round": "Hình tròn",
+          "minimal": "Tối giản"
+        },
+        "neon_bars": {
+          "name": "Thanh neon",
+          "description": "Khung con nhộng tối với các thanh âm lượng phát sáng."
+        },
+        "flow_wave": {
+          "name": "Sóng mềm mại",
+          "description": "Đường cong chuyển động theo giọng nói."
+        },
+        "pulse_orb": {
+          "name": "Quả cầu dao động",
+          "description": "Quả cầu nhỏ phồng lên khi bạn nói."
+        },
+        "light_ink": {
+          "name": "Mực trên nền sáng",
+          "description": "Khung con nhộng sáng với các vạch mảnh màu tối."
+        },
+        "ember_bars": {
+          "name": "Thanh lửa ấm",
+          "description": "Các thanh sắc ấm vươn lên như ngọn lửa."
+        },
+        "dot_matrix": {
+          "name": "Ma trận chấm",
+          "description": "Lưới đèn chấm như màn hình cổ điển."
+        },
+        "ribbon": {
+          "name": "Dải ruy-băng",
+          "description": "Dải màu chuyển sắc liền mạch nở rộng theo giọng nói."
+        },
+        "vu_meter": {
+          "name": "Đồng hồ VU",
+          "description": "Đồng hồ kim như trên dàn âm thanh hi-fi."
+        },
+        "aurora": {
+          "name": "Cực quang",
+          "description": "Ánh cực quang dịu nhẹ sáng dần khi bạn nói."
+        },
+        "heartbeat": {
+          "name": "Nhịp tim",
+          "description": "Đường xung nhịp cùng một điểm sáng chạy dọc theo."
+        },
+        "phosphor": {
+          "name": "Dao động ký",
+          "description": "Đường sóng xanh lá trên nền lưới mảnh."
+        },
+        "helix": {
+          "name": "Chuỗi xoắn",
+          "description": "Hai dải sáng xoắn quyện vào nhau."
+        },
+        "halo_ring": {
+          "name": "Vòng hào quang",
+          "description": "Vòng tia sáng ngắn bao quanh tâm tối."
+        },
+        "ripple": {
+          "name": "Gợn sóng",
+          "description": "Những vòng tròn lan tỏa theo từng lời nói."
+        },
+        "eclipse": {
+          "name": "Nhật thực",
+          "description": "Đĩa tối bao quanh bởi vầng sáng rực."
+        },
+        "liquid_blob": {
+          "name": "Giọt lỏng",
+          "description": "Giọt mềm mại biến đổi hình dạng theo giọng nói."
+        },
+        "tiny_dot": {
+          "name": "Chấm nhỏ",
+          "description": "Nhỏ gọn nhất: một chấm sáng trong vòng xoay."
+        },
+        "hairline": {
+          "name": "Đường mảnh",
+          "description": "Đường mảnh lấp đầy từ chính giữa ra hai bên."
+        },
+        "paper_wave": {
+          "name": "Sóng giấy",
+          "description": "Khung con nhộng sáng với làn sóng pastel dịu mắt."
+        },
+        "constellation": {
+          "name": "Chòm sao",
+          "description": "Những điểm sáng trôi nhẹ được nối bằng đường mảnh."
+        }
+      }
+    },
     "liveSoundTranscription": {
       "audio": {
         "microphoneOnly": "Live Monitor sử dụng micrô trên nền tảng này. Tính năng thu âm thanh hệ thống hiện chỉ có trên Windows."
@@ -217,6 +322,14 @@
       }
     },
     "advanced": {
+      "neverLaunchWebview": {
+        "description": "Beta: Khởi chạy mà không tải giao diện đầy đủ để giảm mức sử dụng bộ nhớ. Bạn vẫn có thể dùng phím tắt đọc chính tả, thay thế vùng chọn bằng AI, hồ sơ tự động theo ứng dụng và biểu tượng khay hệ thống. Chỉ Windows hỗ trợ lớp phủ ghi âm gọn nhẹ.",
+        "warning": "Chỉ các phím tắt chuyển giọng nói thành văn bản, chuyển theo hồ sơ, thay thế vùng chọn bằng AI và hủy còn hoạt động. Để dùng bản xem trước trực tiếp, lệnh thoại, tính năng đọc văn bản và lớp phủ tương ứng cùng các chức năng giao diện khác, hãy khởi động lại với giao diện đầy đủ.",
+        "trayIndicatorHint": "Biểu tượng khay hệ thống có thể nhấp nháy khi ghi âm.",
+        "overlayEnabled": "Hiện lớp phủ trong chế độ tiết kiệm bộ nhớ",
+        "overlayDescription": "Hiện chỉ báo ghi âm gọn nhẹ khi đọc chính tả, độc lập với lớp phủ thông thường.",
+        "overlayDesignLink": "Chọn kiểu"
+      },
       "muteImmediately": {
         "label": "Tắt tiếng ngay",
         "description": "Tắt tiếng hệ thống ngay khi bắt đầu thu âm từ micrô và bỏ qua âm thanh bắt đầu để giảm âm thanh nền ở đầu bản ghi. Chỉ áp dụng cho bản ghi từ micrô."

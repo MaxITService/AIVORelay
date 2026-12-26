@@ -1,0 +1,37 @@
+@keyframes low-memory-overlay-frames {
+  from { transform: translateY(0); }
+  to { transform: translateY(-100%); }
+}
+
+.low-memory-overlay-frame {
+  position: relative;
+  overflow: hidden;
+}
+
+.low-memory-overlay-strip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  width: 100%;
+  height: calc(var(--frame-count, 1) * 100%);
+  max-width: none;
+  pointer-events: none;
+  user-select: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .low-memory-overlay-strip[data-playing="true"] {
+    animation-name: low-memory-overlay-frames;
+    animation-iteration-count: infinite;
+    will-change: transform;
+  }
+}
+
+/* Stands in for a desktop wallpaper: dark and light designs both stay readable on it. */
+.low-memory-overlay-stage {
+  background:
+    radial-gradient(70% 120% at 12% 0%, #4f7fd6 0%, transparent 70%),
+    radial-gradient(75% 130% at 95% 100%, #c0609a 0%, transparent 70%),
+    #5a55a8;
+}

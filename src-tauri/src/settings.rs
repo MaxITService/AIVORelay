@@ -3623,6 +3623,38 @@ pub enum RecordingOverlayExitAnimation {
     Portal,
 }
 
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum LowMemoryOverlayDesign {
+    #[default]
+    NeonBars,
+    FlowWave,
+    PulseOrb,
+    LightInk,
+    EmberBars,
+    DotMatrix,
+    Ribbon,
+    VuMeter,
+    Aurora,
+    Heartbeat,
+    Phosphor,
+    Helix,
+    HaloRing,
+    Ripple,
+    Eclipse,
+    LiquidBlob,
+    TinyDot,
+    Hairline,
+    PaperWave,
+    Constellation,
+}
+
+impl LowMemoryOverlayDesign {
+    pub fn from_key(key: &str) -> Option<Self> {
+        serde_json::from_value(key.into()).ok()
+    }
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum RecordingOverlayBarStyle {
@@ -4780,6 +4812,15 @@ pub struct AppSettings {
     pub recording_overlay_entrance_animation: RecordingOverlayEntranceAnimation,
     #[serde(default = "default_recording_overlay_exit_animation")]
     pub recording_overlay_exit_animation: RecordingOverlayExitAnimation,
+    #[serde(default)]
+    pub low_memory_overlay_design: LowMemoryOverlayDesign,
+    #[serde(default = "default_true")]
+    pub low_memory_overlay_enabled: bool,
+    #[serde(default)]
+    pub low_memory_overlay_in_normal_mode: bool,
+    /// `#RRGGBB`, or empty for the own colors of the design.
+    #[serde(default)]
+    pub low_memory_overlay_color: String,
     #[serde(default = "default_recording_overlay_theme")]
     pub recording_overlay_theme: RecordingOverlayTheme,
     #[serde(default = "default_recording_overlay_background_mode")]
@@ -7828,6 +7869,10 @@ pub fn get_default_settings() -> AppSettings {
         recording_overlay_show_drag_grip: true,
         recording_overlay_entrance_animation: default_recording_overlay_entrance_animation(),
         recording_overlay_exit_animation: default_recording_overlay_exit_animation(),
+        low_memory_overlay_design: LowMemoryOverlayDesign::default(),
+        low_memory_overlay_enabled: true,
+        low_memory_overlay_in_normal_mode: false,
+        low_memory_overlay_color: String::new(),
         recording_overlay_theme: default_recording_overlay_theme(),
         recording_overlay_background_mode: default_recording_overlay_background_mode(),
         recording_overlay_material_mode: default_recording_overlay_material_mode(),
@@ -9162,6 +9207,12 @@ pub fn notes_enabled(settings: &AppSettings) -> bool {
 
 fn repair_runtime_settings(settings: &mut AppSettings) -> bool {
     let mut changed = false;
+
+    // The preview gallery passes this value back to the strict preview command.
+    if crate::native_overlay::parse_color(&settings.low_memory_overlay_color).is_err() {
+        settings.low_memory_overlay_color.clear();
+        changed = true;
+    }
 
     // Leave room for startup in the shared shortcut's two-second audio buffer.
     let threshold = settings.shortcut_hold_threshold_ms.clamp(50, 1000);
@@ -11234,6 +11285,22 @@ mod tests {
 
         assert!(!normalize_whisper_accelerator(&mut settings));
         assert_eq!(settings.whisper_accelerator, WhisperAcceleratorSetting::Gpu);
+    }
+
+    #[test]
+    fn repairs_invalid_native_overlay_appearance_without_resetting_preferences() {
+        let mut value = serde_json::to_value(get_default_settings()).unwrap();
+        value["low_memory_overlay_design"] = json!("unknown_design");
+        value["low_memory_overlay_color"] = json!("#nothex");
+        value["low_memory_overlay_in_normal_mode"] = json!(true);
+
+        let (mut settings, repaired) = deserialize_settings_value_with_repair(&value);
+        assert!(repaired);
+        assert!(repair_runtime_settings(&mut settings));
+        assert_eq!(settings.low_memory_overlay_design, LowMemoryOverlayDesign::default());
+        assert!(settings.low_memory_overlay_color.is_empty());
+        assert!(settings.low_memory_overlay_in_normal_mode);
+        assert!(LowMemoryOverlayDesign::from_key("unknown_design").is_none());
     }
 
     #[test]

@@ -2346,6 +2346,109 @@
       "action": "打开帮助"
     },
     "userInterface": {
+      "lowMemoryOverlay": {
+        "title": "低内存模式浮窗样式",
+        "description": "这些浮窗无需 WebView 即可绘制，几乎不占内存。在<mode>仅听写模式（更低内存占用）</mode>下始终使用；普通模式下需在下方开启。",
+        "disabled": "<toggle>低内存模式录音浮窗</toggle>已关闭。",
+        "demo": "在屏幕上显示",
+        "demoFailed": "无法显示浮窗。请等待录音或处理完成后重试。",
+        "inNormalMode": {
+          "label": "在普通模式下也使用",
+          "description": "替代常规录音浮窗；如果常规浮窗已关闭，则不会显示。不提供应用名称、按钮和拖动功能，位置设置仍然有效。"
+        },
+        "color": {
+          "label": "颜色",
+          "description": "将所有设计改为同一颜色的深浅色调。",
+          "own": "设计原色",
+          "reset": "恢复设计原色"
+        },
+        "groups": {
+          "bars": "音柱",
+          "lines": "线条",
+          "round": "圆形",
+          "minimal": "极简"
+        },
+        "neon_bars": {
+          "name": "霓虹音柱",
+          "description": "深色胶囊内的发光音柱随音量起伏。"
+        },
+        "flow_wave": {
+          "name": "流动波形",
+          "description": "流畅的曲线随人声起伏。"
+        },
+        "pulse_orb": {
+          "name": "脉动光球",
+          "description": "说话时小球会变大。"
+        },
+        "light_ink": {
+          "name": "浅色墨迹",
+          "description": "浅色胶囊内排列着深色细条。"
+        },
+        "ember_bars": {
+          "name": "焰光音柱",
+          "description": "如火焰般跃动的暖色音柱。"
+        },
+        "dot_matrix": {
+          "name": "点阵光格",
+          "description": "宛如经典显示屏的发光点阵。"
+        },
+        "ribbon": {
+          "name": "流光丝带",
+          "description": "随声音变宽的渐变丝带。"
+        },
+        "vu_meter": {
+          "name": "VU 电平表",
+          "description": "如高保真音响上的指针式电平表。"
+        },
+        "aurora": {
+          "name": "极光",
+          "description": "说话时渐亮的柔和极光。"
+        },
+        "heartbeat": {
+          "name": "心跳脉动",
+          "description": "带有游动光点的脉冲曲线。"
+        },
+        "phosphor": {
+          "name": "示波器",
+          "description": "细密网格上的绿色示波器波形。"
+        },
+        "helix": {
+          "name": "双螺旋",
+          "description": "两条相互缠绕的发光丝带。"
+        },
+        "halo_ring": {
+          "name": "光晕环",
+          "description": "围绕深色中心的短射线光环。"
+        },
+        "ripple": {
+          "name": "水波纹",
+          "description": "随每个字词扩散的涟漪环。"
+        },
+        "eclipse": {
+          "name": "日蚀",
+          "description": "带发光日冕的深色圆盘。"
+        },
+        "liquid_blob": {
+          "name": "液态水滴",
+          "description": "随声音变换形态的柔润水滴。"
+        },
+        "tiny_dot": {
+          "name": "微型圆点",
+          "description": "最紧凑的样式：发光圆点与旋转的细环。"
+        },
+        "hairline": {
+          "name": "细线",
+          "description": "从中心向两侧填充的纤细线条。"
+        },
+        "paper_wave": {
+          "name": "纸感波纹",
+          "description": "浅色胶囊与柔和粉彩波形。"
+        },
+        "constellation": {
+          "name": "星图",
+          "description": "细线相连的漂浮光点。"
+        }
+      },
       "title": "用户界面",
       "voiceActivationButton": {
         "title": "语音激活按钮",
@@ -3432,15 +3535,18 @@
       },
       "title": "高级",
       "neverLaunchWebview": {
+        "overlayEnabled": "在低内存模式下显示浮窗",
+        "overlayDescription": "听写时显示轻量录音指示器，不受普通浮窗设置的影响。",
+        "overlayDesignLink": "选择样式",
         "groupTitle": "仅听写模式（更低内存占用）",
         "label": "以仅听写模式启动（更低内存占用）",
-        "description": "测试版：通过不启动完整界面来降低内存占用。听写快捷键、AI 替换选中内容、自动应用感知配置方案及原生系统托盘仍可正常使用。设置、浮窗、文字转语音、语音命令、浏览器连接器、实时监听、文件转录、历史记录、检查更新及其他依赖界面的功能需要重启至完整界面后方可使用。",
-        "trayIndicatorHint": "如需在此模式下获得可见的录音指示，请使用托盘图标闪烁功能。",
+        "description": "测试版：通过不启动完整界面来降低内存占用。听写快捷键、AI 替换选中内容、自动应用感知配置方案及原生系统托盘仍可正常使用。仅 Windows 支持轻量录音浮窗。设置、实时预览、文字转语音、语音命令、浏览器连接器、实时监听、文件转录、历史记录、检查更新及其他依赖界面的功能需要重启至完整界面后方可使用。",
+        "trayIndicatorHint": "录音时可让托盘图标闪烁。",
         "trayIndicatorLink": "配置托盘录音指示器",
         "showInTray": "在托盘菜单中显示仅听写模式",
         "showInTrayDescription": "在托盘菜单中添加重启至仅听写模式以降低内存占用的命令。当此模式处于活动状态时，重启至完整界面的命令始终可用。",
         "warningTitle": "需要重启",
-        "warning": "仅保留转录、配置方案专属转录、AI 替换选中内容及取消快捷键。自动应用感知配置方案将继续工作。文字转语音、语音命令、实时监听、连接器工作流、界面浮窗及所有其他复杂功能均将被禁用。",
+        "warning": "仅保留转录、配置方案专属转录、AI 替换选中内容及取消快捷键。自动应用感知配置方案将继续工作。文字转语音、语音命令、实时监听、连接器工作流、实时预览和文字转语音浮窗及所有其他复杂功能均将被禁用。",
         "recovery": "要恢复完整界面，请双击托盘图标或在托盘菜单中选择“重启至完整界面”。应用将会重启。",
         "restart": "重启至仅听写模式（更低内存占用）",
         "footerReturn": "返回低内存模式",

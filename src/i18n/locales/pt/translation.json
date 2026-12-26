@@ -142,6 +142,111 @@
     "customModelsDetected": "Detected custom models: {{count}}"
   },
   "settings": {
+    "userInterface": {
+      "lowMemoryOverlay": {
+        "title": "Visual do modo de economia de memória",
+        "description": "Estas sobreposições são desenhadas sem WebView e quase não usam memória. Aparecem sempre no <mode>modo somente ditado (menos RAM)</mode> e, no modo normal, se você ativar abaixo.",
+        "disabled": "A <toggle>sobreposição do modo de economia de memória</toggle> está desativada.",
+        "demo": "Mostrar na tela",
+        "demoFailed": "Não foi possível mostrar a sobreposição. Aguarde o fim da gravação ou do processamento e tente novamente.",
+        "inNormalMode": {
+          "label": "Usar também no modo normal",
+          "description": "Substitui a sobreposição de gravação habitual e fica oculta se ela estiver desativada. Nome do aplicativo, botões e arrastar não estão disponíveis. A posição continua valendo."
+        },
+        "color": {
+          "label": "Cor",
+          "description": "Muda todos os visuais para tons de uma única cor.",
+          "own": "Cores originais",
+          "reset": "Restaurar cores originais"
+        },
+        "groups": {
+          "bars": "Barras",
+          "lines": "Linhas",
+          "round": "Circulares",
+          "minimal": "Minimalista"
+        },
+        "neon_bars": {
+          "name": "Barras de neon",
+          "description": "Cápsula escura com barras de nível luminosas."
+        },
+        "flow_wave": {
+          "name": "Onda suave",
+          "description": "Uma linha suave que acompanha sua voz."
+        },
+        "pulse_orb": {
+          "name": "Esfera pulsante",
+          "description": "Uma pequena esfera que cresce quando você fala."
+        },
+        "light_ink": {
+          "name": "Tinta sobre fundo claro",
+          "description": "Cápsula clara com barras finas e escuras."
+        },
+        "ember_bars": {
+          "name": "Barras de brasa",
+          "description": "Barras quentes que sobem como chamas."
+        },
+        "dot_matrix": {
+          "name": "Matriz de pontos",
+          "description": "Grade de luzes, como um visor clássico."
+        },
+        "ribbon": {
+          "name": "Fita",
+          "description": "Fita degradê contínua que se alarga com sua voz."
+        },
+        "vu_meter": {
+          "name": "Medidor VU",
+          "description": "Mostrador de ponteiro, como em um aparelho hi-fi."
+        },
+        "aurora": {
+          "name": "Aurora",
+          "description": "Luzes boreais suaves que brilham mais quando você fala."
+        },
+        "heartbeat": {
+          "name": "Pulso",
+          "description": "Linha de batimento com um ponto de luz em movimento."
+        },
+        "phosphor": {
+          "name": "Osciloscópio",
+          "description": "Traço verde de osciloscópio sobre uma grade fina."
+        },
+        "helix": {
+          "name": "Hélice",
+          "description": "Dois fios luminosos que se entrelaçam."
+        },
+        "halo_ring": {
+          "name": "Anel de raios",
+          "description": "Círculo de raios curtos em volta de um centro escuro."
+        },
+        "ripple": {
+          "name": "Ondulações",
+          "description": "Anéis que se espalham a cada palavra."
+        },
+        "eclipse": {
+          "name": "Eclipse",
+          "description": "Disco escuro com uma coroa luminosa."
+        },
+        "liquid_blob": {
+          "name": "Gota líquida",
+          "description": "Gota suave que muda de forma com sua voz."
+        },
+        "tiny_dot": {
+          "name": "Ponto mínimo",
+          "description": "O menor de todos: um ponto luminoso com um anel giratório."
+        },
+        "hairline": {
+          "name": "Linha fina",
+          "description": "Linha estreita que preenche a partir do centro."
+        },
+        "paper_wave": {
+          "name": "Onda de papel",
+          "description": "Cápsula clara com uma suave onda pastel."
+        },
+        "constellation": {
+          "name": "Constelação",
+          "description": "Pontos de luz flutuantes ligados por linhas finas."
+        }
+      }
+    },
     "liveSoundTranscription": {
       "audio": {
         "microphoneOnly": "O Live Monitor usa o microfone nesta plataforma. A captura do áudio do sistema está atualmente disponível apenas no Windows."
@@ -216,6 +321,14 @@
       }
     },
     "advanced": {
+      "neverLaunchWebview": {
+        "description": "Beta: iniciar sem a interface completa reduz o uso de memória. Os atalhos de ditado, a substituição da seleção por IA, os perfis automáticos por aplicativo e o ícone da bandeja continuam disponíveis. Só o Windows oferece uma sobreposição de gravação leve.",
+        "warning": "Apenas os atalhos de transcrição, transcrição por perfil, substituição da seleção por IA e cancelamento continuam ativos. A prévia ao vivo, os comandos de voz, a síntese de voz e sua sobreposição e os demais recursos da interface exigem reiniciar com a interface completa.",
+        "trayIndicatorHint": "O ícone da bandeja pode piscar durante a gravação.",
+        "overlayEnabled": "Mostrar sobreposição no modo de economia de memória",
+        "overlayDescription": "Mostrar um indicador de gravação leve durante o ditado, independente da sobreposição normal.",
+        "overlayDesignLink": "Escolher visual"
+      },
       "muteImmediately": {
         "label": "Silenciar imediatamente",
         "description": "Silenciar o áudio do sistema assim que a captura do microfone começar e omitir o som de início para reduzir o áudio de fundo no começo. Aplica-se apenas a gravações do microfone."

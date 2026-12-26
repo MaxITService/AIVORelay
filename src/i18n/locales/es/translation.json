@@ -142,6 +142,111 @@
     "customModelsDetected": "Detected custom models: {{count}}"
   },
   "settings": {
+    "userInterface": {
+      "lowMemoryOverlay": {
+        "title": "Diseño para el modo de bajo consumo de memoria",
+        "description": "Estas superposiciones se dibujan sin WebView y casi no usan memoria. Siempre aparecen en el <mode>modo de solo dictado (menos RAM)</mode>; en el modo normal, solo si lo activas abajo.",
+        "disabled": "La <toggle>superposición del modo de bajo consumo de memoria</toggle> está desactivada.",
+        "demo": "Mostrar en pantalla",
+        "demoFailed": "No se pudo mostrar la superposición. Espera a que termine la grabación o el procesamiento y vuelve a intentarlo.",
+        "inNormalMode": {
+          "label": "Usar también en el modo normal",
+          "description": "Sustituye la superposición de grabación habitual y no aparece si esta está desactivada. El nombre de la aplicación, los botones y el arrastre no están disponibles. La posición se sigue aplicando."
+        },
+        "color": {
+          "label": "Color",
+          "description": "Cambia todos los diseños a tonos de un solo color.",
+          "own": "Colores originales",
+          "reset": "Restaurar colores originales"
+        },
+        "groups": {
+          "bars": "Barras",
+          "lines": "Líneas",
+          "round": "Circulares",
+          "minimal": "Minimalista"
+        },
+        "neon_bars": {
+          "name": "Barras de neón",
+          "description": "Cápsula oscura con barras de nivel luminosas."
+        },
+        "flow_wave": {
+          "name": "Onda fluida",
+          "description": "Una línea suave que sigue tu voz."
+        },
+        "pulse_orb": {
+          "name": "Esfera pulsante",
+          "description": "Una pequeña esfera que crece al hablar."
+        },
+        "light_ink": {
+          "name": "Tinta sobre fondo claro",
+          "description": "Cápsula clara con barras oscuras finas."
+        },
+        "ember_bars": {
+          "name": "Barras de brasa",
+          "description": "Barras cálidas que suben como llamas."
+        },
+        "dot_matrix": {
+          "name": "Matriz de puntos",
+          "description": "Cuadrícula de luces, como una pantalla clásica."
+        },
+        "ribbon": {
+          "name": "Cinta",
+          "description": "Cinta degradada continua que se ensancha con tu voz."
+        },
+        "vu_meter": {
+          "name": "Medidor VU",
+          "description": "Indicador de aguja, como en un equipo de alta fidelidad."
+        },
+        "aurora": {
+          "name": "Aurora",
+          "description": "Suaves luces boreales que brillan más al hablar."
+        },
+        "heartbeat": {
+          "name": "Latido",
+          "description": "Línea de pulso con un punto de luz en movimiento."
+        },
+        "phosphor": {
+          "name": "Osciloscopio",
+          "description": "Trazo verde de osciloscopio sobre una cuadrícula fina."
+        },
+        "helix": {
+          "name": "Hélice",
+          "description": "Dos hebras luminosas que se entrelazan."
+        },
+        "halo_ring": {
+          "name": "Anillo de rayos",
+          "description": "Círculo de rayos cortos alrededor de un centro oscuro."
+        },
+        "ripple": {
+          "name": "Ondas",
+          "description": "Anillos que se expanden con cada palabra."
+        },
+        "eclipse": {
+          "name": "Eclipse",
+          "description": "Disco oscuro con una corona luminosa."
+        },
+        "liquid_blob": {
+          "name": "Gota líquida",
+          "description": "Gota suave que cambia de forma con tu voz."
+        },
+        "tiny_dot": {
+          "name": "Punto mínimo",
+          "description": "El más pequeño: un punto luminoso con un aro giratorio."
+        },
+        "hairline": {
+          "name": "Línea fina",
+          "description": "Línea delgada que se llena desde el centro."
+        },
+        "paper_wave": {
+          "name": "Onda de papel",
+          "description": "Cápsula clara con una suave onda pastel."
+        },
+        "constellation": {
+          "name": "Constelación",
+          "description": "Puntos de luz flotantes unidos por líneas finas."
+        }
+      }
+    },
     "liveSoundTranscription": {
       "audio": {
         "microphoneOnly": "Live Monitor usa el micrófono en esta plataforma. La captura de audio del sistema solo está disponible en Windows."
@@ -216,6 +321,14 @@
       }
     },
     "advanced": {
+      "neverLaunchWebview": {
+        "description": "Beta: Ahorra memoria al iniciar sin la interfaz completa. Siguen disponibles los atajos de dictado, el reemplazo de la selección con IA, los perfiles automáticos por aplicación y el icono de la bandeja. Solo en Windows se ofrece una superposición de grabación ligera.",
+        "warning": "Solo siguen activos los atajos de transcripción, transcripción por perfil, reemplazo de la selección con IA y cancelación. La vista previa en vivo, los comandos de voz, la síntesis de voz y su superposición, y las demás funciones de la interfaz requieren reiniciar con la interfaz completa.",
+        "trayIndicatorHint": "El icono de la bandeja puede parpadear durante la grabación.",
+        "overlayEnabled": "Mostrar la superposición en el modo de bajo consumo de memoria",
+        "overlayDescription": "Mostrar un indicador de grabación ligero al dictar, independiente de la superposición habitual.",
+        "overlayDesignLink": "Elegir diseño"
+      },
       "muteImmediately": {
         "label": "Silenciar inmediatamente",
         "description": "Silenciar el audio del sistema al iniciar la captura del micrófono y omitir el sonido de inicio para reducir el audio de fondo al principio. Solo se aplica a grabaciones del micrófono."
