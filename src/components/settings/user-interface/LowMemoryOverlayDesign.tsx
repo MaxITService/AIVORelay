@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { Trans, useTranslation } from "react-i18next";
+import { create } from "zustand";
 import { useSettings } from "../../../hooks/useSettings";
 import { navigateToSettingsAnchor } from "../../../lib/anchorNavigation";
 import { useNavigationStore } from "../../../stores/navigationStore";
@@ -57,6 +59,13 @@ const PREVIEW_MAX_HEIGHT_PX = 66;
 const COLOR_SAVE_DELAY_MS = 250;
 const DEFAULT_CUSTOM_COLOR = "#ff4d8d";
 const prefix = "settings.userInterface.lowMemoryOverlay";
+
+const useOverlayDemoStore = create<{
+  phase: "idle" | "starting" | "active";
+  completion: Promise<void> | null;
+  stopping: boolean;
+  error: "demoFailed" | "stopDemoFailed" | null;
+}>(() => ({ phase: "idle", completion: null, stopping: false, error: null }));
 
 export interface Preview {
   data_url: string;
@@ -227,9 +236,8 @@ export const LowMemoryOverlayDesign = () => {
     setDraftColor(value);
     colorSave.schedule(value);
   };
-  const [demoState, setDemoState] = useState<"idle" | "starting" | "active">("idle");
-  const demoActive = demoState === "active";
-  const [demoFailed, setDemoFailed] = useState(false);
+  const { phase: demoPhase, stopping: demoStopping, error: demoError } = useOverlayDemoStore();
+  const demoActive = demoPhase === "active";
   const [previews, setPreviews] = useState<Partial<Record<Design, Preview>>>({});
   const [visibleDesigns, setVisibleDesigns] = useState<Visibility>({});
   const [documentVisible, setDocumentVisible] = useState(
@@ -306,25 +314,49 @@ export const LowMemoryOverlayDesign = () => {
   }, [savedColor]);
 
   const toggleDemo = async () => {
-    if (demoActive) {
+    const { getState, setState } = useOverlayDemoStore;
+    const { phase, completion, stopping } = getState();
+    if (phase !== demoPhase || phase === "starting" || stopping) return;
+
+    if (phase === "active" && completion) {
+      setState({ stopping: true, error: null });
       try {
         await invoke("stop_low_memory_overlay_demo");
+        await completion.catch(() => undefined);
       } catch (error) {
         console.error("Could not stop overlay preview", error);
+        if (getState().completion === completion) {
+          setState({ error: "stopDemoFailed" });
+        }
+      } finally {
+        setState({ stopping: false });
       }
       return;
     }
-    setDemoState("starting");
-    setDemoFailed(false);
+
+    setState({ phase: "starting", error: null });
+    let unlisten: UnlistenFn | undefined;
+    let show: Promise<void> | undefined;
     try {
       // The backend draws the demo in the saved color.
       await colorSave.flush();
-      setDemoState("active");
-      await invoke("show_low_memory_overlay_demo", { design: selected });
+      unlisten = await listen<null>("low-memory-overlay-demo-started", () => {
+        if (show && getState().completion === show && getState().phase === "starting") {
+          setState({ phase: "active" });
+        }
+      });
+      show = invoke<void>("show_low_memory_overlay_demo", { design: selected });
+      setState({ completion: show });
+      await show;
     } catch {
-      setDemoFailed(true);
+      setState({ error: "demoFailed" });
     } finally {
-      setDemoState("idle");
+      unlisten?.();
+      setState((state) => ({
+        phase: "idle",
+        completion: null,
+        error: state.error === "stopDemoFailed" ? null : state.error,
+      }));
     }
   };
 
@@ -438,7 +470,9 @@ export const LowMemoryOverlayDesign = () => {
                       className="peer sr-only"
                       checked={selected === design}
                       onChange={() => {
-                        setDemoFailed(false);
+                        if (useOverlayDemoStore.getState().error === "demoFailed") {
+                          useOverlayDemoStore.setState({ error: null });
+                        }
                         void updateSetting("low_memory_overlay_design", design);
                       }}
                     />
@@ -468,7 +502,7 @@ export const LowMemoryOverlayDesign = () => {
       <button
         type="button"
         onClick={() => void toggleDemo()}
-        disabled={demoState === "starting"}
+        disabled={demoPhase === "starting" || demoStopping}
         data-active={demoActive}
         className="inline-flex items-center gap-2 disabled:cursor-wait data-[active=true]:border-(--accent,#ff4d8d) rounded-md border border-(--line,#3c3c3c) bg-(--raised,#202020) px-3 py-1.5 font-medium text-(--ink,#ededed) hover:border-(--accent,#ff4d8d)"
       >
@@ -479,7 +513,9 @@ export const LowMemoryOverlayDesign = () => {
           {demoActive ? t(`${prefix}.stopDemo`) : t(`${prefix}.demo`)}
         </span>
       </button>
-      {demoFailed && <p role="alert">{t(`${prefix}.demoFailed`)}</p>}
+      {demoError && (
+        <p role="alert">{t(`${prefix}.${demoError}`)}</p>
+      )}
     </section>
   );
 };
