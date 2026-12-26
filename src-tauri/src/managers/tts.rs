@@ -625,6 +625,7 @@ pub struct TtsManager {
     folder_watcher: parking_lot::Mutex<Option<notify::RecommendedWatcher>>,
     watcher_generation: AtomicU64,
     watched_conversion_lock: tokio::sync::Mutex<()>,
+    reserved_watched_outputs: Arc<parking_lot::Mutex<HashSet<String>>>,
     foreground_operation_lock: Arc<tokio::sync::Mutex<()>>,
     active_batch: parking_lot::Mutex<Option<ActiveTtsBatch>>,
     local_model_cleanup_active: AtomicBool,
@@ -667,6 +668,7 @@ impl TtsManager {
             folder_watcher: parking_lot::Mutex::new(None),
             watcher_generation: AtomicU64::new(0),
             watched_conversion_lock: tokio::sync::Mutex::new(()),
+            reserved_watched_outputs: Arc::new(parking_lot::Mutex::new(HashSet::new())),
             foreground_operation_lock: Arc::new(tokio::sync::Mutex::new(())),
             active_batch: parking_lot::Mutex::new(None),
             local_model_cleanup_active: AtomicBool::new(false),
@@ -2029,12 +2031,7 @@ impl TtsManager {
                 TtsOutputFormat::Wav => "wav",
             };
             let require_resume_checkpoint = resume_output_path.is_some();
-            let output_path = if let Some(path) = resume_output_path {
-                path
-            } else {
-                unique_watched_output_path(&output_dir, &canonical_input, extension)?
-            };
-            let conversion = loop {
+            let (conversion, output_path) = loop {
                 if !self.watcher_is_current(generation) {
                     return Ok(());
                 }
@@ -2055,6 +2052,22 @@ impl TtsManager {
                     return Ok(());
                 }
 
+                let output_reservation = if resume_output_path.is_none() {
+                    Some(reserve_watched_output_path(
+                        &self.reserved_watched_outputs,
+                        &output_dir,
+                        &canonical_input,
+                        extension,
+                    )?)
+                } else {
+                    None
+                };
+                let output_path = resume_output_path
+                    .as_deref()
+                    .or_else(|| output_reservation.as_ref().map(WatchedOutputReservation::path))
+                    .expect("watched output path is either resumed or reserved")
+                    .to_path_buf();
+
                 match self
                     .convert_decoded_text_file_resolved(
                         &canonical_input,
@@ -2072,7 +2085,7 @@ impl TtsManager {
                     )
                     .await
                 {
-                    Ok(result) => break result,
+                    Ok(result) => break (result, output_path),
                     Err(error)
                         if error
                             .to_string()
@@ -2080,6 +2093,7 @@ impl TtsManager {
                             .contains("already running")
                             && self.watcher_is_current(generation) =>
                     {
+                        drop(output_reservation);
                         log::info!(
                             "Retrying queued TTS folder conversion after foreground operation: {}",
                             input_path.display()
@@ -5419,23 +5433,55 @@ fn validate_input_extension(path: &Path) -> Result<()> {
     }
 }
 
-fn unique_watched_output_path(
+struct WatchedOutputReservation {
+    path: PathBuf,
+    key: String,
+    reserved: Arc<parking_lot::Mutex<HashSet<String>>>,
+}
+
+impl WatchedOutputReservation {
+    fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+impl Drop for WatchedOutputReservation {
+    fn drop(&mut self) {
+        self.reserved.lock().remove(&self.key);
+    }
+}
+
+fn watched_output_is_occupied(candidate: &Path) -> bool {
+    fs::symlink_metadata(candidate).is_ok()
+        || fs::symlink_metadata(tts_resume::output_workspace_root(candidate)).is_ok()
+}
+
+fn reserve_watched_output_path(
+    reserved: &Arc<parking_lot::Mutex<HashSet<String>>>,
     output_dir: &Path,
     input_path: &Path,
     output_extension: &str,
-) -> Result<PathBuf> {
+) -> Result<WatchedOutputReservation> {
     let source_name = input_path
         .file_name()
         .and_then(|value| value.to_str())
         .ok_or_else(|| anyhow!("Watched text file has no valid file name"))?;
-    let first = output_dir.join(format!("{source_name}.{output_extension}"));
-    if !first.exists() {
-        return Ok(first);
-    }
-    for index in 2..=10_000 {
-        let candidate = output_dir.join(format!("{source_name}-{index}.{output_extension}"));
-        if !candidate.exists() {
-            return Ok(candidate);
+    let mut guard = reserved.lock();
+    for index in 1..=10_000 {
+        let file_name = if index == 1 {
+            format!("{source_name}.{output_extension}")
+        } else {
+            format!("{source_name}-{index}.{output_extension}")
+        };
+        let candidate = output_dir.join(file_name);
+        let key = tts_resume::output_path_identity(&candidate);
+        if !guard.contains(&key) && !watched_output_is_occupied(&candidate) {
+            guard.insert(key.clone());
+            return Ok(WatchedOutputReservation {
+                path: candidate,
+                key,
+                reserved: Arc::clone(reserved),
+            });
         }
     }
     Err(anyhow!(
@@ -7809,5 +7855,63 @@ mod tests {
         ] {
             assert_eq!(normalize_markdown_for_speech(source), expected, "{source}");
         }
+    }
+
+    #[test]
+    fn watched_output_reservations_are_atomic_skip_checkpoints_and_leave_no_placeholders() {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!(
+            "aivorelay-tts-watch-reserve-{}-{nonce}",
+            std::process::id()
+        ));
+        let output_dir = root.join("out");
+        let sub_a = root.join("in").join("a");
+        let sub_b = root.join("in").join("b");
+        fs::create_dir_all(&output_dir).unwrap();
+        fs::create_dir_all(&sub_a).unwrap();
+        fs::create_dir_all(&sub_b).unwrap();
+
+        let reserved = Arc::new(parking_lot::Mutex::new(HashSet::new()));
+        let first_input = sub_a.join("chapter.txt");
+        let second_input = sub_b.join("chapter.txt");
+
+        let first = reserve_watched_output_path(&reserved, &output_dir, &first_input, "mp3")
+            .expect("first reservation should succeed");
+        let second = reserve_watched_output_path(&reserved, &output_dir, &second_input, "mp3")
+            .expect("second reservation should get numbered name");
+        assert_eq!(first.path(), output_dir.join("chapter.txt.mp3"));
+        assert_eq!(second.path(), output_dir.join("chapter.txt-2.mp3"));
+        assert!(
+            fs::read_dir(&output_dir).unwrap().next().is_none(),
+            "reservations must not leave empty placeholder files on disk"
+        );
+
+        // Dropping releases the reservation on failure/cancel without touching disk.
+        drop(first);
+        let reused = reserve_watched_output_path(&reserved, &output_dir, &first_input, "mp3")
+            .expect("released name should be reusable when nothing was written");
+        assert_eq!(reused.path(), output_dir.join("chapter.txt.mp3"));
+        drop(reused);
+        drop(second);
+
+        // An existing user file or unfinished resume workspace must never be overwritten or reused.
+        fs::write(output_dir.join("chapter.txt.mp3"), b"existing").unwrap();
+        fs::create_dir(tts_resume::output_workspace_root(
+            &output_dir.join("chapter.txt-2.mp3"),
+        ))
+        .unwrap();
+        let third = reserve_watched_output_path(&reserved, &output_dir, &second_input, "mp3")
+            .expect("reservation should skip existing file and resume workspace");
+        assert_eq!(third.path(), output_dir.join("chapter.txt-3.mp3"));
+        assert_eq!(
+            fs::read(output_dir.join("chapter.txt.mp3")).unwrap(),
+            b"existing"
+        );
+        drop(third);
+
+        fs::remove_dir_all(root).unwrap();
     }
 }
