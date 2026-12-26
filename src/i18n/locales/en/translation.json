@@ -4768,11 +4768,14 @@
       },
       "skipShort": {
         "title": "Skip LLM post-processing for short dictations",
-        "description": "Skip automatic LLM post-processing when a dictation has fewer than {{minWords}} words and deliver the transcribed text directly (after text replacements). Explicit LLM actions such as AI Replace, Voice Commands, Preview, and Live Sound are not affected.",
+        "description_one": "Skip automatic LLM post-processing when a dictation has fewer than {{count}} word and deliver the transcribed text directly (after text replacements). Explicit LLM actions such as AI Replace, Voice Commands, Preview, and Live Sound are not affected.",
+        "description_other": "Skip automatic LLM post-processing when a dictation has fewer than {{count}} words and deliver the transcribed text directly (after text replacements). Explicit LLM actions such as AI Replace, Voice Commands, Preview, and Live Sound are not affected.",
         "minWords": {
           "title": "Minimum word count",
-          "description": "Dictations with fewer than {{minWords}} words skip automatic LLM post-processing; dictations with {{minWords}} or more words are sent to the LLM (1–500).",
-          "unit": "words"
+          "description_one": "Dictations with at least {{count}} word are sent to the LLM. Choose a minimum from 1 to 500.",
+          "description_other": "Dictations with at least {{count}} words are sent to the LLM. Choose a minimum from 1 to 500.",
+          "unit_one": "word",
+          "unit_other": "words"
         }
       },
       "disabledNotice": "Post processing is currently disabled. Enable it in Debug settings to configure.",

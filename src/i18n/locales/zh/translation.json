@@ -3467,8 +3467,8 @@
       },
       "saveCancelledRecordingsInHistory": {
         "label": "在历史记录中保存已取消的录音",
-        "description": "将已取消听写录音的音频保存到<historyLink>历史记录</historyLink>中，不进行转录或粘贴。您可以稍后播放或重新转录。",
-        "tooltipDescription": "将已取消听写录音的音频保存到历史记录中，不进行转录或粘贴。您可以稍后播放或重新转录。"
+        "description": "将已取消听写录音的音频保存到<historyLink>历史记录</historyLink>中，不进行转录或粘贴。您可以稍后播放或转录。",
+        "tooltipDescription": "将已取消听写录音的音频保存到历史记录中，不进行转录或粘贴。您可以稍后播放或转录。"
       },
       "autoStop": {
         "title": "录音自动停止保护",
@@ -3498,7 +3498,7 @@
         "empty": "请至少添加一个短语以使用此功能。",
         "stripTitle": "从转录文本中移除结束词",
         "stripDescription": "插入和保存的文本中不包含停止短语。",
-        "note": "适用于使用<models>实时/流式语音识别</models>（Soniox、Deepgram、Gemini、OpenAI、Reson8、ElevenLabs 或本地流式模型）的<mode>切换模式（Toggle）</mode>。按住快捷键时（按键通话）以及系统声音实时转录中不生效。"
+        "note": "适用于使用<models>实时/流式语音识别</models>（Soniox、Deepgram、Gemini、OpenAI、Reson8、ElevenLabs 或本地流式模型）的<mode>切换模式（Toggle）</mode>。按住快捷键时（按住说话）以及实时监听中不生效。"
       },
       "voiceApiTitle": "语音 API",
       "tellMeMore": {
@@ -4653,11 +4653,11 @@
       },
       "skipShort": {
         "title": "短听写跳过 LLM 后处理",
-        "description": "当听写内容少于 {{minWords}} 个词时跳过自动 LLM 后处理，直接输出转录文本（仍会应用文本替换规则）。AI 替换、语音命令、预览窗口和实时音频中的手动 LLM 操作不受影响。",
+        "description_other": "当听写内容少于 {{count}} 个词时跳过自动 LLM 后处理，直接输出转录文本（仍会应用文本替换规则）。AI 替换、语音命令、预览窗口和实时监听中的手动 LLM 操作不受影响。",
         "minWords": {
           "title": "最少词数",
-          "description": "少于 {{minWords}} 个词的听写会跳过自动 LLM 后处理；达到或超过 {{minWords}} 个词的听写会发送至 LLM（1–500）。",
-          "unit": "词"
+          "description_other": "少于 {{count}} 个词的听写会跳过自动 LLM 后处理；达到或超过 {{count}} 个词的听写会发送至 LLM（1–500）。",
+          "unit_other": "词"
         }
       },
       "disabledNotice": "后处理当前已禁用。请在调试设置中启用后再进行配置。",
@@ -6449,7 +6449,7 @@
       "fixCase": "修正大小写",
       "fixCaseDescription": "续写句子时首字母小写，并匹配被替换文本的大小写。",
       "joinSentences": "连接未完成的句子",
-      "joinSentencesDescription": "当你继续上一句话时，删除上次听写末尾的句号。"
+      "joinSentencesDescription": "当您继续上一句话时，删除上次听写末尾的句号。"
     },
     "outputWhitespaceTitle": "输出首尾空格",
     "outputWhitespaceDescription": "控制最终转录文本开头和结尾的空格，防止听写内容与相邻词语粘连或产生多余空隙。",

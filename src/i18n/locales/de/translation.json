@@ -3460,7 +3460,7 @@
         "title": "Beim Sprechen auf dem Bildschirm zeichnen",
         "enableLabel": "Diktat mit markiertem Screenshot aktivieren",
         "enableDescription": "Das Tastenkürzel friert den Bildschirm ein und startet die Aufnahme. Kreisen Sie beim Sprechen Elemente ein; anschließend werden der markierte Screenshot und der transkribierte Text in das zuvor genutzte Fenster eingefügt.",
-        "pushToTalkLabel": "Push-to-Talk",
+        "pushToTalkLabel": "Zum Sprechen gedrückt halten",
         "pushToTalkDescription": "An: Die Aufnahme endet beim Loslassen der Taste. Aus (zum Zeichnen empfohlen): einmal drücken zum Starten, erneut zum Stoppen, oder auf „Fertig“ klicken.",
         "pasteDelayLabel": "Pause zwischen Bild und Text",
         "pasteDelayDescription": "Zeit, die die Ziel-App zum Anhängen des Bildes erhält, bevor der Text eingefügt wird (0 bis 5.000 ms). Erhöhen Sie den Wert, wenn der Text vor dem Bild ankommt.",
@@ -3614,7 +3614,7 @@
         "empty": "Fügen Sie mindestens eine Phrase hinzu, um diese Funktion zu nutzen.",
         "stripTitle": "Endwort aus dem Text entfernen",
         "stripDescription": "Die Stoppphrase wird weder eingefügt noch gespeichert.",
-        "note": "Funktioniert im <mode>Umschaltmodus (Toggle)</mode> mit <models>Live-/Streaming-Spracherkennung</models> (Soniox, Deepgram, Gemini, OpenAI, Reson8, ElevenLabs oder ein lokales Streaming-Modell). Wird bei gehaltener Taste (Push-to-Talk) und in der Live-Systemtontranskription ignoriert."
+        "note": "Funktioniert im <mode>Umschaltmodus (Toggle)</mode> mit <models>Live-/Streaming-Spracherkennung</models> (Soniox, Deepgram, Gemini, OpenAI, Reson8, ElevenLabs oder ein lokales Streaming-Modell). Wird bei gehaltener Taste (Push-to-Talk) und im Live-Monitor ignoriert."
       },
       "voiceApiTitle": "Stimme API",
       "tellMeMore": {
@@ -4768,11 +4768,14 @@
       },
       "skipShort": {
         "title": "LLM-Nachbearbeitung für kurze Diktate überspringen",
-        "description": "Automatische LLM-Nachbearbeitung überspringen, wenn ein Diktat weniger als {{minWords}} Wörter hat, und den transkribierten Text direkt ausgeben (nach Textersetzungen). Explizite LLM-Aktionen wie KI-Ersetzung, Sprachbefehle, Vorschau und Live-Audio bleiben unberührt.",
+        "description_one": "Automatische LLM-Nachbearbeitung überspringen, wenn ein Diktat weniger als {{count}} Wort hat, und den transkribierten Text direkt ausgeben (nach Textersetzungen). Explizite LLM-Aktionen wie KI-Ersetzung, Sprachbefehle, Vorschau und Live-Monitor bleiben unberührt.",
+        "description_other": "Automatische LLM-Nachbearbeitung überspringen, wenn ein Diktat weniger als {{count}} Wörter hat, und den transkribierten Text direkt ausgeben (nach Textersetzungen). Explizite LLM-Aktionen wie KI-Ersetzung, Sprachbefehle, Vorschau und Live-Monitor bleiben unberührt.",
         "minWords": {
           "title": "Mindestwortanzahl",
-          "description": "Diktate mit weniger als {{minWords}} Wörtern überspringen die automatische LLM-Nachbearbeitung; Diktate mit {{minWords}} oder mehr Wörtern werden an das LLM gesendet (1–500).",
-          "unit": "Wörter"
+          "description_one": "Ab einer Länge von {{count}} Wort wird das Diktat an das LLM gesendet. Der Schwellenwert kann zwischen 1 und 500 liegen.",
+          "description_other": "Ab einer Länge von {{count}} Wörtern wird das Diktat an das LLM gesendet. Der Schwellenwert kann zwischen 1 und 500 liegen.",
+          "unit_one": "Wort",
+          "unit_other": "Wörter"
         }
       },
       "disabledNotice": "Die Nachbearbeitung ist derzeit deaktiviert. Aktivieren Sie die Konfiguration in Debug-Einstellungen.",
@@ -4917,9 +4920,9 @@
         "title": "Benutzerdefinierte Prompt-Variablen",
         "cardTitle": "Wiederverwendbare Prompt-Variablen",
         "cardDescription": "Speichern Sie persönlichen Kontext, Stilregeln, Projektdetails oder Kontakte an einem Ort. Deaktivierte Variablen werden zu leerem Text aufgelöst, und integrierte Variablen haben immer Vorrang.",
-        "scopeWithVoiceCommands": "Definieren Sie wiederverwendbare Textblöcke einmal und referenzieren Sie sie als ${name} in <prompts>Nachbearbeitung</prompts>, <aiReplace>KI-Ersetzen</aiReplace>, <voiceCommands>Sprachbefehlen</voiceCommands> und <llmStt>LLM-STT</llmStt>-Prompts.",
-        "scopeWindows": "Definieren Sie wiederverwendbare Textblöcke einmal und referenzieren Sie sie als ${name} in <prompts>Nachbearbeitung</prompts>, <aiReplace>KI-Ersetzen</aiReplace> und <llmStt>LLM-STT</llmStt>-Prompts.",
-        "scopeCrossPlatform": "Definieren Sie wiederverwendbare Textblöcke einmal und referenzieren Sie sie als ${name} in <prompts>Nachbearbeitung</prompts> und <llmStt>LLM-STT</llmStt>-Prompts.",
+        "scopeWithVoiceCommands": "Definieren Sie wiederverwendbare Textblöcke einmal und referenzieren Sie sie als ${name} in Prompts für <prompts>Nachbearbeitung</prompts>, <aiReplace>KI-Ersetzung</aiReplace>, <voiceCommands>Sprachbefehle</voiceCommands> und <llmStt>LLM-STT</llmStt>.",
+        "scopeWindows": "Definieren Sie wiederverwendbare Textblöcke einmal und referenzieren Sie sie als ${name} in Prompts für <prompts>Nachbearbeitung</prompts>, <aiReplace>KI-Ersetzung</aiReplace> und <llmStt>LLM-STT</llmStt>.",
+        "scopeCrossPlatform": "Definieren Sie wiederverwendbare Textblöcke einmal und referenzieren Sie sie als ${name} in Prompts für <prompts>Nachbearbeitung</prompts> und <llmStt>LLM-STT</llmStt>.",
         "addNew": "Variable hinzufügen",
         "emptyTitle": "Noch keine benutzerdefinierten Variablen.",
         "emptyExamples": "Erstellen Sie Variablen wie ${about_me}, ${style_rules}, ${project_context} oder ${contacts}, um gemeinsame Anweisungen zentral zu pflegen.",
@@ -6465,7 +6468,7 @@
     },
     "batch": {
       "title": "Datei-Transkriptionswarteschlange",
-      "description": "Fügen Sie mehrere Audio- oder Videodateien hinzu oder legen Sie sie zusammen auf diese Seite. Dateien laufen jeweils mit dem aktuellen Datei-Transkriptionsmodell. Sie können mehr hinzufügen, während die Warteschlange läuft.",
+      "description": "Fügen Sie mehrere Audio- oder Videodateien hinzu oder legen Sie sie zusammen auf diese Seite. Dateien laufen nacheinander mit dem aktuellen Datei-Transkriptionsmodell. Sie können mehr hinzufügen, während die Warteschlange läuft.",
       "savedToDocuments": "Jedes Transkript wird in Dokumenten als separate TXT-, SRT- oder VTT-Datei gespeichert, wobei das beim Hinzufügen ausgewählte Ausgabeformat verwendet wird. Bestehende Dateien werden nie überschrieben.",
       "restartHint": "Die Warteschlange wird über App-Neustarts gespeichert und wird immer angehalten. Überprüfen Sie die Modell- und Providereinstellungen vor der Wiederaufnahme.",
       "interrupted": "Vor dem Fertigstellen unterbrochen. Wenn ein Transkript bereits gespeichert wurde, wird eine weitere Kopie erneut versucht.",
@@ -6495,7 +6498,7 @@
       }
     },
     "title": "Audio- oder Videodatei transkribieren",
-    "description": "Transkribiere eine gespeicherte Aufnahme oder ein Video mit dem gewählten Modell oder Anbieter. Wähle vorher Text oder ein unterstütztes Untertitelformat.",
+    "description": "Transkribieren Sie eine gespeicherte Aufnahme oder ein Video mit dem gewählten Modell oder Anbieter. Wählen Sie vorher Text oder ein unterstütztes Untertitelformat.",
     "cliHelp": {
       "title": "CLI-Hilfe — Audio- oder Videodatei zu Text oder Markdown",
       "settingsSource": "Verwendet die in diesem Abschnitt konfigurierten Provider- und Datei-Transkriptionseinstellungen.",
@@ -6709,7 +6712,7 @@
       "fixCase": "Großschreibung korrigieren",
       "fixCaseDescription": "Beim Fortsetzen eines Satzes klein beginnen und die Schreibweise ersetzten Texts übernehmen.",
       "joinSentences": "Unvollendete Sätze verbinden",
-      "joinSentencesDescription": "Entfernt den Punkt am Ende des vorherigen Diktats, wenn du den Satz fortsetzt."
+      "joinSentencesDescription": "Entfernt den Punkt am Ende des vorherigen Diktats, wenn Sie den Satz fortsetzen."
     },
     "outputWhitespaceTitle": "Ausgabe Weißraum",
     "outputWhitespaceDescription": "Kontrolliere Leerzeichen am Anfang und Ende des letzten Transkripts. Verwenden Sie diese Optionen, um diktierten Text zu stoppen, indem Sie die Wörter daneben verbinden oder unerwünschte Lücken hinzufügen.",
