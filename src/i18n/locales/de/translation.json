@@ -2558,10 +2558,10 @@
       },
       "title": "Oberfläche",
       "voiceActivationButton": {
-        "title": "Sprachaktivierungsknopf",
-        "spawnTitle": "Aktivierungsknopf für abgespreizte Stimme",
-        "spawnDescription": "Öffnen Sie ein schwebendes Sprachaktivierungsfenster auf dem Bildschirm.",
-        "spawnAction": "Span-Taste",
+        "title": "Schaltfläche für die Sprachaktivierung",
+        "spawnTitle": "Schaltfläche für die Sprachaktivierung einblenden",
+        "spawnDescription": "Öffnet eine frei schwebende Schaltfläche auf dem Bildschirm.",
+        "spawnAction": "Schaltfläche einblenden",
         "manualProfileNotice": "Dieser Knopf verwendet immer das von Hand ausgewählte Profil, und sein Aufzeichnen überlagert den Anzeiger für die aktive Anwendung. Automatische Anwendungsprofile gelten nur für den Haupt-Transcribe-Hotkey, da das Anklicken dieses Fensters die aktive Windows-Anwendung ändert."
       },
       "sidebarReorder": {
@@ -2597,7 +2597,7 @@
         "effectSpaceWarning": "Animationen brauchen etwas Platz um die Anzeige. Der transparente Rand kann Mausklicks abfangen.",
         "preview": {
           "title": "Vorschau der Aufnahmeanzeige",
-          "description": "Vorschau auf den Haupt-Overlay-Stil hier vor der Verwendung in Live-Aufnahme."
+          "description": "Hier können Sie das Aufnahme-Overlay vor der ersten Aufnahme ausprobieren."
         },
         "previewStates": {
           "recording": "Aufnahme",
@@ -2606,83 +2606,83 @@
         },
         "customOverlay": {
           "label": "Benutzerdefiniertes Overlay",
-          "description": "Schalten Sie den Premium Custom Renderer mit Presets, dekorativen Schichten und erweiterten Motion Controls ein.",
+          "description": "Aktiviert zusätzliche Voreinstellungen, dekorative Ebenen und erweiterte Animationseinstellungen.",
           "enabledHelp": "Der benutzerdefinierte Modus ist aktiv. Dekorative Schichten, Presets und erweiterte Bewegungssteuerungen sind unten verfügbar.",
-          "disabledHelp": "Der klassische Modus bleibt einfacher, hält aber immer noch das gleiche Overlay in Bewegung, Drag Handle und Platzierungsverhalten.",
+          "disabledHelp": "Im klassischen Modus können Sie das Overlay weiterhin wie gewohnt verschieben und positionieren.",
           "disabledTooltip": "Aktivieren Sie Benutzerdefiniertes Overlay, um diese Steuerelemente zu verwenden."
         },
         "presets": {
           "title": "Voreinstellungspakete",
-          "description": "Wenden Sie einen starken, kuratierten Overlay-Look mit einem Klick an.",
+          "description": "Übernehmen Sie mit einem Klick ein fertiges Design für das Overlay.",
           "applied": "Voreinstellung angewendet.",
-          "applyError": "Voreingestellt kann nicht angewendet werden.",
+          "applyError": "Die Voreinstellung konnte nicht angewendet werden.",
           "active": "Angewandt",
           "applyCta": "Anwenden",
-          "memoryHint": "Voreingestellte Pakete zusammenklappen, um die Vorschaukarten zu entladen und Speicher zu speichern.",
+          "memoryHint": "Klappen Sie die Voreinstellungen ein, um die Vorschauen zu schließen und Arbeitsspeicher freizugeben.",
           "collapse": "Voreinstellungen zusammenklappen",
           "expand": "Voreinstellungen erweitern",
           "cinematicTitle": "Kino",
           "modernTitle": "Modern",
           "depthTitle": "3D-Tiefe",
-          "originalTitle": "Originalpackungen",
+          "originalTitle": "Originale",
           "user": {
-            "title": "Meine Vorsätze",
-            "description": "Speichern Sie den aktuellen Look, einschließlich Breite, Icon-Farben und die Dekapitalisierungsanzeige, und bringen Sie ihn mit einem Klick zurück.",
+            "title": "Meine Voreinstellungen",
+            "description": "Speichern Sie das aktuelle Design mit Breite, Symbolfarben und Anzeige für Kleinschreibung. Mit einem Klick können Sie es wiederherstellen.",
             "namePlaceholder": "Voreinstellung",
-            "nameLabel": "Neuer voreingestellter Name",
-            "save": "Aktuelle Ansicht speichern",
-            "update": "Update „{{name}}",
-            "empty": "Noch keine gespeicherten Presets.",
-            "saved": "Setzen Sie \"{{name}}\" gespeichert.",
+            "nameLabel": "Name der neuen Voreinstellung",
+            "save": "Aktuelles Design speichern",
+            "update": "„{{name}}“ aktualisieren",
+            "empty": "Noch keine Voreinstellungen gespeichert.",
+            "saved": "Voreinstellung „{{name}}“ gespeichert.",
             "saveError": "Voreinstellung kann nicht gespeichert werden: {{error}}",
-            "deleted": "Voreingestellte -{{name}}--- gelöscht.",
+            "deleted": "Voreinstellung „{{name}}“ gelöscht.",
             "deleteError": "Voreinstellung kann nicht gelöscht werden: {{error}}",
-            "deleteLabel": "Voreingestelltes {{name}} löschen",
+            "deleteLabel": "Voreinstellung „{{name}}“ löschen",
             "delete": "Voreinstellung löschen",
-            "deleteConfirmTitle": "Voreingestellte löschen?",
-            "deleteConfirmMessage": "Löschen Sie die gespeicherte Voreinstellung -{{name}}? Dies kann nicht rückgängig gemacht werden.",
+            "deleteConfirmTitle": "Voreinstellung löschen?",
+            "deleteConfirmMessage": "Möchten Sie die Voreinstellung „{{name}}“ löschen? Dies lässt sich nicht rückgängig machen.",
             "deleteConfirm": "Löschen",
             "cancel": "Abbrechen"
           }
         },
         "help": {
-          "title": "Wie man diese Steuerungen verwendet",
-          "presetsFirst": "Starten Sie mit Preset Packs, wenn Sie eine schnelle Richtung wünschen, dann formen Sie das Ergebnis mit den unten stehenden Steuerelementen.",
-          "grouping": "Die Steuerungen sind in Karten gruppiert: Shape, Surface, Visualizer, Atmosphäre und Bewegung. Arbeiten Sie von oben nach unten oder starten Sie von einer Voreinstellung und passen Sie sich an.",
-          "sliders": "Slider aktualisieren die Vorschau, während Sie ziehen und gelten für die Live-Overlay, wenn Sie loslassen."
+          "title": "So passen Sie das Overlay an",
+          "presetsFirst": "Wählen Sie für einen schnellen Einstieg ein Design aus den Voreinstellungspaketen und passen Sie es anschließend an.",
+          "grouping": "Die Einstellungen sind in Form, Oberfläche, Visualisierung, Atmosphäre und Bewegung unterteilt. Sie können die Bereiche der Reihe nach durchgehen oder mit einer Voreinstellung beginnen.",
+          "sliders": "Beim Verschieben eines Reglers ändert sich die Vorschau sofort. Das Aufnahme-Overlay übernimmt die Änderung beim Loslassen."
         },
         "styleCode": {
           "title": "Stil teilen",
-          "description": "Kopieren Sie Ihr aktuelles Aussehen als wiederverwendbaren Code oder importieren Sie einen von überall.",
+          "description": "Kopieren Sie den Stil des Overlays als wiederverwendbaren Code oder importieren Sie einen anderen Stil.",
           "current": "Aktueller Stilcode",
-          "copy": "Aktueller Code kopieren",
+          "copy": "Aktuellen Code kopieren",
           "copySuccess": "Stilcode kopiert.",
           "copyError": "Stilcode kann nicht kopiert werden.",
           "import": "Stilcode importieren",
           "importPlaceholder": "Fügen Sie hier einen Aivo Overlay Style Code oder JSON ein.",
-          "loadClipboard": "Von der Zwischenablage laden",
+          "loadClipboard": "Aus der Zwischenablage laden",
           "pasteSuccess": "Zwischenablage in das Importfeld geladen.",
           "pasteError": "Die Zwischenablage konnte nicht gelesen werden.",
-          "apply": "Importierter Stil anwenden",
+          "apply": "Importierten Stil anwenden",
           "applySuccess": "Importierter Stil angewendet.",
           "applyError": "Stilcode kann nicht importiert werden."
         },
         "reset": {
           "title": "Overlay zurücksetzen",
-          "description": "Setzen Sie entweder den Overlay-Look oder seine gespeicherte manuelle Position ohne Berührung von unabhängigen Einstellungen.",
+          "description": "Setzen Sie das Design oder die manuell festgelegte Position des Overlays zurück. Andere Einstellungen bleiben erhalten.",
           "appearance": "Aussehen zurücksetzen",
-          "appearanceTooltip": "Dies setzt das aktuelle Overlay-Look zurück. Für die meisten Standard-/Basisvarianten, schalten Sie Custom Overlay aus.",
+          "appearanceTooltip": "Setzt das aktuelle Design zurück. Für die einfache Standardansicht deaktivieren Sie „Benutzerdefiniertes Overlay“.",
           "position": "Position zurücksetzen",
-          "appearanceDone": "Overlay Aussehen zurückgesetzt auf den Standard-Look."
+          "appearanceDone": "Das Standarddesign des Overlays wurde wiederhergestellt."
         },
         "errorPreview": {
-          "title": "Überlagerungsfehlertest",
-          "description": "Zeigen Sie ein Beispielfehler-Overlay, so dass Sie jeden eingebauten Fehlerzustand in der Vorschau anzeigen können.",
-          "button": "Fehlerüberlagerung anzeigen"
+          "title": "Fehlervorschau",
+          "description": "So sehen die verschiedenen Fehlermeldungen im Overlay aus.",
+          "button": "Fehler im Overlay anzeigen"
         },
         "theme": {
           "title": "Overlay-Thema",
-          "description": "Die Gesamtform. Classic ist weich und gerundet, Minimal ist flacher mit kleineren Ecken, und Glas fügt einen durchsichtigen Akzent Tönung.",
+          "description": "„Klassisch“ hat abgerundete Ecken, „Minimal“ ist flacher und weniger abgerundet. „Glas“ fügt eine transparente Tönung in der Akzentfarbe hinzu.",
           "options": {
             "classic": "Klassisch",
             "minimal": "Minimal",
@@ -2808,16 +2808,16 @@
             "glow": "Leuchten",
             "prism": "Prisma",
             "tuner": "Tuner",
-            "vinyl": "Vinylchlorid",
+            "vinyl": "Vinyl",
             "waveLine": "Wellenlinie",
             "mirror": "Spiegel",
             "dotMatrix": "Punktmatrix",
-            "spectrum": "Frequenz",
-            "liquid": "flüssig",
-            "pillars": "3D-Säule",
-            "orbs": "3D-Marmor",
-            "cubes": "3D-Spinnenwürfel",
-            "ridgeline": "3D Ridgeline (Stimmegeschichte)",
+            "spectrum": "Spektrum",
+            "liquid": "Flüssigkeit",
+            "pillars": "3D-Säulen",
+            "orbs": "3D-Murmeln",
+            "cubes": "Rotierende 3D-Würfel",
+            "ridgeline": "3D-Bergkette (Stimmverlauf)",
             "carousel": "3D-Karussell",
             "twistRibbon": "3D verdrehtes Band",
             "lightning": "Blitz",
@@ -2828,69 +2828,69 @@
           }
         },
         "barCount": {
-          "title": "Anzahl der Visualizer",
-          "description": "Wie viele Balken, Punkte oder Tropfen sind gezeichnet."
+          "title": "Anzahl der Elemente",
+          "description": "Anzahl der Balken, Punkte oder Tropfen."
         },
         "overlayWidth": {
           "title": "Breite des Overlays",
-          "description": "Die kleinste Breite des Overlays. Sie wächst auf eigene Faust, wenn der Visualisator mehr Platz braucht. Eingebaute Presets halten Ihre Breite."
+          "description": "Mindestbreite des Overlays. Benötigt die Visualisierung mehr Platz, wird das Overlay automatisch breiter. Die mitgelieferten Voreinstellungen behalten diese Breite bei."
         },
         "barWidth": {
-          "title": "Größe des Visualizers",
-          "description": "Wie dick jeder Stab, Punkt oder Tropfen ist. Thicker Elemente machen auch das Overlay breiter."
+          "title": "Größe der Elemente",
+          "description": "Dicke der Balken, Punkte oder Tropfen. Dickere Elemente verbreitern auch das Overlay."
         },
         "accentColor": {
-          "title": "Überlagerung Accent Farbe",
-          "description": "Farbe des Visualisators, leuchtet und schwebende Highlights."
+          "title": "Akzentfarbe des Overlays",
+          "description": "Farbe der Visualisierung, der Leuchteffekte und der Hervorhebung beim Zeigen mit der Maus."
         },
         "bodyBackgroundColor": {
-          "title": "Hintergrundfarbe des Körpers",
-          "description": "Die Hauptfarbe des Overlays. Thema und Material fügen Licht und Schatten darauf. Porzellan ist immer leicht und nimmt nur einen Hauch von dieser Farbe."
+          "title": "Hintergrundfarbe des Overlays",
+          "description": "Grundfarbe des Overlays. Design und Material ergänzen Licht und Schatten. Porzellan bleibt hell und nimmt nur einen Hauch dieser Farbe an."
         },
         "surfaceBaseColor": {
           "title": "Oberflächenfarbe",
-          "description": "Eine Farbe, die durch den Körper von unten zeigt. Es ist am sichtbarsten bei niedrigerer Deckkraft und ist praktisch zum Aufwärmen oder Abkühlen der Oberfläche."
+          "description": "Diese Farbe scheint bei geringer Deckkraft durch und lässt die Oberfläche wärmer oder kühler wirken."
         },
         "audioReactiveScale": {
-          "label": "Sprachreaktive Skala",
+          "label": "Größe an die Lautstärke anpassen",
           "description": "Das ganze Overlay wächst leicht, wenn man lauter spricht."
         },
         "audioReactiveScaleAmount": {
-          "title": "Stärke skalieren",
-          "description": "Wie viel die Überlagerung wachsen kann, wenn man am lautesten ist."
+          "title": "Stärke der Vergrößerung",
+          "description": "Legt fest, wie stark sich das Overlay bei maximaler Lautstärke vergrößert."
         },
         "voiceSensitivity": {
           "title": "Sprachempfindlichkeit",
-          "description": "Wie leise Sprache sein kann und immer noch als Stimme für Skalierung und verblassen zählt. Höhere Werte reagieren auf weichere Sprache."
+          "description": "Legt fest, ab welcher Lautstärke die Größenänderung und das Einblenden auf Ihre Stimme reagieren. Höhere Werte erfassen auch leiseres Sprechen."
         },
         "animationSoftness": {
-          "title": "Animation Weichheit",
-          "description": "Niedrige Werte fühlen sich flink und lebendig an, hohe Werte fühlen sich glatt und ruhig an."
+          "title": "Glättung der Animation",
+          "description": "Niedrige Werte sorgen für schnelle, lebhafte Bewegungen, hohe Werte für sanfte, ruhige Übergänge."
         },
         "depthParallax": {
-          "title": "Tiefe Parallaxe",
-          "description": "Wie weit der Hintergrund und das Herzstück driften, um Tiefe zu schaffen. Braucht einen Umgebungshintergrund oder ein Herzstück."
+          "title": "Stärke des Parallaxeneffekts",
+          "description": "Bestimmt, wie weit sich Hintergrund und Mittelstück bewegen, um räumliche Tiefe zu erzeugen. Erfordert einen Umgebungshintergrund oder ein Mittelstück."
         },
         "opacity": {
-          "title": "Überlagerungstrübung",
-          "description": "Wie solide die Überlagerung ist. Bei 100% zeigt sich nichts dahinter."
+          "title": "Deckkraft des Overlays",
+          "description": "Bei 100 % Deckkraft ist der Hintergrund nicht mehr sichtbar."
         },
         "silenceFade": {
-          "label": "Nachlassen, wenn es still ist",
-          "description": "Machen Sie das Overlay transparenter während Pausen. Es kommt zurück, sobald Sie sprechen."
+          "label": "In Sprechpausen abblenden",
+          "description": "Das Overlay wird in Pausen transparenter. Sobald Sie weitersprechen, kehrt es zur normalen Deckkraft zurück."
         },
         "silenceOpacity": {
-          "title": "Ruhige Deckkraft",
-          "description": "Wie sichtbar bleibt das Overlay während der Pausen. Braucht Fade When Quiet."
+          "title": "Deckkraft in Sprechpausen",
+          "description": "Legt fest, wie sichtbar das Overlay in Sprechpausen bleibt. Erfordert „In Sprechpausen abblenden“."
         },
         "sections": {
           "shape": {
             "title": "Form",
-            "description": "Wie weit das Overlay ist und was auf seinen Seiten sitzt: das Statussymbol links und die Abbrechen-Taste rechts."
+            "description": "Breite des Overlays, Statussymbol links und Abbrechen-Schaltfläche rechts."
           },
           "surface": {
             "title": "Oberfläche",
-            "description": "Woraus die Überlagerung besteht und wie sie gefärbt ist."
+            "description": "Material und Farbgebung des Overlays."
           },
           "visualizer": {
             "title": "Visualisierung",
@@ -2898,11 +2898,11 @@
           },
           "atmosphere": {
             "title": "Atmosphäre",
-            "description": "Optionale Dekoration rund um den Visualisierungsgerät. Lassen Sie es für einen sauberen Blick."
+            "description": "Optionale Effekte rund um die Visualisierung. Für eine schlichte Darstellung lassen Sie sie ausgeschaltet."
           },
           "motion": {
             "title": "Bewegung",
-            "description": "Wie das Overlay auf deine Stimme reagiert und anhält."
+            "description": "So reagiert das Overlay auf Ihre Stimme und auf Sprechpausen."
           }
         },
         "statusIconColor": {
@@ -2914,12 +2914,12 @@
           "description": "Zeigen Sie den × Button rechts an. Durch Anklicken wird die Aufnahme abgebrochen."
         },
         "cancelButtonInvisible": {
-          "label": "Unsichtbarer Abbrechen Knopf",
-          "description": "Verstecken Sie das ×, aber halten Sie seinen Platz funktioniert: Klicken Sie auf das rechte Ende des Overlays storniert die Aufnahme. Die Vorschau markiert den Punkt mit einem gestrichelten Kreis.",
-          "warning": "Blind-Modus: Das × ist weg, so dass Sie durch das Feel absagen. Klicken Sie auf den leeren Platz am rechten Ende des Overlays."
+          "label": "Unsichtbare Abbrechen-Schaltfläche",
+          "description": "Blendet das × aus. Ein Klick auf das rechte Ende des Overlays bricht die Aufnahme weiterhin ab. In der Vorschau markiert ein gestrichelter Kreis diese Stelle.",
+          "warning": "Das × ist ausgeblendet. Klicken Sie zum Abbrechen auf die freie Stelle am rechten Ende des Overlays."
         },
         "cancelIconColor": {
-          "title": "Schaltfläche Symbol Farbe abbrechen",
+          "title": "Farbe des Abbrechen-Symbols",
           "description": "Farbe des × auf der Abbrechen-Taste. Eingebaute Presets halten Ihre Wahl."
         },
         "decapIndicator": {
@@ -3678,19 +3678,19 @@
       },
       "muteWhileRecording": {
         "label": "Computerton stummschalten, während ich diktiere",
-        "description": "Stille Systemwiedergabe während der Mikrofonaufnahme, dann den vorherigen Stummzustand wiederherzustellen. Dies stummt das Mikrofon nicht."
+        "description": "Schaltet die Systemwiedergabe während der Aufnahme stumm und stellt anschließend den vorherigen Zustand wieder her. Das Mikrofon bleibt aktiv."
       },
       "muteImmediately": {
-        "label": "Sofort stummen",
-        "description": "Stumm, sobald Mikrofonaufnahme beginnt und überspringen Sie den Start-Sound, reduziert Hintergrund-Audio am Anfang der Aufnahme. Gilt nicht für System-Output-Aufnahme."
+        "label": "Sofort stummschalten",
+        "description": "Schaltet den Systemton gleich zu Beginn der Mikrofonaufnahme stumm und überspringt den Startton. So gelangt weniger Hintergrundton in die Aufnahme. Gilt nicht für Aufnahmen des Systemtons."
       },
       "pauseMediaWhileRecording": {
         "label": "Medien während der Aufnahme anhalten",
-        "description": "Halten Sie aktive Medien, wenn die Aufnahme beginnt, dann fortsetzen, was AivoRelay nach der Aufnahme angehalten."
+        "description": "Hält die Medienwiedergabe beim Aufnahmestart an. Anschließend setzt AivoRelay nur die Wiedergabe fort, die es selbst angehalten hat."
       },
       "queueRecordingDuringProcessing": {
-        "label": "Warteliste nächste Aufnahme",
-        "description": "Wenn eine neue Aufzeichnung angefordert wird, während die vorherige noch verarbeitet wird, starten Sie sie, sobald die Verarbeitung beendet ist. Sie wird übersprungen, wenn die Verarbeitung fehlschlägt oder Vorschau noch geöffnet ist. Wenn aus, werden solche Anfragen ignoriert."
+        "label": "Nächste Aufnahme vormerken",
+        "description": "Wenn Sie während der Verarbeitung eine neue Aufnahme anfordern, startet sie nach Abschluss der Verarbeitung. Schlägt diese fehl oder ist die Vorschau noch geöffnet, entfällt die Aufnahme. Bei deaktivierter Option werden solche Anfragen ignoriert."
       },
       "saveCancelledRecordingsInHistory": {
         "label": "Abgebrochene Aufnahmen im Verlauf speichern",
@@ -3698,13 +3698,13 @@
         "tooltipDescription": "Audio von abgebrochenen Diktataufnahmen im Verlauf speichern, ohne sie zu transkribieren oder einzufügen. Sie können sie später anhören oder transkribieren."
       },
       "autoStop": {
-        "title": "Auto-Stop-Sicherheit aufzeichnen",
-        "description": "Begrenzen Sie, wie lange eine Aufzeichnung laufen kann, wenn Sie vergessen haben, sie zu stoppen. Am Limit verarbeitet AivoRelay entweder die Aufnahme oder storniert sie entsprechend der unten stehenden Option.",
+        "title": "Aufnahmedauer begrenzen",
+        "description": "Beendet die Aufnahme nach der festgelegten Zeit automatisch. Sie können unten wählen, ob AivoRelay die Aufnahme dann verarbeitet oder verwirft.",
         "timeoutTitle": "Auto-Stop nach",
         "timeoutDescription": "Maximale Aufnahmelänge in Sekunden, von 10 bis 7.200. Zum Beispiel stoppt 300 eine Aufnahme nach fünf Minuten.",
         "seconds": "Sekunden",
-        "pasteTitle": "Transkribierter Text einfügen",
-        "pasteDescription": "An: Erreichen der Frist beendet und verarbeitet die Aufnahme normal. Aus: Abbrechen, ohne ein endgültiges Ergebnis einzufügen. Live-Text bereits eingefügt bleibt in der Ziel-App."
+        "pasteTitle": "Transkribierten Text einfügen",
+        "pasteDescription": "Bei Erreichen des Zeitlimits wird die Aufnahme wie gewohnt verarbeitet. Ist die Option aus, wird die Aufnahme ohne abschließendes Einfügen abgebrochen. Bereits live eingefügter Text bleibt in der Zielanwendung."
       },
       "silenceAutoStop": {
         "title": "Automatischer Stopp bei Stille (VAD)",
