@@ -513,7 +513,8 @@ fn prompt_templates_require_current_app(
     let llm_enabled = profile
         .map(|profile| profile.llm_post_process_enabled)
         .unwrap_or(settings.post_process_enabled);
-    let output_route_allows_post_process = post_process_allowed_for_output_route(settings, profile);
+    let output_route_allows_post_process =
+        post_process_allowed_for_binding(settings, profile, Some(binding_id));
     let post_process_can_run =
         (force_post_process || llm_enabled) && output_route_allows_post_process;
 
@@ -1700,11 +1701,6 @@ async fn maybe_post_process_transcription_inner(
         return PostProcessTranscriptionOutcome::Skipped;
     }
 
-    if skips_automatic_post_process_for_output_route(settings, profile, force_manual) {
-        debug!("Skipping post-processing because realtime text was already inserted directly");
-        return PostProcessTranscriptionOutcome::Skipped;
-    }
-
     if !force_manual {
         // Determine if post-processing is enabled based on profile or global setting.
         let is_enabled = match profile {
@@ -2343,8 +2339,8 @@ fn processing_feature(
         return None;
     }
     let profile_id = profile.map(|p| p.id.as_str());
-    let requested = resolve_history_post_process_requested(settings, profile)
-        || (force_post_process && post_process_allowed_for_output_route(settings, profile));
+    let requested = post_process_requested_for_binding(settings, profile, Some(binding_id))
+        || (force_post_process && post_process_allowed_for_binding(settings, profile, Some(binding_id)));
     (requested
         && post_process_provider_and_model_are_configured(settings, profile_id)
         && active_post_process_prompt(settings, profile_id)
@@ -2421,11 +2417,33 @@ fn resolve_history_post_process_requested(
     settings: &AppSettings,
     profile: Option<&TranscriptionProfile>,
 ) -> bool {
+    post_process_requested_for_binding(settings, profile, None)
+}
+
+fn post_process_requested_for_binding(
+    settings: &AppSettings,
+    profile: Option<&TranscriptionProfile>,
+    binding_id: Option<&str>,
+) -> bool {
     let enabled = profile
         .map(|p| p.llm_post_process_enabled)
         .unwrap_or(settings.post_process_enabled);
 
-    enabled && post_process_allowed_for_output_route(settings, profile)
+    enabled && post_process_allowed_for_binding(settings, profile, binding_id)
+}
+
+/// Screenshot dictation and the extension actions never insert live text: they
+/// deliver the whole transcript at the end, so the output route does not matter.
+fn post_process_allowed_for_binding(
+    settings: &AppSettings,
+    profile: Option<&TranscriptionProfile>,
+    binding_id: Option<&str>,
+) -> bool {
+    binding_id.is_some_and(|id| {
+        id == "send_to_extension"
+            || id == "send_to_extension_with_selection"
+            || id == crate::settings::ANNOTATE_SCREENSHOT_BINDING_ID
+    }) || post_process_allowed_for_output_route(settings, profile)
 }
 
 /// Whether the LLM answer of this recording will be inserted while it streams,
@@ -2538,17 +2556,6 @@ fn post_process_allowed_for_output_route(
     };
 
     !inserts_realtime_text_directly
-}
-
-/// Automatic LLM post-processing follows exactly the output-route rule that the
-/// UI and the history flag use, so a provider-specific exception cannot diverge
-/// from it. Manual runs (Preview's LLM action, live-sound LLM) bypass it.
-fn skips_automatic_post_process_for_output_route(
-    settings: &AppSettings,
-    profile: Option<&TranscriptionProfile>,
-    force_manual: bool,
-) -> bool {
-    !force_manual && !post_process_allowed_for_output_route(settings, profile)
 }
 
 fn resolve_forced_post_process_requested(
@@ -4868,7 +4875,7 @@ async fn stop_recording_for_transcribe_action(
     let profile = captured_profile_id
         .and_then(|profile_id| recording_settings.transcription_profile(profile_id));
     let post_process_requested =
-        resolve_history_post_process_requested(recording_settings, profile);
+        post_process_requested_for_binding(recording_settings, profile, Some(binding_id));
     let pre_saved_file_name = save_recording_wav_for_history(app, &samples).await;
 
     Ok(Some((
@@ -9949,11 +9956,12 @@ mod transcription_post_process_tests {
         build_elevenlabs_realtime_options, build_reson8_options_for_live_sound,
         build_reson8_realtime_options, empty_transcription_error_category,
         finish_transcription_output, is_blank_transcription, live_sound_use_live_streaming,
-        parse_openai_realtime_keywords, post_process_allowed_for_output_route,
+        parse_openai_realtime_keywords, post_process_allowed_for_binding,
+        post_process_allowed_for_output_route,
         resolve_profile_for_binding, settings_with_model_override_for_binding,
         should_cancel_live_quick_stop_without_finalize, should_run_transcription_post_process,
         should_use_elevenlabs_realtime_live, should_use_live_streaming,
-        skips_automatic_post_process_for_output_route, take_stream_chunk_processor,
+        take_stream_chunk_processor,
         CloudLiveOutputRoute,
     };
     use crate::plus_overlay_state::OverlayErrorCategory;
@@ -10327,25 +10335,28 @@ mod transcription_post_process_tests {
 
             // Realtime text goes straight into the target: nothing may replace it.
             settings.preview_output_only_enabled = false;
-            assert!(skips_automatic_post_process_for_output_route(&settings, None, false));
-            assert!(!skips_automatic_post_process_for_output_route(&settings, None, true));
+            assert!(!post_process_allowed_for_output_route(&settings, None));
+            for id in ["send_to_extension", "send_to_extension_with_selection", crate::settings::ANNOTATE_SCREENSHOT_BINDING_ID] {
+                assert!(post_process_allowed_for_binding(&settings, None, Some(id)));
+            }
+            assert!(!post_process_allowed_for_binding(&settings, None, Some("transcribe")));
 
             // Held in Preview: still reversible.
             settings.preview_output_only_enabled = true;
-            assert!(!skips_automatic_post_process_for_output_route(&settings, None, false));
+            assert!(post_process_allowed_for_output_route(&settings, None));
 
             // Live off: final-only transcription.
             settings.preview_output_only_enabled = false;
             settings.soniox_live_enabled = false;
             settings.deepgram_live_enabled = false;
-            assert!(!skips_automatic_post_process_for_output_route(&settings, None, false));
+            assert!(post_process_allowed_for_output_route(&settings, None));
         }
 
         // Non-realtime model with live switched on is a final-only route too.
         settings.transcription_provider = TranscriptionProvider::RemoteSoniox;
         settings.soniox_live_enabled = true;
         settings.soniox_model = "stt-async-v4".to_string();
-        assert!(!skips_automatic_post_process_for_output_route(&settings, None, false));
+        assert!(post_process_allowed_for_output_route(&settings, None));
     }
 
     #[test]
@@ -10801,6 +10812,7 @@ pub(crate) async fn process_transcription_output(
         None,
         false,
         None,
+        None,
     )
     .await
 }
@@ -10830,6 +10842,7 @@ pub(crate) async fn process_transcription_output_isolated(
         None,
         true,
         None,
+        None,
     )
     .await
 }
@@ -10845,6 +10858,7 @@ async fn process_transcription_output_with_live_insert(
     mut live: Option<&mut LlmLiveInsert>,
     isolated: bool,
     recording: Option<u64>,
+    binding_id: Option<&str>,
 ) -> Option<ProcessedTranscription> {
     let mut final_text = transcription.to_string();
     let mut llm_processed = false;
@@ -10856,9 +10870,9 @@ async fn process_transcription_output_with_live_insert(
         .filter(|id| *id != "default")
         .and_then(|id| settings.transcription_profile(id));
     let mut post_process_requested = if force_post_process {
-        resolve_forced_post_process_requested(settings, profile)
+        post_process_allowed_for_binding(settings, profile, binding_id)
     } else {
-        resolve_history_post_process_requested(settings, profile)
+        post_process_requested_for_binding(settings, profile, binding_id)
     };
 
     // Apply text replacements BEFORE LLM if configured
@@ -11052,6 +11066,7 @@ async fn apply_post_processing_and_history(
         live,
         false,
         operation_stamp.map(|stamp| stamp.operation_id),
+        Some(binding_id),
     )
     .await;
     // A caller that saved the audio beforehand also handles its cancellation.
