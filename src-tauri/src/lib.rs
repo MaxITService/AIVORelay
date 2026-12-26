@@ -1443,6 +1443,7 @@ pub fn run(cli_args: CliArgs) {
         shortcut::change_low_memory_overlay_color_setting,
         native_overlay::get_low_memory_overlay_preview,
         native_overlay::show_low_memory_overlay_demo,
+        native_overlay::stop_low_memory_overlay_demo,
         shortcut::change_recording_overlay_theme_setting,
         shortcut::change_recording_overlay_background_mode_setting,
         shortcut::change_recording_overlay_material_mode_setting,
