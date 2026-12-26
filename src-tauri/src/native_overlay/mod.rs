@@ -306,6 +306,8 @@ pub async fn show_low_memory_overlay_demo(app: AppHandle, design: String) -> Res
     #[cfg(windows)]
     {
         use crate::session_manager::{ManagedSessionState, SessionState};
+        use tauri::Emitter;
+
         let generation = plus_overlay_state::current_recording_overlay_generation();
         let owner = app.clone();
         let (send, receive) = tokio::sync::oneshot::channel();
@@ -336,6 +338,7 @@ pub async fn show_low_memory_overlay_demo(app: AppHandle, design: String) -> Res
             let _ = send.send(result);
         }).map_err(|e| e.to_string())?;
         receive.await.map_err(|e| e.to_string())??;
+        let _ = app.emit("low-memory-overlay-demo-started", ());
         let _ = dismissed.await;
         Ok(())
     }

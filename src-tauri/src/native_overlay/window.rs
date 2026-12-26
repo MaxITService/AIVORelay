@@ -321,8 +321,12 @@ pub(super) fn hide(immediate: bool) {
 pub(super) fn refresh(look: Option<Look>) {
     CURRENT.with_borrow_mut(|current| {
         if let Some(o) = current {
-            if let Some(look) = look {
+            if let Some(look) = look.filter(|look| *look != o.look) {
                 o.restyle(look);
+                if let Some((start, _)) = o.demo.as_mut() {
+                    *start = Instant::now();
+                    o.exiting = false;
+                }
             }
             if !o.layout().unwrap_or(false) {
                 *current = None;
