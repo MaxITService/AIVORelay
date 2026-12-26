@@ -801,7 +801,7 @@
       }
     },
     "whatsNew": {
-      "since": "Since version 1.0.66",
+      "since": "Since version 1.0.67",
       "title": "What's New",
       "description": "Highlights added since the previous release. Some are still marked Experimental or Beta in the settings.",
       "items": {
@@ -814,8 +814,8 @@
         "mediaKeyShortcuts": "Use Bluetooth headset Play/Pause buttons and media keys as dictation shortcuts (Windows).",
         "postProcessingTools": "LLM Post Processing additions: reusable Custom Prompt Variables (${name}), skipping short dictations, and a Test connection button.",
         "saveCancelledRecordings": "Optionally save cancelled dictation recordings in History so you can listen to or transcribe them later.",
-        "cancelKeepsData": "Pressing Cancel now really cancels. Before, history, presets and other saved items could be deleted anyway.",
-        "loginFreeze": "Fixed a freeze right after signing in to Windows, when the tray icon and hotkeys stopped responding."
+        "interfaceLanguages": "The interface is now fully translated into Russian and Chinese, including many error messages.",
+        "reliableDictation": "More reliable dictation: your recording is kept if live dictation fails, and the app recovers by itself when the graphics card hangs."
       }
     },
     "aboutLinkPrefix": "Version, updates, licenses, and project information:"
