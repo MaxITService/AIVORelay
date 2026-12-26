@@ -133,7 +133,7 @@ export const ShortcutEngineSelector: React.FC = () => {
       await relaunch();
     } catch (err) {
       console.error("Failed to restart app:", err);
-      setError(`Failed to restart: ${err}`);
+      setError(t("settings.debug.shortcutEngine.restartError", { error: String(err) }));
     } finally {
       setIsChanging(false);
     }

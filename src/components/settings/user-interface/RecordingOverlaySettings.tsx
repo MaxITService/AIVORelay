@@ -803,9 +803,9 @@ export const RecordingOverlaySettings: React.FC = () => {
     try {
       await persistSetting(key, value, { throwOnError: true });
     } catch (error) {
-      setStyleToolsStatus(`Could not save overlay setting: ${String(error)}`);
+      setStyleToolsStatus(t("settings.userInterface.recordingOverlay.saveError", { error: String(error) }));
     }
-  }, [persistSetting, isUpdating, customOverlayEnabled]);
+  }, [persistSetting, isUpdating, customOverlayEnabled, t]);
   const currentStyleCode = React.useMemo(
     () => serializeRecordingOverlayStyleConfig(currentStyleConfig),
     [currentStyleConfig],
@@ -1056,10 +1056,10 @@ export const RecordingOverlaySettings: React.FC = () => {
         await persistSetting(key, nextValue, { throwOnError: true });
       } catch (error) {
         restoreDraft();
-        setStyleToolsStatus(`Could not save overlay setting: ${String(error)}`);
+        setStyleToolsStatus(t("settings.userInterface.recordingOverlay.saveError", { error: String(error) }));
       }
     },
-    [persistSetting, isUpdating, sliderDraftSource, customOverlayEnabled],
+    [persistSetting, isUpdating, sliderDraftSource, customOverlayEnabled, t],
   );
 
   const applyStyleConfig = applyRecordingOverlayStyle;
@@ -1102,7 +1102,7 @@ export const RecordingOverlaySettings: React.FC = () => {
       );
     } catch (error) {
       console.error("Failed to reset recording overlay appearance:", error);
-      setStyleToolsStatus(`Could not reset overlay appearance: ${String(error)}`);
+      setStyleToolsStatus(t("settings.userInterface.recordingOverlay.reset.appearanceError", { error: String(error) }));
     } finally {
       appearanceOperationRef.current = false;
       setIsResettingAppearance(false);
@@ -1123,10 +1123,10 @@ export const RecordingOverlaySettings: React.FC = () => {
         throw new Error(String(result.error));
       }
       await refreshSettings();
-      setStyleToolsStatus("Overlay position reset.");
+      setStyleToolsStatus(t("settings.userInterface.recordingOverlay.reset.positionDone"));
     } catch (error) {
       console.error("Failed to reset recording overlay position:", error);
-      setStyleToolsStatus(`Could not reset overlay position: ${String(error)}`);
+      setStyleToolsStatus(t("settings.userInterface.recordingOverlay.reset.positionError", { error: String(error) }));
     } finally {
       appearanceOperationRef.current = false;
       setIsResettingPosition(false);

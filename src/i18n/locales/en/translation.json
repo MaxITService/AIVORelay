@@ -2691,7 +2691,10 @@
           "appearance": "Reset Appearance",
           "appearanceTooltip": "This resets the current overlay look. For the most default/basic variant, turn off Custom Overlay.",
           "position": "Reset Position",
-          "appearanceDone": "Overlay appearance reset to the default look."
+          "appearanceDone": "Overlay appearance reset to the default look.",
+          "appearanceError": "Could not reset overlay appearance: {{error}}",
+          "positionDone": "Overlay position reset.",
+          "positionError": "Could not reset overlay position: {{error}}"
         },
         "errorPreview": {
           "title": "Overlay Error Test",
@@ -2976,7 +2979,8 @@
           }
         },
         "collapse": "Collapse",
-        "expand": "Expand"
+        "expand": "Expand",
+        "saveError": "Could not save overlay setting: {{error}}"
       }
     },
     "general": {
@@ -5592,7 +5596,8 @@
           "cancel": "Cancel",
           "confirm": "Restart Anyway"
         },
-        "error": "Failed to change shortcut engine"
+        "error": "Failed to change shortcut engine",
+        "restartError": "Failed to restart: {{error}}"
       },
       "logDirectory": {
         "title": "Log Directory",

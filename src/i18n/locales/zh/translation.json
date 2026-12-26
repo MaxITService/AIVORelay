@@ -2585,7 +2585,10 @@
           "appearance": "重置外观",
           "appearanceTooltip": "这将重置当前浮窗外观。如需最基础的默认样式，请关闭“自定义浮窗”。",
           "position": "重置位置",
-          "appearanceDone": "浮窗外观已重置为默认样式。"
+          "appearanceDone": "浮窗外观已重置为默认样式。",
+          "appearanceError": "无法重置浮窗外观：{{error}}",
+          "positionDone": "浮窗位置已重置。",
+          "positionError": "无法重置浮窗位置：{{error}}"
         },
         "errorPreview": {
           "title": "浮窗错误测试",
@@ -2868,7 +2871,8 @@
             "title": "取消首字母大写指示器颜色",
             "description": "指示器文本或表情符号的颜色。"
           }
-        }
+        },
+        "saveError": "无法保存浮窗设置：{{error}}"
       }
     },
     "general": {
@@ -5391,7 +5395,8 @@
           "cancel": "取消",
           "confirm": "仍然重启"
         },
-        "error": "更改快捷键引擎失败"
+        "error": "更改快捷键引擎失败",
+        "restartError": "重启失败：{{error}}"
       },
       "logDirectory": {
         "title": "日志目录",
@@ -6963,5 +6968,75 @@
       "folderFailed": "无法更改保存文件夹：{{error}}",
       "sttNotReady": "语音识别尚未就绪：{{issue}}"
     }
+  },
+  "overlayPresetDescriptions": {
+    "modern_graphite": "哑光石墨色胶囊，配清晰的镜像条形。安静而中性。",
+    "modern_obsidian_wave": "纯黑胶囊，配流畅的多层声波。",
+    "modern_spectrum": "光谱边缘绕着黑色胶囊缓缓旋转，像现代语音助手。",
+    "modern_dot_matrix": "哑光石墨色方块上的单色点阵电平表。",
+    "modern_signal_red": "黑色点阵电平表，仅用一抹信号红。",
+    "modern_mint_mesh": "柔和的青绿渐变网格，镜像条形渐渐融入蓝色。",
+    "modern_sunset_mesh": "暖色渐变网格，配由蜜桃色过渡到金色的波纹。",
+    "modern_ice_line": "清冷的蓝色镜像条形，一道光沿边缘游走。",
+    "modern_porcelain": "浅色瓷质胶囊，配清晰的墨色条形。宁静明亮。",
+    "modern_paper_wave": "温暖的纸面，钴蓝色声波，图标外有一圈细环。",
+    "modern_e_ink": "印在浅色纸张上的单色点阵。",
+    "modern_prism_voice": "黑色胶囊，发光条形铺展成整道光谱。",
+    "modern_daylight_prism": "浅色瓷质胶囊上的光谱条形。",
+    "modern_mercury": "液态铬珠随您说话而鼓胀、交融。",
+    "modern_lava_lamp": "发光渐变网格中的暖色液滴，图标置于柔和的方块上。",
+    "modern_aqua_drop": "哑光石墨上的青色液体，外环脉动。",
+    "modern_acid_drop": "纯黑底上的荧光青柠色液体，边缘轻柔呼吸。",
+    "depth_synthwave": "落日网格上的霓虹光柱，迎面奔来。",
+    "depth_miami_drive": "青色波浪掠过铬色落日的地平线。",
+    "depth_hyperdrive": "水晶方块旋转，群星以曲速掠过。",
+    "depth_wormhole": "玻璃弹珠在光之隧道入口跳动。",
+    "depth_neon_tunnel": "方块在飞驰的隧道中翻转，四周环绕光谱边缘。",
+    "depth_isometric_city": "发光方块组成的迷你天际线，随每个词升起。",
+    "depth_gyroscope": "万向环绕着发光核心沿三个轴旋转。",
+    "depth_holo_globe": "线框星球在扫描光束下转动，卫星绕轨而行。",
+    "depth_claymation": "柔和的薰衣草色黏土配软弹小球。触感宜人。",
+    "depth_bubblegum_blocks": "粉色黏土配胖乎乎的 3D 方块，像玩具合成器。",
+    "depth_mechanical_key": "凸起的键帽，琥珀色背光从下方溢出。",
+    "depth_retro_keyboard": "米色复古键帽配橙色方块。十足的 1984 年办公室风。",
+    "depth_marble_run": "光亮弹珠在白瓷上蹦跳。",
+    "depth_pulsar_ridge": "您声音的最后一秒化作层叠山脊，隐入黑暗。",
+    "depth_saturn": "金色环状行星，前方条形沿轨道旋转。",
+    "depth_plasma_core": "彩色光在玻璃球内流转，一道细波横贯其间。",
+    "depth_andromeda": "扭转的缎带，背景是缓缓旋转的旋涡星系。",
+    "depth_ocean_swell": "弹珠乘着发光点组成的浪涌向您滚来。",
+    "depth_paper_ribbon": "珊瑚色缎带在白瓷上不断翻转。",
+    "cinematic_event_horizon": "黑洞将发光吸积盘弯绕在自身周围，您的声音横穿其间。",
+    "cinematic_northern_lights": "绿紫色光幕在暗色山脊上摇曳，随您说话而亮起。",
+    "cinematic_tesla_arc": "电弧在两极间噼啪作响，声音越大分叉越多。",
+    "cinematic_neon_rain": "弯曲的霓虹灯管照亮雨夜城市。",
+    "cinematic_sumi_ink": "您的声音以湿笔写在白纸上，钤一方红印。",
+    "cinematic_inferno": "由您的声音催旺的火舌，火星从顶端飞溅。",
+    "cinematic_hifi": "经典立体声功放上两只暖光指针表。",
+    "cinematic_kintsugi": "以金缮补的黑漆。您开口时，接缝随之亮起。",
+    "cinematic_abyss": "发光水母在珍珠串后的深水中脉动。",
+    "cinematic_holo_foil": "如稀有收藏卡般的虹彩箔面，配清晰的墨色条形。",
+    "broadcast_glow": "干净、明亮、自信。一眼就显高级。",
+    "command_center": "更锐利、更冷峻、更具技术感。像一款昂贵的专业软件。",
+    "neon_dna": "有机而富未来感。直播时辨识度极高。",
+    "quiet_luxury": "柔和、克制、质感高级，从不喧闹。",
+    "firefly_stage": "更轻盈、俏皮、令人难忘。适合打造专属风格。",
+    "petal_flux": "更具艺术感、别具一格。像定制设计，而非模板。",
+    "sakura_bloom": "柔粉花瓣，梦幻的花开氛围。",
+    "rose_mist": "玫瑰色光晕，动效轻缓，柔美优雅。",
+    "peony_pop": "更浓烈的粉色花漾活力，舞台感更强。",
+    "pink_camellia": "更精致、更显贵气，如奢华花艺品牌。",
+    "velvet_mist": "柔雾、高级光晕与更舒缓的动效，尽显奢雅。",
+    "rose_nebula": "更梦幻、更明亮、更具电影感，光晕丰盈。",
+    "moonlit_orchid": "光泽兰花色调，带着沉静悬浮的工作室气质。",
+    "candy_halo": "更鲜亮、更甜美，光泽流动，光晕俏皮。",
+    "champagne_drift": "柔和金色光晕，动效克制，质感精致。",
+    "starlight_taffy": "糖果般的光泽活力，更多闪耀与轻盈动感。",
+    "liquid_crown": "玻璃质感旗舰预设，王冠般的信号图形与高级边缘流光。",
+    "pearl_bloom": "柔润珠光表面、花心与浮动薄雾，尽显奢牌气质。",
+    "velvet_ribbon": "深色高定霓虹，一条浓郁的极光缎带穿过中央。",
+    "frost_orbit": "清冷高级材质，配环绕的珠粒与克制的科幻静谧。",
+    "candy_supernova": "光亮铬彩风格，带萤火般的纵深与充满活力的轮廓。",
+    "ember_fault": "戏剧化、突出信号的预设，连出错状态都显得别有用意。"
   }
 }
