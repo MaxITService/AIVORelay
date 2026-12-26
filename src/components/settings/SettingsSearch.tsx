@@ -9,7 +9,9 @@ import type {
 } from "./settingsSearchTypes";
 import {
   findNormalizedMatchRange,
+  getSettingsSearchScore,
   normalizeSearchText,
+  WORD_MATCH_SCORE,
 } from "./settingsSearchText";
 
 interface SettingsSearchProps {
@@ -113,25 +115,12 @@ export const SettingsSearch: React.FC<SettingsSearchProps> = ({
         const matchedKeyword = entry.keywords.find((keyword) =>
           normalizeSearchText(keyword).includes(normalizedQuery),
         );
-        const labelStartsWithQuery =
-          normalizedLabel.startsWith(normalizedQuery) ||
-          normalizedFallbackLabel.startsWith(normalizedQuery);
-        const labelIncludesQuery =
-          normalizedLabel.includes(normalizedQuery) ||
-          normalizedFallbackLabel.includes(normalizedQuery);
-        const sectionIncludesQuery =
-          normalizedSection.includes(normalizedQuery) ||
-          normalizedGroup.includes(normalizedQuery) ||
-          normalizedFallbackGroup.includes(normalizedQuery);
-        const score = labelStartsWithQuery
-          ? 0
-          : labelIncludesQuery
-            ? 1
-            : sectionIncludesQuery
-              ? 2
-              : matchedKeyword
-                ? 3
-                : Number.POSITIVE_INFINITY;
+        const score = getSettingsSearchScore(
+          [normalizedLabel, normalizedFallbackLabel],
+          [normalizedSection, normalizedGroup, normalizedFallbackGroup],
+          entry.keywords.map(normalizeSearchText),
+          normalizedQuery,
+        );
         const isAvailable =
           available.has(entry.section) &&
           (entry.isAvailable?.(settings, searchContext) ?? true);
@@ -182,6 +171,11 @@ export const SettingsSearch: React.FC<SettingsSearchProps> = ({
 
     return matches
       .sort((left, right) => {
+        // Separate-word matches go after all whole-query matches, whatever their section.
+        const wordMatchOrder =
+          Number(left.score === WORD_MATCH_SCORE) -
+          Number(right.score === WORD_MATCH_SCORE);
+        if (wordMatchOrder !== 0) return wordMatchOrder;
         const sectionScore =
           (sectionScores.get(left.entry.section) ?? left.score) -
           (sectionScores.get(right.entry.section) ?? right.score);
