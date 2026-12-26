@@ -512,10 +512,10 @@ fn generate_tray_translations() {
             ("errors.modelLoadFailedTitle", "/errors/modelLoadFailedTitle"),
             ("errors.pasteFailedTitle", "/errors/pasteFailedTitle"),
             ("errors.elevatedClipboardTitle", "/errors/elevatedClipboardTitle"),
-            ("errors.elevationBlocked", "/errors/elevationBlocked"),
+            ("errors.elevationBlockedTitle", "/errors/elevationBlockedTitle"),
             ("errors.noInputDeviceTitle", "/errors/noInputDeviceTitle"),
             ("errors.microphonePermissionDeniedTitle", "/errors/microphonePermissionDeniedTitle"),
-            ("notices.duplicateShortcutRemoved", "/notices/duplicateShortcutRemoved"),
+            ("notices.duplicateShortcutRemovedTitle", "/notices/duplicateShortcutRemovedTitle"),
         ] {
             if let Some(value) = parsed.pointer(path) {
                 titles.insert(key.to_string(), value.clone());

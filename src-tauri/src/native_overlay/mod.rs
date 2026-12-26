@@ -140,45 +140,12 @@ fn phase(state: &str) -> Phase {
 }
 
 #[cfg(windows)]
-fn error_key(payload: &OverlayPayload) -> &'static str {
-    use plus_overlay_state::{OverlayErrorCategory::*, OverlayErrorContext::*, OverlayErrorPhase};
-    let category = payload.error_category.as_ref().unwrap_or(&Unknown);
-    let envelope = payload.error_envelope.as_ref();
-    let connect = envelope.is_some_and(|e| matches!(e.phase, OverlayErrorPhase::Connect));
-    match (envelope.and_then(|e| e.context.as_ref()), category) {
-        (Some(SendSelectedText), _) => "sendSelectedText.title",
-        (Some(AiReplace), Auth) => "aiReplace.authTitle",
-        (Some(AiReplace), BadRequest) => "aiReplace.badRequestTitle",
-        (Some(AiReplace), Unknown) => "aiReplace.genericTitle",
-        (_, Auth) => "auth.title",
-        (_, RateLimited) => "rateLimited.title",
-        (_, Billing) => "billing.title",
-        (_, BadRequest) => "badRequest.title",
-        (_, TlsCertificate) => "tlsCertificate.title",
-        (_, TlsHandshake) if connect => "tlsHandshake.connectTitle",
-        (_, TlsHandshake) => "tlsHandshake.title",
-        (_, Timeout) if connect => "timeout.connectTitle",
-        (_, Timeout) => "timeout.title",
-        (_, NetworkError) if connect => "network.connectTitle",
-        (_, NetworkError) => "network.title",
-        (_, ServerError) => "server.title",
-        (_, ParseError) => "parse.title",
-        (_, ExtensionOffline) => "extensionOffline.title",
-        (_, MicrophoneUnavailable) => "microphone.title",
-        (_, ModelDownloading) => "recordingBlockedDownloadTitle",
-        (_, LanguageDetectorDownloading) => "blockedDownloadingTitle",
-        (_, LanguageDetectorMissing) => "blockedMissingTitle",
-        (_, NoText) => "noText.title",
-        (_, GeminiEarlyFinalizationNoText) => "geminiEarlyNoText.title",
-        (_, ElevenLabsZeroRetention) => "elevenLabsZeroRetention.title",
-        (_, Unknown) => "unknown.title",
-    }
-}
-
-#[cfg(windows)]
 pub(crate) fn error(app: &AppHandle, payload: &OverlayPayload) {
     let language = crate::settings::get_settings(app).app_language;
-    present(app, "error", None, text(&language, error_key(payload)).to_string());
+    let category = payload.error_category.as_ref().unwrap_or(&plus_overlay_state::OverlayErrorCategory::Unknown);
+    let key = plus_overlay_state::error_title_key(category, payload.error_envelope.as_ref());
+    let message = crate::notices::resolve_native_notice_text(&language, category.display_text(), Some(key));
+    present(app, "error", None, message);
 }
 
 #[cfg(windows)]

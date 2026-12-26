@@ -27,7 +27,8 @@
     "dismiss": "Dismiss this notice",
     "history": "Session error and warning history",
     "dismissHelp": "Dismissing a notice does not cancel work. Its message remains in session history.",
-    "openSettings": "Open settings"
+    "openSettings": "Open settings",
+    "duplicateShortcutRemovedTitle": "Duplicate shortcut removed"
   },
   "modelCleanup": {
     "remaining": "Files remain",
@@ -6449,7 +6450,8 @@
     "noInputDevice": "No audio input device was detected. Please connect a microphone or headset and try again.",
     "microphonePermissionDeniedTitle": "Microphone Access Blocked",
     "microphonePermissionDenied": "Windows privacy settings do not allow AivoRelay to use the microphone. Allow microphone access for desktop apps and try again.",
-    "modelLoadFailedSettingsRestored": "Failed to load the model. Previous settings were restored."
+    "modelLoadFailedSettingsRestored": "Failed to load the model. Previous settings were restored.",
+    "elevationBlockedTitle": "Windows blocked text insertion"
   },
   "interfaceTheme": {
     "title": "Interface Theme",

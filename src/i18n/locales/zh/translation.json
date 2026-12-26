@@ -53,7 +53,8 @@
     "dismiss": "忽略此通知",
     "history": "本次会话的错误与警告历史",
     "dismissHelp": "忽略通知不会取消正在进行的操作，相关消息仍会保留在会话历史中。",
-    "openSettings": "打开设置"
+    "openSettings": "打开设置",
+    "duplicateShortcutRemovedTitle": "已移除重复快捷键"
   },
   "modelCleanup": {
     "remaining": "仍有文件保留",
@@ -6481,7 +6482,8 @@
     "microphoneStoppedTitle": "麦克风已停止发送音频",
     "noInputDevice": "未检测到音频输入设备。请连接麦克风或耳机后重试。",
     "microphonePermissionDeniedTitle": "麦克风访问被阻止",
-    "microphonePermissionDenied": "Windows 隐私设置不允许 AivoRelay 使用麦克风。请为桌面应用开启麦克风访问权限后重试。"
+    "microphonePermissionDenied": "Windows 隐私设置不允许 AivoRelay 使用麦克风。请为桌面应用开启麦克风访问权限后重试。",
+    "elevationBlockedTitle": "Windows 阻止了文本插入"
   },
   "interfaceTheme": {
     "title": "界面主题",

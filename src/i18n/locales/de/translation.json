@@ -27,7 +27,8 @@
     "dismiss": "Hinweis schließen",
     "history": "Fehler und Warnungen dieser Sitzung",
     "dismissHelp": "Wenn du einen Hinweis schließt, läuft der Vorgang weiter. Die Nachricht bleibt im Sitzungsverlauf.",
-    "openSettings": "Einstellungen öffnen"
+    "openSettings": "Einstellungen öffnen",
+    "duplicateShortcutRemovedTitle": "Doppeltes Tastenkürzel entfernt"
   },
   "modelCleanup": {
     "remaining": "Dateien verbleiben",
@@ -6449,7 +6450,8 @@
     "noInputDevice": "Es wurde kein Audio-Eingangsgerät erkannt. Bitte schließen Sie ein Mikrofon oder Headset an und versuchen Sie es erneut.",
     "microphonePermissionDeniedTitle": "Mikrofonzugang blockiert",
     "microphonePermissionDenied": "Windows Datenschutzeinstellungen erlauben AivoRelay nicht die Verwendung des Mikrofons. Mikrofonzugriff für Desktop-Apps erlauben und es erneut versuchen.",
-    "modelLoadFailedSettingsRestored": "Modell konnte nicht geladen werden. Vorherige Einstellungen wiederhergestellt."
+    "modelLoadFailedSettingsRestored": "Modell konnte nicht geladen werden. Vorherige Einstellungen wiederhergestellt.",
+    "elevationBlockedTitle": "Windows hat das Einfügen blockiert"
   },
   "interfaceTheme": {
     "title": "Design der Oberfläche",

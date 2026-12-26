@@ -8587,7 +8587,7 @@ fn show_native_paste_error(app: &AppHandle, notice: PasteFailureNotice) {
             "warning", "Transcript ready to paste manually", "errors.elevatedClipboardTitle",
         ),
         PasteFailureNotice::ElevationBlocked => (
-            "error", "Windows blocked text insertion", "errors.elevationBlocked",
+            "error", "Windows blocked text insertion", "errors.elevationBlockedTitle",
         ),
         PasteFailureNotice::Generic => (
             "error", "Failed to Paste Text", "errors.pasteFailedTitle",
