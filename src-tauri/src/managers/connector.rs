@@ -315,9 +315,26 @@ impl ConnectorState {
         self.last_message_ts = message.ts;
         self.messages.push_back(message);
         while self.messages.len() > MAX_MESSAGES {
-            self.messages.pop_front();
+            if let Some(evicted) = self.messages.pop_front() {
+                self.delivered_ids.remove(&evicted.id);
+            }
         }
         self.last_message_ts
+    }
+
+    fn cancel_message(&mut self, message_id: &str) -> bool {
+        if self.delivered_ids.contains(message_id) {
+            return false;
+        }
+        let Some(index) = self.messages.iter().position(|m| m.id == message_id) else {
+            return false;
+        };
+        if let Some(attachments) = self.messages.remove(index).and_then(|m| m.attachments) {
+            for attachment in attachments {
+                self.blobs.remove(&attachment.att_id);
+            }
+        }
+        true
     }
 }
 
@@ -1097,18 +1114,8 @@ impl ConnectorManager {
 
     /// Cancel a queued message if it has not been delivered yet.
     pub fn cancel_queued_message(&self, message_id: &str) -> Result<bool, String> {
-        let mut state = self.state.lock().unwrap();
-
-        if state.delivered_ids.contains(message_id) {
-            return Ok(false);
-        }
-
-        let original_len = state.messages.len();
-        state.messages.retain(|m| m.id != message_id);
-
-        if state.messages.len() < original_len {
-            drop(state);
-
+        let cancelled = self.state.lock().unwrap().cancel_message(message_id);
+        if cancelled {
             let _ = self.app_handle.emit(
                 "connector-message-cancelled",
                 MessageCancelledEvent {
@@ -1246,20 +1253,11 @@ async fn handle_get_messages(
         get_pending_messages(&app_state.state, cursor)
     };
 
-    if !delivered_ids.is_empty() {
-        let mut state_guard = app_state.state.lock().unwrap();
-        for id in &delivered_ids {
-            state_guard.delivered_ids.insert(id.clone());
-            let _ = app_state.app_handle.emit(
-                "connector-message-delivered",
-                MessageDeliveredEvent { id: id.clone() },
-            );
-        }
-
-        let current_ids: HashSet<_> = state_guard.messages.iter().map(|m| m.id.clone()).collect();
-        state_guard
-            .delivered_ids
-            .retain(|id| current_ids.contains(id));
+    for id in delivered_ids {
+        let _ = app_state.app_handle.emit(
+            "connector-message-delivered",
+            MessageDeliveredEvent { id },
+        );
     }
 
     let password_update = pending_password_update(&app_state.app_handle);
@@ -1577,7 +1575,7 @@ fn get_pending_messages(
     state: &Arc<Mutex<ConnectorState>>,
     cursor: i64,
 ) -> (Vec<QueuedMessage>, Vec<String>) {
-    let state_guard = state.lock().unwrap();
+    let mut state_guard = state.lock().unwrap();
     let filtered: Vec<_> = state_guard
         .messages
         .iter()
@@ -1594,6 +1592,8 @@ fn get_pending_messages(
         .collect();
 
     let ids: Vec<_> = filtered.iter().map(|m| m.id.clone()).collect();
+    // A poll owns its response before cancellation can inspect the queue.
+    state_guard.delivered_ids.extend(ids.iter().cloned());
     (filtered, ids)
 }
 
@@ -2422,6 +2422,23 @@ mod tests {
         let (messages, _) = get_pending_messages(&state, cursor);
         assert_eq!(messages.last().unwrap().id, "late");
         assert!(messages.last().unwrap().ts > cursor);
+    }
+
+    #[test]
+    fn cancellation_and_polling_cannot_both_claim_a_message() {
+        let state = Arc::new(Mutex::new(ConnectorState::default()));
+        {
+            let mut queue = state.lock().unwrap();
+            queue.enqueue_message(text_message("cancelled", 100));
+            queue.enqueue_message(text_message("sent", 101));
+            assert!(queue.cancel_message("cancelled"));
+        }
+        let (messages, ids) = get_pending_messages(&state, 0);
+        assert_eq!(ids, ["sent"]);
+        assert!(!state.lock().unwrap().cancel_message("sent"));
+        assert!(get_pending_messages(&state, messages[0].ts).0.is_empty());
+        // A client retrying a lost response can still use its previous cursor.
+        assert_eq!(get_pending_messages(&state, 0).1, ids);
     }
 
     #[test]
