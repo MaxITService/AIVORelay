@@ -3781,9 +3781,9 @@ fn show_transient_overlay<P: Serialize + Clone + Send + 'static>(
     auto_hide_ms: u64,
     native_message: impl FnOnce(&P, &str) -> String + Send + 'static,
 ) {
-    // Cancel pending error auto-hide timers so a new active overlay is not hidden.
-    let overlay_generation = plus_overlay_state::invalidate_error_overlay_auto_hide();
-
+    // A skipped microphone/profile notice must not cancel a queued recording
+    // update or the current error's auto-hide.
+    let previous = plus_overlay_state::current_recording_overlay_generation();
     let settings = settings::get_settings(app_handle);
     if !recording_overlay_enabled(&settings) {
         return;
@@ -3798,6 +3798,9 @@ fn show_transient_overlay<P: Serialize + Clone + Send + 'static>(
     if !show_overlay {
         return;
     }
+    let Some(overlay_generation) = plus_overlay_state::advance_overlay_generation_if_matches(previous) else {
+        return;
+    };
 
     plus_overlay_state::run_recording_overlay_update(
         app_handle,
