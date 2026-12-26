@@ -1079,7 +1079,7 @@ const CloudVoiceSelector: React.FC<CloudVoiceSelectorProps> = ({
         )}
       </div>
       {warning && <p className="text-xs text-amber-200/90">{warning}</p>}
-      {error && <p className="text-xs text-red-300">{error}</p>}
+      {error && <p className="wrap-anywhere text-xs text-red-300">{error}</p>}
     </div>
   );
 };
@@ -3775,7 +3775,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
           className="flex items-start gap-2 rounded-lg border border-red-500/35 bg-red-500/10 px-4 py-3 text-sm text-red-200"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-          <span>{settingsError}</span>
+          <span className="wrap-anywhere">{settingsError}</span>
         </div>
       )}
 
@@ -4422,7 +4422,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
                   className="flex items-start gap-2 px-6 py-4 text-sm text-red-300"
                 >
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span>{conversionError}</span>
+                  <span className="wrap-anywhere">{conversionError}</span>
                 </div>
               )}
               {completedPath && (
@@ -4759,7 +4759,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
                     </div>
                   )}
                 {localTtsStatus?.error && (
-                  <div role="alert" className="text-sm text-red-300">
+                  <div role="alert" className="wrap-anywhere text-sm text-red-300">
                     {localTtsStatus.error}
                   </div>
                 )}
@@ -5876,7 +5876,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
               </div>
               {voicePreviewError && (
                 <p
-                  className="mt-2 text-xs leading-relaxed text-red-300"
+                  className="wrap-anywhere mt-2 text-xs leading-relaxed text-red-300"
                   role="alert"
                 >
                   {voicePreviewError}

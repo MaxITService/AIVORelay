@@ -502,7 +502,7 @@ export const TtsUnfinishedJobs: React.FC<TtsUnfinishedJobsProps> = ({
                 {job.lastError && !active && (
                   <div className="mt-2 flex items-start gap-1.5 text-xs text-red-300">
                     <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                    <span>{job.lastError}</span>
+                    <span className="wrap-anywhere">{job.lastError}</span>
                   </div>
                 )}
               </div>
@@ -571,7 +571,7 @@ export const TtsUnfinishedJobs: React.FC<TtsUnfinishedJobsProps> = ({
         );
       })}
       {error && (
-        <div role="alert" className="px-6 py-4 text-sm text-red-300">
+        <div role="alert" className="wrap-anywhere px-6 py-4 text-sm text-red-300">
           {error}
         </div>
       )}

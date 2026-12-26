@@ -632,7 +632,7 @@ export const TtsBatchConversion: React.FC<TtsBatchConversionProps> = ({
                       </div>
                       {(row.error || row.warning) && (
                         <p
-                          className={`mt-1 break-words pl-5 text-[11px] ${
+                          className={`mt-1 wrap-anywhere pl-5 text-[11px] ${
                             row.error ? "text-red-300" : "text-amber-300"
                           }`}
                         >
@@ -842,7 +842,7 @@ export const TtsBatchConversion: React.FC<TtsBatchConversionProps> = ({
           className="flex items-start gap-2 border-t border-white/[0.05] px-6 py-4 text-sm text-red-300"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-          <span className="break-words">{error}</span>
+          <span className="wrap-anywhere">{error}</span>
         </div>
       )}
 
