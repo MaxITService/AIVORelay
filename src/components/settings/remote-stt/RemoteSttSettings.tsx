@@ -1,3 +1,4 @@
+import { useWebviewBusy } from "@/hooks/useWebviewBusy";
 import { t as uiText } from "i18next";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SttAudioCompression } from "./SttAudioCompression";
@@ -1361,6 +1362,10 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
   );
 
   const debugCapture = remoteSettings?.debug_capture ?? false;
+  useWebviewBusy(
+    realtimeAgentPromptDirty || isSavingRealtimeAgentPrompt || !!apiKeyInput || !!newKeyName ||
+    apiKeyLoading || connectionStatus === "checking",
+  );
   const debugMode = remoteSettings?.debug_mode ?? "normal";
   const debugCap = debugMode === "verbose" ? 300 : 50;
 

@@ -97,7 +97,7 @@ const SONIOX_LIVE_PREVIEW_MEDIUM_WIDTH: f64 = 760.0;
 const SONIOX_LIVE_PREVIEW_MEDIUM_HEIGHT: f64 = 200.0;
 const SONIOX_LIVE_PREVIEW_LARGE_WIDTH: f64 = 960.0;
 const SONIOX_LIVE_PREVIEW_LARGE_HEIGHT: f64 = 260.0;
-const SONIOX_LIVE_PREVIEW_WINDOW_LABEL: &str = "soniox_live_preview";
+pub(crate) const SONIOX_LIVE_PREVIEW_WINDOW_LABEL: &str = "soniox_live_preview";
 pub const TTS_OVERLAY_WINDOW_LABEL: &str = "tts_overlay";
 const TTS_OVERLAY_WIDTH: f64 = 560.0;
 const TTS_OVERLAY_HEIGHT: f64 = 196.0;
@@ -2288,6 +2288,18 @@ pub fn create_recording_overlay(app_handle: &AppHandle) {
         Ok(window) => {
             crate::webview_hardening::disable_browser_accelerator_keys(&window);
             crate::webview_recovery::watch(&window);
+            #[cfg(windows)]
+            {
+                // Recovery can destroy a visible WebView without a hide. Its
+                // visibility and delayed exit must not outlive the window.
+                let app = app_handle.clone();
+                window.on_window_event(move |event| {
+                    if matches!(event, tauri::WindowEvent::Destroyed) {
+                        mark_recording_overlay_window_hidden();
+                        native_overlay::finish_pending_switch(&app);
+                    }
+                });
+            }
             #[cfg(target_os = "linux")]
             {
                 // Ignore failure: compositors without layer-shell keep a regular window.
@@ -2954,7 +2966,7 @@ pub fn end_soniox_live_preview_session() {
     }
 }
 
-fn is_soniox_live_preview_session_active() -> bool {
+pub(crate) fn is_soniox_live_preview_session_active() -> bool {
     SONIOX_LIVE_PREVIEW_RUNTIME_STATE
         .lock()
         .map(|runtime_state| {

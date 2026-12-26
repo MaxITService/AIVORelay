@@ -14,6 +14,7 @@ interface ModelDownloadActivationIntent extends ModelSelectionSnapshot {
 }
 
 let latestGeneration = 0;
+let capturingGeneration: number | null = null;
 let pendingIntent: ModelDownloadActivationIntent | null = null;
 
 const captureModelSelection =
@@ -50,7 +51,10 @@ export const beginModelDownloadActivationIntent = async (
   modelId: string,
 ): Promise<void> => {
   const generation = ++latestGeneration;
-  const snapshot = await captureModelSelection();
+  capturingGeneration = generation;
+  const snapshot = await captureModelSelection().finally(() => {
+    if (capturingGeneration === generation) capturingGeneration = null;
+  });
 
   if (generation !== latestGeneration) {
     return;
@@ -64,6 +68,10 @@ export const beginModelDownloadActivationIntent = async (
       }
     : null;
 };
+
+/** Keep the page from the initial selection snapshot through activation. */
+export const hasPendingModelDownloadActivation = (): boolean =>
+  capturingGeneration === latestGeneration || pendingIntent?.generation === latestGeneration;
 
 /** Cancel an intent only when it belongs to this failed/cancelled download. */
 export const cancelModelDownloadActivationIntent = (modelId: string): void => {

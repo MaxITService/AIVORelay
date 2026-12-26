@@ -6,14 +6,12 @@ use crate::settings::{
 use serde::Serialize;
 use specta::Type;
 use std::sync::Arc;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, State};
 
 #[tauri::command]
 #[specta::specta]
 pub fn open_elevenlabs_stt_settings(app: AppHandle) -> Result<(), String> {
-    crate::show_main_window(&app);
-    app.emit("open-elevenlabs-stt-settings", ())
-        .map_err(|error| error.to_string())
+    crate::webview_on_demand::request_ui(&app, "open-elevenlabs-stt-settings", ())
 }
 
 #[derive(Serialize, Type)]

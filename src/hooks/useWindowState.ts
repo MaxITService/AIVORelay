@@ -1,8 +1,22 @@
 import { useCallback, useSyncExternalStore, type Dispatch, type SetStateAction } from "react";
 
-// UI state survives section changes, but is discarded with this window.
+// UI state survives section changes and a same-session rebuild of the window.
 const windowState = new Map<string, unknown>();
 const listeners = new Map<string, Set<() => void>>();
+
+// Only the main page uses these, before mounting and after unmounting.
+// Expanded groups use Sets, which JSON would otherwise turn into empty objects.
+type WindowSnapshot = [key: string, value: unknown, isSet: boolean][];
+
+export const snapshotWindowState = (): WindowSnapshot =>
+  Array.from(windowState, ([key, value]) =>
+    value instanceof Set ? [key, [...value], true] : [key, value, false]);
+
+export const restoreWindowState = (entries: WindowSnapshot) => {
+  for (const [key, value, isSet] of entries) {
+    windowState.set(key, isSet ? new Set(value as unknown[]) : value);
+  }
+};
 
 // Seeds on first read, so whatever key a render asks for already has a value.
 export const readWindowState = <T,>(key: string, initialValue: T | (() => T)): T => {

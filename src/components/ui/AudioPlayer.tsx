@@ -1,3 +1,4 @@
+import { useWebviewBusy } from "@/hooks/useWebviewBusy";
 import { t as uiText } from "i18next";
 import React, {
   createContext,
@@ -82,6 +83,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   const [isDragging, setIsDragging] = useState(false);
   const [loadedSrc, setLoadedSrc] = useState<string | null>(initialSrc ?? null);
   const [isLoading, setIsLoading] = useState(false);
+  useWebviewBusy(isLoading);
 
   const audioRef = useRef<HTMLAudioElement>(null);
   const src = loadedSrc;

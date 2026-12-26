@@ -1,3 +1,4 @@
+import { useWebviewBusy } from "@/hooks/useWebviewBusy";
 import React, { useEffect, useMemo, useState } from "react";
 import { SttDetails } from "../remote-stt/SttDetails";
 import { useTranslation } from "react-i18next";
@@ -34,6 +35,7 @@ export const CliStatusPanel = ({ kind, surface, path, draft, change, profile, fo
   const pending = draft.trim() !== (path ?? "") || folder.trim() !== (profile ?? "");
   const report = useCliReports(state => state[key]);
   const [checking, setChecking] = useState(false);
+  useWebviewBusy(checking);
   const [failed, setFailed] = useState(false);
 
   const probe = React.useCallback(async (force: boolean) => {
@@ -148,6 +150,7 @@ export const SttCliSettings = ({ surface }: { surface: Exclude<Surface, "post_pr
   useEffect(() => setFolder(profile ?? ""), [profile]);
   const [draft, setDraft] = useState(path ?? "");
   const [busy, setBusy] = useState(false);
+  useWebviewBusy(busy || draft.trim() !== (path ?? "") || folder.trim() !== (profile ?? ""));
   const [failed, setFailed] = useState(false);
   useEffect(() => setDraft(path ?? ""), [path]);
   const save = async () => {

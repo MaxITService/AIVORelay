@@ -1,3 +1,4 @@
+import { trackPageWork } from "@/hooks/useWebviewBusy";
 import { useSettingsStore } from "@/stores/settingsStore";
 import React, { useEffect, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
@@ -168,10 +169,10 @@ const PostProcessingBenchmarkComponent: React.FC = () => {
 
     setIsRunning(true);
     try {
-      const result = await commands.runLlmPostProcessBenchmark(
+      const result = await trackPageWork(commands.runLlmPostProcessBenchmark(
         effectiveSystemPrompt,
         userMessage.draft,
-      );
+      ));
       if (result.status === "ok") {
         const currentLog = useSettingsStore.getState().settings?.post_process_benchmark_log ?? [];
         const nextLog = [result.data, ...currentLog].slice(0, 100);

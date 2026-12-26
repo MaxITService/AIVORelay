@@ -1,6 +1,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
 static WEBVIEWS_DISABLED_FOR_SESSION: AtomicBool = AtomicBool::new(false);
+static WEBVIEW_ON_DEMAND_FOR_SESSION: AtomicBool = AtomicBool::new(false);
 const RECOVERY_NOTICE_MARKER: &str = "speech-only-ui-restored.notice";
 
 /// Clipboard restoration on Windows requires an HWND owned by this process.
@@ -45,10 +46,21 @@ pub fn create_clipboard_owner_window(app: &tauri::AppHandle) -> windows::core::R
     Ok(())
 }
 
-/// Freezes the persisted WebView preference for the lifetime of this process.
-/// Changing the setting from the UI intentionally takes effect after restart.
-pub fn initialize(disabled: bool) {
+/// Freezes the persisted WebView preferences for the lifetime of this process.
+/// Changing the settings from the UI intentionally takes effect after restart.
+pub fn initialize(disabled: bool, unload_on_close: bool) {
     WEBVIEWS_DISABLED_FOR_SESSION.store(disabled, Ordering::Release);
+    WEBVIEW_ON_DEMAND_FOR_SESSION.store(on_demand_for(disabled, unload_on_close), Ordering::Release);
+}
+
+fn on_demand_for(disabled: bool, unload_on_close: bool) -> bool {
+    cfg!(windows) && unload_on_close && !disabled
+}
+
+/// The full interface is available, but its WebView exists only while the main
+/// window is open (see `webview_on_demand`).
+pub fn on_demand() -> bool {
+    WEBVIEW_ON_DEMAND_FOR_SESSION.load(Ordering::Acquire)
 }
 
 pub fn webviews_disabled() -> bool {
@@ -94,7 +106,14 @@ pub fn speech_only_shortcut_allowed(binding_id: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::speech_only_shortcut_allowed;
+    use super::{on_demand_for, speech_only_shortcut_allowed};
+
+    #[test]
+    fn dictation_only_mode_wins_over_unloading_on_close() {
+        assert!(!on_demand_for(true, true));
+        assert!(!on_demand_for(false, false));
+        assert_eq!(on_demand_for(false, true), cfg!(windows));
+    }
 
     #[cfg(target_os = "windows")]
     #[test]

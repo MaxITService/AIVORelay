@@ -1,3 +1,4 @@
+import { useWebviewBusy } from "@/hooks/useWebviewBusy";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { KeyRound, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
@@ -55,6 +56,7 @@ export const KeyNameForm: React.FC<{
 }> = ({ label, busy, onRename, onClose }) => {
   const { t } = useTranslation();
   const [draft, setDraft] = useState(label.name);
+  useWebviewBusy(busy || draft !== label.name);
   return (
     <form
       className="flex min-w-0 flex-1 items-center gap-2"
@@ -148,6 +150,7 @@ const NewKeyForm: React.FC<{
   const id = inputId ?? generatedId;
   const [apiKey, setApiKey] = useState("");
   const [name, setName] = useState("");
+  useWebviewBusy(busy || !!apiKey || !!name);
   useEffect(() => {
     if (autoFocus) document.getElementById(id)?.focus();
   }, [autoFocus, id]);

@@ -270,8 +270,7 @@ pub(crate) fn handle_menu_event(app: &AppHandle, id: &str) -> bool {
             if value == CONFIGURE {
                 let gemini = snapshot(&app, &settings).gemini_locale;
                 drop(guard);
-                crate::show_main_window(&app);
-                let _ = app.emit("open-profile-languages", serde_json::json!({ "profileId": profile_id, "gemini": gemini }));
+                let _ = crate::webview_on_demand::request_ui(&app, "open-profile-languages", serde_json::json!({ "profileId": profile_id, "gemini": gemini }));
                 return Ok(());
             }
             let menu = snapshot(&app, &settings);

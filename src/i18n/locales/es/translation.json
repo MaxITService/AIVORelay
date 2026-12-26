@@ -145,11 +145,12 @@
     "userInterface": {
       "lowMemoryOverlay": {
         "title": "Diseño para el modo de bajo consumo de memoria",
-        "description": "Estas superposiciones se dibujan sin WebView y casi no usan memoria. Siempre aparecen en el <mode>modo de solo dictado (menos RAM)</mode>; en el modo normal, solo si lo activas abajo.",
+        "description": "Estas superposiciones funcionan sin WebView y consumen menos memoria. Puedes usar el diseño del <mode>modo de solo dictado</mode> también en el modo normal.",
         "disabled": "La <toggle>superposición del modo de bajo consumo de memoria</toggle> está desactivada.",
         "demo": "Mostrar en pantalla",
         "demoFailed": "No se pudo mostrar la superposición. Espera a que termine la grabación o el procesamiento y vuelve a intentarlo.",
         "inNormalMode": {
+          "required": "Se activa automáticamente al <setting>liberar la memoria de la interfaz al cerrar la ventana</setting>.",
           "label": "Usar también en el modo normal",
           "description": "Sustituye la superposición de grabación habitual y no aparece si esta está desactivada. El nombre de la aplicación, los botones y el arrastre no están disponibles. La posición se sigue aplicando."
         },
@@ -322,6 +323,10 @@
     },
     "advanced": {
       "neverLaunchWebview": {
+        "unloadOnClose": "Liberar la memoria de la interfaz al cerrar la ventana",
+        "unloadOnCloseDescription": "Beta: Todas las funciones siguen disponibles. Al cerrar la ventana, AivoRelay permanece en la bandeja del sistema y termina las tareas en curso, como la transcripción de archivos, antes de liberar la memoria de la interfaz. Volver a abrir la ventana tarda un poco más. Durante la grabación se usa una superposición ligera.",
+        "unloadOnCloseRestart": "Reinicia AivoRelay para aplicar este cambio.",
+        "unloadOnCloseRestartNow": "Reiniciar ahora",
         "description": "Beta: Ahorra memoria al iniciar sin la interfaz completa. Siguen disponibles los atajos de dictado, el reemplazo de la selección con IA, los perfiles automáticos por aplicación y el icono de la bandeja. Solo en Windows se ofrece una superposición de grabación ligera.",
         "warning": "Solo siguen activos los atajos de transcripción, transcripción por perfil, reemplazo de la selección con IA y cancelación. La vista previa en vivo, los comandos de voz, la síntesis de voz y su superposición, y las demás funciones de la interfaz requieren reiniciar con la interfaz completa.",
         "trayIndicatorHint": "El icono de la bandeja puede parpadear durante la grabación.",

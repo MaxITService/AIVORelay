@@ -145,11 +145,12 @@
     "userInterface": {
       "lowMemoryOverlay": {
         "title": "Stile per la modalità a basso consumo di memoria",
-        "description": "Queste sovrimpressioni vengono disegnate senza WebView e non usano quasi memoria. Appaiono sempre in <mode>modalità solo dettatura (meno RAM)</mode> e, se lo attivi qui sotto, anche in modalità normale.",
+        "description": "Queste sovrimpressioni funzionano senza WebView e consumano meno memoria. Puoi usare lo stile della <mode>modalità solo dettatura</mode> anche in modalità normale.",
         "disabled": "La <toggle>sovrimpressione in modalità a basso consumo di memoria</toggle> è disattivata.",
         "demo": "Mostra sullo schermo",
         "demoFailed": "Impossibile mostrare la sovrimpressione. Attendi la fine della registrazione o dell’elaborazione e riprova.",
         "inNormalMode": {
+          "required": "Si attiva automaticamente se scegli di <setting>liberare la memoria dell’interfaccia alla chiusura della finestra</setting>.",
           "label": "Usa anche in modalità normale",
           "description": "Sostituisce la normale sovrimpressione di registrazione e resta nascosta se questa è disattivata. Nome dell’app, pulsanti e trascinamento non sono disponibili. La posizione resta valida."
         },
@@ -322,6 +323,10 @@
     },
     "advanced": {
       "neverLaunchWebview": {
+        "unloadOnClose": "Libera la memoria dell’interfaccia alla chiusura della finestra",
+        "unloadOnCloseDescription": "Beta: tutte le funzioni restano disponibili. Quando chiudi la finestra, AivoRelay rimane nell’area di notifica e completa le attività in corso, come la trascrizione dei file, prima di liberare la memoria dell’interfaccia. Riaprire la finestra richiede un po’ più di tempo. Durante la registrazione viene usata una sovrimpressione leggera.",
+        "unloadOnCloseRestart": "Riavvia AivoRelay per applicare la modifica.",
+        "unloadOnCloseRestartNow": "Riavvia ora",
         "description": "Beta: l’avvio senza l’interfaccia completa riduce il consumo di memoria. Restano disponibili le scorciatoie di dettatura, la sostituzione della selezione con IA, i profili automatici per app e l’icona nell’area di notifica. Solo Windows offre una sovrimpressione di registrazione leggera.",
         "warning": "Restano attive solo le scorciatoie per trascrivere, trascrivere con un profilo, sostituire la selezione con IA e annullare. L’anteprima in tempo reale, i comandi vocali, la sintesi vocale e la relativa sovrimpressione e le altre funzioni dell’interfaccia richiedono un riavvio con l’interfaccia completa.",
         "trayIndicatorHint": "L’icona nell’area di notifica può lampeggiare durante la registrazione.",

@@ -1,3 +1,4 @@
+import { useWebviewBusy } from "@/hooks/useWebviewBusy";
 import React, {
   useState,
   useRef,
@@ -902,6 +903,8 @@ export const TranscribeFileSettings: React.FC = () => {
       ) ?? null,
     [savedSpeakerNameProfiles, selectedSpeakerNameProfileId],
   );
+  useWebviewBusy(pendingFileReceives > 0 || isSavingSpeakerNameProfile ||
+    (!!speakerNameProfileDraftName && speakerNameProfileDraftName !== selectedSpeakerNameProfile?.name));
   const speakerNameProfileOptions = useMemo(
     () =>
       savedSpeakerNameProfiles.map((profile) => ({

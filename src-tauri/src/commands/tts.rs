@@ -1158,6 +1158,17 @@ fn report_tts_queue_error(app: &AppHandle, item_id: &str, error: impl std::fmt::
     let _ = app.emit("tts-error", message);
 }
 
+/// No speech is prepared, queued or playing in the overlay window.
+pub(crate) fn is_tts_overlay_idle(app: &AppHandle) -> bool {
+    let runtime = app.state::<TtsOverlayRuntime>();
+    // The idle check runs on the UI thread. A busy runtime can wait for the next poll.
+    let Some(runtime) = runtime.inner.try_lock() else { return false };
+    runtime.listen_queue.is_empty()
+        && !runtime.waiting_for_overlay_playback
+        && !overlay_playback_is_active(&runtime)
+        && ["idle", "stopped", "completed", "error"].contains(&runtime.state.status.as_str())
+}
+
 /// Reports a bad clipboard or selection request without replacing audio that
 /// is already playing from the Listen Later queue.
 pub(crate) fn report_tts_input_error(app: &AppHandle, error: impl std::fmt::Display) {

@@ -3302,6 +3302,27 @@ pub fn change_never_launch_webview_setting(
 
 #[tauri::command]
 #[specta::specta]
+pub fn change_unload_webview_on_close_setting(
+    app: AppHandle,
+    enabled: bool,
+) -> Result<(), String> {
+    let mut settings = settings::get_settings(&app);
+    settings.unload_webview_on_close = enabled;
+    settings::write_settings_checked(&app, settings)?;
+
+    let _ = app.emit(
+        "settings-changed",
+        serde_json::json!({
+            "setting": "unload_webview_on_close",
+            "value": enabled
+        }),
+    );
+
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
 pub fn change_show_speech_only_mode_in_tray_setting(
     app: AppHandle,
     enabled: bool,

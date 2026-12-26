@@ -1,3 +1,4 @@
+import { useWebviewBusy } from "@/hooks/useWebviewBusy";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -94,6 +95,7 @@ export const TtsUnfinishedJobs: React.FC<TtsUnfinishedJobsProps> = ({
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [pausingJobId, setPausingJobId] = useState<string | null>(null);
   const [discardingJobId, setDiscardingJobId] = useState<string | null>(null);
+  useWebviewBusy(!!activeJobId || !!pausingJobId || !!discardingJobId);
   const [liveProgress, setLiveProgress] = useState<{
     completed: number;
     total: number;

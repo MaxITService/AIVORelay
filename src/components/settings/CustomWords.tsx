@@ -1,3 +1,4 @@
+import { useWebviewBusy } from "@/hooks/useWebviewBusy";
 import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { sessionToast as toast } from "@/lib/sessionToast";
@@ -227,6 +228,7 @@ export const CustomWords: React.FC<CustomWordsProps> = React.memo(
     const { t } = useTranslation();
     const { getSetting, updateSetting, isUpdating } = useSettings();
     const [newWord, setNewWord] = useState("");
+    useWebviewBusy(!!newWord);
     const [poppingChips, setPoppingChips] = useState<PoppingChipData[]>([]);
     const containerRef = useRef<HTMLDivElement>(null);
     const chipRefs = useRef(new Map<string, HTMLSpanElement>());

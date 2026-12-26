@@ -1,3 +1,4 @@
+import { useWebviewBusy, trackPageWork } from "@/hooks/useWebviewBusy";
 import { ApiKeyPicker, useSharedApiKeys } from "../SharedApiKeys";
 import { findKeyInUse, findSharedKeyProvider } from "@/stores/sharedApiKeysStore";
 import { t as uiText } from "i18next";
@@ -2464,7 +2465,7 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
             }
           }
         });
-      settingsWriteQueueRef.current = write.catch(() => undefined);
+      settingsWriteQueueRef.current = trackPageWork(write.catch(() => undefined));
       try {
         await write;
       } catch (error) {
@@ -3005,6 +3006,11 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
 
   const currentSynthesisScope = tts[scopeSettingsKey(mode)];
   const selectedSynthesisPresetId = currentSynthesisScope.selected_preset_id;
+  useWebviewBusy(
+    savingField !== null || !!galleryApplyingId || localTtsBusy || ownKeyBusy || !!keyDraft ||
+    voicePreviewBusy || inspecting || conversionBusy || !!ruleFrom || !!ruleTo || !!promptPresetName ||
+    (!!synthesisPresetName && synthesisPresetName !== tts.synthesis_presets.find(p => p.id === selectedSynthesisPresetId)?.name),
+  );
 
   const saveSynthesisPreset = async () => {
     const name = synthesisPresetName.trim();

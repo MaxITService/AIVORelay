@@ -1,3 +1,4 @@
+import { useWebviewBusy } from "@/hooks/useWebviewBusy";
 import React, { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { invoke } from "@tauri-apps/api/core";
@@ -27,6 +28,7 @@ export const ApiKeyField: React.FC<ApiKeyFieldProps> = React.memo(
   }) => {
     const { t } = useTranslation();
     const [localValue, setLocalValue] = useState("");
+    useWebviewBusy(!!localValue);
     const [hasSecureKey, setHasSecureKey] = useState(false);
     const [hasSecureStatusLoaded, setHasSecureStatusLoaded] = useState(false);
     const [isEditingSecureKey, setIsEditingSecureKey] = useState(false);

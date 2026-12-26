@@ -1,3 +1,4 @@
+import { useWebviewBusy } from "@/hooks/useWebviewBusy";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { confirm } from "@tauri-apps/plugin-dialog";
@@ -136,6 +137,7 @@ const VariableForm: React.FC<VariableFormProps> = ({
   const [nameDraft, setNameDraft] = useState(initialName);
   const [valueDraft, setValueDraft] = useState(initialValue);
   const [touched, setTouched] = useState(false);
+  useWebviewBusy(isSaving || nameDraft !== initialName || valueDraft !== initialValue);
 
   const validation = useMemo(
     () => validatePromptVariableName(nameDraft, existingVariables, ignoreId),

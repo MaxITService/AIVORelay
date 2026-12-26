@@ -1,3 +1,4 @@
+import { useWebviewBusy } from "@/hooks/useWebviewBusy";
 import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSettings } from "@/hooks/useSettings";
@@ -43,6 +44,7 @@ const Editor = ({ kind, state, saved }: Props & { saved: CliOptions }) => {
   const choice = draft.api_fallback;
   const valid = validFallback(choice, rows);
   const idle = draft.process_mode === "idle_timeout";
+  useWebviewBusy(() => busy || JSON.stringify(draft) !== signature || minutes !== String(saved.idle_timeout_minutes));
   const save = async () => {
     setBusy(true);
     setFailed(false);

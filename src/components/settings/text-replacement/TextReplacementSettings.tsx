@@ -1,3 +1,4 @@
+import { useWebviewBusy } from "@/hooks/useWebviewBusy";
 import { t as uiText } from "i18next";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -181,6 +182,7 @@ export const TextReplacementSettings: React.FC = () => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editFrom, setEditFrom] = useState("");
   const [editTo, setEditTo] = useState("");
+  useWebviewBusy(!!newFrom || !!newTo || editingId !== null || ruleTransferBusy !== null);
   const ruleSaveBusyRef = useRef(false);
   const [ruleSaveError, setRuleSaveError] = useState<{
     ruleId: string | null;

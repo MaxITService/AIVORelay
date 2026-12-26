@@ -1,3 +1,4 @@
+import { useWebviewBusy } from "@/hooks/useWebviewBusy";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { confirm } from "@tauri-apps/plugin-dialog";
@@ -341,6 +342,7 @@ export const BenchmarkSettings: React.FC = () => {
   const [isSavingClipName, setIsSavingClipName] = useState(false);
   const [referenceDraft, setReferenceDraft] = useState<{ clipId: string; text: string } | null>(null);
   const [isSavingReference, setIsSavingReference] = useState(false);
+  useWebviewBusy(renameDraft !== null || referenceDraft !== null || isSavingClipName || isSavingReference);
   const referenceSavingRef = useRef(false);
 
   useEffect(() => {

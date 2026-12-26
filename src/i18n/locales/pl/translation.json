@@ -145,17 +145,18 @@
     "userInterface": {
       "lowMemoryOverlay": {
         "title": "Wygląd w trybie oszczędzania pamięci",
-        "description": "Te nakładki są rysowane bez WebView i prawie nie zajmują pamięci. W <mode>trybie samego dyktowania (mniej RAM)</mode> pojawiają się zawsze, a w zwykłym trybie po włączeniu poniżej.",
+        "description": "Te nakładki działają bez WebView, więc zużywają mniej pamięci. Wybrany wygląd dla <mode>trybu samego dyktowania</mode> można zastosować również w trybie normalnym.",
         "disabled": "<toggle>Nakładka w trybie oszczędzania pamięci</toggle> jest wyłączona.",
         "demo": "Pokaż na ekranie",
         "demoFailed": "Nie udało się wyświetlić nakładki. Poczekaj na zakończenie nagrywania lub przetwarzania i spróbuj ponownie.",
         "inNormalMode": {
+          "required": "Opcja włącza się automatycznie po włączeniu <setting>zwalniania pamięci interfejsu przy zamykaniu okna</setting>.",
           "label": "Używaj też w trybie normalnym",
           "description": "Zastępuje zwykłą nakładkę nagrywania i pozostaje ukryta, jeśli tamta jest wyłączona. Nazwa aplikacji, przyciski i przeciąganie są niedostępne. Ustawienie położenia nadal działa."
         },
         "color": {
           "label": "Kolor",
-          "description": "Zmienia barwy wszystkich wyglądów na odcienie jednego koloru.",
+          "description": "Nadaje wszystkim wariantom odcienie jednego koloru.",
           "own": "Oryginalne kolory",
           "reset": "Przywróć oryginalne kolory"
         },
@@ -195,7 +196,7 @@
         },
         "vu_meter": {
           "name": "Miernik VU",
-          "description": "Wskaźnik wskazówkowy jak w sprzęcie hi-fi."
+          "description": "Miernik ze wskazówką jak w sprzęcie hi-fi."
         },
         "aurora": {
           "name": "Zorza polarna",
@@ -322,6 +323,10 @@
     },
     "advanced": {
       "neverLaunchWebview": {
+        "unloadOnClose": "Zwalniaj pamięć interfejsu po zamknięciu okna",
+        "unloadOnCloseDescription": "Beta: wszystkie funkcje pozostają dostępne. Po zamknięciu okna AivoRelay działa w zasobniku. Gdy zakończą się bieżące zadania, takie jak transkrypcja plików, aplikacja zwolni pamięć zajmowaną przez interfejs. Ponowne otwarcie okna trwa nieco dłużej. Podczas nagrywania wyświetla się lżejsza wersja nakładki.",
+        "unloadOnCloseRestart": "Uruchom ponownie AivoRelay, aby zastosować zmianę.",
+        "unloadOnCloseRestartNow": "Uruchom ponownie teraz",
         "description": "Beta: uruchomienie bez pełnego interfejsu zmniejsza zużycie pamięci. Nadal działają skróty dyktowania, zastępowanie zaznaczenia przez AI, automatyczne profile aplikacji i ikona w zasobniku. Lekka nakładka nagrywania jest dostępna tylko w systemie Windows.",
         "warning": "Aktywne pozostają tylko skróty transkrypcji, transkrypcji z profilem, zastępowania zaznaczenia przez AI i anulowania. Podgląd na żywo, polecenia głosowe, synteza mowy i jej nakładka oraz inne funkcje interfejsu wymagają ponownego uruchomienia z pełnym interfejsem.",
         "trayIndicatorHint": "Ikona w zasobniku może migać podczas nagrywania.",

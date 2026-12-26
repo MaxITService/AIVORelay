@@ -2454,13 +2454,14 @@
     "userInterface": {
       "lowMemoryOverlay": {
         "title": "Design für den Speichersparmodus",
-        "description": "Windows zeichnet diese Overlays ohne WebView, daher brauchen sie kaum Speicher. Im <mode>reinen Diktiermodus (weniger RAM)</mode> erscheinen sie immer, im normalen Modus nur, wenn Sie das unten einschalten.",
+        "description": "Diese Overlays kommen ohne WebView aus und benötigen daher weniger Speicher. Das Design für den <mode>reinen Diktiermodus</mode> lässt sich auch im normalen Modus verwenden.",
         "disabled": "Das <toggle>Overlay im Speichersparmodus</toggle> ist ausgeschaltet.",
         "demo": "Auf dem Bildschirm anzeigen",
         "demoFailed": "Das Overlay konnte nicht angezeigt werden. Warten Sie, bis Aufnahme oder Verarbeitung beendet ist, und versuchen Sie es erneut.",
         "inNormalMode": {
+          "required": "Automatisch aktiviert, weil <setting>die Oberfläche beim Schließen des Fensters entladen wird</setting>.",
           "label": "Auch im normalen Modus verwenden",
-          "description": "Ersetzt das übliche Aufnahme-Overlay und bleibt ausgeblendet, wenn dieses ausgeschaltet ist. App-Name, Schaltflächen und Verschieben sind nicht verfügbar. Die Position gilt weiterhin."
+          "description": "Ersetzt das übliche Aufnahme-Overlay und bleibt ausgeblendet, wenn dieses ausgeschaltet ist. App-Name, Schaltflächen und Verschieben sind nicht verfügbar. Die eingestellte Position bleibt erhalten."
         },
         "color": {
           "label": "Farbe",
@@ -3651,16 +3652,20 @@
       },
       "title": "Erweitert",
       "neverLaunchWebview": {
+        "unloadOnClose": "Oberfläche beim Schließen des Fensters entladen (weniger RAM)",
+        "unloadOnCloseDescription": "Beta: Alle Funktionen bleiben verfügbar. Beim Schließen des Fensters bleibt AivoRelay im Infobereich aktiv. Sobald laufende Aufgaben wie die Dateitranskription abgeschlossen sind, gibt die App den Speicher der Oberfläche frei. Das erneute Öffnen dauert etwas länger. Bei der Aufnahme erscheint das speichersparende Overlay.",
+        "unloadOnCloseRestart": "Starten Sie AivoRelay neu, um die Änderung zu übernehmen.",
+        "unloadOnCloseRestartNow": "Jetzt neu starten",
         "overlayEnabled": "Overlay im Speichersparmodus anzeigen",
         "overlayDescription": "Beim Diktieren eine kompakte Aufnahmeanzeige einblenden, unabhängig vom normalen Overlay.",
         "overlayDesignLink": "Design auswählen",
         "groupTitle": "Reiner Diktiermodus (weniger RAM)",
         "label": "Im reinen Diktiermodus starten (weniger RAM)",
-        "description": "Beta: Verwendet weniger RAM, indem die App ohne die vollständige Oberfläche läuft. Diktat-Tastenkürzel, KI-Ersetzung der Auswahl, automatische anwendungsabhängige Profile und das native Tray-Symbol bleiben verfügbar. Ein ressourcenschonendes Aufnahme-Overlay ist nur unter Windows verfügbar. Einstellungen, Live-Vorschau, TTS, Sprachbefehle, Browser Connector, Live Monitor, Dateitranskription, Verlauf, Update-Prüfungen und andere Funktionen der Oberfläche erfordern einen Neustart mit der vollständigen Oberfläche.",
+        "description": "Beta: Verwendet weniger RAM, indem die App ohne die vollständige Oberfläche läuft. Diktat-Tastenkürzel, KI-Ersetzung der Auswahl, automatische anwendungsabhängige Profile und das Symbol im Infobereich bleiben verfügbar. Ein ressourcenschonendes Aufnahme-Overlay ist nur unter Windows verfügbar. Einstellungen, Live-Vorschau, TTS, Sprachbefehle, Browser Connector, Live Monitor, Dateitranskription, Verlauf, Update-Prüfungen und andere Funktionen der Oberfläche erfordern einen Neustart mit der vollständigen Oberfläche.",
         "trayIndicatorHint": "Das Symbol im Infobereich kann während der Aufnahme blinken.",
         "trayIndicatorLink": "Aufnahmeanzeige im Infobereich konfigurieren",
-        "showInTray": "Reinen Diktiermodus im Tray-Menü anzeigen",
-        "showInTrayDescription": "Fügt dem Tray-Menü einen Befehl hinzu, der die App im reinen Diktiermodus neu startet und so weniger RAM verwendet. Solange dieser Modus aktiv ist, ist der Befehl zum Neustart mit der vollständigen Oberfläche immer verfügbar.",
+        "showInTray": "Reinen Diktiermodus im Menü des Symbols im Infobereich anzeigen",
+        "showInTrayDescription": "Fügt dem Menü des Symbols im Infobereich einen Befehl hinzu, der die App im reinen Diktiermodus neu startet und so weniger RAM verwendet. Solange dieser Modus aktiv ist, ist der Befehl zum Neustart mit der vollständigen Oberfläche immer verfügbar.",
         "warningTitle": "Ein Neustart ist erforderlich",
         "warning": "Nur die Tastenkürzel für Transkribieren, profilspezifische Transkription, KI-Ersetzung der Auswahl und Abbrechen bleiben aktiv. Automatische anwendungsabhängige Profile funktionieren weiterhin. TTS, Sprachbefehle, Live Monitor, Connector-Abläufe, die Overlays für Live-Vorschau und Sprachausgabe sowie alle anderen komplexen Funktionen sind deaktiviert.",
         "recovery": "Um die vollständige Oberfläche wiederherzustellen, doppelklicken Sie auf das Symbol im Infobereich oder wählen Sie dort im Menü den Neustart mit vollständiger Oberfläche. Die App wird neu gestartet.",

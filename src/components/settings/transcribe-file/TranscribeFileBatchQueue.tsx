@@ -1,3 +1,4 @@
+import { useWebviewBusy } from "@/hooks/useWebviewBusy";
 import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -47,6 +48,7 @@ export const TranscribeFileBatchQueue: React.FC<TranscribeFileBatchQueueProps> =
   } = useTranscribeBatchStore();
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [choosing, setChoosing] = useState(false);
+  useWebviewBusy(choosing);
   const waiting = items.filter((item) => item.status === "queued").length;
   const hasFailed = items.some((item) => item.status === "failed");
   const hasFinished = hasFailed || items.some((item) => item.status === "completed");

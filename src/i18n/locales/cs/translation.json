@@ -145,11 +145,12 @@
     "userInterface": {
       "lowMemoryOverlay": {
         "title": "Vzhled pro úsporný režim",
-        "description": "Tyto překryvy se vykreslují bez WebView a nezabírají téměř žádnou paměť. V <mode>režimu pouze pro diktování (méně RAM)</mode> se zobrazují vždy, v běžném režimu jen po zapnutí níže.",
+        "description": "Tyto překryvy fungují bez WebView, takže spotřebují méně paměti. Vzhled pro <mode>režim pouze pro diktování</mode> můžete použít i v běžném režimu.",
         "disabled": "<toggle>Překryv v úsporném režimu</toggle> je vypnutý.",
         "demo": "Zobrazit na obrazovce",
         "demoFailed": "Překryv se nepodařilo zobrazit. Počkejte na dokončení nahrávání nebo zpracování a zkuste to znovu.",
         "inNormalMode": {
+          "required": "Tato volba se zapíná automaticky při <setting>uvolnění paměti rozhraní po zavření okna</setting>.",
           "label": "Používat i v běžném režimu",
           "description": "Nahrazuje běžný překryv nahrávání a nezobrazí se, pokud je vypnutý. Název aplikace, tlačítka a přetahování nejsou k dispozici. Nastavení polohy platí dál."
         },
@@ -322,6 +323,10 @@
     },
     "advanced": {
       "neverLaunchWebview": {
+        "unloadOnClose": "Při zavření okna uvolnit paměť rozhraní",
+        "unloadOnCloseDescription": "Beta: Všechny funkce zůstávají dostupné. Po zavření okna zůstane AivoRelay v oznamovací oblasti. Jakmile dokončí probíhající úlohy, například přepis souborů, uvolní paměť rozhraní. Opětovné otevření okna trvá o něco déle. Při nahrávání se používá odlehčená verze překryvu.",
+        "unloadOnCloseRestart": "Změna se projeví po restartování AivoRelay.",
+        "unloadOnCloseRestartNow": "Restartovat nyní",
         "description": "Beta: Spuštění bez plného rozhraní šetří paměť. Zkratky diktování, nahrazení výběru pomocí AI, automatické profily podle aplikace a ikona v oznamovací oblasti zůstávají dostupné. Pouze ve Windows je k dispozici také nenáročný překryv nahrávání.",
         "warning": "Aktivní zůstanou jen zkratky pro přepis, přepis s profilem, nahrazení výběru pomocí AI a zrušení. Živý náhled, hlasové příkazy, čtení nahlas a jeho překryv i ostatní funkce rozhraní vyžadují restart s plným rozhraním.",
         "trayIndicatorHint": "Nahrávání může signalizovat blikající ikona v oznamovací oblasti.",

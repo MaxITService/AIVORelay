@@ -1,3 +1,4 @@
+import { useWebviewBusy } from "@/hooks/useWebviewBusy";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -114,6 +115,7 @@ export const TtsBatchConversion: React.FC<TtsBatchConversionProps> = ({
   const addMode = batchBusy || hasStoredQueue;
   const rows = storeRows.length > 0 ? storeRows : previewRows;
   const activeScan = runScan ?? scanResult;
+  useWebviewBusy(scanning || (!runScan && !!scanResult));
   const waitingFiles = useMemo(() => {
     const running = new Set(runningEntries);
     return queue.filter((file) => !running.has(entryKey(file)));

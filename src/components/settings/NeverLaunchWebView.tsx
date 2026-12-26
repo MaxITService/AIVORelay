@@ -1,5 +1,6 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { invoke } from "@tauri-apps/api/core";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { type as getOsType } from "@tauri-apps/plugin-os";
 import { AlertTriangle, RefreshCw } from "lucide-react";
@@ -27,10 +28,24 @@ export const NeverLaunchWebView: React.FC = React.memo(() => {
   const enabled = getSetting("never_launch_webview") ?? false;
   const showInTray = getSetting("show_speech_only_mode_in_tray") ?? false;
 
-  const changeMode = async (nextEnabled: boolean) => {
+  const restartDisabled = isRestarting || isUpdating("never_launch_webview") ||
+    isUpdating("unload_webview_on_close") || isUpdating("low_memory_overlay_enabled") ||
+    isUpdating("show_speech_only_mode_in_tray");
+  const isWindows = getOsType() === "windows";
+  const unloadOnClose = getSetting("unload_webview_on_close") ?? false;
+  const [unloadsNow, setUnloadsNow] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    if (!isWindows) return;
+    invoke<boolean>("is_webview_unloaded_on_close")
+      .then(setUnloadsNow)
+      .catch((error) => console.error("Failed to read the interface mode:", error));
+  }, [isWindows]);
+
+  const changeMode = async (key: "never_launch_webview" | "unload_webview_on_close", nextEnabled: boolean) => {
     setRestartError(null);
     try {
-      await updateSetting("never_launch_webview", nextEnabled, {
+      await updateSetting(key, nextEnabled, {
         throwOnError: true,
       });
     } catch (error) {
@@ -38,7 +53,7 @@ export const NeverLaunchWebView: React.FC = React.memo(() => {
     }
   };
 
-  const restartWithoutWebView = async () => {
+  const restartApp = async () => {
     setIsRestarting(true);
     setRestartError(null);
     try {
@@ -50,10 +65,10 @@ export const NeverLaunchWebView: React.FC = React.memo(() => {
   };
 
   return (
-    <div>
+    <div className="wrap-anywhere">
       <ToggleSwitch
         checked={enabled}
-        onChange={(nextEnabled) => void changeMode(nextEnabled)}
+        onChange={(nextEnabled) => void changeMode("never_launch_webview", nextEnabled)}
         disabled={isRestarting}
         isUpdating={isUpdating("never_launch_webview")}
         label={t("settings.advanced.neverLaunchWebview.label")}
@@ -62,7 +77,35 @@ export const NeverLaunchWebView: React.FC = React.memo(() => {
         grouped={true}
       />
 
-      {getOsType() === "windows" && (
+      {isWindows && (
+        <ToggleSwitch
+          id="unload-webview-on-close"
+          // Dictation-only startup takes precedence without clearing the preference.
+          checked={!enabled && unloadOnClose}
+          onChange={(value) => void changeMode("unload_webview_on_close", value)}
+          isUpdating={isUpdating("unload_webview_on_close")}
+          disabled={isRestarting || enabled}
+          label={t("settings.advanced.neverLaunchWebview.unloadOnClose")}
+          description={t("settings.advanced.neverLaunchWebview.unloadOnCloseDescription")}
+          descriptionMode="tooltip"
+          grouped={true}
+        />
+      )}
+      {isWindows && !enabled && unloadsNow !== null && unloadsNow !== unloadOnClose && (
+        <p className="mx-6 mb-3 text-xs text-text/70" role="status">
+          {t("settings.advanced.neverLaunchWebview.unloadOnCloseRestart")}{" "}
+          <button
+            type="button"
+            onClick={restartApp}
+            disabled={restartDisabled}
+            className="font-medium text-primary underline underline-offset-2 transition-colors hover:text-primary/80 disabled:cursor-not-allowed disabled:opacity-50 multi:text-(--accent) multi:hover:text-(--accent)/80"
+          >
+            {t("settings.advanced.neverLaunchWebview.unloadOnCloseRestartNow")}
+          </button>
+        </p>
+      )}
+
+      {isWindows && (
         <ToggleSwitch
           id="low-memory-overlay-enabled"
           checked={getSetting("low_memory_overlay_enabled") ?? true}
@@ -135,8 +178,8 @@ export const NeverLaunchWebView: React.FC = React.memo(() => {
               </p>
               <button
                 type="button"
-                onClick={restartWithoutWebView}
-                disabled={isRestarting || isUpdating("never_launch_webview")}
+                onClick={restartApp}
+                disabled={restartDisabled}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-orange-500/50 bg-orange-500/20 px-3 py-1.5 font-medium text-orange-100 transition-colors hover:bg-orange-500/30 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <RefreshCw

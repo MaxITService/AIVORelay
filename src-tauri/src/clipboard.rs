@@ -1081,13 +1081,16 @@ fn restore_advanced_clipboard_with_text_fallback(
 fn clipboard_owner_hwnd(
     app_handle: &AppHandle,
 ) -> Result<windows::Win32::Foundation::HWND, String> {
-    if let Some(window) = app_handle.get_webview_window("main") {
-        if let Ok(hwnd) = window.hwnd() {
-            return Ok(hwnd);
+    // With an on-demand interface the main window can be destroyed at any time.
+    if !crate::webview_mode::on_demand() {
+        if let Some(window) = app_handle.get_webview_window("main") {
+            if let Ok(hwnd) = window.hwnd() {
+                return Ok(hwnd);
+            }
         }
     }
 
-    // Speech-only mode has a native clipboard-owner window, but no WebViews.
+    // Modes that run without a WebView have a native clipboard-owner window.
     if let Some(owner) = app_handle.try_state::<crate::webview_mode::ClipboardOwnerWindow>() {
         return Ok(owner.hwnd());
     }

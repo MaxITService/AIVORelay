@@ -1,3 +1,4 @@
+import { useWebviewBusy } from "@/hooks/useWebviewBusy";
 import { AlertTriangle, Loader2, Plus, RefreshCcw, Trash2 } from "lucide-react";
 import React, {
   useCallback,
@@ -195,6 +196,7 @@ export const TtsAiCleanup: React.FC<TtsAiCleanupProps> = ({
   const [ownKeyBusy, setKeyBusy] = useState(false);
   const [keyDraft, setKeyDraft] = useState("");
   const [editingKey, setEditingKey] = useState(false);
+  useWebviewBusy(benchmarkBusy || ownKeyBusy || !!keyDraft);
   const [confirmDeletePrompt, setConfirmDeletePrompt] = useState(false);
   const valueRef = useRef(value);
   const keyStatusGenerationRef = useRef(0);

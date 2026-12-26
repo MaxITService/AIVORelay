@@ -1,3 +1,4 @@
+import { useWebviewBusy } from "@/hooks/useWebviewBusy";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { isProviderLimit, providerLimitsUrl } from "@/lib/providerLimits";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -430,6 +431,7 @@ const DictationStatsSection: React.FC = () => {
   );
   const [isEditing, setIsEditing] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
+  useWebviewBusy(isEditing || savingEdit);
   const [wordDraft, setWordDraft] = useState("");
   const [characterDraft, setCharacterDraft] = useState("");
   const [draftWasClamped, setDraftWasClamped] = useState(false);
@@ -1347,6 +1349,7 @@ export const HistorySettings: React.FC = () => {
   };
 
   const [isExporting, setIsExporting] = useState(false);
+  useWebviewBusy(isExporting || isDeletingAll || Object.keys(retryStates).length > 0);
 
   /** Reads every page so the export is never limited to what is scrolled into view. */
   const buildFullHistoryJson = async () => {
@@ -1597,6 +1600,7 @@ const HistoryEntryComponent: React.FC<HistoryEntryProps> = ({
   const [showPostProcessDetails, setShowPostProcessDetails] = useState(false);
   const [showPostProcessPrompt, setShowPostProcessPrompt] = useState(false);
   const [sendingToBenchmark, setSendingToBenchmark] = useState(false);
+  useWebviewBusy(sendingToBenchmark);
   const copyFeedbackTimeoutRef = useRef<number | null>(null);
   const retrying = retryState !== undefined;
   const replayProgress = retryState?.progress ?? null;

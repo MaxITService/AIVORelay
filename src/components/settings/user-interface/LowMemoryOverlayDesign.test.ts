@@ -9,6 +9,7 @@ import { advancedSearchEntries } from "../advanced/searchEntries";
 import {
   createDelayedSave,
   createPreviewQueue,
+  updateVisibleDesigns,
   LOW_MEMORY_OVERLAY_GROUPS,
   MAX_CONCURRENT_PREVIEW_REQUESTS,
 } from "./LowMemoryOverlayDesign";
@@ -106,6 +107,15 @@ test("search entry includes English and Russian names for all 20 designs", () =>
       expect(keywords.has(name), `missing ${locale} keyword "${name}"`).toBe(true);
     }
   }
+});
+
+test("a card scrolled through in one observer batch releases its preview", () => {
+  const target = { dataset: { design: "ribbon" } } as unknown as HTMLElement;
+  const visible = updateVisibleDesigns({ neon_bars: true }, [
+    { target, isIntersecting: true },
+    { target, isIntersecting: false },
+  ]);
+  expect(visible).toEqual({ neon_bars: true, ribbon: false });
 });
 
 test("preview queue limits concurrency to 2, deduplicates, tolerates failures, and cancels on dispose", async () => {
