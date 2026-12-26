@@ -4193,8 +4193,10 @@ fn capture_selection_text_copy_ready(app_handle: &AppHandle) -> Result<String, S
     let backup = SelectionClipboardBackup::take(app_handle);
 
     let capture_result = (|| -> Result<String, String> {
-        // Clear clipboard so empty selections read as empty.
-        let _ = clipboard.write_text("");
+        // A no-op Ctrl+C must never pass old clipboard text to the caller.
+        clipboard
+            .write_text("")
+            .map_err(|error| format!("Failed to clear clipboard: {}", error))?;
 
         with_enigo(app_handle, input::send_copy_ctrl_c)?;
         std::thread::sleep(std::time::Duration::from_millis(80));
