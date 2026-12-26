@@ -717,6 +717,8 @@ impl ConnectorManager {
                             header::HeaderName::from_static(HEADER_SESSION_ID),
                             header::HeaderName::from_static(HEADER_SERVER_SEQUENCE),
                             header::HeaderName::from_static(HEADER_SESSION_EXPIRES_AT),
+                            header::HeaderName::from_static(HEADER_PAYLOAD_ENCRYPTED),
+                            header::HeaderName::from_static(HEADER_RESPONSE_MAC),
                         ])
                         .allow_origin(Any);
 
@@ -746,6 +748,8 @@ impl ConnectorManager {
                             header::HeaderName::from_static(HEADER_SESSION_ID),
                             header::HeaderName::from_static(HEADER_SERVER_SEQUENCE),
                             header::HeaderName::from_static(HEADER_SESSION_EXPIRES_AT),
+                            header::HeaderName::from_static(HEADER_PAYLOAD_ENCRYPTED),
+                            header::HeaderName::from_static(HEADER_RESPONSE_MAC),
                         ])
                         .allow_origin(origin);
 
