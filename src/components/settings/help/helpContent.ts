@@ -82,6 +82,9 @@ export const HELP_SECTIONS: readonly HelpSectionDefinition[] = [
         summaryKey: "help.sections.transcription.advanced.summary",
         summaryLinks: {
           history: { destination: "history", searchEntryId: "history" },
+          unloadOnClose: { destination: "advanced", searchEntryId: "unload-webview-on-close" },
+          dictationOnly: { destination: "advanced", searchEntryId: "speech-only-low-memory" },
+          lowMemoryToggle: { destination: "advanced", searchEntryId: "low-memory-overlay-enabled" },
           lowMemoryDesign: { destination: "userInterface", searchEntryId: "low-memory-overlay-design" },
         },
         destination: "advanced",
