@@ -3997,7 +3997,6 @@ fn pending_notice_allowed_on_hide(pending_operation_id: u64, session: HideSessio
 /// Present a one-shot native pill for plain events that do not raise a row in
 /// `notices` (such as `repaste-error`, or `paste-error` in dictation-only mode).
 /// Safe to call from any thread; never locks session state inline.
-#[allow(dead_code)]
 pub(crate) fn show_native_notice_if_no_webview(
     app: &AppHandle,
     level: &str,

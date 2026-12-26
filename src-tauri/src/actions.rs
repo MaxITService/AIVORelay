@@ -1143,6 +1143,7 @@ fn gemini_background_output_allowed(app: &AppHandle, operation_stamp: OperationS
             );
             crate::clipboard::drop_held_trailing_whitespace(operation_stamp.operation_id);
             let _ = app.emit("paste-error", ());
+            show_native_paste_error(app, PasteFailureNotice::Generic);
         },
     )
 }
@@ -8570,7 +8571,34 @@ fn paste_failure_notice(error: &str) -> PasteFailureNotice {
 }
 
 pub(crate) fn emit_paste_error(app: &AppHandle, error: &str) {
-    let _ = app.emit("paste-error", paste_failure_notice(error));
+    let notice = paste_failure_notice(error);
+    let _ = app.emit("paste-error", notice);
+    show_native_paste_error(app, notice);
+}
+
+/// Without WebViews no page can show the paste-error toast. The unload-on-close mode
+/// already raises a notice for this event, so only the dictation-only mode needs this.
+fn show_native_paste_error(app: &AppHandle, notice: PasteFailureNotice) {
+    if !crate::webview_mode::webviews_disabled() {
+        return;
+    }
+    let (level, title, title_key) = match notice {
+        PasteFailureNotice::ElevatedClipboardCopy => (
+            "warning", "Transcript ready to paste manually", "errors.elevatedClipboardTitle",
+        ),
+        PasteFailureNotice::ElevationBlocked => (
+            "error", "Windows blocked text insertion", "errors.elevationBlocked",
+        ),
+        PasteFailureNotice::Generic => (
+            "error", "Failed to Paste Text", "errors.pasteFailedTitle",
+        ),
+    };
+    crate::overlay::show_native_notice_if_no_webview(app, level, title, Some(title_key));
+}
+
+fn emit_repaste_error(app: &AppHandle, message: &str) {
+    let _ = app.emit("repaste-error", message);
+    crate::overlay::show_native_notice_if_no_webview(app, "error", message, None);
 }
 
 fn is_output_dispatch_timeout(error: &str) -> bool {
@@ -15800,7 +15828,7 @@ impl ShortcutAction for RepastLastAction {
                         "Failed to retry Remote API transcription from repaste action: {}",
                         err
                     );
-                    let _ = ah.emit("repaste-error", err);
+                    emit_repaste_error(&ah, &err);
                 }
                 return;
             }
@@ -15817,8 +15845,8 @@ impl ShortcutAction for RepastLastAction {
                                 Some(response) => response,
                                 None => {
                                     // AI response never received
-                                    let _ = ah.emit(
-                                        "repaste-error",
+                                    emit_repaste_error(
+                                        &ah,
                                         "AI response was never received for this entry.",
                                     );
                                     return;
@@ -15834,7 +15862,7 @@ impl ShortcutAction for RepastLastAction {
                     };
 
                     if text_to_paste.trim().is_empty() {
-                        let _ = ah.emit("repaste-error", "No text available to repaste.");
+                        emit_repaste_error(&ah, "No text available to repaste.");
                         return;
                     }
 
@@ -15855,11 +15883,11 @@ impl ShortcutAction for RepastLastAction {
                     .ok();
                 }
                 Ok(None) => {
-                    let _ = ah.emit("repaste-error", "No history entries available.");
+                    emit_repaste_error(&ah, "No history entries available.");
                 }
                 Err(e) => {
                     error!("Failed to get latest history entry: {}", e);
-                    let _ = ah.emit("repaste-error", "Failed to retrieve history.");
+                    emit_repaste_error(&ah, "Failed to retrieve history.");
                 }
             }
         });
