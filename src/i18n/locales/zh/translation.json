@@ -6483,7 +6483,15 @@
     "noInputDevice": "未检测到音频输入设备。请连接麦克风或耳机后重试。",
     "microphonePermissionDeniedTitle": "麦克风访问被阻止",
     "microphonePermissionDenied": "Windows 隐私设置不允许 AivoRelay 使用麦克风。请为桌面应用开启麦克风访问权限后重试。",
-    "elevationBlockedTitle": "Windows 阻止了文本插入"
+    "elevationBlockedTitle": "Windows 阻止了文本插入",
+    "repasteFailedTitle": "无法重新粘贴",
+    "repasteBusy": "请等待当前听写结束",
+    "repasteRetryRunning": "正在重试转录",
+    "repasteNothingToRetry": "没有可重试的失败转录",
+    "repasteAiMissing": "没有可粘贴的 AI 回复",
+    "repasteNoText": "没有可粘贴的文本",
+    "repasteNoHistory": "历史记录为空",
+    "repasteHistoryFailed": "无法读取历史记录"
   },
   "interfaceTheme": {
     "title": "界面主题",

@@ -6451,7 +6451,15 @@
     "microphonePermissionDeniedTitle": "Microphone Access Blocked",
     "microphonePermissionDenied": "Windows privacy settings do not allow AivoRelay to use the microphone. Allow microphone access for desktop apps and try again.",
     "modelLoadFailedSettingsRestored": "Failed to load the model. Previous settings were restored.",
-    "elevationBlockedTitle": "Windows blocked text insertion"
+    "elevationBlockedTitle": "Windows blocked text insertion",
+    "repasteFailedTitle": "Could not repaste",
+    "repasteBusy": "Wait for the current dictation to end",
+    "repasteRetryRunning": "Already retrying the transcription",
+    "repasteNothingToRetry": "No failed transcription to retry",
+    "repasteAiMissing": "No AI response to repaste",
+    "repasteNoText": "No text to repaste",
+    "repasteNoHistory": "History is empty",
+    "repasteHistoryFailed": "Could not read history"
   },
   "interfaceTheme": {
     "title": "Interface Theme",
