@@ -237,8 +237,9 @@ fn split_native_segments(text: &str) -> Vec<String> {
         if !segment.is_empty()
             && escaped_bytes.saturating_add(character_bytes) > EDGE_TTS_ESCAPED_TEXT_BYTES_LIMIT
         {
-            segments.push(std::mem::take(&mut segment));
-            escaped_bytes = 0;
+            let tail = segment.split_off(segment_boundary(&segment));
+            escaped_bytes = tail.chars().map(escaped_character_bytes).sum();
+            segments.push(std::mem::replace(&mut segment, tail));
         }
         segment.push(character);
         escaped_bytes += character_bytes;
@@ -246,7 +247,36 @@ fn split_native_segments(text: &str) -> Vec<String> {
     if !segment.is_empty() {
         segments.push(segment);
     }
+    // Edge returns no audio for blank text.
+    segments.retain(|segment| !segment.trim().is_empty());
     segments
+}
+
+/// Where to cut a full segment: after its last sentence, else its last word.
+fn segment_boundary(segment: &str) -> usize {
+    let mut sentence = 0;
+    let mut word = 0;
+    let mut previous = ' ';
+    for (index, character) in segment.char_indices() {
+        let end = index + character.len_utf8();
+        if character.is_whitespace() {
+            word = end;
+            if character == '\n' || matches!(previous, '.' | '!' | '?' | '…') {
+                sentence = end;
+            }
+        } else if matches!(character, '。' | '！' | '？') {
+            sentence = end;
+        }
+        previous = character;
+    }
+    let half = segment.len() / 2;
+    if sentence > half {
+        sentence
+    } else if word > half {
+        word
+    } else {
+        segment.len()
+    }
 }
 
 fn escaped_character_bytes(character: char) -> usize {
@@ -407,6 +437,22 @@ mod tests {
             segment.chars().map(escaped_character_bytes).sum::<usize>()
                 <= EDGE_TTS_ESCAPED_TEXT_BYTES_LIMIT
         }));
+    }
+
+    #[test]
+    fn splits_native_text_between_sentences_or_words() {
+        let sentences = "One short sentence here. ".repeat(400);
+        let segments = split_native_segments(&sentences);
+        assert!(segments.len() > 1);
+        assert_eq!(segments.concat(), sentences);
+        assert!(segments.iter().all(|segment| segment.ends_with(". ")));
+
+        let words = "слово ".repeat(1_500);
+        let segments = split_native_segments(&words);
+        assert!(segments.len() > 1);
+        assert!(segments.iter().all(|segment| segment.ends_with("слово ")));
+
+        assert!(split_native_segments(&" ".repeat(9_000)).is_empty());
     }
 
     #[test]
