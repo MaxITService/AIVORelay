@@ -477,26 +477,21 @@ export const useTtsBatchQueueStore = create<TtsBatchQueueState>()(
         },
         stop: async (idUnavailableMessage) => {
           if (!get().running || get().stopping) return;
+          const clientId = get().activeClientId;
           set({ stopping: true, error: null });
+          // Between batches the runner checks stopping before starting work.
+          if (!clientId) return;
           try {
             let batchId = get().batchId;
-            for (
-              let attempt = 0;
-              !batchId && get().running && attempt < 1_300;
-              attempt += 1
-            ) {
+            for (let attempt = 0; !batchId && attempt < 1_300; attempt += 1) {
               await waitForTick(100);
+              if (get().activeClientId !== clientId) return;
               batchId = get().batchId;
             }
-            if (!batchId) {
-              if (!get().running) {
-                set({ stopping: false });
-                return;
-              }
-              throw new Error(idUnavailableMessage);
-            }
+            if (!batchId) throw new Error(idUnavailableMessage);
             await invoke("cancel_tts_batch", { batchId });
           } catch (cancelError) {
+            if (get().activeClientId !== clientId) return;
             set({ error: String(cancelError), stopping: false });
           }
         },
