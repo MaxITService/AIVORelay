@@ -1,4 +1,5 @@
 use crate::input;
+use crate::native_overlay;
 use crate::managers::preview_output_mode::PreviewOutputModeStatePayload;
 use crate::plus_overlay_state;
 use crate::settings;
@@ -359,6 +360,7 @@ fn build_overlay_state_payload(
     let active_app = if settings.automatic_app_profiles_enabled
         && settings.recording_overlay_show_app
         && state == "recording"
+        && !native_overlay::active()
     {
         let context = match captured_active_app {
             Some(context) => context.clone(),
@@ -1124,7 +1126,7 @@ fn calculate_overlay_position_for_window(
     app_handle: &AppHandle,
     metrics: RecordingOverlayWindowMetrics,
 ) -> Option<(f64, f64)> {
-    calculate_recording_overlay_window_geometry(app_handle, metrics)
+    calculate_recording_overlay_window_geometry(app_handle, metrics, None)
         .map(|geometry| (geometry.x, geometry.y))
 }
 
@@ -1422,9 +1424,35 @@ fn recording_overlay_manual_frame_origin(
     }
 }
 
+#[cfg(windows)]
+pub(crate) fn native_overlay_position(
+    app: &AppHandle,
+    m: native_overlay::paint::Metrics,
+    near: Option<windows::Win32::Foundation::POINT>,
+) -> Option<(windows::Win32::Foundation::POINT, f32)> {
+    let zoom = windows_text_scale_factor();
+    let metrics = scale_recording_overlay_metrics(RecordingOverlayWindowMetrics {
+        // Manual coordinates describe the web default frame. Use its center
+        // and edge anchoring for any differently sized native frame.
+        layout: RecordingOverlayLayout::Error,
+        frame_width: m.w as f64,
+        frame_height: m.h as f64,
+        padding: m.pad as f64,
+        window_width: (m.w + 2 * m.pad) as f64,
+        window_height: (m.h + 2 * m.pad) as f64,
+    }, zoom);
+    let g = calculate_recording_overlay_window_geometry(app, metrics, near.map(|p| (p.x as f64, p.y as f64)))?;
+    let pos = windows::Win32::Foundation::POINT {
+        x: (g.x * g.scale_factor).round() as i32,
+        y: (g.y * g.scale_factor).round() as i32,
+    };
+    Some((pos, (g.scale_factor * zoom) as f32))
+}
+
 fn calculate_recording_overlay_window_geometry(
     app_handle: &AppHandle,
     metrics: RecordingOverlayWindowMetrics,
+    near: Option<(f64, f64)>,
 ) -> Option<RecordingOverlayWindowGeometry> {
     let settings = settings::get_settings(app_handle);
 
@@ -1473,7 +1501,9 @@ fn calculate_recording_overlay_window_geometry(
         let window_y = frame_y - metrics.padding;
         (monitor, window_x, window_y, true)
     } else {
-        let monitor = get_monitor_with_cursor(app_handle)?;
+        let monitor = near
+            .and_then(|(x, y)| get_monitor_for_physical_point(app_handle, x, y))
+            .or_else(|| get_monitor_with_cursor(app_handle))?;
         let is_corner = matches!(
             settings.overlay_position,
             OverlayPosition::TopLeft
@@ -1643,7 +1673,7 @@ fn apply_recording_overlay_window_geometry(
 
 fn apply_recording_overlay_layout(app_handle: &AppHandle, metrics: RecordingOverlayWindowMetrics) {
     if let Some(overlay_window) = app_handle.get_webview_window("recording_overlay") {
-        if let Some(geometry) = calculate_recording_overlay_window_geometry(app_handle, metrics) {
+        if let Some(geometry) = calculate_recording_overlay_window_geometry(app_handle, metrics, None) {
             apply_recording_overlay_window_geometry(&overlay_window, geometry, false);
         }
         emit_recording_overlay_appearance_update(app_handle);
@@ -1664,7 +1694,7 @@ fn reassert_recording_overlay_window_geometry(app_handle: &AppHandle) {
             );
             if let Some(overlay_window) = app_for_main.get_webview_window("recording_overlay") {
                 if let Some(geometry) =
-                    calculate_recording_overlay_window_geometry(&app_for_main, metrics)
+                    calculate_recording_overlay_window_geometry(&app_for_main, metrics, None)
                 {
                     apply_recording_overlay_window_geometry(&overlay_window, geometry, false);
                 }
@@ -1679,6 +1709,9 @@ pub fn show_positioned_recording_overlay_window(app_handle: &AppHandle) {
     }
 
     if let Some(overlay_window) = app_handle.get_webview_window("recording_overlay") {
+        // A settings demo can be running even when the WebView is selected.
+        #[cfg(windows)]
+        native_overlay::dismiss_demo();
         // Supersede any exit animation still waiting to hide the window.
         mark_recording_overlay_window_shown();
         let metrics =
@@ -1698,13 +1731,13 @@ pub fn show_positioned_recording_overlay_window(app_handle: &AppHandle) {
             return;
         }
 
-        if let Some(geometry) = calculate_recording_overlay_window_geometry(app_handle, metrics) {
+        if let Some(geometry) = calculate_recording_overlay_window_geometry(app_handle, metrics, None) {
             apply_recording_overlay_window_geometry(&overlay_window, geometry, false);
         }
 
         let _ = overlay_window.show();
 
-        if let Some(geometry) = calculate_recording_overlay_window_geometry(app_handle, metrics) {
+        if let Some(geometry) = calculate_recording_overlay_window_geometry(app_handle, metrics, None) {
             apply_recording_overlay_window_geometry(&overlay_window, geometry, true);
         }
 
@@ -2181,8 +2214,8 @@ fn resolve_soniox_live_preview_geometry(app_handle: &AppHandle) -> Option<(f64, 
 /// Creates the recording overlay window and keeps it hidden by default
 #[cfg(not(target_os = "macos"))]
 pub fn create_recording_overlay(app_handle: &AppHandle) {
-    if crate::webview_mode::webviews_disabled() {
-        debug!("Skipping recording overlay creation in no-WebView mode");
+    if crate::webview_mode::webviews_disabled() || native_overlay::active() {
+        debug!("Skipping WebView overlay creation; the native Windows overlay is lazy");
         return;
     }
 
@@ -2564,6 +2597,14 @@ pub fn create_recording_overlay(app_handle: &AppHandle) {
     }
 }
 
+pub(crate) fn recording_overlay_enabled(settings: &settings::AppSettings) -> bool {
+    if crate::webview_mode::webviews_disabled() {
+        settings.low_memory_overlay_enabled
+    } else {
+        settings.recording_overlay_enabled
+    }
+}
+
 /// Owned by a shared key press until it dispatches or is abandoned.
 pub(crate) struct PendingRecordingOverlay {
     app: AppHandle,
@@ -2581,7 +2622,7 @@ impl Drop for PendingRecordingOverlay {
 
 pub(crate) fn show_pending_recording_overlay(app: &AppHandle) -> Option<PendingRecordingOverlay> {
     let settings = settings::get_settings(app);
-    if !settings.recording_overlay_enabled {
+    if !recording_overlay_enabled(&settings) {
         return None;
     }
     let generation = plus_overlay_state::invalidate_error_overlay_auto_hide();
@@ -2603,7 +2644,7 @@ pub fn show_recording_overlay(
 
     // Visibility is independent from the selected automatic/manual position.
     let settings = settings::get_settings(app_handle);
-    if !settings.recording_overlay_enabled {
+    if !recording_overlay_enabled(&settings) {
         return;
     }
 
@@ -2623,6 +2664,10 @@ fn present_recording_overlay(app_handle: &AppHandle, overlay_generation: u64, pa
         app_handle,
         overlay_generation,
         move |app_handle| {
+            if native_overlay::active() {
+                native_overlay::present(app_handle, &payload.state, payload.recording_session_id, String::new());
+                return;
+            }
             set_recording_overlay_default_layout(app_handle);
             if let Some(overlay_window) = app_handle.get_webview_window("recording_overlay") {
                 let _ = overlay_window.emit("show-overlay", payload);
@@ -2638,22 +2683,12 @@ pub fn show_transcribing_overlay(app_handle: &AppHandle) {
     let overlay_generation = plus_overlay_state::invalidate_error_overlay_auto_hide();
 
     let settings = settings::get_settings(app_handle);
-    if !settings.recording_overlay_enabled {
+    if !recording_overlay_enabled(&settings) {
         return;
     }
 
     let payload = build_overlay_state_payload("transcribing", &settings, None, false);
-    plus_overlay_state::run_recording_overlay_update(
-        app_handle,
-        overlay_generation,
-        move |app_handle| {
-            set_recording_overlay_default_layout(app_handle);
-            if let Some(overlay_window) = app_handle.get_webview_window("recording_overlay") {
-                let _ = overlay_window.emit("show-overlay", payload);
-                show_positioned_recording_overlay_window(app_handle);
-            }
-        },
-    );
+    present_recording_overlay(app_handle, overlay_generation, payload);
 }
 
 /// Shows the Astra fallback status for the dictation that owns the current
@@ -2665,7 +2700,7 @@ pub(crate) fn show_astra_fallback_overlay(app_handle: &AppHandle, recording_id: 
     }
 
     let settings = settings::get_settings(app_handle);
-    if !settings.recording_overlay_enabled {
+    if !recording_overlay_enabled(&settings) {
         return;
     }
 
@@ -2673,6 +2708,10 @@ pub(crate) fn show_astra_fallback_overlay(app_handle: &AppHandle, recording_id: 
     let payload = build_overlay_state_payload("astra_fallback", &settings, None, false);
     plus_overlay_state::run_recording_overlay_update(app_handle, generation, move |app_handle| {
         if !crate::session_manager::is_operation_current(app_handle, recording_id) {
+            return;
+        }
+        if native_overlay::active() {
+            native_overlay::present(app_handle, &payload.state, payload.recording_session_id, String::new());
             return;
         }
         set_recording_overlay_error_layout(app_handle);
@@ -2691,7 +2730,7 @@ pub(crate) fn clear_astra_fallback_overlay(app_handle: &AppHandle, recording_id:
     }
 
     let settings = settings::get_settings(app_handle);
-    if !settings.recording_overlay_enabled {
+    if !recording_overlay_enabled(&settings) {
         return;
     }
 
@@ -2699,6 +2738,10 @@ pub(crate) fn clear_astra_fallback_overlay(app_handle: &AppHandle, recording_id:
     let payload = build_overlay_state_payload("transcribing", &settings, None, false);
     plus_overlay_state::run_recording_overlay_update(app_handle, generation, move |app_handle| {
         if !crate::session_manager::is_operation_current(app_handle, recording_id) {
+            return;
+        }
+        if native_overlay::active() {
+            native_overlay::present(app_handle, &payload.state, payload.recording_session_id, String::new());
             return;
         }
         set_recording_overlay_default_layout(app_handle);
@@ -2715,22 +2758,12 @@ pub fn show_sending_overlay(app_handle: &AppHandle) {
     let overlay_generation = plus_overlay_state::invalidate_error_overlay_auto_hide();
 
     let settings = settings::get_settings(app_handle);
-    if !settings.recording_overlay_enabled {
+    if !recording_overlay_enabled(&settings) {
         return;
     }
 
     let payload = build_overlay_state_payload("sending", &settings, None, false);
-    plus_overlay_state::run_recording_overlay_update(
-        app_handle,
-        overlay_generation,
-        move |app_handle| {
-            set_recording_overlay_default_layout(app_handle);
-            if let Some(overlay_window) = app_handle.get_webview_window("recording_overlay") {
-                let _ = overlay_window.emit("show-overlay", payload);
-                show_positioned_recording_overlay_window(app_handle);
-            }
-        },
-    );
+    present_recording_overlay(app_handle, overlay_generation, payload);
 }
 
 /// Reserve the transition before queuing it, so a provider failure between a
@@ -2742,17 +2775,11 @@ pub(crate) fn show_processing_overlay_if_generation_matches(
         return;
     };
     let settings = settings::get_settings(app_handle);
-    if !settings.recording_overlay_enabled {
+    if !recording_overlay_enabled(&settings) {
         return;
     }
     let payload = build_overlay_state_payload(if finalizing { "finalizing" } else { "sending" }, &settings, None, false);
-    plus_overlay_state::run_recording_overlay_update(app_handle, generation, move |app_handle| {
-        set_recording_overlay_default_layout(app_handle);
-        if let Some(window) = app_handle.get_webview_window("recording_overlay") {
-            let _ = window.emit("show-overlay", payload);
-            show_positioned_recording_overlay_window(app_handle);
-        }
-    });
+    present_recording_overlay(app_handle, generation, payload);
 }
 
 /// Shows the thinking overlay window (for LLM processing)
@@ -2761,22 +2788,12 @@ pub fn show_thinking_overlay(app_handle: &AppHandle) {
     let overlay_generation = plus_overlay_state::invalidate_error_overlay_auto_hide();
 
     let settings = settings::get_settings(app_handle);
-    if !settings.recording_overlay_enabled {
+    if !recording_overlay_enabled(&settings) {
         return;
     }
 
     let payload = build_overlay_state_payload("thinking", &settings, None, false);
-    plus_overlay_state::run_recording_overlay_update(
-        app_handle,
-        overlay_generation,
-        move |app_handle| {
-            set_recording_overlay_default_layout(app_handle);
-            if let Some(overlay_window) = app_handle.get_webview_window("recording_overlay") {
-                let _ = overlay_window.emit("show-overlay", payload);
-                show_positioned_recording_overlay_window(app_handle);
-            }
-        },
-    );
+    present_recording_overlay(app_handle, overlay_generation, payload);
 }
 
 /// Shows the finalizing overlay window (for Soniox live stop/finalization)
@@ -2785,26 +2802,21 @@ pub fn show_finalizing_overlay(app_handle: &AppHandle) {
     let overlay_generation = plus_overlay_state::invalidate_error_overlay_auto_hide();
 
     let settings = settings::get_settings(app_handle);
-    if !settings.recording_overlay_enabled {
+    if !recording_overlay_enabled(&settings) {
         return;
     }
 
     let payload = build_overlay_state_payload("finalizing", &settings, None, false);
-    plus_overlay_state::run_recording_overlay_update(
-        app_handle,
-        overlay_generation,
-        move |app_handle| {
-            set_recording_overlay_default_layout(app_handle);
-            if let Some(overlay_window) = app_handle.get_webview_window("recording_overlay") {
-                let _ = overlay_window.emit("show-overlay", payload);
-                show_positioned_recording_overlay_window(app_handle);
-            }
-        },
-    );
+    present_recording_overlay(app_handle, overlay_generation, payload);
 }
 
 /// Updates the overlay window position based on current settings
 pub fn update_overlay_position(app_handle: &AppHandle) {
+    // Also reposition a settings demo when the normal renderer is the WebView.
+    native_overlay::refresh(app_handle, false);
+    if native_overlay::active() {
+        return;
+    }
     let metrics =
         recording_overlay_geometry_metrics(app_handle, current_recording_overlay_layout());
     apply_recording_overlay_layout(app_handle, metrics);
@@ -2835,6 +2847,11 @@ static RECORDING_OVERLAY_PENDING_EXIT_EPOCH: AtomicU64 =
 /// UI thread, and hide is called from workers that may hold session locks.
 static RECORDING_OVERLAY_WINDOW_SHOWN: AtomicBool = AtomicBool::new(false);
 
+#[cfg(windows)]
+pub(crate) fn recording_webview_shown() -> bool {
+    RECORDING_OVERLAY_WINDOW_SHOWN.load(Ordering::SeqCst)
+}
+
 fn mark_recording_overlay_window_shown() {
     RECORDING_OVERLAY_VISIBILITY_EPOCH.fetch_add(1, Ordering::SeqCst);
     RECORDING_OVERLAY_WINDOW_SHOWN.store(true, Ordering::SeqCst);
@@ -2847,6 +2864,10 @@ fn mark_recording_overlay_window_hidden() -> u64 {
 
 /// Hides the recording overlay window, letting the selected exit animation play first.
 pub fn hide_recording_overlay(app_handle: &AppHandle) {
+    if native_overlay::active() {
+        native_overlay::hide(app_handle, false);
+        return;
+    }
     // Always hide the overlay regardless of settings - if setting was changed while recording,
     // we still want to hide it properly
     let Some(overlay_window) = app_handle.get_webview_window("recording_overlay") else {
@@ -2874,6 +2895,7 @@ pub fn hide_recording_overlay(app_handle: &AppHandle) {
     if !animate_exit || !was_shown {
         // Hide immediately for faster stop/finalization response.
         let _ = overlay_window.hide();
+        native_overlay::finish_pending_switch(app_handle);
         return;
     }
 
@@ -2889,6 +2911,7 @@ pub fn hide_recording_overlay(app_handle: &AppHandle) {
                 if let Some(window) = app_for_hide.get_webview_window("recording_overlay") {
                     let _ = window.hide();
                 }
+                native_overlay::finish_pending_switch(&app_for_hide);
             }
             let _ = RECORDING_OVERLAY_PENDING_EXIT_EPOCH.compare_exchange(
                 epoch,
@@ -2906,9 +2929,14 @@ pub fn hide_recording_overlay(app_handle: &AppHandle) {
 ///
 /// Useful when the next operation is a screen capture, so we don't accidentally capture the overlay.
 pub fn hide_recording_overlay_immediately(app_handle: &AppHandle) {
+    if native_overlay::active() {
+        native_overlay::hide(app_handle, true);
+        return;
+    }
     if let Some(overlay_window) = app_handle.get_webview_window("recording_overlay") {
         mark_recording_overlay_window_hidden();
         let _ = overlay_window.hide();
+        native_overlay::finish_pending_switch(app_handle);
     }
 }
 
@@ -3353,7 +3381,7 @@ pub fn emit_recording_ready(
     capture_generation: u64,
     recording_session_id: u64,
 ) {
-    if !RECORDING_OVERLAY_ENABLED.load(Ordering::Relaxed) {
+    if !native_overlay::active() && !RECORDING_OVERLAY_ENABLED.load(Ordering::Relaxed) {
         return;
     }
 
@@ -3364,11 +3392,19 @@ pub fn emit_recording_ready(
             return;
         }
 
+        if native_overlay::active() {
+            native_overlay::ready(recording_session_id);
+            return;
+        }
         let _ = handle.emit_to("recording_overlay", "recording-ready", recording_session_id);
     });
 }
 
 pub fn emit_levels(app_handle: &AppHandle, levels: &[f32]) {
+    if native_overlay::active() {
+        native_overlay::levels(levels);
+        return;
+    }
     // The overlay window exists while hidden, so disabled means no IPC at all.
     if !RECORDING_OVERLAY_ENABLED.load(Ordering::Relaxed) {
         return;
@@ -3717,6 +3753,13 @@ fn show_transient_message_overlay(
             message: message.to_string(),
         },
         auto_hide_ms,
+        |payload, language| {
+            if payload.state == "microphone_switch" {
+                native_overlay::text(language, "microphoneChanged").replace("{{name}}", &payload.message)
+            } else {
+                payload.message.clone()
+            }
+        },
     );
 }
 
@@ -3724,12 +3767,13 @@ fn show_transient_overlay<P: Serialize + Clone + Send + 'static>(
     app_handle: &AppHandle,
     payload: P,
     auto_hide_ms: u64,
+    native_message: impl FnOnce(&P, &str) -> String + Send + 'static,
 ) {
     // Cancel pending error auto-hide timers so a new active overlay is not hidden.
     let overlay_generation = plus_overlay_state::invalidate_error_overlay_auto_hide();
 
     let settings = settings::get_settings(app_handle);
-    if !settings.recording_overlay_enabled {
+    if !recording_overlay_enabled(&settings) {
         return;
     }
 
@@ -3743,23 +3787,28 @@ fn show_transient_overlay<P: Serialize + Clone + Send + 'static>(
         return;
     }
 
-    if let Some(overlay_window) = app_handle.get_webview_window("recording_overlay") {
-        plus_overlay_state::run_recording_overlay_update(
-            app_handle,
-            overlay_generation,
-            move |app_handle| {
+    plus_overlay_state::run_recording_overlay_update(
+        app_handle,
+        overlay_generation,
+        move |app_handle| {
+            if native_overlay::active() {
+                let message = native_message(&payload, &settings.app_language);
+                native_overlay::present(app_handle, "message", None, message);
+            } else if let Some(window) = app_handle.get_webview_window("recording_overlay") {
                 set_recording_overlay_default_layout(app_handle);
-                let _ = overlay_window.emit("show-message-overlay", payload);
+                let _ = window.emit("show-message-overlay", payload);
                 show_positioned_recording_overlay_window(app_handle);
-                plus_overlay_state::schedule_recording_overlay_auto_hide(
-                    app_handle,
-                    overlay_generation,
-                    auto_hide_ms,
-                    |_| {},
-                );
-            },
-        );
-    }
+            } else {
+                return;
+            }
+            plus_overlay_state::schedule_recording_overlay_auto_hide(
+                app_handle,
+                overlay_generation,
+                auto_hide_ms,
+                |_| {},
+            );
+        },
+    );
 }
 
 // ============================================================================
@@ -3796,6 +3845,7 @@ pub fn show_gemini_live_completion_overlay(app_handle: &AppHandle, partial: bool
             completion_variant,
         },
         8_000,
+        |payload, language| native_overlay::text(language, payload.completion_variant).to_string(),
     );
 }
 
@@ -4026,6 +4076,18 @@ mod tests {
             ERROR_METRICS,
             previous,
         )
+    }
+
+    #[test]
+    fn smaller_native_frame_uses_center_of_saved_web_frame() {
+        let native = RecordingOverlayWindowMetrics {
+            frame_width: 46.0, frame_height: 46.0, padding: 10.0,
+            window_width: 66.0, window_height: 66.0, ..ERROR_METRICS
+        };
+        assert_eq!(
+            manual_error_frame_origin(MONITOR, Some(WORK_AREA), 100.0, 100.0, DEFAULT_METRICS, native),
+            (180.5, 95.0),
+        );
     }
 
     #[test]

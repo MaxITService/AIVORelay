@@ -1621,7 +1621,7 @@ pub fn change_recording_overlay_enabled_setting(
     settings::write_settings(&app, settings);
     crate::overlay::update_recording_overlay_enabled_cache(enabled);
 
-    if !enabled {
+    if !enabled && !crate::webview_mode::webviews_disabled() {
         crate::overlay::hide_recording_overlay_immediately(&app);
     }
     crate::overlay::emit_recording_overlay_position_settings_changed(&app);
@@ -1946,6 +1946,61 @@ pub fn change_recording_overlay_exit_animation_setting(
     };
     settings::write_settings_checked(&app, settings)?;
     refresh_recording_overlay_window(&app);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn change_low_memory_overlay_design_setting(
+    app: AppHandle,
+    design: String,
+) -> Result<(), String> {
+    let design = settings::LowMemoryOverlayDesign::from_key(&design)
+        .ok_or_else(|| format!("Invalid low-memory overlay design: {design}"))?;
+    let mut settings = settings::get_settings(&app);
+    settings.low_memory_overlay_design = design;
+    settings::write_settings_checked(&app, settings)?;
+    crate::native_overlay::refresh(&app, true);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn change_low_memory_overlay_enabled_setting(
+    app: AppHandle,
+    enabled: bool,
+) -> Result<(), String> {
+    let mut settings = settings::get_settings(&app);
+    settings.low_memory_overlay_enabled = enabled;
+    settings::write_settings_checked(&app, settings)?;
+    if !enabled && crate::webview_mode::webviews_disabled() {
+        crate::native_overlay::hide(&app, true);
+    }
+    Ok(())
+}
+
+/// Async: turning it off may build a WebView, which deadlocks in a sync command.
+#[tauri::command]
+#[specta::specta]
+pub async fn change_low_memory_overlay_in_normal_mode_setting(
+    app: AppHandle,
+    enabled: bool,
+) -> Result<(), String> {
+    let mut settings = settings::get_settings(&app);
+    settings.low_memory_overlay_in_normal_mode = enabled;
+    settings::write_settings_checked(&app, settings)?;
+    crate::native_overlay::apply_normal_mode_setting(&app);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn change_low_memory_overlay_color_setting(app: AppHandle, color: String) -> Result<(), String> {
+    crate::native_overlay::parse_color(&color)?;
+    let mut settings = settings::get_settings(&app);
+    settings.low_memory_overlay_color = color;
+    settings::write_settings_checked(&app, settings)?;
+    crate::native_overlay::refresh(&app, true);
     Ok(())
 }
 

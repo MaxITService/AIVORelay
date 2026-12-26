@@ -2452,6 +2452,109 @@
       "action": "Open Help"
     },
     "userInterface": {
+      "lowMemoryOverlay": {
+        "title": "Design for low-memory mode",
+        "description": "These overlays are drawn without WebView, so they use almost no memory. They always appear in <mode>dictation-only mode (low memory)</mode>, and in normal mode if you turn that on below.",
+        "disabled": "The <toggle>low-memory recording overlay</toggle> is off.",
+        "demo": "Show on screen",
+        "demoFailed": "Couldn’t show the overlay. Wait for recording or processing to finish, then try again.",
+        "inNormalMode": {
+          "label": "Use in normal mode too",
+          "description": "Replaces the usual recording overlay and stays hidden if that one is turned off. App name, buttons, and dragging are not available. Position still applies."
+        },
+        "color": {
+          "label": "Color",
+          "description": "Recolors every design in shades of one color.",
+          "own": "Design’s own",
+          "reset": "Design’s own colors"
+        },
+        "groups": {
+          "bars": "Bars",
+          "lines": "Lines",
+          "round": "Round",
+          "minimal": "Minimal"
+        },
+        "neon_bars": {
+          "name": "Neon Bars",
+          "description": "Dark pill with glowing level bars."
+        },
+        "flow_wave": {
+          "name": "Flow Wave",
+          "description": "Smooth line that follows your voice."
+        },
+        "pulse_orb": {
+          "name": "Pulse Orb",
+          "description": "Small orb that swells as you speak."
+        },
+        "light_ink": {
+          "name": "Light Ink",
+          "description": "Light pill with thin dark bars."
+        },
+        "ember_bars": {
+          "name": "Ember Bars",
+          "description": "Warm bars that rise like flames."
+        },
+        "dot_matrix": {
+          "name": "Dot Matrix",
+          "description": "Grid of lights, like a classic display."
+        },
+        "ribbon": {
+          "name": "Ribbon",
+          "description": "Solid gradient ribbon that widens with your voice."
+        },
+        "vu_meter": {
+          "name": "VU Meter",
+          "description": "Hi-fi dial with a swinging needle."
+        },
+        "aurora": {
+          "name": "Aurora",
+          "description": "Soft northern lights that brighten as you speak."
+        },
+        "heartbeat": {
+          "name": "Heartbeat",
+          "description": "Pulse line with a moving point of light."
+        },
+        "phosphor": {
+          "name": "Phosphor",
+          "description": "Green oscilloscope trace on a fine grid."
+        },
+        "helix": {
+          "name": "Helix",
+          "description": "Two glowing strands twisting around each other."
+        },
+        "halo_ring": {
+          "name": "Halo Ring",
+          "description": "Circle of short rays around a dark center."
+        },
+        "ripple": {
+          "name": "Ripple",
+          "description": "Rings that spread out with each word."
+        },
+        "eclipse": {
+          "name": "Eclipse",
+          "description": "Dark disc with a glowing corona."
+        },
+        "liquid_blob": {
+          "name": "Liquid Blob",
+          "description": "Soft drop that changes shape with your voice."
+        },
+        "tiny_dot": {
+          "name": "Tiny Dot",
+          "description": "The smallest one: a glowing dot with a turning ring."
+        },
+        "hairline": {
+          "name": "Hairline",
+          "description": "Slim line that fills from the center."
+        },
+        "paper_wave": {
+          "name": "Paper Wave",
+          "description": "Light pill with a soft pastel wave."
+        },
+        "constellation": {
+          "name": "Constellation",
+          "description": "Drifting points of light joined by thin lines."
+        }
+      },
       "title": "User Interface",
       "voiceActivationButton": {
         "title": "Voice Activation Button",
@@ -3548,15 +3651,18 @@
       },
       "title": "Advanced",
       "neverLaunchWebview": {
+        "overlayEnabled": "Show overlay in low-memory mode",
+        "overlayDescription": "Show a lightweight recording indicator during dictation, independently of the normal overlay.",
+        "overlayDesignLink": "Choose design",
         "groupTitle": "Dictation-only mode (less RAM)",
         "label": "Start in dictation-only mode (less RAM)",
-        "description": "Beta: Uses less RAM by running without the full interface. Dictation shortcuts, AI Replace Selection, automatic application-aware profiles, and the native tray remain available. Settings, overlays, TTS, Voice Commands, Browser Connector, Live Monitor, file transcription, History, update checks, and other interface-based features require restarting with the full interface.",
-        "trayIndicatorHint": "For a visible recording indicator in this mode, use tray icon blinking.",
+        "description": "Beta: Uses less RAM by running without the full interface. Dictation shortcuts, AI Replace Selection, automatic application-aware profiles, and the native tray remain available. A lightweight recording overlay is available on Windows only. Settings, Live Preview, TTS, Voice Commands, Browser Connector, Live Monitor, file transcription, History, update checks, and other interface-based features require restarting with the full interface.",
+        "trayIndicatorHint": "The tray icon can blink while you record.",
         "trayIndicatorLink": "Configure the tray recording indicator",
         "showInTray": "Show dictation-only mode in the tray menu",
         "showInTrayDescription": "Add a tray command to restart in dictation-only mode and use less RAM. The command to restart with the full interface is always available while this mode is active.",
         "warningTitle": "A restart is required",
-        "warning": "Only Transcribe, profile-specific transcription, AI Replace Selection, and Cancel shortcuts remain active. Automatic application-aware profiles continue to work. TTS, Voice Commands, Live Monitor, Connector workflows, UI overlays, and all other complex features are disabled.",
+        "warning": "Only Transcribe, profile-specific transcription, AI Replace Selection, and Cancel shortcuts remain active. Automatic application-aware profiles continue to work. TTS, Voice Commands, Live Monitor, Connector workflows, Live Preview and TTS overlays, and all other complex features are disabled.",
         "recovery": "To restore the full interface, double-click the tray icon or choose Restart with full interface from its menu. The app will restart.",
         "restart": "Restart in dictation-only mode (less RAM)",
         "footerReturn": "Return to low-memory mode",

@@ -454,6 +454,7 @@ fn generate_tray_translations() {
 
     // Collect all locale translations
     let mut translations: BTreeMap<String, serde_json::Value> = BTreeMap::new();
+    let mut overlay = BTreeMap::new();
 
     for entry in fs::read_dir(locales_dir).unwrap().flatten() {
         let path = entry.path();
@@ -470,8 +471,34 @@ fn generate_tray_translations() {
         let parsed: serde_json::Value = serde_json::from_str(&content).unwrap();
 
         if let Some(tray) = parsed.get("tray").cloned() {
-            translations.insert(lang, tray);
+            translations.insert(lang.clone(), tray);
         }
+        // Only short titles are needed by the native overlay. Keep them as
+        // static strings, without growing every heap-allocated tray menu.
+        let mut titles = BTreeMap::new();
+        if let Some(errors) = parsed.pointer("/overlay/errors").and_then(|v| v.as_object()) {
+            for (category, copy) in errors {
+                if let Some(fields) = copy.as_object() {
+                    for (field, value) in fields {
+                        if field == "title" || field.ends_with("Title") {
+                            titles.insert(format!("{category}.{field}"), value.clone());
+                        }
+                    }
+                }
+            }
+        }
+        for path in [
+            "/modelSelector/recordingBlockedDownloadTitle",
+            "/settings/spokenLanguage/blockedDownloadingTitle",
+            "/settings/spokenLanguage/blockedMissingTitle",
+            "/overlay/astraFallback", "/overlay/microphoneChanged",
+            "/overlay/geminiLiveCompletion/partial", "/overlay/geminiLiveCompletion/complete",
+        ] {
+            if let Some(value) = parsed.pointer(path) {
+                titles.insert(path.rsplit('/').next().unwrap().to_string(), value.clone());
+            }
+        }
+        overlay.insert(lang, titles);
     }
 
     // English defines the schema
@@ -512,6 +539,21 @@ fn generate_tray_translations() {
     }
 
     out.push_str("    m\n});\n");
+
+    out.push_str("\n#[cfg(windows)]\npub fn overlay_text(locale: &str, key: &str) -> &'static str {\n    match key {\n");
+    for (key, english) in &overlay["en"] {
+        let english = english.as_str().unwrap();
+        out.push_str(&format!("        {key:?} => match get_language_code(locale) {{\n"));
+        for (lang, titles) in &overlay {
+            if let Some(value) = titles.get(key).and_then(|v| v.as_str()) {
+                if !value.is_empty() && value != english {
+                    out.push_str(&format!("            {lang:?} => {value:?},\n"));
+                }
+            }
+        }
+        out.push_str(&format!("            _ => {english:?},\n        }},\n"));
+    }
+    out.push_str("        _ => \"\",\n    }\n}\n");
 
     let out_path = Path::new(&out_dir).join("tray_translations.rs");
     let existing = fs::read_to_string(&out_path).ok();

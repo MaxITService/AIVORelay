@@ -142,6 +142,111 @@
     "customModelsDetected": "Detected custom models: {{count}}"
   },
   "settings": {
+    "userInterface": {
+      "lowMemoryOverlay": {
+        "title": "Wygląd w trybie oszczędzania pamięci",
+        "description": "Te nakładki są rysowane bez WebView i prawie nie zajmują pamięci. W <mode>trybie samego dyktowania (mniej RAM)</mode> pojawiają się zawsze, a w zwykłym trybie po włączeniu poniżej.",
+        "disabled": "<toggle>Nakładka w trybie oszczędzania pamięci</toggle> jest wyłączona.",
+        "demo": "Pokaż na ekranie",
+        "demoFailed": "Nie udało się wyświetlić nakładki. Poczekaj na zakończenie nagrywania lub przetwarzania i spróbuj ponownie.",
+        "inNormalMode": {
+          "label": "Używaj też w trybie normalnym",
+          "description": "Zastępuje zwykłą nakładkę nagrywania i pozostaje ukryta, jeśli tamta jest wyłączona. Nazwa aplikacji, przyciski i przeciąganie są niedostępne. Ustawienie położenia nadal działa."
+        },
+        "color": {
+          "label": "Kolor",
+          "description": "Zmienia barwy wszystkich wyglądów na odcienie jednego koloru.",
+          "own": "Oryginalne kolory",
+          "reset": "Przywróć oryginalne kolory"
+        },
+        "groups": {
+          "bars": "Słupki",
+          "lines": "Linie",
+          "round": "Okrągłe",
+          "minimal": "Minimalizm"
+        },
+        "neon_bars": {
+          "name": "Neonowe słupki",
+          "description": "Ciemna kapsułka ze świecącymi słupkami głośności."
+        },
+        "flow_wave": {
+          "name": "Płynna fala",
+          "description": "Łagodna linia podąża za głosem."
+        },
+        "pulse_orb": {
+          "name": "Pulsująca kula",
+          "description": "Mała kula powiększa się, gdy mówisz."
+        },
+        "light_ink": {
+          "name": "Jasna klasyka",
+          "description": "Jasna kapsułka z cienkimi ciemnymi paskami."
+        },
+        "ember_bars": {
+          "name": "Żarzące słupki",
+          "description": "Ciepłe słupki unoszące się jak płomienie."
+        },
+        "dot_matrix": {
+          "name": "Matryca punktowa",
+          "description": "Siatka światełek jak na klasycznym wyświetlaczu."
+        },
+        "ribbon": {
+          "name": "Wstęga",
+          "description": "Pełna wstęga z gradientem, rozszerzająca się wraz z głosem."
+        },
+        "vu_meter": {
+          "name": "Miernik VU",
+          "description": "Wskaźnik wskazówkowy jak w sprzęcie hi-fi."
+        },
+        "aurora": {
+          "name": "Zorza polarna",
+          "description": "Miękka zorza, która rozjaśnia się, gdy mówisz."
+        },
+        "heartbeat": {
+          "name": "Puls",
+          "description": "Linia pulsu z przesuwającym się punktem światła."
+        },
+        "phosphor": {
+          "name": "Oscyloskop",
+          "description": "Zielony ślad oscyloskopu na drobnej siatce."
+        },
+        "helix": {
+          "name": "Spirala",
+          "description": "Dwa świecące pasma splatające się ze sobą."
+        },
+        "halo_ring": {
+          "name": "Pierścień promieni",
+          "description": "Krąg krótkich promieni wokół ciemnego środka."
+        },
+        "ripple": {
+          "name": "Kręgi na wodzie",
+          "description": "Pierścienie rozchodzące się z każdym słowem."
+        },
+        "eclipse": {
+          "name": "Zaćmienie",
+          "description": "Ciemna tarcza ze świecącą koroną."
+        },
+        "liquid_blob": {
+          "name": "Płynna kropla",
+          "description": "Miękka kropla zmieniająca kształt pod wpływem głosu."
+        },
+        "tiny_dot": {
+          "name": "Mała kropka",
+          "description": "Najmniejszy wariant: świecąca kropka w obracającym się pierścieniu."
+        },
+        "hairline": {
+          "name": "Cienka linia",
+          "description": "Smukła linia wypełniająca się od środka."
+        },
+        "paper_wave": {
+          "name": "Papierowa fala",
+          "description": "Jasna kapsułka z delikatną pastelową falą."
+        },
+        "constellation": {
+          "name": "Konstelacja",
+          "description": "Dryfujące punkty światła połączone cienkimi liniami."
+        }
+      }
+    },
     "liveSoundTranscription": {
       "audio": {
         "microphoneOnly": "Live Monitor używa mikrofonu na tej platformie. Przechwytywanie dźwięku systemowego jest obecnie dostępne tylko w Windows."
@@ -216,6 +321,14 @@
       }
     },
     "advanced": {
+      "neverLaunchWebview": {
+        "description": "Beta: uruchomienie bez pełnego interfejsu zmniejsza zużycie pamięci. Nadal działają skróty dyktowania, zastępowanie zaznaczenia przez AI, automatyczne profile aplikacji i ikona w zasobniku. Lekka nakładka nagrywania jest dostępna tylko w systemie Windows.",
+        "warning": "Aktywne pozostają tylko skróty transkrypcji, transkrypcji z profilem, zastępowania zaznaczenia przez AI i anulowania. Podgląd na żywo, polecenia głosowe, synteza mowy i jej nakładka oraz inne funkcje interfejsu wymagają ponownego uruchomienia z pełnym interfejsem.",
+        "trayIndicatorHint": "Ikona w zasobniku może migać podczas nagrywania.",
+        "overlayEnabled": "Pokaż nakładkę w trybie oszczędzania pamięci",
+        "overlayDescription": "Podczas dyktowania wyświetlaj lekki wskaźnik nagrywania niezależnie od zwykłej nakładki.",
+        "overlayDesignLink": "Wybierz wygląd"
+      },
       "muteImmediately": {
         "label": "Wycisz natychmiast",
         "description": "Wycisz dźwięk systemowy zaraz po rozpoczęciu przechwytywania mikrofonu i pomiń dźwięk rozpoczęcia, aby ograniczyć dźwięki tła na początku. Dotyczy tylko nagrań z mikrofonu."

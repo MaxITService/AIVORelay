@@ -1,17 +1,20 @@
 import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { relaunch } from "@tauri-apps/plugin-process";
+import { type as getOsType } from "@tauri-apps/plugin-os";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import { ToggleSwitch } from "../ui/ToggleSwitch";
 import { useSettings } from "../../hooks/useSettings";
 import { navigateToSettingsAnchor } from "../../lib/anchorNavigation";
 import { useNavigationStore } from "../../stores/navigationStore";
 
-const openTrayIconSettings = () => {
+const openInterfaceSettings = (targetId: string, expandId?: string) => {
   navigateToSettingsAnchor({
     activateSection: () =>
       useNavigationStore.getState().setSection("userInterface"),
-    targetId: "tray-icon-settings",
+    targetId,
+    readyId: expandId,
+    expandId,
     updateHash: false,
   });
 };
@@ -59,6 +62,29 @@ export const NeverLaunchWebView: React.FC = React.memo(() => {
         grouped={true}
       />
 
+      {getOsType() === "windows" && (
+        <ToggleSwitch
+          id="low-memory-overlay-enabled"
+          checked={getSetting("low_memory_overlay_enabled") ?? true}
+          onChange={(value) => void updateSetting("low_memory_overlay_enabled", value)}
+          isUpdating={isUpdating("low_memory_overlay_enabled")}
+          disabled={isRestarting}
+          label={t("settings.advanced.neverLaunchWebview.overlayEnabled")}
+          labelSuffix={
+            <button
+              type="button"
+              className="ml-1 text-xs font-medium text-primary underline underline-offset-2 hover:text-primary/80 multi:text-(--accent)"
+              onClick={() => openInterfaceSettings("low-memory-overlay-design", "recording-overlay-settings")}
+            >
+              {t("settings.advanced.neverLaunchWebview.overlayDesignLink")}
+            </button>
+          }
+          description={t("settings.advanced.neverLaunchWebview.overlayDescription")}
+          descriptionMode="tooltip"
+          grouped={true}
+        />
+      )}
+
       <ToggleSwitch
         checked={showInTray}
         onChange={(nextEnabled) =>
@@ -78,7 +104,7 @@ export const NeverLaunchWebView: React.FC = React.memo(() => {
         {t("settings.advanced.neverLaunchWebview.trayIndicatorHint")} {" "}
         <button
           type="button"
-          onClick={openTrayIconSettings}
+          onClick={() => openInterfaceSettings("tray-icon-settings")}
           className="font-medium text-primary underline underline-offset-2 transition-colors hover:text-primary/80 multi:text-(--accent) multi:hover:text-(--accent)/80"
         >
           {t("settings.advanced.neverLaunchWebview.trayIndicatorLink")}

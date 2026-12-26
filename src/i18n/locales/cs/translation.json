@@ -142,6 +142,111 @@
     "customModelsDetected": "Detected custom models: {{count}}"
   },
   "settings": {
+    "userInterface": {
+      "lowMemoryOverlay": {
+        "title": "Vzhled pro úsporný režim",
+        "description": "Tyto překryvy se vykreslují bez WebView a nezabírají téměř žádnou paměť. V <mode>režimu pouze pro diktování (méně RAM)</mode> se zobrazují vždy, v běžném režimu jen po zapnutí níže.",
+        "disabled": "<toggle>Překryv v úsporném režimu</toggle> je vypnutý.",
+        "demo": "Zobrazit na obrazovce",
+        "demoFailed": "Překryv se nepodařilo zobrazit. Počkejte na dokončení nahrávání nebo zpracování a zkuste to znovu.",
+        "inNormalMode": {
+          "label": "Používat i v běžném režimu",
+          "description": "Nahrazuje běžný překryv nahrávání a nezobrazí se, pokud je vypnutý. Název aplikace, tlačítka a přetahování nejsou k dispozici. Nastavení polohy platí dál."
+        },
+        "color": {
+          "label": "Barva",
+          "description": "Přebarví všechny vzhledy do odstínů jedné barvy.",
+          "own": "Původní barvy",
+          "reset": "Obnovit původní barvy"
+        },
+        "groups": {
+          "bars": "Sloupce",
+          "lines": "Linie",
+          "round": "Kruhové",
+          "minimal": "Minimalismus"
+        },
+        "neon_bars": {
+          "name": "Neonové sloupce",
+          "description": "Tmavá kapsle se svítícími sloupci hlasitosti."
+        },
+        "flow_wave": {
+          "name": "Plynulá vlna",
+          "description": "Plynulá křivka kopíruje váš hlas."
+        },
+        "pulse_orb": {
+          "name": "Pulzující koule",
+          "description": "Malá koule se při mluvení zvětšuje."
+        },
+        "light_ink": {
+          "name": "Světlá klasika",
+          "description": "Světlá kapsle s tenkými tmavými čárkami."
+        },
+        "ember_bars": {
+          "name": "Ohnivé sloupce",
+          "description": "Teplé sloupce stoupající jako plameny."
+        },
+        "dot_matrix": {
+          "name": "Bodová matice",
+          "description": "Mřížka světýlek jako na klasickém displeji."
+        },
+        "ribbon": {
+          "name": "Stuha",
+          "description": "Plná barevná stuha, která se rozšiřuje s vaším hlasem."
+        },
+        "vu_meter": {
+          "name": "VU metr",
+          "description": "Ručičkový ukazatel jako na hi-fi věži."
+        },
+        "aurora": {
+          "name": "Polární záře",
+          "description": "Jemná polární záře, která při mluvení zesiluje."
+        },
+        "heartbeat": {
+          "name": "Tep",
+          "description": "Pulzující čára s pohybujícím se světelným bodem."
+        },
+        "phosphor": {
+          "name": "Osciloskop",
+          "description": "Zelená stopa osciloskopu na jemné mřížce."
+        },
+        "helix": {
+          "name": "Šroubovice",
+          "description": "Dvě zářící vlákna proplétající se kolem sebe."
+        },
+        "halo_ring": {
+          "name": "Kruh paprsků",
+          "description": "Kruh krátkých paprsků kolem tmavého středu."
+        },
+        "ripple": {
+          "name": "Kruhy na vodě",
+          "description": "Kruhy, které se šíří s každým slovem."
+        },
+        "eclipse": {
+          "name": "Zatmění",
+          "description": "Tmavý kotouč se zářící korónou."
+        },
+        "liquid_blob": {
+          "name": "Tekutá kapka",
+          "description": "Měkká kapka, která mění tvar podle vašeho hlasu."
+        },
+        "tiny_dot": {
+          "name": "Malá tečka",
+          "description": "Nejmenší styl: zářící tečka s otáčejícím se kroužkem."
+        },
+        "hairline": {
+          "name": "Tenká čára",
+          "description": "Úzká linka, která se plní od středu."
+        },
+        "paper_wave": {
+          "name": "Papírová vlna",
+          "description": "Světlá kapsle s jemnou pastelovou vlnou."
+        },
+        "constellation": {
+          "name": "Souhvězdí",
+          "description": "Plující světelné body spojené tenkými čarami."
+        }
+      }
+    },
     "liveSoundTranscription": {
       "audio": {
         "microphoneOnly": "Live Monitor na této platformě používá mikrofon. Záznam systémového zvuku je zatím dostupný pouze ve Windows."
@@ -216,6 +321,14 @@
       }
     },
     "advanced": {
+      "neverLaunchWebview": {
+        "description": "Beta: Spuštění bez plného rozhraní šetří paměť. Zkratky diktování, nahrazení výběru pomocí AI, automatické profily podle aplikace a ikona v oznamovací oblasti zůstávají dostupné. Pouze ve Windows je k dispozici také nenáročný překryv nahrávání.",
+        "warning": "Aktivní zůstanou jen zkratky pro přepis, přepis s profilem, nahrazení výběru pomocí AI a zrušení. Živý náhled, hlasové příkazy, čtení nahlas a jeho překryv i ostatní funkce rozhraní vyžadují restart s plným rozhraním.",
+        "trayIndicatorHint": "Nahrávání může signalizovat blikající ikona v oznamovací oblasti.",
+        "overlayEnabled": "Zobrazit překryv v úsporném režimu",
+        "overlayDescription": "Při diktování zobrazovat nenáročný indikátor nahrávání nezávisle na běžném překryvu.",
+        "overlayDesignLink": "Vybrat vzhled"
+      },
       "muteImmediately": {
         "label": "Ztlumit okamžitě",
         "description": "Ztlumit systémový zvuk hned po spuštění mikrofonu a přeskočit úvodní zvuk, aby se omezil zvuk na pozadí na začátku nahrávky. Platí pouze pro záznam z mikrofonu."

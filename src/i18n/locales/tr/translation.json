@@ -162,6 +162,111 @@
     "customModelsDetected": "Detected custom models: {{count}}"
   },
   "settings": {
+    "userInterface": {
+      "lowMemoryOverlay": {
+        "title": "Düşük bellek modu tasarımı",
+        "description": "Bu katmanlar WebView kullanılmadan çizilir ve neredeyse hiç bellek kullanmaz. <mode>Salt dikte modunda (daha az RAM)</mode> her zaman, normal modda ise aşağıdan açarsanız görünür.",
+        "disabled": "<toggle>Düşük bellek modu katmanı</toggle> kapalı.",
+        "demo": "Ekranda göster",
+        "demoFailed": "Katman gösterilemedi. Kaydın veya işlemenin bitmesini bekleyip tekrar deneyin.",
+        "inNormalMode": {
+          "label": "Normal modda da kullan",
+          "description": "Normal kayıt katmanının yerini alır ve o kapalıysa görünmez. Uygulama adı, düğmeler ve sürükleme kullanılamaz. Konum ayarı geçerli olmaya devam eder."
+        },
+        "color": {
+          "label": "Renk",
+          "description": "Tüm tasarımları tek bir rengin tonlarına boyar.",
+          "own": "Özgün renkler",
+          "reset": "Özgün renklere dön"
+        },
+        "groups": {
+          "bars": "Çubuklar",
+          "lines": "Çizgiler",
+          "round": "Dairesel",
+          "minimal": "Minimal"
+        },
+        "neon_bars": {
+          "name": "Neon çubuklar",
+          "description": "Parlak ses seviyesi çubukları olan koyu renkli kapsül."
+        },
+        "flow_wave": {
+          "name": "Akıcı dalga",
+          "description": "Sesinizi takip eden yumuşak bir çizgi."
+        },
+        "pulse_orb": {
+          "name": "Nabız gibi atan küre",
+          "description": "Konuştukça büyüyen küçük bir küre."
+        },
+        "light_ink": {
+          "name": "Açık zemin",
+          "description": "İnce koyu çubukları olan açık renkli kapsül."
+        },
+        "ember_bars": {
+          "name": "Kor çubuklar",
+          "description": "Alev gibi yükselen sıcak renkli çubuklar."
+        },
+        "dot_matrix": {
+          "name": "Nokta matrisi",
+          "description": "Klasik ekranı andıran ışıklı nokta ızgarası."
+        },
+        "ribbon": {
+          "name": "Şerit",
+          "description": "Sesinizle genişleyen kesintisiz renk geçişli şerit."
+        },
+        "vu_meter": {
+          "name": "VU ölçer",
+          "description": "Hi-fi cihazlarındaki gibi ibreli gösterge."
+        },
+        "aurora": {
+          "name": "Kuzey ışıkları",
+          "description": "Konuştukça parlayan yumuşak kuzey ışıkları."
+        },
+        "heartbeat": {
+          "name": "Nabız",
+          "description": "Üzerinde ışık noktası gezen nabız çizgisi."
+        },
+        "phosphor": {
+          "name": "Osiloskop",
+          "description": "İnce bir ızgara üzerinde yeşil osiloskop izi."
+        },
+        "helix": {
+          "name": "Sarmal",
+          "description": "Birbirine dolanan iki ışıklı şerit."
+        },
+        "halo_ring": {
+          "name": "Işık halkası",
+          "description": "Koyu bir merkezin çevresinde kısa ışın halkası."
+        },
+        "ripple": {
+          "name": "Dalga halkaları",
+          "description": "Her sözcükle dışa doğru yayılan halkalar."
+        },
+        "eclipse": {
+          "name": "Tutulma",
+          "description": "Parlayan bir haleyle çevrili koyu disk."
+        },
+        "liquid_blob": {
+          "name": "Sıvı damla",
+          "description": "Sesinizle şekil değiştiren yumuşak damla."
+        },
+        "tiny_dot": {
+          "name": "Minik nokta",
+          "description": "En küçüğü: dönen halkalı, parlayan bir nokta."
+        },
+        "hairline": {
+          "name": "İnce çizgi",
+          "description": "Ortadan dışa doğru dolan ince bir çizgi."
+        },
+        "paper_wave": {
+          "name": "Kâğıt dalga",
+          "description": "Yumuşak pastel dalgalı açık renkli kapsül."
+        },
+        "constellation": {
+          "name": "Takımyıldız",
+          "description": "İnce çizgilerle bağlı süzülen ışık noktaları."
+        }
+      }
+    },
     "liveSoundTranscription": {
       "audio": {
         "microphoneOnly": "Live Monitor bu platformda mikrofonu kullanır. Sistem sesi yakalama şu anda yalnızca Windows’ta kullanılabilir."
@@ -236,6 +341,14 @@
       }
     },
     "advanced": {
+      "neverLaunchWebview": {
+        "description": "Beta: Tam arayüzü başlatmadan çalışarak bellek kullanımını azaltır. Dikte kısayolları, seçimi yapay zekâyla değiştirme, uygulamaya göre otomatik profiller ve sistem tepsisi simgesi kullanılabilir. Az bellek kullanan kayıt katmanı yalnızca Windows’ta kullanılabilir.",
+        "warning": "Yalnızca yazıya dönüştürme, profille yazıya dönüştürme, seçimi yapay zekâyla değiştirme ve iptal kısayolları etkin kalır. Canlı önizleme, sesli komutlar, sesli okuma ve katmanı ile diğer arayüz özellikleri için tam arayüzle yeniden başlatın.",
+        "trayIndicatorHint": "Kayıt sırasında sistem tepsisi simgesi yanıp sönebilir.",
+        "overlayEnabled": "Düşük bellek modunda katmanı göster",
+        "overlayDescription": "Dikte sırasında normal katmandan bağımsız, az bellek kullanan bir kayıt göstergesi gösterir.",
+        "overlayDesignLink": "Tasarım seç"
+      },
       "muteImmediately": {
         "label": "Hemen sessize al",
         "description": "Başlangıçtaki arka plan sesini azaltmak için mikrofon yakalama başlar başlamaz sistem sesini kapat ve başlangıç sesini atla. Yalnızca mikrofon kayıtlarına uygulanır."

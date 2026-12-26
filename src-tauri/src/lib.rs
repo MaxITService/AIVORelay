@@ -39,6 +39,7 @@ mod memory;
 mod no_clobber;
 mod background_activity;
 mod notices;
+mod native_overlay;
 mod overlay;
 mod plus_overlay_state;
 mod portable;
@@ -569,6 +570,7 @@ fn initialize_core_logic(app_handle: &AppHandle) {
     overlay::update_recording_overlay_enabled_cache(
         current_settings.recording_overlay_enabled && !speech_only,
     );
+    native_overlay::init(&current_settings);
     managers::transcription::apply_accelerator_settings(app_handle);
     app_handle.manage(
         managers::microphone_auto_switch::ManagedManualMicrophoneSelection::new(
@@ -1412,6 +1414,12 @@ pub fn run(cli_args: CliArgs) {
         shortcut::change_recording_overlay_show_drag_grip_setting,
         shortcut::change_recording_overlay_entrance_animation_setting,
         shortcut::change_recording_overlay_exit_animation_setting,
+        shortcut::change_low_memory_overlay_design_setting,
+        shortcut::change_low_memory_overlay_enabled_setting,
+        shortcut::change_low_memory_overlay_in_normal_mode_setting,
+        shortcut::change_low_memory_overlay_color_setting,
+        native_overlay::get_low_memory_overlay_preview,
+        native_overlay::show_low_memory_overlay_demo,
         shortcut::change_recording_overlay_theme_setting,
         shortcut::change_recording_overlay_background_mode_setting,
         shortcut::change_recording_overlay_material_mode_setting,

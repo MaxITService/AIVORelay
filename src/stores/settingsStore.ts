@@ -20,8 +20,36 @@ import type { ProfileOutputSettings } from "@/lib/profileOutputSettings";
 
 export type ChineseScript = "as_transcribed" | "simplified" | "traditional" | "traditional_tw" | "traditional_hk";
 export type MicrophoneNoiseCancellationMethod = "rnnoise" | "dpdfnet4";
+export const LOW_MEMORY_OVERLAY_DESIGNS = [
+  "neon_bars",
+  "light_ink",
+  "ember_bars",
+  "dot_matrix",
+  "vu_meter",
+  "ribbon",
+  "flow_wave",
+  "paper_wave",
+  "aurora",
+  "heartbeat",
+  "phosphor",
+  "helix",
+  "pulse_orb",
+  "halo_ring",
+  "ripple",
+  "eclipse",
+  "liquid_blob",
+  "tiny_dot",
+  "hairline",
+  "constellation",
+] as const;
+export type LowMemoryOverlayDesign = (typeof LOW_MEMORY_OVERLAY_DESIGNS)[number];
 export type { CustomPromptVariable } from "@/bindings";
 export type Settings = GeneratedSettings & {
+  low_memory_overlay_enabled?: boolean;
+  low_memory_overlay_design?: LowMemoryOverlayDesign;
+  low_memory_overlay_in_normal_mode?: boolean;
+  /** `#RRGGBB`, or empty for the own colors of the design. */
+  low_memory_overlay_color?: string;
   allow_shared_profile_shortcuts?: boolean;
   shared_shortcut_show_profile?: boolean;
   shortcut_hold_threshold_ms?: number;
@@ -258,6 +286,14 @@ const microphoneInputBoostDeviceKey = (deviceName: string) => {
 const settingUpdaters: {
   [K in keyof Settings]?: (value: Settings[K]) => Promise<unknown>;
 } = {
+  low_memory_overlay_design: (design) =>
+    invoke<void>("change_low_memory_overlay_design_setting", { design }),
+  low_memory_overlay_enabled: (enabled) =>
+    invoke<void>("change_low_memory_overlay_enabled_setting", { enabled }),
+  low_memory_overlay_in_normal_mode: (enabled) =>
+    invoke<void>("change_low_memory_overlay_in_normal_mode_setting", { enabled }),
+  low_memory_overlay_color: (color) =>
+    invoke<void>("change_low_memory_overlay_color_setting", { color }),
   microphone_noise_cancellation_method: (method) =>
     invoke<void>("change_microphone_noise_cancellation_method_setting", {
       method: method ?? "rnnoise",

@@ -142,6 +142,111 @@
     "customModelsDetected": "Detected custom models: {{count}}"
   },
   "settings": {
+    "userInterface": {
+      "lowMemoryOverlay": {
+        "title": "Stile per la modalità a basso consumo di memoria",
+        "description": "Queste sovrimpressioni vengono disegnate senza WebView e non usano quasi memoria. Appaiono sempre in <mode>modalità solo dettatura (meno RAM)</mode> e, se lo attivi qui sotto, anche in modalità normale.",
+        "disabled": "La <toggle>sovrimpressione in modalità a basso consumo di memoria</toggle> è disattivata.",
+        "demo": "Mostra sullo schermo",
+        "demoFailed": "Impossibile mostrare la sovrimpressione. Attendi la fine della registrazione o dell’elaborazione e riprova.",
+        "inNormalMode": {
+          "label": "Usa anche in modalità normale",
+          "description": "Sostituisce la normale sovrimpressione di registrazione e resta nascosta se questa è disattivata. Nome dell’app, pulsanti e trascinamento non sono disponibili. La posizione resta valida."
+        },
+        "color": {
+          "label": "Colore",
+          "description": "Ricolora tutti gli stili con le tonalità di un solo colore.",
+          "own": "Colori originali",
+          "reset": "Ripristina i colori originali"
+        },
+        "groups": {
+          "bars": "Barre",
+          "lines": "Linee",
+          "round": "Circolari",
+          "minimal": "Minimale"
+        },
+        "neon_bars": {
+          "name": "Barre al neon",
+          "description": "Capsula scura con barre di livello luminose."
+        },
+        "flow_wave": {
+          "name": "Onda fluida",
+          "description": "Una linea morbida che segue la voce."
+        },
+        "pulse_orb": {
+          "name": "Sfera pulsante",
+          "description": "Una piccola sfera che si espande mentre parli."
+        },
+        "light_ink": {
+          "name": "Inchiostro su fondo chiaro",
+          "description": "Capsula chiara con sottili barre scure."
+        },
+        "ember_bars": {
+          "name": "Barre di brace",
+          "description": "Barre calde che salgono come fiamme."
+        },
+        "dot_matrix": {
+          "name": "Matrice di punti",
+          "description": "Griglia luminosa come un display classico."
+        },
+        "ribbon": {
+          "name": "Nastro",
+          "description": "Nastro sfumato continuo che si allarga con la voce."
+        },
+        "vu_meter": {
+          "name": "VU meter",
+          "description": "Quadrante a lancetta, come su un impianto hi-fi."
+        },
+        "aurora": {
+          "name": "Aurora",
+          "description": "Morbide luci boreali che si illuminano mentre parli."
+        },
+        "heartbeat": {
+          "name": "Battito",
+          "description": "Linea del battito con un punto luminoso in movimento."
+        },
+        "phosphor": {
+          "name": "Oscilloscopio",
+          "description": "Traccia verde da oscilloscopio su una griglia fine."
+        },
+        "helix": {
+          "name": "Elica",
+          "description": "Due fili luminosi che si intrecciano tra loro."
+        },
+        "halo_ring": {
+          "name": "Anello di raggi",
+          "description": "Cerchio di brevi raggi attorno a un centro scuro."
+        },
+        "ripple": {
+          "name": "Cerchi nell’acqua",
+          "description": "Anelli che si propagano a ogni parola."
+        },
+        "eclipse": {
+          "name": "Eclissi",
+          "description": "Disco scuro con una corona luminosa."
+        },
+        "liquid_blob": {
+          "name": "Goccia liquida",
+          "description": "Goccia morbida che cambia forma con la voce."
+        },
+        "tiny_dot": {
+          "name": "Punto minimo",
+          "description": "Il più piccolo: un punto luminoso con un anello rotante."
+        },
+        "hairline": {
+          "name": "Linea sottile",
+          "description": "Linea sottile che si riempie dal centro."
+        },
+        "paper_wave": {
+          "name": "Onda di carta",
+          "description": "Capsula chiara con una morbida onda pastello."
+        },
+        "constellation": {
+          "name": "Costellazione",
+          "description": "Punti di luce fluttuanti uniti da linee sottili."
+        }
+      }
+    },
     "liveSoundTranscription": {
       "audio": {
         "microphoneOnly": "Live Monitor usa il microfono su questa piattaforma. L’acquisizione dell’audio di sistema è attualmente disponibile solo su Windows."
@@ -216,6 +321,14 @@
       }
     },
     "advanced": {
+      "neverLaunchWebview": {
+        "description": "Beta: l’avvio senza l’interfaccia completa riduce il consumo di memoria. Restano disponibili le scorciatoie di dettatura, la sostituzione della selezione con IA, i profili automatici per app e l’icona nell’area di notifica. Solo Windows offre una sovrimpressione di registrazione leggera.",
+        "warning": "Restano attive solo le scorciatoie per trascrivere, trascrivere con un profilo, sostituire la selezione con IA e annullare. L’anteprima in tempo reale, i comandi vocali, la sintesi vocale e la relativa sovrimpressione e le altre funzioni dell’interfaccia richiedono un riavvio con l’interfaccia completa.",
+        "trayIndicatorHint": "L’icona nell’area di notifica può lampeggiare durante la registrazione.",
+        "overlayEnabled": "Mostra la sovrimpressione in modalità a basso consumo di memoria",
+        "overlayDescription": "Mostra un indicatore di registrazione leggero durante la dettatura, indipendente dalla sovrimpressione normale.",
+        "overlayDesignLink": "Scegli lo stile"
+      },
       "muteImmediately": {
         "label": "Disattiva subito l'audio",
         "description": "Disattiva l'audio di sistema appena inizia la cattura del microfono e salta il suono iniziale per ridurre l'audio di sottofondo all'inizio. Si applica solo alle registrazioni dal microfono."

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import type { AppSettings } from "@/bindings";
-import { useSettingsStore } from "./settingsStore";
+import { LOW_MEMORY_OVERLAY_DESIGNS, useSettingsStore } from "./settingsStore";
 import {
   DEFAULT_RECORDING_OVERLAY_STYLE_CONFIG,
   RECORDING_OVERLAY_STYLE_SETTING_ENTRIES,
@@ -51,6 +51,39 @@ test("appearance is saved in one call and does not overwrite concurrent unrelate
   expect(useSettingsStore.getState().settings?.active_profile_id).toBe("profile-b");
   expect(useSettingsStore.getState().settings?.recording_overlay_width_px).toBe(320);
   expect(useSettingsStore.getState().isUpdating.recording_overlay_appearance).toBe(false);
+});
+
+test("low-memory visibility and design are saved independently of the normal overlay", async () => {
+  const calls: Array<{ command: string; args: Record<string, unknown> }> = [];
+  invokeBackend = async (command, args) => { calls.push({ command, args }); };
+  for (const design of LOW_MEMORY_OVERLAY_DESIGNS) {
+    await useSettingsStore.getState().updateSetting("low_memory_overlay_design", design);
+    expect(useSettingsStore.getState().settings?.low_memory_overlay_design).toBe(design);
+  }
+  await useSettingsStore.getState().updateSetting("low_memory_overlay_enabled", false);
+  await useSettingsStore.getState().updateSetting("low_memory_overlay_in_normal_mode", true);
+  await useSettingsStore.getState().updateSetting("low_memory_overlay_color", "#35c2ff");
+  expect(calls).toEqual([
+    ...LOW_MEMORY_OVERLAY_DESIGNS.map((design) => ({
+      command: "change_low_memory_overlay_design_setting",
+      args: { design },
+    })),
+    {
+      command: "change_low_memory_overlay_enabled_setting",
+      args: { enabled: false },
+    },
+    {
+      command: "change_low_memory_overlay_in_normal_mode_setting",
+      args: { enabled: true },
+    },
+    {
+      command: "change_low_memory_overlay_color_setting",
+      args: { color: "#35c2ff" },
+    },
+  ]);
+  expect(useSettingsStore.getState().settings?.low_memory_overlay_enabled).toBe(false);
+  expect(useSettingsStore.getState().settings?.recording_overlay_enabled).toBeUndefined();
+  expect(useSettingsStore.getState().settings?.low_memory_overlay_design).toBe("constellation");
 });
 
 test("global Chinese script changes persist globally while a custom profile is active", async () => {
