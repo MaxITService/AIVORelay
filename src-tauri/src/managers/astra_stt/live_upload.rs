@@ -21,7 +21,7 @@ use super::{
 };
 use crate::managers::remote_stt_keys::get_remote_stt_api_key_for_request;
 use crate::managers::stt_audio::{AudioClip, LiveAudioSink};
-use crate::settings::AppSettings;
+use crate::settings::{AppSettings, TranscriptionProvider};
 use crate::url_security::REMOTE_STT_OPENAI_BASE_URL;
 
 /// How long a finished or abandoned recording may wait for its transcription.
@@ -65,6 +65,7 @@ pub(crate) fn begin(
 ) -> Option<LiveAudioSink> {
     *upload() = None;
     if !settings.llm_stt_stream_upload
+        || settings.transcription_provider != TranscriptionProvider::RemoteOpenAiCompatible
         || crate::managers::stt_audio::live_bitrate_kbps(settings).is_none()
         || !matches!(resolve_route(&settings.remote_stt), Ok(Route::OpenAi))
     {

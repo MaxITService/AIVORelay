@@ -193,6 +193,18 @@ struct Active {
 }
 
 #[derive(Default)]
+struct AstraRetention {
+    cooldown_until_ms: Option<i64>,
+    waiting_for_dictation: bool,
+}
+
+impl AstraRetention {
+    fn cooling_down(&self, now_ms: i64) -> bool {
+        self.cooldown_until_ms.is_some_and(|until| until > now_ms)
+    }
+}
+
+#[derive(Default)]
 struct Pool {
     #[cfg(test)]
     fake: bool,
@@ -200,6 +212,8 @@ struct Pool {
     one_shots: std::collections::HashSet<u64>,
     refill_reason: Option<(Owner, Trigger)>,
     policies: HashMap<Owner, Policy>,
+    astra_retention: Option<AstraRetention>,
+    astra_primary_attempts: usize,
     idle: Option<(u64, Worker)>,
     refill: Option<Pending<Worker>>,
     pending: HashMap<WarmKey, (SessionSpec, Pending<Lease>)>,
@@ -365,6 +379,11 @@ impl Pool {
             if self.paused_until_press || row.state == ActivityState::Stopping { continue; }
             for owner in [Owner::Astra, Owner::PostProcess, Owner::GeminiStt] {
                 let Some(policy) = self.policies.get(&owner) else { continue };
+                if owner == Owner::Astra
+                    && self.astra_retention.as_ref().is_some_and(|r| r.waiting_for_dictation || !policy.enabled)
+                {
+                    continue;
+                }
                 if !policy.wants_idle() && row.active_owner != Some(owner) { continue; }
                 if owner != Owner::Astra && self.text_signed_out { continue; }
                 let (mode, minutes) = match policy.mode {
@@ -380,8 +399,65 @@ impl Pool {
 
     fn wants_idle(&self) -> bool {
         !self.shut_down && !self.paused_until_press && !self.signed_out
-            && self.policies.iter().any(|(owner, policy)|
-                (*owner == Owner::Astra || !self.text_signed_out) && policy.wants_idle())
+            && self.policies.keys().any(|&owner| self.owner_wants_idle(owner))
+    }
+
+    fn owner_wants_idle(&self, owner: Owner) -> bool {
+        let allowed = match owner {
+            Owner::Astra => !self.astra_retention.as_ref().is_some_and(|r| r.waiting_for_dictation),
+            _ => !self.text_signed_out,
+        };
+        allowed && self.policies.get(&owner).is_some_and(Policy::wants_idle)
+    }
+
+    fn refill_owner(&self) -> Option<Owner> {
+        let can_refill = |owner| self.owner_wants_idle(owner)
+            && (owner != Owner::Astra || self.astra_primary_attempts == 0);
+        self.refill_reason.map(|(owner, _)| owner).filter(|&owner| can_refill(owner))
+            .or_else(|| [Owner::Astra, Owner::PostProcess, Owner::GeminiStt].into_iter().find(|&owner| can_refill(owner)))
+    }
+
+    fn configure_astra(
+        &mut self, mode: ProcessMode, selected: bool, cooldown_until_ms: Option<i64>,
+        trigger: Trigger, now_ms: i64,
+    ) -> bool {
+        if self.shut_down || (self.astra_retention.is_none() && trigger != Trigger::AppStart) {
+            return false;
+        }
+        let retention = self.astra_retention.get_or_insert_with(AstraRetention::default);
+        let was_waiting = retention.waiting_for_dictation;
+        retention.cooldown_until_ms = cooldown_until_ms;
+        let cooling_down = retention.cooling_down(now_ms);
+        // A cooldown saved before a restart may have elapsed while the app was
+        // closed. Its primary route still needs a dictation before prestarting.
+        retention.waiting_for_dictation |= cooling_down
+            || (trigger == Trigger::AppStart && cooldown_until_ms.is_some());
+        let waiting = retention.waiting_for_dictation;
+        let changed = self.policies.get(&Owner::Astra)
+            .is_none_or(|policy| policy.enabled != selected || policy.mode != mode);
+        if changed {
+            self.configure(Owner::Astra, mode, selected);
+            if self.refill.is_none() && self.owner_wants_idle(Owner::Astra) {
+                self.refill_reason = Some((Owner::Astra, trigger));
+            }
+        }
+        if waiting && (changed || !was_waiting) {
+            if let Some(policy) = self.policies.get_mut(&Owner::Astra) {
+                policy.reset_timer();
+                policy.armed = false;
+            }
+        }
+        changed || was_waiting != waiting
+    }
+
+    /// Only a recording that can use the primary account rearms its retention.
+    fn astra_dictation(&mut self, now_ms: i64) -> bool {
+        let Some(retention) = self.astra_retention.as_mut() else { return true };
+        if retention.cooling_down(now_ms) {
+            return false;
+        }
+        retention.waiting_for_dictation = false;
+        true
     }
 
     fn busy(&self, owner: Owner) -> bool {
@@ -567,6 +643,49 @@ pub(crate) fn configure(kind: CliKind, owner: Owner, mode: ProcessMode, enabled:
     reconcile(kind, Some(owner));
 }
 
+pub(crate) fn configure_astra(
+    mode: ProcessMode, selected: bool, cooldown_until_ms: Option<i64>, trigger: Trigger,
+) {
+    let kind = CliKind::Codex;
+    let now_ms = chrono::Utc::now().timestamp_millis();
+    let Some((retired, pending)) = state(kind, |p| {
+        if !p.configure_astra(mode, selected, cooldown_until_ms, trigger, now_ms) {
+            return None;
+        }
+        let retired = (!p.wants_idle()).then(|| p.retire());
+        let pending = (!selected || p.astra_retention.as_ref().is_some_and(|r| r.cooling_down(now_ms)))
+            .then(|| p.pending.extract_if(|key, _| key.owner == Owner::Astra).collect::<Vec<_>>());
+        Some((retired, pending))
+    }) else { return };
+    drop(retired);
+    drop(pending);
+    reconcile(kind, Some(Owner::Astra));
+}
+
+/// Hold Astra-only refills until the route has recorded any resulting cooldown.
+pub(crate) struct AstraPrimaryAttempt;
+
+impl AstraPrimaryAttempt {
+    pub(crate) fn begin(dictation: bool) -> Self {
+        state(CliKind::Codex, |p| {
+            p.astra_primary_attempts += 1;
+            if dictation && p.astra_retention.as_ref().is_some_and(|r| r.waiting_for_dictation)
+                && p.astra_dictation(chrono::Utc::now().timestamp_millis())
+            {
+                p.press(Owner::Astra);
+            }
+        });
+        Self
+    }
+}
+
+impl Drop for AstraPrimaryAttempt {
+    fn drop(&mut self) {
+        state(CliKind::Codex, |p| p.astra_primary_attempts -= 1);
+        reconcile(CliKind::Codex, Some(Owner::Astra));
+    }
+}
+
 pub(crate) fn stop_instances(targets: &[(CliKind, u64)]) {
     let mut pools = POOLS.lock().unwrap_or_else(|e| e.into_inner());
     let mut retired = Vec::new();
@@ -613,11 +732,16 @@ fn reconcile(kind: CliKind, released: Option<Owner>) {
         let launch = if p.wants_idle() && !p.refill_failed
             && p.idle.is_none() && p.refill.is_none() && p.active.is_empty() && p.pending.is_empty()
         {
-            p.next_id = next_instance();
-            let (pending, tx) = Pending::new(p.next_id);
-            let launch = (pending.id, p.exe_generation, pending.cancel.clone(), tx);
-            p.refill = Some(pending);
-            Some(launch)
+            p.refill_owner().map(|owner| {
+                if p.refill_reason.is_none_or(|(previous, _)| previous != owner) {
+                    p.refill_reason = Some((owner, Trigger::SettingsChange));
+                }
+                p.next_id = next_instance();
+                let (pending, tx) = Pending::new(p.next_id);
+                let launch = (pending.id, p.exe_generation, pending.cancel.clone(), tx);
+                p.refill = Some(pending);
+                launch
+            })
         } else {
             None
         };
@@ -656,7 +780,7 @@ async fn start(
         return Ok(idle.map(|(worker, _)| worker).unwrap_or_else(|| Worker::Fake(CancellationToken::new(), 0)));
     }
     let audio = state(kind, |p| p.active.get(&id).map_or_else(
-        || p.policies.get(&Owner::Astra).is_some_and(Policy::wants_idle),
+        || p.refill_reason.is_some_and(|(owner, _)| owner == Owner::Astra),
         |a| a.reason.owner == Owner::Astra));
     let exe = if audio {
         codex_path()?
@@ -771,6 +895,9 @@ pub(crate) fn begin(key: WarmKey, spec: SessionSpec, reason: StartReason) {
             return None;
         }
         if matches!(reason.trigger, Trigger::Dictation) {
+            if key.owner == Owner::Astra && !p.astra_dictation(chrono::Utc::now().timestamp_millis()) {
+                return None;
+            }
             p.press(key.owner);
         }
         if reason.owner != key.owner || p.busy(key.owner) || p.pending.keys().any(|k| k.owner == key.owner) {
@@ -1089,6 +1216,73 @@ mod tests {
 
     fn spec(prompt: &str) -> SessionSpec {
         SessionSpec::new(KIND, "astra".into(), prompt.into())
+    }
+
+    #[test]
+    fn astra_always_mode_survives_switching_to_api_and_back() {
+        let mut p = Pool::default();
+        assert!(p.configure_astra(Always, false, None, Trigger::AppStart, 10));
+        assert!(!p.wants_idle());
+        assert!(p.configure_astra(Always, true, None, Trigger::SettingsChange, 10));
+        assert!(p.wants_idle());
+        assert!(p.configure_astra(Always, false, None, Trigger::SettingsChange, 10));
+        assert!(!p.wants_idle());
+        assert!(p.policies[&Astra].mode == Always);
+    }
+
+    #[test]
+    fn astra_cooldown_waits_for_dictation_after_expiry() {
+        for starts_during_cooldown in [false, true] {
+            let mut p = Pool::default();
+            let initial_cooldown = starts_during_cooldown.then_some(100);
+            assert!(p.configure_astra(Always, true, initial_cooldown, Trigger::AppStart, 10));
+            assert_eq!(p.wants_idle(), !starts_during_cooldown);
+            if !starts_during_cooldown {
+                assert!(p.configure_astra(Always, true, Some(100), Trigger::SettingsChange, 20));
+            }
+            assert!(!p.wants_idle());
+            assert!(!p.astra_dictation(99));
+
+            p.auth_restored(Astra);
+            p.press(PostProcess);
+            assert!(!p.configure_astra(Always, true, Some(100), Trigger::SettingsChange, 101));
+            assert!(!p.wants_idle());
+
+            assert!(p.astra_dictation(101));
+            p.press(Astra);
+            assert!(p.wants_idle());
+        }
+    }
+
+    #[test]
+    fn astra_startup_waits_for_dictation_if_cooldown_elapsed_while_closed() {
+        let mut p = Pool::default();
+        assert!(p.configure_astra(Always, true, Some(100), Trigger::AppStart, 200));
+        assert!(!p.wants_idle());
+        assert!(p.astra_dictation(200));
+        p.press(Astra);
+        assert!(p.wants_idle());
+    }
+
+    #[test]
+    fn astra_cooldown_preserves_shared_retention_and_active_work() {
+        let mut p = Pool::default();
+        p.configure_astra(Always, true, None, Trigger::AppStart, 10);
+        p.configure(PostProcess, Always, true);
+        p.active.insert(7, Active { reason: reason(Astra), drain: false });
+        p.active.insert(8, Active { reason: reason(PostProcess), drain: false });
+        p.astra_primary_attempts = 1;
+        assert_eq!(p.refill_owner(), Some(PostProcess));
+
+        p.configure_astra(Always, true, Some(100), Trigger::SettingsChange, 20);
+        assert!(!p.owner_wants_idle(Astra));
+        assert!(p.wants_idle());
+        assert!(p.accepts(7, 0) && p.accepts(8, 0));
+        assert_eq!(p.refill_owner(), Some(PostProcess));
+
+        p.configure(PostProcess, OnPress, true);
+        assert!(!p.wants_idle() && p.refill_owner().is_none());
+        assert!(p.active.values().all(|active| !active.drain));
     }
 
     #[tokio::test(start_paused = true)]

@@ -2385,9 +2385,10 @@ pub fn run(cli_args: CliArgs) {
             let app_handle = app.handle().clone();
 
             // GUI process only: headless CLI paths returned above and workers never reach setup.
-            managers::astra_stt::initialize_codex_process_mode(managers::astra_stt::codex_process_mode(
+            managers::astra_stt::configure_codex_process(
                 &settings,
-            ));
+                managers::subscription_cli::pool::Trigger::AppStart,
+            );
             managers::gemini_llm_stt::initialize_process_mode(&settings);
 
             if webview_mode::webviews_disabled() {

@@ -156,6 +156,27 @@ pub(crate) fn reset(app: &AppHandle, step_id: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Record recovery using the existing cooldown entry. Leave a newer failure
+/// alone if another request reached the same profile concurrently.
+pub(super) fn clear_recovered_primary(
+    app: &AppHandle,
+    step_id: &str,
+    failed_at_ms: i64,
+) -> Result<(), String> {
+    let _guard = crate::settings::lock_settings_mutation("clearing a recovered Astra cooldown")?;
+    let mut settings = crate::settings::get_settings(app);
+    let hours = crate::settings::clamp_astra_fallback_cooldown_hours(
+        settings.astra_codex_fallback_cooldown_hours,
+    );
+    if cooldown_for(&settings, step_id).is_some_and(|entry| entry.failed_at_ms == failed_at_ms)
+        && remaining_ms(&settings, step_id, hours, chrono::Utc::now().timestamp_millis()).is_none()
+    {
+        settings.astra_fallback_cooldowns.retain(|entry| entry.step_id != step_id);
+        crate::settings::write_settings_checked(app, settings)?;
+    }
+    Ok(())
+}
+
 /// Drops the steps and pauses of a removed additional key.
 pub(crate) fn forget_key(settings: &mut AppSettings, preset: &str, slot: u32) {
     let route = match preset {

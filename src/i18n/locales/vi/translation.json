@@ -472,6 +472,11 @@
       }
     },
     "postProcessing": {
+      "cli": {
+        "inactiveCodexTitle": "Giữ Codex chạy",
+        "inactiveCodexStt": "Tính năng đọc chính tả không dùng Codex nên sẽ không giữ Codex chạy. Tùy chọn của bạn đã được lưu.",
+        "inactiveCodexPost": "Khâu xử lý sau bằng LLM không dùng Codex nên sẽ không giữ Codex chạy. Tùy chọn của bạn đã được lưu."
+      },
       "title": "Xử lý sau",
       "disabledNotice": "Xử lý sau hiện đang bị tắt. Bật nó trong cài đặt Gỡ lỗi để cấu hình.",
       "api": {

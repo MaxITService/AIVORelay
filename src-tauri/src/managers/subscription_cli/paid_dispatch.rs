@@ -89,6 +89,7 @@ async fn exercise(kind: CliKind, model: &str, live: bool) {
     // Only configure the selected pool in this isolated test process.
     *CONFIG.write().unwrap() = Some(Config {
         options: s.post_process_cli.clone(), provider: Some(kind), opt_in: true,
+        codex_post_active: super::super::codex_post_active(&s),
         claude_model: s.post_process_models.get("cli_claude").cloned().unwrap_or_default(), astra: false,
     });
     let owner = Owner::PostProcess;

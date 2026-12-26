@@ -9689,6 +9689,10 @@ pub fn write_settings_checked(app: &AppHandle, mut settings: AppSettings) -> Res
         return Err(format!("Failed to save settings to disk: {error}"));
     }
     crate::managers::subscription_cli::configure(&settings);
+    crate::managers::astra_stt::configure_codex_process(
+        &settings,
+        crate::managers::subscription_cli::pool::Trigger::SettingsChange,
+    );
     Ok(())
 }
 

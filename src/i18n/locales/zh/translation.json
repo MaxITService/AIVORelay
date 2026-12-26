@@ -4831,6 +4831,9 @@
     },
     "postProcessing": {
       "cli": {
+        "inactiveCodexTitle": "让 Codex 保持运行",
+        "inactiveCodexStt": "听写未使用 Codex，因此不会让它保持运行。你的偏好已保存。",
+        "inactiveCodexPost": "LLM 后处理未使用 Codex，因此不会让它保持运行。你的偏好已保存。",
         "userMessageOnly": "Antigravity 会在同一条用户消息中分别接收指令和输入。指令没有系统级优先权。",
         "experimental": "实验性功能",
         "openProvider": "打开后处理服务设置",

@@ -21,7 +21,7 @@ pub(crate) use codex::{check_login, codex_path};
 pub(crate) use pool::ProcessMode as CodexProcessMode;
 pub(crate) use pool::{
     begin_dictation_warmup, cancel_dictation_warmups, release_dictation_warmup,
-    invalidate_codex_path, initialize_codex_process_mode, set_codex_process_mode, shutdown_codex, with_dictation_recording,
+    invalidate_codex_path, configure_codex_process, shutdown_codex, with_dictation_recording,
 };
 pub(super) use pool::current_recording;
 
@@ -254,6 +254,34 @@ fn resolve_route(settings: &RemoteSttSettings) -> Result<Route> {
 /// True when `settings` select the valid Codex Astra route.
 pub(crate) fn is_codex_route(settings: &RemoteSttSettings) -> bool {
     matches!(resolve_route(settings), Ok(Route::Codex))
+}
+
+fn codex_selected_for_idle(settings: &AppSettings) -> bool {
+    use crate::settings::TranscriptionProvider::RemoteOpenAiCompatible;
+
+    // The ordinary dictation shortcut uses the active profile, when it has a
+    // model override. Other profiles are resolved only when a recording starts.
+    if let Some(selection) = (settings.active_profile_id != "default")
+        .then(|| settings.transcription_profile(&settings.active_profile_id)).flatten()
+        .and_then(|profile| profile.stt_model_selection_override.as_ref())
+    {
+        return selection.provider == RemoteOpenAiCompatible
+            && selection.provider_preset.trim() == PRESET_CODEX
+            && selection.model_id.trim() == ASTRA_MODEL;
+    }
+
+    settings.transcription_provider == RemoteOpenAiCompatible && is_codex_route(&settings.remote_stt)
+}
+
+fn primary_cooldown_until_ms(settings: &AppSettings) -> Option<i64> {
+    let hours = crate::settings::clamp_astra_fallback_cooldown_hours(
+        settings.astra_codex_fallback_cooldown_hours,
+    );
+    if hours == 0 || settings.astra_fallback_cooldowns.is_empty() {
+        return None;
+    }
+    let cooldown = fallback::cooldown_for(settings, &fallback::primary_step_id(settings))?;
+    fallback::cooldown_until_ms(cooldown, hours)
 }
 
 fn validate_effort(effort: &str) -> Result<&'static str> {
@@ -988,6 +1016,11 @@ async fn transcribe_codex_chain(
         }
 
         let fallback_ready = next_available;
+        let is_dictation = pool::current_recording().is_some();
+        let is_primary = matches!(&stage.target, StageTarget::PrimaryCodex);
+        let _primary_attempt = is_primary.then(|| {
+            super::subscription_cli::pool::AstraPrimaryAttempt::begin(is_dictation)
+        });
         let request = async {
             if request_deadline <= tokio::time::Instant::now() {
                 return Err(anyhow!("Astra through {} timed out.", label));
@@ -1030,6 +1063,15 @@ async fn transcribe_codex_chain(
 
         match result {
             Ok(text) => {
+                if is_primary && is_dictation && paused.is_none() {
+                    if let Some(cooldown) = fallback::cooldown_for(&current, &stage.step_id) {
+                        if let Err(error) = fallback::clear_recovered_primary(
+                            app, &stage.step_id, cooldown.failed_at_ms,
+                        ) {
+                            log::warn!("Could not clear the recovered Astra cooldown: {error}");
+                        }
+                    }
+                }
                 if fallback_notice_shown {
                     if let Some(recording_id) = pool::current_recording() {
                         crate::overlay::clear_astra_fallback_overlay(app, recording_id);
@@ -1622,6 +1664,61 @@ mod tests {
         assert!(!is_codex_route(&settings("codex", ROUTER_ASTRA_MODEL)));
         assert!(!is_codex_route(&settings("openai", ASTRA_MODEL)));
         assert!(!is_codex_route(&settings("openrouter", ROUTER_ASTRA_MODEL)));
+    }
+
+    #[test]
+    fn idle_codex_follows_the_active_dictation_profile() {
+        use crate::settings::{AstraCodexProcessMode, TranscriptionProvider};
+
+        let mut app = crate::settings::get_default_settings();
+        app.active_profile_id = "default".into();
+        app.transcription_provider = TranscriptionProvider::RemoteOpenAiCompatible;
+        app.remote_stt = settings("codex", ASTRA_MODEL);
+        app.astra_codex_process_mode = Some(AstraCodexProcessMode::Always);
+        assert!(codex_selected_for_idle(&app));
+
+        app.transcription_profiles.push(serde_json::from_value(serde_json::json!({
+            "id": "api-profile",
+            "name": "API profile",
+            "language": "auto",
+            "translate_to_english": false,
+            "stt_model_selection_override": {
+                "provider": "remote_openai_compatible",
+                "provider_preset": "openai",
+                "model_id": ASTRA_MODEL,
+            },
+        })).unwrap());
+        assert!(codex_selected_for_idle(&app));
+
+        app.active_profile_id = "api-profile".into();
+        assert!(!codex_selected_for_idle(&app));
+        assert_eq!(codex_process_mode(&app), CodexProcessMode::Always);
+
+        app.transcription_profiles.last_mut().unwrap()
+            .stt_model_selection_override.as_mut().unwrap().provider_preset = "codex".into();
+        app.remote_stt = settings("openai", ASTRA_MODEL);
+        assert!(codex_selected_for_idle(&app));
+        app.active_profile_id = "default".into();
+        assert!(!codex_selected_for_idle(&app));
+    }
+
+    #[test]
+    fn idle_codex_uses_only_the_primary_profiles_cooldown() {
+        let mut app = crate::settings::get_default_settings();
+        app.post_process_cli.codex.profile = Some("primary-profile".into());
+        app.astra_codex_fallback_cooldown_hours = 4;
+        let primary = fallback::primary_step_id(&app);
+        let backup = fallback::step_id(&app, &AstraFallbackRoute::CodexProfile {
+            profile: "backup-profile".into(),
+        }, None);
+        let reset = 7_000_000;
+        assert!(fallback::failure_record(&mut app, &backup, 4, CliError::RateLimited, Some(reset), 10));
+        assert_eq!(primary_cooldown_until_ms(&app), None);
+        assert!(fallback::failure_record(&mut app, &primary, 4, CliError::RateLimited, Some(reset), 10));
+        assert_eq!(primary_cooldown_until_ms(&app), Some(reset));
+
+        app.post_process_cli.codex.profile = Some("backup-profile".into());
+        assert_eq!(primary_cooldown_until_ms(&app), None);
     }
 
     #[test]

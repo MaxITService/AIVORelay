@@ -65,13 +65,48 @@ struct Config {
     options: CliSettings,
     provider: Option<CliKind>,
     opt_in: bool,
+    codex_post_active: bool,
     claude_model: String,
     astra: bool,
 }
 
+fn codex_post_active(s: &AppSettings) -> bool {
+    catalog::kind(&s.post_process_provider_id) == Some(CliKind::Codex)
+        && s.transcription_profile(&s.active_profile_id)
+            .filter(|_| s.active_profile_id != "default")
+            .map_or(s.post_process_enabled, |profile| profile.llm_post_process_enabled)
+}
+
+#[test]
+fn codex_post_retention_requires_the_provider_and_active_profile_toggle() {
+    let mut s = crate::settings::get_default_settings();
+    s.active_profile_id = "default".into();
+    s.post_process_provider_id = "cli_codex".into();
+    s.post_process_enabled = false;
+    assert!(!codex_post_active(&s));
+    s.post_process_enabled = true;
+    assert!(codex_post_active(&s));
+    s.post_process_provider_id = "openai".into();
+    assert!(!codex_post_active(&s));
+    s.post_process_provider_id = "cli_codex".into();
+    assert!(codex_post_active(&s));
+
+    s.transcription_profiles.push(serde_json::from_value(serde_json::json!({
+        "id": "post-off", "name": "Post off", "language": "auto",
+        "translate_to_english": false, "llm_post_process_enabled": false
+    })).unwrap());
+    s.active_profile_id = "post-off".into();
+    assert!(!codex_post_active(&s));
+    s.post_process_enabled = false;
+    s.transcription_profiles.last_mut().unwrap().llm_post_process_enabled = true;
+    assert!(codex_post_active(&s));
+}
+
 // Shared by GUI and headless startup, then updated only after a successful save.
 pub(crate) fn configure(s: &AppSettings) {
+    let codex_post_active = codex_post_active(s);
     let next = Config {
+        codex_post_active,
         claude_model: s.post_process_models.get("cli_claude").cloned().unwrap_or_else(|| "default".into()),
         options: s.post_process_cli.clone(),
         provider: catalog::kind(&s.post_process_provider_id),
@@ -81,6 +116,7 @@ pub(crate) fn configure(s: &AppSettings) {
     let mut config = CONFIG.write().unwrap();
     let changed = config.as_ref().is_none_or(|old| old.options != next.options || old.claude_model != next.claude_model
         || old.provider != next.provider || old.opt_in != next.opt_in);
+    let codex_activity_changed = config.as_ref().is_some_and(|old| old.codex_post_active != codex_post_active);
     let agy_changed = config.as_ref().is_some_and(|old| old.options.antigravity.path != next.options.antigravity.path);
     let claude_changed = config.as_ref().is_some_and(|old| old.options.claude.path != next.options.claude.path
         || old.options.claude.profile != next.options.claude.profile || old.claude_model != next.claude_model);
@@ -99,9 +135,15 @@ pub(crate) fn configure(s: &AppSettings) {
     drop(config);
     for (kind, options) in [(CliKind::Codex, &s.post_process_cli.codex), (CliKind::Claude, &s.post_process_cli.claude),
         (CliKind::Antigravity, &s.post_process_cli.antigravity)] {
-        if !changed || !catalog::released(kind) { continue; }
-        let mode = pool::ProcessMode::from_settings(Some(options.process_mode), options.idle_timeout_minutes);
-        pool::cancel_kind(kind, pool::Owner::PostProcess);
+        if !catalog::released(kind) || !(changed || (kind == CliKind::Codex && codex_activity_changed)) { continue; }
+        // Keep explicit requests and other profiles available without retaining
+        // an idle worker when the active profile has post-processing off.
+        let mode = if kind == CliKind::Codex && !codex_post_active {
+            pool::ProcessMode::OnPress
+        } else {
+            pool::ProcessMode::from_settings(Some(options.process_mode), options.idle_timeout_minutes)
+        };
+        if changed { pool::cancel_kind(kind, pool::Owner::PostProcess); }
         pool::configure(kind, pool::Owner::PostProcess, mode,
             status::selected(s, CliSurface::PostProcessing, kind).is_ok(),
             if initial { pool::Trigger::AppStart } else { pool::Trigger::SettingsChange });
