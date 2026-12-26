@@ -4060,7 +4060,7 @@ async convertTtsTextFile(request: ConvertTtsTextFileRequest) : Promise<Result<Co
     else return { status: "error", error: e  as any };
 }
 },
-async listTtsFileJobs() : Promise<Result<UiFileJobSummary[], string>> {
+async listTtsFileJobs() : Promise<Result<TtsUnfinishedFiles, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("list_tts_file_jobs") };
 } catch (e) {
@@ -7264,7 +7264,11 @@ soniox_context_terms?: string[] }
 export type TranscriptionProvider = "local" | "remote_openai_compatible" | "remote_soniox" | "remote_deepgram"
 export type Trigger = "app_start" | "settings_change" | "dictation" | "on_demand"
 export type TtsBatchFilePlan = { inputPath: string; relativePath: string; outputPath: string; sourceCharacters: number; scanError: string | null }
-export type TtsBatchFileResult = { index: number; inputPath: string; relativePath: string; outputPath: string; status: TtsBatchFileStatus; error: string | null; warning: string | null; operationId: string | null; resumedChunks: number }
+export type TtsBatchFileResult = { index: number; inputPath: string; relativePath: string; outputPath: string; status: TtsBatchFileStatus; error: string | null; warning: string | null; operationId: string | null; resumedChunks: number;
+/**
+ * Finished audio was discarded because the speech settings changed.
+ */
+restarted: boolean }
 export type TtsBatchFileStatus = "queued" | "processing" | "completed" | "skipped" | "failed"
 export type TtsBatchProgress = { clientId: string; batchId: string; total: number; finished: number; completed: number; skipped: number; failed: number; cancelled: boolean; done: boolean; startedAtMs: number; workStartedAtMs: number | null; message: string | null; file: TtsBatchFileResult | null }
 export type TtsBatchScanRequest = { inputDirectory: string | null; inputPaths?: string[]; outputDirectory: string; recursive: boolean; outputFormat: TtsOutputFormat;
@@ -7359,6 +7363,11 @@ playback_pitch?: number;
 playback_effect?: TtsPlaybackEffect; output_format?: TtsOutputFormat; mp3_bitrate_kbps?: number; opus_bitrate_kbps?: number; watch_folder_enabled?: boolean; watch_recursive?: boolean; watch_input_directory?: string; watch_output_directory?: string; watch_settle_delay_ms?: number; disk_reserve_mb?: number; interactive_history_enabled?: boolean; interactive_history_max_entries?: number; interactive_history_max_storage_mb?: number; file_history_enabled?: boolean; file_history_max_entries?: number; file_history_max_storage_mb?: number }
 export type TtsSynthesisConfig = { provider: TtsProvider; model: string; voice: string; language: string; openai_compatible_base_url?: string; openai_compatible_allow_insecure_http?: boolean; speed?: number; murf_rate?: number; murf_pitch?: number; murf_variation?: number; murf_style?: string | null; elevenlabs_stability?: number; elevenlabs_similarity_boost?: number; elevenlabs_style?: number; elevenlabs_use_speaker_boost?: boolean; elevenlabs_apply_text_normalization?: ElevenLabsTextNormalization; cartesia_emotion?: string | null; cartesia_volume?: number; voice_instructions?: string; voice_prompt_preset_id?: string; preprocessing_enabled?: boolean; preprocessing_rules?: TextReplacement[]; target_chars?: number; retry_count?: number; retry_base_delay_ms?: number; inter_chunk_pause_ms?: number; paragraph_pause_ms?: number }
 export type TtsSynthesisPreset = { id: string; name: string; config: TtsSynthesisConfig }
+export type TtsUnfinishedFiles = { jobs: UiFileJobSummary[];
+/**
+ * An interrupted watched file holds audio that changed settings discard.
+ */
+watchedAudioAtRisk: boolean }
 export type TtsVoiceCatalog = { provider: TtsProvider; voices: TtsVoiceCatalogEntry[]; source: string; supports_live_refresh: boolean; replace_builtin: boolean; warning: string | null }
 export type TtsVoiceCatalogEntry = { id: string; label: string; group: string; language: string; gender: string; description: string; locales?: TtsVoiceCatalogLocale[] }
 export type TtsVoiceCatalogLocale = { locale: string; label: string; styles: string[] }
