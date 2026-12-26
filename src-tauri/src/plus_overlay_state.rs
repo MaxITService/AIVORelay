@@ -12,7 +12,7 @@ use serde::Serialize;
 use std::cell::Cell;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
 const DEFAULT_ERROR_OVERLAY_AUTO_HIDE_MS: u64 = 3500;
 const MAX_ERROR_OVERLAY_AUTO_HIDE_MS: u64 = 100_000;
@@ -154,7 +154,7 @@ pub(crate) fn schedule_recording_overlay_auto_hide<F>(
                 native_overlay::FADE_MS
             } else {
                 if let Some(window) = app.get_webview_window("recording_overlay") {
-                    let _ = window.emit("hide-overlay", ());
+                    overlay::emit_webview_hide(&window);
                 }
                 overlay::recording_overlay_exit_hide_delay_ms(
                     crate::settings::get_settings(app).recording_overlay_exit_animation,
@@ -943,7 +943,7 @@ fn show_error_overlay_internal(
                 native_overlay::error(app, &payload);
             } else if let Some(window) = app.get_webview_window("recording_overlay") {
                 overlay::set_recording_overlay_error_layout(app);
-                let _ = window.emit("show-overlay", payload);
+                overlay::emit_webview_presentation(&window, "show-overlay", payload);
                 overlay::show_positioned_recording_overlay_window(app);
             }
             schedule_recording_overlay_auto_hide(
