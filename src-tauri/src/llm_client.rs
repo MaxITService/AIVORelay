@@ -541,11 +541,13 @@ pub async fn ensure_openrouter_metadata(provider: &PostProcessProvider, api_key:
 #[derive(Debug, Deserialize)]
 struct ChatCompletionResponse {
     choices: Vec<ChatChoice>,
+    error: Option<Value>,
 }
 
 #[derive(Debug, Deserialize)]
 struct ChatChoice {
     message: ChatMessageResponse,
+    error: Option<Value>,
     /// Kept loosely typed so an unexpected value cannot fail the whole response.
     #[serde(default)]
     finish_reason: Option<Value>,
@@ -1094,6 +1096,28 @@ fn extract_completion_content(completion: &ChatCompletionResponse) -> Option<Str
     choice.message.content.clone()
 }
 
+/// Treats null, false, or empty error placeholders as no error, since some
+/// OpenAI-compatible gateways serialize zero-value `error` fields on success.
+fn has_api_error(error: &Value) -> bool {
+    match error {
+        Value::Null => false,
+        Value::Bool(flag) => *flag,
+        Value::String(text) => !text.trim().is_empty(),
+        Value::Array(items) => !items.is_empty(),
+        Value::Object(map) => !map.is_empty(),
+        Value::Number(_) => true,
+    }
+}
+
+/// A provider may return HTTP 200 with both partial text and an error.
+fn completion_failed(completion: &ChatCompletionResponse) -> bool {
+    completion.error.as_ref().is_some_and(has_api_error)
+        || completion.choices.first().is_some_and(|choice| {
+            choice.error.as_ref().is_some_and(has_api_error)
+                || choice.finish_reason.as_ref().and_then(Value::as_str) == Some("error")
+        })
+}
+
 fn completion_truncated(completion: &ChatCompletionResponse) -> bool {
     let truncated = completion
         .choices
@@ -1199,6 +1223,9 @@ async fn send_chat_completion_resuming(
         .json()
         .await
         .map_err(|e| report_reqwest_error("Failed to parse API response", &e))?;
+    if completion_failed(&completion) {
+        return Err("API response finished with an error".to_string());
+    }
 
     Ok(ChatCompletionResult {
         content: extract_completion_content(&completion),
@@ -1725,7 +1752,7 @@ impl CompletionStreamParser {
         event: &Value,
         on_content: &mut (dyn FnMut(&str) -> bool + Send),
     ) -> Result<(), String> {
-        if let Some(error) = event.get("error").filter(|error| !error.is_null()) {
+        if let Some(error) = event.get("error").filter(|error| has_api_error(error)) {
             return Err(format!(
                 "API stream reported an error: {}",
                 api_error_message(error)
@@ -1745,6 +1772,11 @@ impl CompletionStreamParser {
             return Ok(());
         };
 
+        let finish_reason = choice.get("finish_reason").and_then(Value::as_str);
+        if finish_reason == Some("error") || choice.get("error").is_some_and(has_api_error) {
+            return Err("API stream finished with an error".to_string());
+        }
+
         if let Some(message) = choice.get("delta").or_else(|| choice.get("message")) {
             if let Some(reasoning) = message
                 .get("reasoning")
@@ -1758,10 +1790,7 @@ impl CompletionStreamParser {
             }
         }
 
-        if let Some(reason) = choice.get("finish_reason").and_then(Value::as_str) {
-            if reason == "error" {
-                return Err("API stream finished with an error".to_string());
-            }
+        if let Some(reason) = finish_reason {
             self.finish_reason = Some(reason.to_string());
         }
         Ok(())
@@ -2435,6 +2464,15 @@ async fn test_chat_completion_at_base_url(
                     return Err(ConnectionTestFailure {
                         kind: ConnectionTestErrorKind::ProviderError,
                         message: "The endpoint returned an empty completion response. Verify the model ID and Base URL."
+                            .to_string(),
+                        latency_ms: started.elapsed().as_millis() as u64,
+                    });
+                }
+
+                if completion_failed(&completion) {
+                    return Err(ConnectionTestFailure {
+                        kind: ConnectionTestErrorKind::ProviderError,
+                        message: "The endpoint answered, but the model finished with an error."
                             .to_string(),
                         latency_ms: started.elapsed().as_millis() as u64,
                     });
@@ -3404,6 +3442,70 @@ mod tests {
         });
 
         (format!("http://{address}"), request_receiver)
+    }
+
+    #[tokio::test]
+    async fn failed_completion_never_returns_partial_text_or_passes_the_connection_test() {
+        for body in [
+            r#"{"choices":[{"message":{"content":"partial"},"finish_reason":"error"}]}"#,
+            r#"{"error":{"code":502},"choices":[{"message":{"content":"partial"}}]}"#,
+            r#"{"choices":[{"error":{"code":502},"message":{"content":"partial"}}]}"#,
+        ] {
+            assert_failed_completion(body).await;
+        }
+    }
+
+    async fn assert_failed_completion(body: &str) {
+        let provider = test_provider("openai");
+        let base_url = serve_one_response("200 OK", body).await;
+        let result = send_chat_completion_with_messages_at_base_url(
+            &provider, "test-key".into(), "test-model", hello_messages(),
+            ReasoningConfig::from_user_toggle(false, 0), &base_url,
+        ).await;
+        assert!(result.unwrap_err().contains("finished with an error"));
+
+        let (result, pieces) = parse_stream_body(body.as_bytes(), 8, |_| true);
+        assert!(result.is_err());
+        assert!(pieces.is_empty());
+
+        let base_url = serve_one_response("200 OK", body).await;
+        let failure = test_chat_completion_at_base_url(
+            &provider, "test-key".into(), "test-model", &base_url, Duration::from_secs(5),
+        ).await.unwrap_err();
+        assert_eq!(failure.kind, ConnectionTestErrorKind::ProviderError);
+    }
+
+    #[tokio::test]
+    async fn empty_or_null_error_fields_do_not_reject_successful_completions() {
+        let provider = test_provider("openai");
+        for body in [
+            r#"{"error":null,"choices":[{"error":null,"message":{"content":"ok"},"finish_reason":"stop"}]}"#,
+            r#"{"error":"","choices":[{"error":"   ","message":{"content":"ok"},"finish_reason":"stop"}]}"#,
+            r#"{"error":{},"choices":[{"error":{},"message":{"content":"ok"},"finish_reason":"stop"}]}"#,
+            r#"{"error":false,"choices":[{"error":false,"message":{"content":"ok"},"finish_reason":"stop"}]}"#,
+            r#"{"error":[],"choices":[{"error":[],"message":{"content":"ok"},"finish_reason":"stop"}]}"#,
+        ] {
+            let base_url = serve_one_response("200 OK", body).await;
+            let result = send_chat_completion_with_messages_at_base_url(
+                &provider, "test-key".into(), "test-model", hello_messages(),
+                ReasoningConfig::from_user_toggle(false, 0), &base_url,
+            ).await.unwrap();
+            assert_eq!(result.as_deref(), Some("ok"), "{body}");
+
+            let (stream_result, pieces) = parse_stream_body(body.as_bytes(), 8, |_| true);
+            assert_eq!(stream_result.unwrap().content.as_deref(), Some("ok"), "{body}");
+            assert_eq!(pieces, vec!["ok"], "{body}");
+
+            let sse = format!("data: {body}\n\ndata: [DONE]\n\n");
+            let (sse_result, sse_pieces) = parse_stream_body(sse.as_bytes(), 8, |_| true);
+            assert_eq!(sse_result.unwrap().content.as_deref(), Some("ok"), "{body}");
+            assert_eq!(sse_pieces, vec!["ok"], "{body}");
+
+            let base_url = serve_one_response("200 OK", body).await;
+            test_chat_completion_at_base_url(
+                &provider, "test-key".into(), "test-model", &base_url, Duration::from_secs(5),
+            ).await.unwrap();
+        }
     }
 
     #[tokio::test]
