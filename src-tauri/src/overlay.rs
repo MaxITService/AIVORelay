@@ -2698,6 +2698,7 @@ impl Drop for PendingRecordingOverlay {
 }
 
 pub(crate) fn show_pending_recording_overlay(app: &AppHandle) -> Option<PendingRecordingOverlay> {
+    clear_pending_native_notice();
     let settings = settings::get_settings(app);
     if !recording_overlay_enabled(&settings) {
         return None;
@@ -2716,6 +2717,7 @@ pub fn show_recording_overlay(
     captured_active_app: Option<&crate::active_app::ActiveAppContext>,
     allow_active_app_lookup: bool,
 ) {
+    clear_pending_native_notice();
     // Cancel pending error auto-hide timers so a new active overlay is not hidden.
     let overlay_generation = plus_overlay_state::invalidate_error_overlay_auto_hide();
 
@@ -2943,6 +2945,9 @@ fn mark_recording_overlay_window_hidden() -> u64 {
 /// Hides the recording overlay window, letting the selected exit animation play first.
 pub fn hide_recording_overlay(app_handle: &AppHandle) {
     if native_overlay::active() {
+        if maybe_present_pending_native_notice(app_handle) {
+            return;
+        }
         native_overlay::hide(app_handle, false);
         return;
     }
@@ -3933,6 +3938,305 @@ pub fn show_gemini_live_completion_overlay(app_handle: &AppHandle, partial: bool
     );
 }
 
+// ============================================================================
+// Native Notice Overlay (no-WebView / unloaded main window fallback)
+// ============================================================================
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct PendingNativeNotice {
+    operation_id: u64,
+    phase: crate::notices::NativeNoticePhase,
+    source: String,
+    level: String,
+    title: String,
+    title_key: Option<String>,
+}
+
+static PENDING_NATIVE_NOTICE: Mutex<Option<PendingNativeNotice>> = Mutex::new(None);
+/// Incremented whenever a new recording or explicit error overlay supersedes
+/// any pending notice from an earlier session step.
+static PENDING_NOTICE_EPOCH: AtomicU64 = AtomicU64::new(0);
+
+pub(crate) fn clear_pending_native_notice() {
+    PENDING_NOTICE_EPOCH.fetch_add(1, Ordering::SeqCst);
+    *PENDING_NATIVE_NOTICE.lock().unwrap_or_else(|e| e.into_inner()) = None;
+}
+
+fn merge_pending_native_notice(
+    existing: Option<PendingNativeNotice>,
+    incoming: PendingNativeNotice,
+) -> PendingNativeNotice {
+    match existing {
+        // Keep an error over a later warning from the same dictation operation.
+        Some(prev)
+            if prev.operation_id == incoming.operation_id
+                && prev.phase == crate::notices::NativeNoticePhase::Error
+                && incoming.phase == crate::notices::NativeNoticePhase::Message =>
+        {
+            prev
+        }
+        _ => incoming,
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum HideSessionKind {
+    Idle,
+    Processing(u64),
+    Recording,
+}
+
+fn pending_notice_allowed_on_hide(pending_operation_id: u64, session: HideSessionKind) -> bool {
+    match session {
+        HideSessionKind::Idle => true,
+        HideSessionKind::Processing(operation_id) => operation_id == pending_operation_id,
+        HideSessionKind::Recording => false,
+    }
+}
+
+/// Present a one-shot native pill for plain events that do not raise a row in
+/// `notices` (such as `repaste-error`, or `paste-error` in dictation-only mode).
+/// Safe to call from any thread; never locks session state inline.
+#[allow(dead_code)]
+pub(crate) fn show_native_notice_if_no_webview(
+    app: &AppHandle,
+    level: &str,
+    title: &str,
+    title_key: Option<&str>,
+) {
+    if crate::notices::native_notice_phase(
+        native_overlay::active(),
+        crate::webview_mode::webviews_disabled(),
+        crate::webview_mode::on_demand(),
+        false,
+        "event",
+        level,
+        true,
+    )
+    .is_some()
+    {
+        schedule_native_notice_overlay(app, "event", level, title, title_key);
+    }
+}
+
+/// Present a notice through the native pill when no WebView can display it.
+/// Never locks session state inline; checks session state on a worker thread,
+/// then presents on the UI thread with generation guard and auto-hide. Notices
+/// raised during an active dictation operation are deferred until the overlay
+/// hides at the end of that operation.
+pub(crate) fn schedule_native_notice_overlay(
+    app: &AppHandle,
+    source: &str,
+    level: &str,
+    title: &str,
+    title_key: Option<&str>,
+) {
+    let expected_generation = plus_overlay_state::current_recording_overlay_generation();
+    let expected_epoch = PENDING_NOTICE_EPOCH.load(Ordering::SeqCst);
+    let app = app.clone();
+    let source = source.to_string();
+    let level = level.to_string();
+    let title = title.to_string();
+    let title_key = title_key.map(str::to_string);
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let active_operation = app
+            .try_state::<crate::session_manager::ManagedSessionState>()
+            .and_then(|session_state| {
+                let guard = crate::session_manager::lock_session_state(
+                    &session_state,
+                    "schedule_native_notice_overlay",
+                );
+                match *guard {
+                    crate::session_manager::SessionState::Idle => None,
+                    crate::session_manager::SessionState::Recording { operation_id, .. }
+                    | crate::session_manager::SessionState::Processing { operation_id, .. } => {
+                        Some(operation_id)
+                    }
+                }
+            });
+
+        // A new recording or explicit error overlay superseded this notice.
+        if PENDING_NOTICE_EPOCH.load(Ordering::SeqCst) != expected_epoch {
+            return;
+        }
+
+        if let Some(operation_id) = active_operation {
+            let Some(phase) = crate::notices::native_notice_phase(
+                native_overlay::active(),
+                crate::webview_mode::webviews_disabled(),
+                crate::webview_mode::on_demand(),
+                false,
+                &source,
+                &level,
+                true,
+            ) else {
+                return;
+            };
+            let incoming = PendingNativeNotice {
+                operation_id,
+                phase,
+                source,
+                level,
+                title,
+                title_key,
+            };
+            let mut slot = PENDING_NATIVE_NOTICE
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            if PENDING_NOTICE_EPOCH.load(Ordering::SeqCst) != expected_epoch {
+                return;
+            }
+            *slot = Some(merge_pending_native_notice(slot.take(), incoming));
+            return;
+        }
+
+        if plus_overlay_state::current_recording_overlay_generation() != expected_generation {
+            return;
+        }
+
+        present_native_notice_on_main_thread(
+            &app,
+            Some(expected_generation),
+            source,
+            level,
+            title,
+            title_key,
+            false,
+        );
+    });
+}
+
+fn maybe_present_pending_native_notice(app: &AppHandle) -> bool {
+    let pending = PENDING_NATIVE_NOTICE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .take();
+    let Some(pending) = pending else {
+        return false;
+    };
+
+    let session_kind = app
+        .try_state::<crate::session_manager::ManagedSessionState>()
+        .and_then(|state| {
+            state.try_lock().ok().map(|guard| match *guard {
+                crate::session_manager::SessionState::Idle => HideSessionKind::Idle,
+                crate::session_manager::SessionState::Processing { operation_id, .. } => {
+                    HideSessionKind::Processing(operation_id)
+                }
+                crate::session_manager::SessionState::Recording { .. } => {
+                    HideSessionKind::Recording
+                }
+            })
+        })
+        .unwrap_or(HideSessionKind::Recording);
+
+    if !pending_notice_allowed_on_hide(pending.operation_id, session_kind) {
+        return false;
+    }
+
+    present_native_notice_on_main_thread(
+        app,
+        None,
+        pending.source,
+        pending.level,
+        pending.title,
+        pending.title_key,
+        true,
+    );
+    true
+}
+
+fn present_native_notice_on_main_thread(
+    app: &AppHandle,
+    expected_generation: Option<u64>,
+    source: String,
+    level: String,
+    title: String,
+    title_key: Option<String>,
+    hide_if_skipped: bool,
+) {
+    let app_clone = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let main_window_visible = app_clone
+            .get_webview_window("main")
+            .is_some_and(|w| w.is_visible().unwrap_or(false));
+        let Some(phase) = crate::notices::native_notice_phase(
+            native_overlay::active(),
+            crate::webview_mode::webviews_disabled(),
+            crate::webview_mode::on_demand(),
+            main_window_visible,
+            &source,
+            &level,
+            true,
+        ) else {
+            if hide_if_skipped {
+                native_overlay::hide(&app_clone, false);
+            }
+            return;
+        };
+
+        let settings = settings::get_settings(&app_clone);
+        if !recording_overlay_enabled(&settings) || !settings.error_feedback_enabled {
+            if hide_if_skipped {
+                native_overlay::hide(&app_clone, false);
+            }
+            return;
+        }
+
+        // Recheck session state on the UI thread so a newly started recording
+        // is never covered by a late notice.
+        let blocked_by_session = app_clone
+            .try_state::<crate::session_manager::ManagedSessionState>()
+            .is_some_and(|state| {
+                state.try_lock().is_ok_and(|guard| {
+                    if expected_generation.is_some() {
+                        !matches!(*guard, crate::session_manager::SessionState::Idle)
+                    } else {
+                        matches!(*guard, crate::session_manager::SessionState::Recording { .. })
+                    }
+                })
+            });
+        if blocked_by_session {
+            if hide_if_skipped {
+                native_overlay::hide(&app_clone, false);
+            }
+            return;
+        }
+
+        let overlay_generation = match expected_generation {
+            Some(expected) => {
+                let Some(next) = plus_overlay_state::advance_overlay_generation_for_notice_if_matches(expected) else {
+                    return;
+                };
+                next
+            }
+            None => plus_overlay_state::advance_overlay_generation_for_notice(),
+        };
+
+        let message = crate::notices::resolve_native_notice_text(
+            &settings.app_language,
+            &title,
+            title_key.as_deref(),
+        );
+        let auto_hide_ms = plus_overlay_state::get_error_overlay_auto_hide_ms().max(1_500);
+
+        plus_overlay_state::run_recording_overlay_update(
+            &app_clone,
+            overlay_generation,
+            move |app_handle| {
+                native_overlay::present(app_handle, phase.state_name(), None, message);
+                plus_overlay_state::schedule_recording_overlay_auto_hide(
+                    app_handle,
+                    overlay_generation,
+                    auto_hide_ms,
+                    |_| {},
+                );
+            },
+        );
+    });
+}
+
 pub fn emit_recording_overlay_position_settings_changed(app_handle: &AppHandle) {
     let _ = app_handle.emit("recording-overlay-position-settings-changed", ());
 }
@@ -4104,8 +4408,9 @@ enum RecordingOverlayLayout {
 mod tests {
     use super::{
         manual_default_frame_origin_for_error_frame, manual_error_frame_origin,
-        scale_recording_overlay_metrics, LogicalBounds, RecordingOverlayLayout,
-        RecordingOverlayWindowMetrics,
+        merge_pending_native_notice, pending_notice_allowed_on_hide,
+        scale_recording_overlay_metrics, HideSessionKind, LogicalBounds, PendingNativeNotice,
+        RecordingOverlayLayout, RecordingOverlayWindowMetrics,
     };
 
     #[test]
@@ -4267,5 +4572,35 @@ mod tests {
         assert_eq!(scaled.padding, 12.5);
         assert_eq!(scaled.window_width, 275.0);
         assert_eq!(scaled.window_height, 75.0);
+    }
+
+    #[test]
+    fn pending_native_notice_keeps_error_over_warning_for_same_operation() {
+        let make = |operation_id, phase, title: &str| PendingNativeNotice {
+            operation_id,
+            phase,
+            source: "postprocess".into(),
+            level: match phase {
+                crate::notices::NativeNoticePhase::Error => "error".into(),
+                crate::notices::NativeNoticePhase::Message => "warning".into(),
+            },
+            title: title.into(),
+            title_key: None,
+        };
+        let err = make(7, crate::notices::NativeNoticePhase::Error, "Model load failed");
+        let warn = make(7, crate::notices::NativeNoticePhase::Message, "Text processing failed");
+        assert_eq!(merge_pending_native_notice(Some(err.clone()), warn.clone()), err);
+        assert_eq!(merge_pending_native_notice(Some(warn.clone()), err.clone()), err);
+        // A newer operation always replaces an older operation's pending notice.
+        let newer = make(8, crate::notices::NativeNoticePhase::Message, "API fallback used");
+        assert_eq!(merge_pending_native_notice(Some(err), newer.clone()), newer);
+    }
+
+    #[test]
+    fn pending_native_notice_on_hide_only_runs_when_idle_or_same_processing_op() {
+        assert!(pending_notice_allowed_on_hide(7, HideSessionKind::Idle));
+        assert!(pending_notice_allowed_on_hide(7, HideSessionKind::Processing(7)));
+        assert!(!pending_notice_allowed_on_hide(7, HideSessionKind::Processing(8)));
+        assert!(!pending_notice_allowed_on_hide(7, HideSessionKind::Recording));
     }
 }
