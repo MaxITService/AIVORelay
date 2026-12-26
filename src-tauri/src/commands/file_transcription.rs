@@ -2284,7 +2284,7 @@ fn decode_audio_file(
 
     // For WAV files, use hound for direct reading
     if extension == "wav" {
-        return decode_wav_file(path);
+        return decode_wav_file(path, is_cancelled);
     }
 
     // For other formats, use rodio's Symphonia-backed decoder. MP4/M4A files
@@ -2446,7 +2446,7 @@ fn audio_mime_type_for_extension(extension: &str) -> Option<&'static str> {
 }
 
 /// Decode a WAV file directly using hound
-fn decode_wav_file(path: &PathBuf) -> Result<Vec<f32>, String> {
+fn decode_wav_file(path: &PathBuf, is_cancelled: &dyn Fn() -> bool) -> Result<Vec<f32>, String> {
     let reader =
         hound::WavReader::open(path).map_err(|e| format!("Failed to open WAV file: {}", e))?;
 
@@ -2463,26 +2463,31 @@ fn decode_wav_file(path: &PathBuf) -> Result<Vec<f32>, String> {
     // Read samples based on format
     let samples: Vec<f32> = match spec.sample_format {
         hound::SampleFormat::Int => {
+            if spec.bits_per_sample == 0 || spec.bits_per_sample > 32 {
+                return Err("Unsupported WAV sample width".to_string());
+            }
             // Use i64 for the shift to avoid overflow with 32-bit samples
             let max_val = (1_i64 << (spec.bits_per_sample - 1)) as f32;
-            reader
+            let samples = reader
                 .into_samples::<i32>()
                 .enumerate()
                 .map(|(sample_index, sample)| {
                     sample.map(|value| value as f32 / max_val).map_err(|error| {
                         format!("Failed to decode WAV sample {sample_index}: {error}")
                     })
-                })
-                .collect::<Result<Vec<_>, String>>()?
+                });
+            until_cancelled(samples, is_cancelled).collect::<Result<Vec<_>, String>>()?
         }
-        hound::SampleFormat::Float => reader
-            .into_samples::<f32>()
-            .enumerate()
-            .map(|(sample_index, sample)| {
-                sample
-                    .map_err(|error| format!("Failed to decode WAV sample {sample_index}: {error}"))
-            })
-            .collect::<Result<Vec<_>, String>>()?,
+        hound::SampleFormat::Float => {
+            let samples = reader
+                .into_samples::<f32>()
+                .enumerate()
+                .map(|(sample_index, sample)| {
+                    sample
+                        .map_err(|error| format!("Failed to decode WAV sample {sample_index}: {error}"))
+                });
+            until_cancelled(samples, is_cancelled).collect::<Result<Vec<_>, String>>()?
+        }
     };
 
     // Convert to mono if stereo
@@ -2719,6 +2724,44 @@ mod tests {
         let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
         let result = runtime.block_on(super::run_media_task::<()>(|| panic!("bad file")));
         assert_eq!(result.unwrap_err(), super::DAMAGED_MEDIA_MESSAGE);
+    }
+
+    #[test]
+    fn wav_decoding_stops_on_cancel_and_rejects_an_impossible_sample_width() {
+        let unique = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let path = std::env::temp_dir().join(format!("aivorelay-wav-{unique}.wav"));
+        for sample_format in [hound::SampleFormat::Int, hound::SampleFormat::Float] {
+            let bits_per_sample = if sample_format == hound::SampleFormat::Int { 16 } else { 32 };
+            let spec = hound::WavSpec { channels: 1, sample_rate: 16_000, bits_per_sample, sample_format };
+            let mut writer = hound::WavWriter::create(&path, spec).unwrap();
+            for _ in 0..70_000 {
+                if sample_format == hound::SampleFormat::Int {
+                    writer.write_sample(0_i16).unwrap();
+                } else {
+                    writer.write_sample(0.0_f32).unwrap();
+                }
+            }
+            writer.finalize().unwrap();
+            let decoded = decode_audio_file(&path, &|| false);
+            let cancelled = decode_audio_file(&path, &|| true);
+            let _ = fs::remove_file(&path);
+            assert_eq!(decoded.unwrap().len(), 70_000);
+            assert_eq!(cancelled.unwrap_err(), super::FILE_TRANSCRIPTION_CANCELLED_MESSAGE);
+        }
+
+        // WAVE_FORMAT_EXTENSIBLE may claim any number of valid bits.
+        let mut wav = b"RIFF\x40\0\0\0WAVEfmt \x28\0\0\0\xfe\xff\x01\0".to_vec();
+        wav.extend(16_000_u32.to_le_bytes());
+        wav.extend(64_000_u32.to_le_bytes());
+        for field in [4_u16, 32, 22, 1_000] {
+            wav.extend(field.to_le_bytes());
+        }
+        wav.extend(0_u32.to_le_bytes());
+        wav.extend(b"\x01\0\0\0\0\0\x10\0\x80\0\0\xaa\0\x38\x9b\x71data\x04\0\0\0\0\0\0\0");
+        fs::write(&path, wav).unwrap();
+        let decoded = decode_audio_file(&path, &|| false);
+        let _ = fs::remove_file(&path);
+        assert_eq!(decoded.unwrap_err(), "Unsupported WAV sample width");
     }
 
     #[test]
