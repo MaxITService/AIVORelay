@@ -215,6 +215,23 @@ impl OperationStamp {
         let state_guard = session_manager::lock_session_state(&state, "owns_session_cleanup");
         operation_owns_session_cleanup(&state_guard, self.operation_id, was_cancelled)
     }
+
+    /// Another recording has taken over, so the shared preview and live sound
+    /// windows belong to it now.
+    fn is_replaced(self, app: &AppHandle) -> bool {
+        let state = app.state::<ManagedSessionState>();
+        let state_guard = session_manager::lock_session_state(&state, "is_replaced");
+        operation_is_replaced(&state_guard, self.operation_id)
+    }
+}
+
+fn operation_is_replaced(session_state: &session_manager::SessionState, operation_id: u64) -> bool {
+    matches!(
+        session_state,
+        session_manager::SessionState::Recording { operation_id: active, .. }
+            | session_manager::SessionState::Processing { operation_id: active, .. }
+            if *active != operation_id
+    )
 }
 
 #[derive(Clone, Debug, Default)]
@@ -4378,6 +4395,9 @@ async fn get_transcription_or_cleanup_detailed(
         }
     };
     if !session_manager::is_operation_current(app, recording_operation_id) {
+        if let Ok(Some(samples)) = stop_result {
+            maybe_save_cancelled_dictation_recording(app, binding_id, None, samples);
+        }
         return TranscriptionFetchOutcome::Cancelled;
     }
     let samples = match stop_result {
@@ -7473,6 +7493,9 @@ mod local_preview_text_tests {
         ));
         assert!(!operation_owns_session_cleanup(&processing(2), 1, false));
         assert!(!operation_owns_session_cleanup(&processing(2), 1, true));
+        assert!(operation_is_replaced(&processing(2), 1));
+        assert!(!operation_is_replaced(&processing(1), 1));
+        assert!(!operation_is_replaced(&session_manager::SessionState::Idle, 1));
     }
 
     #[test]
@@ -13629,6 +13652,8 @@ impl ShortcutAction for TranscribeAction {
                                 recording_operation_id,
                                 streaming_clipboard_timeout_ms,
                             );
+                        } else if operation_stamp.is_replaced(&ah) {
+                            debug!("Leaving the preview to the recording that replaced this one");
                         } else if preview_processing_before_insert {
                             fail_preview_processing_before_insert(
                                 &ah,
@@ -13637,7 +13662,9 @@ impl ShortcutAction for TranscribeAction {
                         } else if !invoked_from_preview_action {
                             close_preview_output_mode_workflow(&ah, true);
                         }
-                        if binding_id == LIVE_SOUND_TRANSCRIPTION_BINDING_ID {
+                        if binding_id == LIVE_SOUND_TRANSCRIPTION_BINDING_ID
+                            && !operation_stamp.is_replaced(&ah)
+                        {
                             crate::managers::live_sound_transcription::finish_session(&ah);
                         }
                         finish_guard.finish();
@@ -13995,6 +14022,10 @@ impl ShortcutAction for TranscribeAction {
                         close_preview_output_mode_workflow(&ah, true);
                     }
                     finish_guard.finish();
+                    return;
+                }
+                Err(message) if !finish_guard.is_current() => {
+                    debug!("Ignoring a stop failure of a stale recording: {}", message);
                     return;
                 }
                 Err(message) => {
@@ -14364,6 +14395,8 @@ impl ShortcutAction for TranscribeAction {
                             recording_operation_id,
                             streaming_clipboard_timeout_ms,
                         );
+                    } else if operation_stamp.is_replaced(&ah) {
+                        debug!("Leaving the preview to the recording that replaced this one");
                     } else if preview_processing_before_insert {
                         fail_preview_processing_before_insert(
                             &ah,
