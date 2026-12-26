@@ -234,8 +234,21 @@ impl Painter {
         }
         let mut canvas = Canvas { pixels: &mut self.base, w, h, s: self.scale, tint: self.tint };
         if self.phase.has_text() {
-            canvas.glass(self.spec.light, false);
-            canvas.notice(self.spec, self.phase == Phase::Error, mask);
+            let error = self.phase == Phase::Error;
+            if error {
+                // Keep error pills visually distinct from warm-accent info pills
+                // across every design and custom user tint.
+                canvas.tint = None;
+                let (colors, rim) = if self.spec.light {
+                    ([0xfef0ef, 0xffffff], 0xe05246)
+                } else {
+                    ([0x210d11, 0x3d1920], 0xff6b63)
+                };
+                canvas.body(colors, rim, self.spec.light);
+            } else {
+                canvas.glass(self.spec.light, false);
+            }
+            canvas.notice(self.spec, error, mask);
         } else {
             (self.spec.base)(&mut canvas, self.phase);
         }
@@ -447,12 +460,12 @@ impl Canvas<'_> {
         let x = 30. - self.w as f32 * 0.5 / self.s;
         let ink = if light { 0x20232b } else { 0xf6f6fc };
         let accent = if error {
-            if light { 0xd33922 } else { 0xff9967 }
+            if light { 0xd33922 } else { 0xff5a52 }
         } else {
             spec.accent
         };
         self.capsule((x, 0.), 7.5, 0., accent, 1., false);
-        let cut = if light { 0xffffff } else { 0x191922 };
+        let cut = if light { 0xffffff } else if error { 0x210d11 } else { 0x191922 };
         let sign = if error { 1. } else { -1. };
         self.capsule((x, -sign * 1.45), 0.97, 1.72, cut, 1., false);
         self.capsule((x, sign * 3.05), 1.05, 0., cut, 1., false);

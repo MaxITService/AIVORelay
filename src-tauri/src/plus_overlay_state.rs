@@ -50,6 +50,15 @@ pub(crate) fn advance_overlay_generation_if_matches(expected: u64) -> Option<u64
     Some(generation)
 }
 
+/// Reserve a generation for a native notice pill without clearing ready retries.
+pub(crate) fn advance_overlay_generation_for_notice() -> u64 {
+    OVERLAY_GENERATION.fetch_add(1, Ordering::SeqCst) + 1
+}
+
+pub(crate) fn advance_overlay_generation_for_notice_if_matches(expected: u64) -> Option<u64> {
+    reserve_overlay_generation(&OVERLAY_GENERATION, expected)
+}
+
 pub fn current_recording_overlay_generation() -> u64 {
     OVERLAY_GENERATION.load(Ordering::SeqCst)
 }
@@ -899,7 +908,9 @@ fn show_error_overlay_internal(
     auto_hide_ms_override: Option<u64>,
 ) -> bool {
     // Every branch below moves the tray to Idle, which then shows the error.
-    let notice_id = crate::notices::raise_with_id(app, "dictation", None, "error", category.display_text(), None,
+    // Clear any deferred notice from the same session before showing this richer error.
+    overlay::clear_pending_native_notice();
+    let notice_id = crate::notices::raise_with_id_without_native_overlay(app, "dictation", None, "error", category.display_text(), None,
         error_message.clone().or_else(|| error_envelope.as_ref().map(|e| e.user_message.clone())), Some("speech"));
     crate::tray::record_tray_error(app, category.display_text(), notice_id);
     let settings = crate::settings::get_settings(app);

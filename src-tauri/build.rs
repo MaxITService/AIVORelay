@@ -498,6 +498,29 @@ fn generate_tray_translations() {
                 titles.insert(path.rsplit('/').next().unwrap().to_string(), value.clone());
             }
         }
+        if let Some(cli) = parsed.pointer("/errors/cli").and_then(|v| v.as_object()) {
+            for (field, value) in cli {
+                titles.insert(format!("errors.cli.{field}"), value.clone());
+            }
+        }
+        for (key, path) in [
+            ("errors.postProcessNoticeTitle", "/errors/postProcessNoticeTitle"),
+            ("errors.noModelSelectedTitle", "/errors/noModelSelectedTitle"),
+            ("errors.fileTranscriptionFailedTitle", "/errors/fileTranscriptionFailedTitle"),
+            ("errors.microphoneStoppedTitle", "/errors/microphoneStoppedTitle"),
+            ("errors.microphoneSilentTitle", "/errors/microphoneSilentTitle"),
+            ("errors.modelLoadFailedTitle", "/errors/modelLoadFailedTitle"),
+            ("errors.pasteFailedTitle", "/errors/pasteFailedTitle"),
+            ("errors.elevatedClipboardTitle", "/errors/elevatedClipboardTitle"),
+            ("errors.elevationBlocked", "/errors/elevationBlocked"),
+            ("errors.noInputDeviceTitle", "/errors/noInputDeviceTitle"),
+            ("errors.microphonePermissionDeniedTitle", "/errors/microphonePermissionDeniedTitle"),
+            ("notices.duplicateShortcutRemoved", "/notices/duplicateShortcutRemoved"),
+        ] {
+            if let Some(value) = parsed.pointer(path) {
+                titles.insert(key.to_string(), value.clone());
+            }
+        }
         overlay.insert(lang, titles);
     }
 

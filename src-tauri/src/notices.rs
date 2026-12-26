@@ -93,8 +93,81 @@ pub fn raise(app: &AppHandle, source: &str, generation: Option<u64>, level: &str
     let _ = raise_with_id(app, source, generation, level, title, title_key, detail, target);
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NativeNoticePhase {
+    Error,
+    Message,
+}
+
+impl NativeNoticePhase {
+    pub(crate) fn state_name(self) -> &'static str {
+        match self {
+            Self::Error => "error",
+            Self::Message => "message",
+        }
+    }
+}
+
+/// Decide whether a notice should be presented through the native overlay pill.
+pub(crate) fn native_notice_phase(
+    native_overlay_active: bool,
+    webviews_disabled: bool,
+    on_demand: bool,
+    main_window_visible: bool,
+    source: &str,
+    level: &str,
+    show_native_overlay: bool,
+) -> Option<NativeNoticePhase> {
+    if !show_native_overlay || !native_overlay_active || source.starts_with("ui:") {
+        return None;
+    }
+    if !(webviews_disabled || (on_demand && !main_window_visible)) {
+        return None;
+    }
+    match level {
+        "error" => Some(NativeNoticePhase::Error),
+        "warning" => Some(NativeNoticePhase::Message),
+        _ => None,
+    }
+}
+
+/// Resolve localized single-line text for a native notice pill, falling back to
+/// the English title when no compiled locale string exists for `title_key`.
+pub(crate) fn resolve_native_notice_text(
+    locale: &str,
+    title: &str,
+    title_key: Option<&str>,
+) -> String {
+    let lookup_key = match title_key {
+        // webview_on_demand stores the body key for paste-error; prefer the short title.
+        Some("errors.elevatedClipboardCopied") => Some("errors.elevatedClipboardTitle"),
+        Some("errors.pasteFailed") => Some("errors.pasteFailedTitle"),
+        other => other,
+    };
+    if let Some(key) = lookup_key {
+        let localized = crate::native_overlay::text(locale, key);
+        if !localized.is_empty() {
+            return localized.to_string();
+        }
+    }
+    title.to_string()
+}
+
 pub fn raise_with_id(app: &AppHandle, source: &str, generation: Option<u64>, level: &str,
     title: &str, title_key: Option<&str>, detail: Option<String>, target: Option<&str>) -> Option<u64> {
+    raise_with_id_internal(app, source, generation, level, title, title_key, detail, target, true)
+}
+
+/// Variant for callers (such as `show_error_overlay_internal`) that present their
+/// own overlay directly and must not also trigger the generic notice pill.
+pub(crate) fn raise_with_id_without_native_overlay(app: &AppHandle, source: &str, generation: Option<u64>,
+    level: &str, title: &str, title_key: Option<&str>, detail: Option<String>, target: Option<&str>) -> Option<u64> {
+    raise_with_id_internal(app, source, generation, level, title, title_key, detail, target, false)
+}
+
+fn raise_with_id_internal(app: &AppHandle, source: &str, generation: Option<u64>, level: &str,
+    title: &str, title_key: Option<&str>, detail: Option<String>, target: Option<&str>,
+    show_native_overlay: bool) -> Option<u64> {
     let mut raised_id = None;
     update(app, |inner| {
         let changed = inner.raise(Notice { id: 0, source: source.into(), level: level.into(),
@@ -104,6 +177,20 @@ pub fn raise_with_id(app: &AppHandle, source: &str, generation: Option<u64>, lev
         changed
     });
     if let Some(id) = raised_id {
+        if show_native_overlay
+            && native_notice_phase(
+                crate::native_overlay::active(),
+                crate::webview_mode::webviews_disabled(),
+                crate::webview_mode::on_demand(),
+                false,
+                source,
+                level,
+                true,
+            )
+            .is_some()
+        {
+            crate::overlay::schedule_native_notice_overlay(app, source, level, title, title_key);
+        }
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(std::time::Duration::from_secs(30)).await;
@@ -189,5 +276,88 @@ mod tests {
         inner.begin("file", 1);
         inner.raise(notice("file"), Some(1));
         assert!(!inner.succeed("file", 1));
+    }
+
+    #[test]
+    fn native_notice_routing_and_dedup_decisions() {
+        // Dictation-only mode: error -> Error pill, warning -> Message pill.
+        assert_eq!(
+            native_notice_phase(true, true, false, false, "model", "error", true),
+            Some(NativeNoticePhase::Error)
+        );
+        assert_eq!(
+            native_notice_phase(true, true, false, false, "postprocess", "warning", true),
+            Some(NativeNoticePhase::Message)
+        );
+        // On-demand mode: only when the main window is not visible.
+        assert_eq!(
+            native_notice_phase(true, false, true, false, "model", "error", true),
+            Some(NativeNoticePhase::Error)
+        );
+        assert_eq!(
+            native_notice_phase(true, false, true, true, "model", "error", true),
+            None
+        );
+        // Normal mode (even with native overlay enabled): main WebView handles notices.
+        assert_eq!(
+            native_notice_phase(true, false, false, false, "model", "error", true),
+            None
+        );
+        // Dedup: show_error_overlay_internal passes show_native_overlay = false.
+        assert_eq!(
+            native_notice_phase(true, true, false, false, "dictation", "error", false),
+            None
+        );
+        // Dedup: UI-originated notices never route to the native pill.
+        assert_eq!(
+            native_notice_phase(true, true, false, false, "ui:toast", "error", true),
+            None
+        );
+        // Inactive native overlay or unknown level -> None.
+        assert_eq!(
+            native_notice_phase(false, true, false, false, "model", "error", true),
+            None
+        );
+        assert_eq!(
+            native_notice_phase(true, true, false, false, "model", "info", true),
+            None
+        );
+    }
+
+    #[test]
+    fn native_notice_text_uses_title_key_and_falls_back_to_english_title() {
+        assert_eq!(
+            resolve_native_notice_text("en", "Fallback", Some("errors.noModelSelectedTitle")),
+            if cfg!(windows) { "No Model Selected" } else { "Fallback" }
+        );
+        assert_eq!(
+            resolve_native_notice_text("en", "Fallback", Some("errors.cli.fallback_used")),
+            if cfg!(windows) { "API fallback used" } else { "Fallback" }
+        );
+        // Body keys from webview_on_demand map to their short titles.
+        assert_eq!(
+            resolve_native_notice_text("en", "Fallback", Some("errors.elevatedClipboardCopied")),
+            if cfg!(windows) { "Transcript ready to paste manually" } else { "Fallback" }
+        );
+        assert_eq!(
+            resolve_native_notice_text("en", "Fallback", Some("errors.pasteFailed")),
+            if cfg!(windows) { "Failed to Paste Text" } else { "Fallback" }
+        );
+        // Unknown or missing key falls back to the English title.
+        assert_eq!(
+            resolve_native_notice_text("ru", "Custom English title", Some("errors.doesNotExist")),
+            "Custom English title"
+        );
+        assert_eq!(
+            resolve_native_notice_text("ru", "Custom English title", None),
+            "Custom English title"
+        );
+        #[cfg(windows)]
+        {
+            // Non-English locales resolve localized strings when present.
+            let ru = resolve_native_notice_text("ru", "No model selected", Some("errors.noModelSelectedTitle"));
+            assert!(!ru.is_empty());
+            assert_ne!(ru, "No Model Selected");
+        }
     }
 }
