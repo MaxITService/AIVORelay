@@ -2576,7 +2576,8 @@ impl ModelManager {
 
                 // Every catalog repository is public. Ignore cached credentials
                 // so an expired token cannot break a public model download.
-                let api = ApiBuilder::new().with_token(None).build()?;
+                // Use the same HF_HOME as lookup, verification and deletion, including portable mode.
+                let api = ApiBuilder::from_cache(Cache::from_env()).with_token(None).build()?;
                 let repo = api.repo(Repo::with_revision(
                     repo_id.clone(),
                     RepoType::Model,
