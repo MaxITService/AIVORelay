@@ -6466,7 +6466,13 @@
     "ttsHistoryFailedTitle": "Audio nicht im Verlauf gespeichert",
     "profileLanguageFailedTitle": "Profilsprache nicht geändert",
     "connectorAuthFailedTitle": "Browser-Erweiterung: falsches Passwort",
-    "modelDownloadFailedTitle": "Modell-Download fehlgeschlagen"
+    "modelDownloadFailedTitle": "Modell-Download fehlgeschlagen",
+    "postProcessNoText": "Der KI-Anbieter hat keinen Text geliefert. Das ursprüngliche Transkript wurde behalten.",
+    "microphoneSuspendedAudioKept": "Der Computer ist während der Aufnahme in den Energiesparmodus gewechselt. Das bis dahin aufgenommene Audio wurde behalten, und das Mikrofon wird für die nächste Aufnahme neu geöffnet.",
+    "microphoneSuspended": "Der Computer ist während der Aufnahme in den Energiesparmodus gewechselt. Das Mikrofon wird für die nächste Aufnahme neu geöffnet.",
+    "microphoneStoppedAudioKept": "Das Mikrofon hat während der Aufnahme kein Audio mehr gesendet. Das bis dahin aufgenommene Audio wurde behalten, und das Mikrofon wird für die nächste Aufnahme neu geöffnet. Falls das öfter passiert, wähle in den Einstellungen ein anderes Mikrofon.",
+    "microphoneSentNothing": "Das Mikrofon hat während der Aufnahme kein Audio gesendet. Es wird für die nächste Aufnahme neu geöffnet. Falls das öfter passiert, wähle in den Einstellungen ein anderes Mikrofon.",
+    "microphoneSilent": "Das Mikrofon hat nur Stille gesendet. Prüfe, ob es stummgeschaltet ist, oder wähle in den Einstellungen ein anderes Mikrofon."
   },
   "interfaceTheme": {
     "title": "Design der Oberfläche",

@@ -9,6 +9,10 @@ import { useNavigationStore } from "@/stores/navigationStore";
 import { useActiveNoticeStore, type NoticeSnapshot, type ActiveNotice } from "@/stores/activeNoticeStore";
 import { useSessionToastStore } from "@/stores/sessionToastStore";
 
+// Rust sends known details as locale keys and technical errors as plain text.
+export const noticeDetail = (detail: string | null) =>
+  detail?.startsWith("errors.") ? i18n.t(detail) : detail ?? undefined;
+
 // Startup repairs can happen before the webview subscribes. Show their retained
 // notices once whether they arrive through the initial snapshot or a live event.
 function showShortcutRepair(notice: ActiveNotice): boolean {
@@ -30,7 +34,7 @@ export async function connectActiveNotices(): Promise<UnlistenFn> {
       const notice = payload.raised;
       if (accepted && notice && !notice.source.startsWith("ui:") && !showShortcutRepair(notice)) {
         const message = notice.title_key ? i18n.t(notice.title_key, { defaultValue: notice.title }) : notice.title;
-        const description = notice.detail ?? undefined;
+        const description = noticeDetail(notice.detail);
         if (notice.title_key?.startsWith("errors.cli.") && isProviderLimit(notice.title_key.slice(11))) {
           const url = limitsUrlForMessage(description ?? "");
           toast.warning(message, { description, action: url ? {
