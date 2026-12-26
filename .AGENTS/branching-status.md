@@ -6,8 +6,9 @@ Before starting a new `main` -> branch sync, verify the target branch directly w
 
 ## release/microsoft-store
 
-Last synced commit from `main` is `238c76bda` — chore: bump version to 1.0.68.
+Last synced commit from `main` is `81dbfb65f` — chore(bindings): refresh TTS file job and restart types.
 
+Current alignment (2026-12-26): main 81dbfb65f maps to Store ae8706b6a (generated TTS bindings). Bindings match. No build or tests run.
 Current alignment (2026-12-26): main 238c76bda maps to Store 315f7ce1b (everything since 1.0.67, version 1.0.68 and its What's New). Shared sources match. Store cargo check, Rust, frontend and TypeScript checks passed.
 Current alignment (2026-12-24): main 4c32f3c7c maps to Store 9abc6e966 (version 1.0.67 and its What's New). Shared sources match. No Store-side build.
 Current alignment (2026-12-24): main 4b2a25a08 maps to Store ff65b0ebf (tao TaskbarCreated deadlock fix, tauri-build 2.7). Cargo.lock resolved in Store; no Store-side build.
