@@ -12912,12 +12912,13 @@ impl ShortcutAction for TranscribeAction {
                     if let Err(error) = output_result {
                         warn!("Gemini early final output dispatch failed: {}", error);
                     }
+                    let mut empty_error_shown = false;
                     if is_blank_transcription(&text) {
                         end_streaming_paste_session_after_output_queue(
                             &ah, recording_operation_id, streaming_clipboard_timeout_ms,
                         );
                         if !had_gemini_output && !end_word_only && !gemini_realtime_manager.runtime_error_was_reported(Some(recording_operation_id), None, None) {
-                            report_empty_transcription(
+                            empty_error_shown = report_empty_transcription(
                                 &ah, operation_stamp, stop_context.recording_elapsed,
                                 recording_settings.dictation_quick_tap_threshold_ms, true,
                             );
@@ -12933,7 +12934,9 @@ impl ShortcutAction for TranscribeAction {
                     }
                     finish_guard.finish();
                     // History may finish later, but this branch never inserts text again.
-                    if !is_blank_transcription(&text) {
+                    if empty_error_shown {
+                        save_failed_live_dictation(&ah, &binding_id, &samples, force_post_process).await;
+                    } else if !is_blank_transcription(&text) {
                         before_dictation_final_output(&ah, &text);
                         let text = apply_profile_output_filters(&recording_settings, text, profile_id_for_postprocess.as_deref());
                         let _ = apply_post_processing_and_history(
@@ -13215,6 +13218,12 @@ impl ShortcutAction for TranscribeAction {
                                 if binding_id == LIVE_SOUND_TRANSCRIPTION_BINDING_ID {
                                     crate::managers::live_sound_transcription::finish_session(&ah);
                                 }
+                                // Suppress the empty preview alert, but keep the timed-out audio for retry.
+                                if operation_stamp.was_cancelled(&ah) {
+                                    maybe_save_cancelled_dictation_recording(&ah, &binding_id, None, samples);
+                                } else {
+                                    save_failed_live_dictation(&ah, &binding_id, &samples, force_post_process).await;
+                                }
                                 finish_guard.finish();
                                 return;
                             }
@@ -13480,6 +13489,9 @@ impl ShortcutAction for TranscribeAction {
                     change_tray_icon(&ah, TrayIconState::Idle);
                     if binding_id == LIVE_SOUND_TRANSCRIPTION_BINDING_ID {
                         crate::managers::live_sound_transcription::finish_session(&ah);
+                    }
+                    if empty_error_shown {
+                        save_failed_live_dictation(&ah, &binding_id, &samples, force_post_process).await;
                     }
                     finish_guard.finish();
                     return;
