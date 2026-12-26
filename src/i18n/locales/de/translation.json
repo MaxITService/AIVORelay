@@ -6459,7 +6459,14 @@
     "repasteAiMissing": "Keine KI-Antwort zum Einfügen",
     "repasteNoText": "Kein Text zum Einfügen",
     "repasteNoHistory": "Der Verlauf ist leer",
-    "repasteHistoryFailed": "Verlauf konnte nicht gelesen werden"
+    "repasteHistoryFailed": "Verlauf konnte nicht gelesen werden",
+    "screenshotFailedTitle": "Screenshot fehlgeschlagen",
+    "voiceCommandFailedTitle": "Sprachbefehl fehlgeschlagen",
+    "ttsFailedTitle": "Sprachausgabe fehlgeschlagen",
+    "ttsHistoryFailedTitle": "Audio nicht im Verlauf gespeichert",
+    "profileLanguageFailedTitle": "Profilsprache nicht geändert",
+    "connectorAuthFailedTitle": "Browser-Erweiterung: falsches Passwort",
+    "modelDownloadFailedTitle": "Modell-Download fehlgeschlagen"
   },
   "interfaceTheme": {
     "title": "Design der Oberfläche",
