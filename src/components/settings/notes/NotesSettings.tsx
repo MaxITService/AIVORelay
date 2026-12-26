@@ -150,30 +150,30 @@ export const NotesSettings: React.FC = () => {
   useEffect(() => {
     let disposed = false;
 
-    void commands
-      .getNotesState()
-      .then((initial) => {
-        if (!disposed) {
-          applyBackendState(initial);
-        }
-      })
-      .catch((error) => {
-        if (!disposed) {
-          setErrorMessage(String(error));
-        }
-      });
-
-    void refreshSttStatus();
-    void refreshCopies();
-
+    // A recording may finish while Notes is opening. Subscribe first,
+    // and never replace a live update with an older initial snapshot.
+    let receivedState = false;
     const unlistenState = listen<NotesStatePayload>(
       "notes-state-changed",
       (event) => {
         if (!disposed) {
+          receivedState = true;
           applyBackendState(event.payload);
         }
       },
     );
+    void unlistenState.catch(console.error).then(async () => {
+      if (disposed || receivedState) return;
+      try {
+        const initial = await commands.getNotesState();
+        if (!disposed && !receivedState) applyBackendState(initial);
+      } catch (error) {
+        if (!disposed && !receivedState) setErrorMessage(String(error));
+      }
+    });
+
+    void refreshCopies();
+
     const unlistenLibrary = listen("notes-library-changed", () => {
       if (!disposed) {
         void refreshCopies();
@@ -208,7 +208,7 @@ export const NotesSettings: React.FC = () => {
   ]);
 
   const phase = state?.recording_phase ?? "ready";
-  const ready = phase === "ready" && !savingNote;
+  const ready = state !== null && phase === "ready" && !savingNote;
   const hasText = draft.trim().length > 0;
   const storageEncrypted = state?.storage_encrypted ?? false;
 
