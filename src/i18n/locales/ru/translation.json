@@ -6819,7 +6819,15 @@
     "noInputDevice": "Аудиоустройство ввода не обнаружено. Подключите микрофон или гарнитуру и попробуйте снова.",
     "microphonePermissionDeniedTitle": "Доступ к микрофону заблокирован",
     "microphonePermissionDenied": "Настройки конфиденциальности Windows не разрешают AivoRelay использовать микрофон. Разрешите доступ к микрофону для классических приложений и попробуйте снова.",
-    "elevationBlockedTitle": "Windows заблокировала вставку"
+    "elevationBlockedTitle": "Windows заблокировала вставку",
+    "repasteFailedTitle": "Не удалось вставить повторно",
+    "repasteBusy": "Дождитесь конца текущей диктовки",
+    "repasteRetryRunning": "Распознавание уже повторяется",
+    "repasteNothingToRetry": "Нет записи для повторной попытки",
+    "repasteAiMissing": "Нет ответа ИИ для вставки",
+    "repasteNoText": "Нет текста для вставки",
+    "repasteNoHistory": "История пуста",
+    "repasteHistoryFailed": "Не удалось прочитать историю"
   },
   "interfaceTheme": {
     "title": "Тема интерфейса",

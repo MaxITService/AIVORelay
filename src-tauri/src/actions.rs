@@ -724,6 +724,15 @@ fn remote_recording_retry_is_in_flight(retry_id: Option<u64>) -> bool {
     })
 }
 
+// Locale keys shown to the user by `emit_repaste_error`.
+const REPASTE_BUSY: &str = "errors.repasteBusy";
+const REPASTE_RETRY_RUNNING: &str = "errors.repasteRetryRunning";
+const REPASTE_NOTHING_TO_RETRY: &str = "errors.repasteNothingToRetry";
+const REPASTE_AI_MISSING: &str = "errors.repasteAiMissing";
+const REPASTE_NO_TEXT: &str = "errors.repasteNoText";
+const REPASTE_NO_HISTORY: &str = "errors.repasteNoHistory";
+const REPASTE_HISTORY_FAILED: &str = "errors.repasteHistoryFailed";
+
 fn begin_last_remote_recording_retry(
     app: &AppHandle,
 ) -> Result<RemoteRecordingRetryRequest, String> {
@@ -731,13 +740,10 @@ fn begin_last_remote_recording_retry(
     let state_guard =
         session_manager::lock_session_state(&state, "begin_last_remote_recording_retry");
     if session_manager::recording_start_is_blocked() {
-        return Err("Wait for recording cleanup to finish before retrying.".to_string());
+        return Err(REPASTE_BUSY.to_string());
     }
     if !matches!(&*state_guard, session_manager::SessionState::Idle) {
-        return Err(
-            "Wait for the active recording or processing operation to finish before retrying."
-                .to_string(),
-        );
+        return Err(REPASTE_BUSY.to_string());
     }
 
     match LAST_REMOTE_RECORDING_RETRY.lock() {
@@ -748,9 +754,9 @@ fn begin_last_remote_recording_retry(
                 Ok(req_clone)
             }
             Some(RemoteRecordingRetryState::InFlight(_)) => {
-                Err("A transcription retry is already in progress.".to_string())
+                Err(REPASTE_RETRY_RUNNING.to_string())
             }
-            None => Err("No failed Remote STT transcription is available to retry.".to_string()),
+            None => Err(REPASTE_NOTHING_TO_RETRY.to_string()),
         },
         Err(err) => Err(format!("Failed to lock retry slot: {}", err)),
     }
@@ -8596,9 +8602,10 @@ fn show_native_paste_error(app: &AppHandle, notice: PasteFailureNotice) {
     crate::overlay::show_native_notice_if_no_webview(app, level, title, Some(title_key));
 }
 
+/// `message` is an `errors.repaste*` locale key, or raw text for a technical error.
 fn emit_repaste_error(app: &AppHandle, message: &str) {
     let _ = app.emit("repaste-error", message);
-    crate::overlay::show_native_notice_if_no_webview(app, "error", message, None);
+    crate::overlay::show_native_notice_if_no_webview(app, "error", message, Some(message));
 }
 
 fn is_output_dispatch_timeout(error: &str) -> bool {
@@ -8632,6 +8639,23 @@ fn report_dictation_paste_result(
 
 #[cfg(test)]
 mod dictation_paste_feedback_tests {
+    #[cfg(windows)]
+    #[test]
+    fn repaste_errors_have_short_text_for_the_native_pill() {
+        for key in [
+            super::REPASTE_BUSY, super::REPASTE_RETRY_RUNNING, super::REPASTE_NOTHING_TO_RETRY,
+            super::REPASTE_AI_MISSING, super::REPASTE_NO_TEXT, super::REPASTE_NO_HISTORY,
+            super::REPASTE_HISTORY_FAILED,
+        ] {
+            for locale in ["en", "de", "ru", "zh"] {
+                let text = crate::notices::resolve_native_notice_text(locale, key, Some(key));
+                assert!(text != key && text.chars().count() <= 40, "{locale} {key}: {text}");
+            }
+        }
+        // Technical errors have no key and are shown as they are.
+        assert_eq!(crate::notices::resolve_native_notice_text("ru", "HTTP 500: x", Some("HTTP 500: x")), "HTTP 500: x");
+    }
+
     use super::{
         combine_dictation_paste_result, finish_dictation_paste_result, is_output_dispatch_timeout,
         paste_failure_notice, PasteFailureNotice,
@@ -15845,10 +15869,7 @@ impl ShortcutAction for RepastLastAction {
                                 Some(response) => response,
                                 None => {
                                     // AI response never received
-                                    emit_repaste_error(
-                                        &ah,
-                                        "AI response was never received for this entry.",
-                                    );
+                                    emit_repaste_error(&ah, REPASTE_AI_MISSING);
                                     return;
                                 }
                             }
@@ -15862,7 +15883,7 @@ impl ShortcutAction for RepastLastAction {
                     };
 
                     if text_to_paste.trim().is_empty() {
-                        emit_repaste_error(&ah, "No text available to repaste.");
+                        emit_repaste_error(&ah, REPASTE_NO_TEXT);
                         return;
                     }
 
@@ -15883,11 +15904,11 @@ impl ShortcutAction for RepastLastAction {
                     .ok();
                 }
                 Ok(None) => {
-                    emit_repaste_error(&ah, "No history entries available.");
+                    emit_repaste_error(&ah, REPASTE_NO_HISTORY);
                 }
                 Err(e) => {
                     error!("Failed to get latest history entry: {}", e);
-                    emit_repaste_error(&ah, "Failed to retrieve history.");
+                    emit_repaste_error(&ah, REPASTE_HISTORY_FAILED);
                 }
             }
         });

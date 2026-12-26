@@ -503,6 +503,11 @@ fn generate_tray_translations() {
                 titles.insert(format!("errors.cli.{field}"), value.clone());
             }
         }
+        if let Some(errors) = parsed.pointer("/errors").and_then(|v| v.as_object()) {
+            for (field, value) in errors.iter().filter(|(field, _)| field.starts_with("repaste")) {
+                titles.insert(format!("errors.{field}"), value.clone());
+            }
+        }
         for (key, path) in [
             ("errors.postProcessNoticeTitle", "/errors/postProcessNoticeTitle"),
             ("errors.noModelSelectedTitle", "/errors/noModelSelectedTitle"),
