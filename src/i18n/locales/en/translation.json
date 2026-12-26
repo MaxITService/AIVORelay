@@ -28,7 +28,8 @@
     "history": "Session error and warning history",
     "dismissHelp": "Dismissing a notice does not cancel work. Its message remains in session history.",
     "openSettings": "Open settings",
-    "duplicateShortcutRemovedTitle": "Duplicate shortcut removed"
+    "duplicateShortcutRemovedTitle": "Duplicate shortcut removed",
+    "watchedFileRestarted": "Interrupted file started again from the beginning"
   },
   "modelCleanup": {
     "remaining": "Files remain",
@@ -918,7 +919,7 @@
       "output": "Output",
       "outputDescription": "Opus gives the smallest high-quality speech files, MP3 has the broadest compatibility, and WAV is uncompressed and substantially larger.",
       "resume": "Resume",
-      "resumeDescription": "Interrupted conversions retain validated state so compatible work can continue without repeating completed chunks.",
+      "resumeDescription": "An interrupted conversion keeps its finished audio and continues from there. If the speech settings change, unfinished files in the queue or the watched folder lose that audio and start again from the beginning.",
       "preprocessingSummary": "Deterministic replacements run locally before chunking. Rules are predictable and do not send text to another service.",
       "literalRule": "Literal rule",
       "literalRuleDescription": "Replaces the exact text, optionally respecting letter case.",
@@ -1488,7 +1489,8 @@
         "completed": "Completed",
         "skipped": "Skipped",
         "failed": "Failed"
-      }
+      },
+      "restarted": "The speech settings changed, so this file started over from the beginning."
     },
     "folder": {
       "title": "Automatic folder conversion",
@@ -1697,6 +1699,10 @@
       "readyInteractive": "Ready: TTS will speak using {{provider}}.",
       "readyFilesWithVoice": "Ready: File conversions will use {{provider}} ({{voice}}).",
       "readyFiles": "Ready: File conversions will use {{provider}}."
+    },
+    "restartWarning": {
+      "queued": "Some files in the queue are partly converted. Changing the provider, voice, speed, pauses or text processing discards their finished audio and starts them over from the beginning. To keep it, finish them first in",
+      "watched": "Some files from the watched folder are partly converted. Changing the provider, voice, speed, pauses or text processing discards their finished audio, and they start again from the beginning the next time the app starts."
     }
   },
   "hotkeySidebar": {

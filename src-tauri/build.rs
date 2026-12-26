@@ -528,6 +528,7 @@ fn generate_tray_translations() {
             ("errors.noInputDeviceTitle", "/errors/noInputDeviceTitle"),
             ("errors.microphonePermissionDeniedTitle", "/errors/microphonePermissionDeniedTitle"),
             ("notices.duplicateShortcutRemovedTitle", "/notices/duplicateShortcutRemovedTitle"),
+            ("notices.watchedFileRestarted", "/notices/watchedFileRestarted"),
         ] {
             if let Some(value) = parsed.pointer(path) {
                 titles.insert(key.to_string(), value.clone());

@@ -168,6 +168,7 @@ impl UiFileJobManifest {
 pub struct WatcherResumeTask {
     pub source_path: PathBuf,
     pub output_path: PathBuf,
+    pub has_audio: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -455,6 +456,15 @@ impl ResumeWorkspace {
                 error
             );
         }
+    }
+}
+
+/// Clears the saved audio of one output, unless another operation owns it.
+pub(crate) fn discard_for_output(output_path: &Path, origin: ResumeOrigin) {
+    // No conversion has an empty signature, so opening also drops the audio.
+    match ResumeWorkspace::open_for_output(output_path, String::new(), 1, origin) {
+        Ok(workspace) => workspace.discard(),
+        Err(error) => log::warn!("Could not clear saved TTS audio: {error:#}"),
     }
 }
 
@@ -1036,30 +1046,6 @@ pub(crate) fn discard_llm_cleanup_at(root: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Automatic watcher recovery may only use already-cleaned text. A stale
-/// source or prompt must not trigger new requests or erase the old cleanup.
-pub(crate) fn load_watcher_llm_cleanup(
-    root: &Path,
-    cleanup_fingerprint: &str,
-    chunks: &[TtsChunk],
-) -> Result<Vec<String>> {
-    reject_link_if_present(root)?;
-    let mut outputs = Vec::with_capacity(chunks.len());
-    let mut bytes = 0usize;
-    for chunk in chunks {
-        let path = ui_llm_cleanup_checkpoint_path(root, chunk.index);
-        let checkpoint = read_ui_llm_cleanup_checkpoint(&path)?
-            .ok_or_else(|| anyhow!("Saved TTS AI cleanup is incomplete"))?;
-        validate_ui_llm_cleanup_checkpoint(&checkpoint, cleanup_fingerprint, chunk, chunks.len())?;
-        bytes = bytes.saturating_add(checkpoint.output.len());
-        if bytes > MAX_TTS_PROCESSED_TEXT_BYTES {
-            return Err(anyhow!("Saved TTS AI cleanup exceeds the processed-text limit"));
-        }
-        outputs.push(checkpoint.output);
-    }
-    Ok(outputs)
-}
-
 pub(crate) fn load_llm_cleanup_prefix_at(
     root: &Path,
     cleanup_fingerprint: &str,
@@ -1527,6 +1513,7 @@ pub fn discover_watcher_tasks(output_dir: &Path) -> Result<Vec<WatcherResumeTask
         else {
             continue;
         };
+        let has_audio = !checkpoint.segments.is_empty();
         let ResumeOrigin::Watcher {
             source_path,
             output_path,
@@ -1542,6 +1529,7 @@ pub fn discover_watcher_tasks(output_dir: &Path) -> Result<Vec<WatcherResumeTask
         tasks.push(WatcherResumeTask {
             source_path,
             output_path,
+            has_audio,
         });
     }
     tasks.sort_by(|left, right| left.output_path.cmp(&right.output_path));
@@ -1647,6 +1635,11 @@ fn load_checkpoint(
     let checkpoint_artifacts_exist = CHECKPOINT_SLOTS.iter().any(|slot| root.join(slot).exists());
     if !compatible.is_empty() || (raw_length > 0 && candidates.is_empty()) {
         reset_artifacts(root, raw_path)?;
+        // Nobody can press Retry for a watched file, so it starts over.
+        if matches!(requested_origin, ResumeOrigin::Watcher { .. }) {
+            log::warn!("Discarding damaged TTS watcher progress in {}", root.display());
+            return Ok(None);
+        }
         return Err(anyhow!(
             "The saved TTS resume checkpoint was corrupt and has been removed. Retry the conversion to start safely from the beginning."
         ));
@@ -2202,6 +2195,23 @@ mod tests {
         assert_eq!(recovered.completed_chunks(), 0);
         assert!(fs::read(recovered.raw_path()).unwrap().is_empty());
         recovered.discard();
+
+        // A watched file has no Retry button and starts over right away.
+        let watcher = ResumeOrigin::Watcher {
+            source_path: directory.join("voice.txt"),
+            output_path: output.clone(),
+        };
+        let mut workspace = ResumeWorkspace::open_for_output(
+            &output, "signature".to_string(), 1, watcher.clone(),
+        ).unwrap();
+        workspace.append_segment(1, &[1, 0]).unwrap();
+        drop(workspace);
+        fs::write(&raw_path, [9, 0]).unwrap();
+        let restarted = ResumeWorkspace::open_for_output(
+            &output, "signature".to_string(), 1, watcher,
+        ).unwrap();
+        assert_eq!(restarted.completed_chunks(), 0);
+        restarted.discard();
         fs::remove_dir(directory).unwrap();
     }
 
@@ -2541,6 +2551,40 @@ mod tests {
         fs::remove_dir(directory).unwrap();
     }
 
+    #[test]
+    fn watcher_tasks_report_whether_audio_was_already_made() {
+        let directory = temp_directory("watcher-audio");
+        fs::create_dir(&directory).unwrap();
+        let open = |name: &str| {
+            let output_path = directory.join(format!("{name}.mp3"));
+            ResumeWorkspace::open_for_output(
+                &output_path,
+                "signature".to_string(),
+                2,
+                ResumeOrigin::Watcher {
+                    source_path: directory.join(format!("{name}.txt")),
+                    output_path: output_path.clone(),
+                },
+            )
+            .unwrap()
+        };
+        let empty = open("empty");
+        let mut started = open("started");
+        started.append_segment(1, &[1, 0, 2, 0]).unwrap();
+
+        let with_audio: Vec<_> = discover_watcher_tasks(&directory)
+            .unwrap()
+            .into_iter()
+            .filter(|task| task.has_audio)
+            .map(|task| task.output_path)
+            .collect();
+        assert_eq!(with_audio, vec![directory.join("started.mp3")]);
+
+        empty.discard();
+        started.discard();
+        fs::remove_dir(directory).unwrap();
+    }
+
     #[cfg(windows)]
     #[test]
     fn windows_output_identity_ignores_path_spelling_case() {
@@ -2739,13 +2783,10 @@ mod tests {
             );
         }
 
-        // Watcher recovery must stop before requesting any missing parts.
-        assert!(load_watcher_llm_cleanup(&by_output, "fingerprint", &chunks).is_err());
         persist_file_llm_cleanup_chunk(&by_output, "fingerprint", &chunks[1], 2, "Clean second.")
             .unwrap();
-        assert!(load_watcher_llm_cleanup(&by_output, "other", &chunks).is_err());
         assert_eq!(
-            load_watcher_llm_cleanup(&by_output, "fingerprint", &chunks).unwrap(),
+            load_llm_cleanup_prefix_at(&by_output, "fingerprint", &chunks).unwrap(),
             ["Clean first.", "Clean second."]
         );
 

@@ -45,6 +45,7 @@ import { TtsBatchConversion } from "./TtsBatchConversion";
 import { TtsBetaBanner } from "./TtsBetaBanner";
 import { TtsHelpDisclosure } from "./TtsHelpDisclosure";
 import { TtsHistory } from "./TtsHistory";
+import { TtsRestartWarning, useTtsRestartRisk } from "./TtsRestartWarning";
 import { TtsUnfinishedJobs } from "./TtsUnfinishedJobs";
 import {
   TtsVoiceGallery,
@@ -1998,6 +1999,16 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
     tts.openai_model.trim().startsWith("gpt-4o-mini-tts");
   const voiceResources = TTS_PROVIDER_DOCUMENTATION[tts.provider];
   const providerUnavailable = isTtsProviderUnavailable(tts.provider);
+  const restartRisk = useTtsRestartRisk(
+    mode === "files",
+    JSON.stringify([
+      tts.watch_folder_enabled,
+      tts.watch_input_directory,
+      tts.watch_output_directory,
+      tts.watch_recursive,
+      tts.output_format,
+    ]),
+  );
   const unavailableMessage = t("textToSpeech.edge.unavailable");
   const providerSelectOptions = useMemo<SelectOption[]>(
     () =>
@@ -3679,6 +3690,14 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
     }
   };
 
+  // Shown at every group whose settings discard finished audio when changed.
+  const restartWarning = (
+    <TtsRestartWarning
+      risk={restartRisk}
+      onShowUnfinished={() => scrollToTtsAnchor("tts-unfinished-conversions")}
+    />
+  );
+
   return (
     <div className="mx-auto w-full max-w-3xl space-y-6 pb-12">
       <TtsBetaBanner />
@@ -3953,6 +3972,8 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
             )}
           </SettingsGroup>
         )}
+
+        {restartWarning}
 
         {mode === "files" && (
           <SettingsGroup
@@ -4454,6 +4475,8 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
             </SettingsGroup>
           </>
         )}
+
+        {restartWarning}
 
         <SettingsGroup
           id="tts-synthesis-presets"
@@ -4965,6 +4988,8 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
             </SettingContainer>
           </SettingsGroup>
         )}
+
+        {restartWarning}
 
         <SettingsGroup
           id="tts-voice-settings"
@@ -6296,9 +6321,12 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
             providerLabel={providerLabel}
             providerNotReadyReason={folderProviderNotReadyReason}
             onFixProvider={handleFixFolderProvider}
+            unfinishedAudio={restartRisk.watched}
           />
         </>
       )}
+
+      {restartWarning}
 
       <TtsAiCleanup
         mode={mode}
@@ -6308,6 +6336,8 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
         flushPendingSettingsWrites={flushPendingSettingsWrites}
         onChange={updateTtsLlmPreprocessing}
       />
+
+      {restartWarning}
 
       <SettingsGroup
         id="tts-preprocessing-settings"
@@ -6446,6 +6476,8 @@ export const TextToSpeechSettings: React.FC<TextToSpeechSettingsProps> = ({
           </div>
         )}
       </SettingsGroup>
+
+      {restartWarning}
 
       <SettingsGroup
         id="tts-chunking-settings"

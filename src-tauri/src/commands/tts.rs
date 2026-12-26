@@ -406,6 +406,8 @@ pub struct TtsBatchFileResult {
     pub warning: Option<String>,
     pub operation_id: Option<String>,
     pub resumed_chunks: usize,
+    /// Finished audio was discarded because the speech settings changed.
+    pub restarted: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Type)]
@@ -2767,16 +2769,35 @@ pub async fn convert_tts_text_file(
     Ok(ConvertTtsTextFileResponse::from(result))
 }
 
+#[derive(Debug, Clone, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct TtsUnfinishedFiles {
+    pub jobs: Vec<UiFileJobSummary>,
+    /// An interrupted watched file holds audio that changed settings discard.
+    pub watched_audio_at_risk: bool,
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn list_tts_file_jobs(
     manager: tauri::State<'_, Arc<TtsManager>>,
-) -> Result<Vec<UiFileJobSummary>, String> {
+) -> Result<TtsUnfinishedFiles, String> {
     let manager = manager.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || manager.list_ui_file_jobs())
-        .await
-        .map_err(|error| format!("TTS job recovery scan failed: {error}"))?
-        .map_err(|error| error.to_string())
+    tauri::async_runtime::spawn_blocking(move || {
+        Ok(TtsUnfinishedFiles {
+            jobs: manager
+                .list_ui_file_jobs()
+                .map_err(|error| error.to_string())?,
+            watched_audio_at_risk: manager.has_unfinished_watched_audio().unwrap_or_else(
+                |error| {
+                    log::warn!("Unable to check the watched TTS folder: {error}");
+                    false
+                },
+            ),
+        })
+    })
+    .await
+    .map_err(|error| format!("TTS job recovery scan failed: {error}"))?
 }
 
 #[tauri::command]
@@ -2930,6 +2951,7 @@ fn batch_file_result(
         warning: None,
         operation_id: None,
         resumed_chunks: 0,
+        restarted: false,
     }
 }
 
@@ -3161,9 +3183,10 @@ pub async fn convert_tts_batch(
             false,
             false,
             None,
-            Some(processing),
+            Some(processing.clone()),
         );
 
+        let mut restarted = false;
         match manager
             .convert_batch_file_resolved(
                 plan,
@@ -3173,6 +3196,23 @@ pub async fn convert_tts_batch(
                 &settings,
                 operation_guard,
                 cancellation.as_ref(),
+                || {
+                    restarted = true;
+                    emit_batch_progress(
+                        &app,
+                        &client_id,
+                        &batch_id,
+                        total,
+                        &files,
+                        false,
+                        false,
+                        None,
+                        Some(TtsBatchFileResult {
+                            restarted: true,
+                            ..processing
+                        }),
+                    );
+                },
             )
             .await
         {
@@ -3210,6 +3250,7 @@ pub async fn convert_tts_batch(
                 completed.operation_id = Some(result.operation_id.to_string());
                 completed.resumed_chunks = result.resumed_chunks;
                 completed.warning = warning;
+                completed.restarted = restarted;
                 if let Err(error) = manager.complete_ui_file_job(&job_id) {
                     log::warn!("Unable to remove completed batch TTS job {job_id}: {error}");
                 }
@@ -3233,7 +3274,8 @@ pub async fn convert_tts_batch(
                 } else {
                     TtsBatchFileStatus::Failed
                 };
-                let failed = batch_file_result(index, plan, status, Some(message));
+                let mut failed = batch_file_result(index, plan, status, Some(message));
+                failed.restarted = restarted;
                 files.push(failed.clone());
                 emit_batch_progress(
                     &app,

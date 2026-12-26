@@ -630,6 +630,11 @@ export const TtsBatchConversion: React.FC<TtsBatchConversionProps> = ({
                       >
                         → {row.outputPath}
                       </div>
+                      {row.restarted && (
+                        <p className="mt-1 wrap-anywhere pl-5 text-[11px] text-amber-300">
+                          {t("textToSpeech.batch.restarted")}
+                        </p>
+                      )}
                       {(row.error || row.warning) && (
                         <p
                           className={`mt-1 wrap-anywhere pl-5 text-[11px] ${
