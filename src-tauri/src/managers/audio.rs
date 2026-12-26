@@ -33,50 +33,64 @@ fn stop_capture_result<T>(
     result.map_err(|error| format!("Audio capture failed while stopping: {error}"))
 }
 
-fn set_mute(mute: bool) {
-    // Expected behavior:
-    // - Windows: works on most systems using standard audio drivers.
-    // - Linux: works on many systems (PipeWire, PulseAudio, ALSA),
-    //   but some distros may lack the tools used.
-    // - macOS: works on most standard setups via AppleScript.
-    // If unsupported, fails silently.
+#[cfg(target_os = "windows")]
+fn with_output_device<T>(
+    endpoint: Option<&windows::core::HSTRING>,
+    action: impl FnOnce(
+        &windows::Win32::Media::Audio::IMMDevice,
+        &windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume,
+    ) -> windows::core::Result<T>,
+) -> windows::core::Result<T> {
+    use windows::Win32::{
+        Media::Audio::{
+            eMultimedia, eRender, Endpoints::IAudioEndpointVolume, IMMDeviceEnumerator,
+            MMDeviceEnumerator,
+        },
+        System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_MULTITHREADED},
+    };
 
-    #[cfg(target_os = "windows")]
-    {
-        unsafe {
-            use windows::Win32::{
-                Media::Audio::{
-                    eMultimedia, eRender, Endpoints::IAudioEndpointVolume, IMMDeviceEnumerator,
-                    MMDeviceEnumerator,
-                },
-                System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED},
-            };
-
-            macro_rules! unwrap_or_return {
-                ($expr:expr) => {
-                    match $expr {
-                        Ok(val) => val,
-                        Err(_) => return,
-                    }
-                };
-            }
-
-            // Initialize the COM library for this thread.
-            // If already initialized (e.g., by another library like Tauri), this does nothing.
-            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-
-            let all_devices: IMMDeviceEnumerator =
-                unwrap_or_return!(CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL));
-            let default_device =
-                unwrap_or_return!(all_devices.GetDefaultAudioEndpoint(eRender, eMultimedia));
-            let volume_interface = unwrap_or_return!(
-                default_device.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None)
-            );
-
-            let _ = volume_interface.SetMute(mute, std::ptr::null());
+    struct ComGuard;
+    impl Drop for ComGuard {
+        fn drop(&mut self) {
+            unsafe { CoUninitialize() };
         }
     }
 
+    // Only the endpoint ID crosses threads. Release the COM objects on this
+    // thread before balancing a successful initialization (including S_FALSE).
+    unsafe {
+        let _guard = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok().then(|| ComGuard);
+        let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+        let device = match endpoint {
+            Some(id) => devices.GetDevice(id)?,
+            None => devices.GetDefaultAudioEndpoint(eRender, eMultimedia)?,
+        };
+        let volume = device.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None)?;
+        action(&device, &volume)
+    }
+}
+
+#[cfg(target_os = "windows")]
+fn mute_output() -> Option<MuteState> {
+    with_output_device(None, |device, volume| unsafe {
+        let id = device.GetId()?;
+        let endpoint = windows::core::HSTRING::from_wide(id.as_wide());
+        windows::Win32::System::Com::CoTaskMemFree(Some(id.0.cast()));
+        let previously_muted = volume.GetMute().ok().map(|value| value.as_bool());
+        volume.SetMute(true, std::ptr::null())?;
+        Ok(MuteState { previously_muted, endpoint })
+    }).ok()
+}
+
+#[cfg(not(target_os = "windows"))]
+fn mute_output() -> Option<MuteState> {
+    let previously_muted = get_mute();
+    set_mute(true);
+    Some(MuteState { previously_muted })
+}
+
+#[cfg(not(target_os = "windows"))]
+fn set_mute(mute: bool) {
     #[cfg(target_os = "linux")]
     {
         use std::process::Command;
@@ -221,33 +235,6 @@ mod macos_output_mute {
     }
 }
 
-/// Reads the current system output mute state using the same platform backend
-/// as `set_mute`. `None` means the state could not be determined.
-#[cfg(target_os = "windows")]
-fn get_mute() -> Option<bool> {
-    unsafe {
-        use windows::Win32::{
-            Media::Audio::{
-                eMultimedia, eRender, Endpoints::IAudioEndpointVolume, IMMDeviceEnumerator,
-                MMDeviceEnumerator,
-            },
-            System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_MULTITHREADED},
-        };
-
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-        let all_devices: IMMDeviceEnumerator =
-            CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
-        let default_device = all_devices
-            .GetDefaultAudioEndpoint(eRender, eMultimedia)
-            .ok()?;
-        let volume_interface = default_device
-            .Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None)
-            .ok()?;
-
-        Some(volume_interface.GetMute().ok()?.as_bool())
-    }
-}
-
 #[cfg(target_os = "linux")]
 fn get_mute() -> Option<bool> {
     use std::process::Command;
@@ -323,10 +310,17 @@ fn get_mute() -> Option<bool> {
     None
 }
 
-fn restore_mute(previously_muted: Option<bool>) {
+fn restore_mute(state: MuteState) {
     // Preserve an intentional pre-existing mute. For an unknown state, retain
     // the old fail-safe behavior and unmute so AIVO cannot strand system audio.
-    if previously_muted != Some(true) {
+    if state.previously_muted != Some(true) {
+        #[cfg(target_os = "windows")]
+        if let Err(error) = with_output_device(Some(&state.endpoint), |_, volume| unsafe {
+            volume.SetMute(false, std::ptr::null())
+        }) {
+            warn!("Failed to restore recording output mute: {error}");
+        }
+        #[cfg(not(target_os = "windows"))]
         set_mute(false);
     }
 }
@@ -569,10 +563,10 @@ pub enum MicrophoneMode {
     OnDemand,
 }
 
-#[derive(Clone, Copy, Debug, Default)]
 struct MuteState {
-    did_mute: bool,
     previously_muted: Option<bool>,
+    #[cfg(target_os = "windows")]
+    endpoint: windows::core::HSTRING,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -768,7 +762,7 @@ pub struct AudioRecordingManager {
     recorder: Arc<Mutex<Option<AudioRecorder>>>,
     is_open: Arc<Mutex<bool>>,
     is_recording: Arc<Mutex<bool>>,
-    mute_state: Arc<Mutex<MuteState>>,
+    mute_state: Arc<Mutex<Option<MuteState>>>,
     paused_media_sessions: Arc<Mutex<Vec<PausedMediaSession>>>,
     close_generation: Arc<AtomicU64>,
     preroll_owner: Arc<AtomicU64>,
@@ -873,7 +867,7 @@ impl AudioRecordingManager {
             recorder: Arc::new(Mutex::new(None)),
             is_open: Arc::new(Mutex::new(false)),
             is_recording: Arc::new(Mutex::new(false)),
-            mute_state: Arc::new(Mutex::new(MuteState::default())),
+            mute_state: Arc::new(Mutex::new(None)),
             paused_media_sessions: Arc::new(Mutex::new(Vec::new())),
             close_generation: Arc::new(AtomicU64::new(0)),
             preroll_owner: Arc::new(AtomicU64::new(0)),
@@ -1086,17 +1080,12 @@ impl AudioRecordingManager {
         }
 
         let mut mute_state = self.mute_state.lock().unwrap();
-        if mute_state.did_mute {
-            return;
+        if mute_state.is_none() {
+            *mute_state = mute_output();
+            if let Some(state) = mute_state.as_ref() {
+                debug!("Mute applied (previously_muted={:?})", state.previously_muted);
+            }
         }
-
-        mute_state.previously_muted = get_mute();
-        set_mute(true);
-        mute_state.did_mute = true;
-        debug!(
-            "Mute applied (previously_muted={:?})",
-            mute_state.previously_muted
-        );
     }
 
     /// Keep a delayed/startup mute attached to the recording that requested it.
@@ -1140,13 +1129,9 @@ impl AudioRecordingManager {
     /// Removes AIVO's mute while preserving an intentional pre-existing mute.
     pub fn remove_mute(&self) {
         let mut mute_state = self.mute_state.lock().unwrap();
-        if mute_state.did_mute {
-            restore_mute(mute_state.previously_muted);
-            mute_state.did_mute = false;
-            debug!(
-                "Mute removed (restored previously_muted={:?})",
-                mute_state.previously_muted
-            );
+        if let Some(state) = mute_state.take() {
+            debug!("Restoring mute (previously_muted={:?})", state.previously_muted);
+            restore_mute(state);
         }
     }
 
@@ -1406,13 +1391,7 @@ impl AudioRecordingManager {
 
         // Don't mute immediately - caller will handle muting after audio feedback.
         // Restore a stale forced mute instead of merely forgetting about it.
-        {
-            let mut mute_state = self.mute_state.lock().unwrap();
-            if mute_state.did_mute {
-                restore_mute(mute_state.previously_muted);
-                mute_state.did_mute = false;
-            }
-        }
+        self.remove_mute();
         self.paused_media_sessions.lock().unwrap().clear();
 
         self.ensure_recorder(settings)?;
@@ -1516,13 +1495,7 @@ impl AudioRecordingManager {
             return;
         }
 
-        {
-            let mut mute_state = self.mute_state.lock().unwrap();
-            if mute_state.did_mute {
-                restore_mute(mute_state.previously_muted);
-            }
-            *mute_state = MuteState::default();
-        }
+        self.remove_mute();
         self.resume_media_if_paused();
 
         if let Some(rec) = self.recorder.lock().unwrap().as_mut() {
