@@ -38,7 +38,7 @@ includes a button for the related settings page).
 2. [[#2. Speak naturally. AI cleans up the result.|Speak naturally. AI cleans up the result.]]
 3. [[#3. Select text. Say what to change. It is replaced.|Select text. Say what to change. It is replaced.]]
 4. [[#4. Select text. Save it or run a command.|Select text. Save it or run a command.]]
-5. [[#5. Choose an audio file. Get text.|Choose an audio file. Get text.]]
+5. [[#5. Choose an audio or video file. Get text.|Choose an audio or video file. Get text.]]
 6. [[#6. Play computer audio. See the words live.|Play computer audio. See the words live.]]
 7. [[#7. Select text. Press a key. Hear it spoken.|Select text. Press a key. Hear it spoken.]]
 8. [[#8. Choose text files. Get MP3, Opus, or WAV audio.|Choose text files. Get MP3, Opus, or WAV audio.]]
@@ -100,8 +100,8 @@ Console commands: no direct command is documented for changing this setting.
 
 ### Filter silence and tune voice detection.
 
-In **Speech Processing**, turn on **Remove silence**, choose the Voice Activity
-Detection (VAD) engine, and tune **Voice Detection Sensitivity** to trim silence
+In **Speech Processing**, turn on **Remove silence**, choose the **Silence
+removal engine**, and tune **Voice Detection Sensitivity** to trim silence
 or reduce background noise and stuttering artifacts. Microphone input boost and
 noise cancellation live in **Speech / Mic**.
 
@@ -109,15 +109,15 @@ Console commands: no direct command is documented for these settings.
 
 ### Control advanced application behaviour.
 
-**Advanced** contains less common controls. Use it to change startup, recording
-limits, playback muting, or model acceleration.
+**Advanced** contains less common controls: startup, recording limits, muting, model
+acceleration, hands-free stopping, drawing on screen while talking, and low-memory modes.
 
 Console commands: no direct command is documented for these settings.
 
 ## 2. Speak naturally. AI cleans up the result.
 
 An LLM is an AI text editor. **LLM Post Processing** can fix wording after
-speech becomes text.
+speech becomes text, skip short dictations, and reuse your own prompt variables.
 
 Console commands (triggering dictation with post-processing):
 
@@ -250,8 +250,8 @@ Console commands: no direct command is documented for the connector page.
 
 ## 12. Add corrections once. Apply them automatically.
 
-Add a replacement such as a common spelling fix. **Text Processing** applies it
-when matching text appears.
+Add a replacement such as a common spelling fix. **Text Processing** applies it to
+matching text. On Windows, **Smart Spacing & Capitalization** fits dictation to nearby text.
 
 Console commands: no general text-processing command is documented for this
 page.
@@ -260,7 +260,7 @@ page.
 
 In **History**, type in **Search transcriptions** to find saved text; matches are
 highlighted. To recognize a saved recording again with your active profile, click
-its circular-arrow button (**Re-transcribe**). Live models work too.
+its circular-arrow button (**Re-transcribe**). Cancelled recordings can be kept here too.
 
 Console commands: no direct command is documented for transcription History.
 
@@ -283,8 +283,8 @@ details.
 ## 15. Choose how results appear.
 
 Open **User Interface → Recording Overlay → Preset Packs** and click a preset to
-change the recording indicator. You can also save your own style and export or
-import it. To change how the app window looks, choose an **Interface Theme** on
+change the recording indicator. You can also save, export, or import your own style;
+Windows adds 20 lightweight overlays. To change how the app window looks, choose an **Interface Theme** on
 the same page; **Workspace** adds zoom and light and dark modes.
 
 Console commands: no direct command is documented for this page.

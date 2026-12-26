@@ -719,7 +719,7 @@
     "sections": {
       "transcription": {
         "title": "Drücken Sie eine Taste. Sprechen. Text erscheint.",
-        "summary": "Wählen Sie in Speech / Mic Ihr Mikrofon und öffnen Sie dann Default (Global), um ein Modell und einen Shortcut zu setzen. Drücken Sie die Tastenkürzel und sprechen Sie. Für ein anderes Setup klicken Sie auf Neues Profil erstellen. In einem Profil öffnen Sie mehr → Tastenpressen vor und nach dem Einfügen. Setzen Sie diese Taste nach Aufnahme endet, vor dem Einfügen, um Chat zu öffnen und drücken Sie diese Taste nach dem Einfügen, um Text zu senden.",
+        "summary": "Wählen Sie unter „Sprache & Mikrofon“ Ihr Mikrofon aus und öffnen Sie „Standard (global)“, um Modell und Tastenkürzel festzulegen (unter Windows funktionieren auch Medientasten und die Play/Pause-Taste von Bluetooth-Headsets). Drücken Sie das Tastenkürzel und sprechen Sie. Für weitere Einstellungen klicken Sie auf „Neues Profil erstellen“. Öffnen Sie im Profil „Mehr → Tastendrücke vor und nach dem Einfügen“ und legen Sie „Taste nach der Aufnahme und vor dem Einfügen drücken“ zum Öffnen eines Chats sowie „Taste nach dem Einfügen drücken“ zum Senden fest.",
         "models": {
           "title": "Wählen Sie ein lokales Modell oder einen Cloud-Anbieter.",
           "summary": "Lokale Modelle laufen auf Ihrem Computer. Sie benötigen in der Regel kein Online-Konto oder Nutzungszahlungen, aber sie benötigen genügend Speicherplatz, Speicher und Rechenleistung. Cloud/API-Anbieter laufen online. In der Regel müssen Sie sich bei der Provider-Website oder Konsole anmelden, den Service aktivieren, einen API-Schlüssel erstellen und in der Regel eine Zahlungsmethode oder Gutschrift hinzufügen. Cloud-Anbieter können für jede Anfrage berechnen. Sie können freie Pläne mit Grenzen haben. AivoRelay kontrolliert nicht die Anbieterpreise. Überprüfen Sie die Preis- und Nutzungsgrenzen des Anbieters, bevor Sie sie verwenden.",
@@ -727,16 +727,16 @@
         },
         "speechProcessing": {
           "title": "Stille filtern und Spracherkennung anpassen.",
-          "summary": "Aktiviere unter Sprachverarbeitung die Stilleentfernung, wähle die Sprachaktivitätserkennung (VAD) und passe die Empfindlichkeit an, um Pausen, Störgeräusche und Stottern zu reduzieren. Mikrofonverstärkung und Rauschunterdrückung findest du unter Sprache / Mikrofon."
+          "summary": "Aktivieren Sie unter „Audioverarbeitung“ die Stilleentfernung, wählen Sie die „Engine für die Stilleentfernung“ und passen Sie die „Spracherkennungsempfindlichkeit“ an, um Pausen, Störgeräusche und Stottern zu reduzieren. Mikrofonverstärkung und Rauschunterdrückung finden Sie unter <speechMic>Sprache & Mikrofon</speechMic>."
         },
         "advanced": {
           "title": "Kontrolle des fortgeschrittenen Anwendungsverhaltens.",
-          "summary": "Advanced enthält weniger häufige Steuerelemente. Verwenden Sie es, um Start-, Aufnahme-Grenzen, Wiedergabemuting oder Modellbeschleunigung zu ändern."
+          "summary": "Unter „Erweitert“ finden Sie seltener benötigte Optionen: Startverhalten, Aufnahmelimits, Stummschaltung der Wiedergabe und Modellbeschleunigung. Für freihändiges Diktieren im Umschaltmodus aktivieren Sie „Automatischer Stopp bei Stille (VAD)“, um die Aufnahme nach einer Sprechpause zu beenden, oder „Gesprochenes Endwort“, um ein Live-Diktat mit einer Stoppphrase wie „over“ abzuschließen. Mit „Abgebrochene Aufnahmen im Verlauf speichern“ bleibt das Audio abgebrochener Aufnahmen im <history>Verlauf</history> erhalten.\nUnter Windows können Sie mit „Beim Sprechen auf dem Bildschirm zeichnen“ einen eingefrorenen Screenshot markieren, während Sie sprechen. Das Bild wird danach zusammen mit dem Text eingefügt.\nUm unter Windows RAM zu sparen, aktivieren Sie „Oberfläche beim Schließen des Fensters entladen (weniger RAM)“. Alle Funktionen bleiben verfügbar; starten Sie AivoRelay neu, um die Änderung zu übernehmen. „Im reinen Diktiermodus starten (weniger RAM)“ spart ebenfalls Speicher, schaltet aber die meisten Funktionen außer dem Diktieren ab. Unter Windows hat dieser Modus eine eigene Aufnahmeanzeige: „Overlay im Speichersparmodus anzeigen“ ist standardmäßig aktiv, das Aussehen wählen Sie unter „<lowMemoryDesign>Design für den Speichersparmodus</lowMemoryDesign>“."
         }
       },
       "postProcessing": {
         "title": "Sprechen Sie natürlich. KI reinigt das Ergebnis.",
-        "summary": "Ein LLM ist ein KI-Texteditor. Er kann die Formulierung nach der Rede zu Text werden."
+        "summary": "Ein LLM ist ein KI-Texteditor. Er kann Formulierungen verbessern, nachdem Sprache in Text umgewandelt wurde. Mit „Verbindung testen“ prüfen Sie, ob Ihr Anbieter antwortet. „LLM-Nachbearbeitung für kurze Diktate überspringen“ fügt kurze Sätze ohne KI-Bearbeitung ein. Mit „Benutzerdefinierte Prompt-Variablen“ schreiben Sie persönlichen Kontext oder Stilregeln einmal auf und verwenden sie als ${name} in Ihren KI-Prompts."
       },
       "aiReplace": {
         "title": "Wählen Sie Text. Sagen Sie, was zu ändern ist. Es wird ersetzt.",
@@ -771,15 +771,15 @@
       },
       "textProcessing": {
         "title": "Hinzufügen von Korrekturen einmal. Tragen Sie sie automatisch an.",
-        "summary": "Fügen Sie einen Ersatz wie eine gemeinsame Rechtschreibung Fix. AivoRelay wendet es an, wenn passender Text erscheint."
+        "summary": "Fügen Sie eine Ersetzung hinzu, etwa für einen häufigen Schreibfehler. AivoRelay wendet sie an, sobald passender Text vorkommt.\nUnter Windows können Sie außerdem unter „Intelligente Leerzeichen und Großschreibung“ die Option „Diktat an den Text rund um den Cursor anpassen“ aktivieren. Sie ergänzt fehlende Leerzeichen, korrigiert die Groß- und Kleinschreibung und kann unvollständige Sätze verbinden. Passwortfelder und Terminals werden nie ausgelesen."
       },
       "history": {
         "title": "Finden Sie Ihre bisherigen Transkriptionen.",
-        "summary": "Geben Sie in der Historie Transkriptionen suchen ein, um gespeicherten Text zu finden; Übereinstimmungen werden hervorgehoben. Um eine gespeicherte Aufzeichnung wieder mit Ihrem aktiven Profil zu erkennen, klicken Sie auf die Schaltfläche Kreis-Pfeil (Re-Transcribe)."
+        "summary": "Geben Sie im „Verlauf“ Suchbegriffe unter „Transkriptionen durchsuchen...“ ein, um gespeicherte Texte mit hervorgehobenen Treffern zu finden. Um eine gespeicherte Aufnahme mit dem aktiven Profil erneut zu erkennen, klicken Sie auf den Kreispfeil („Re-Transcribe“). Live-Modelle funktionieren ebenfalls. Wenn Sie „<saveCancelled>Abgebrochene Aufnahmen im Verlauf speichern</saveCancelled>“ aktivieren, werden auch abgebrochene Diktate hier als Audio gesichert und lassen sich später abspielen oder transkribieren."
       },
       "userInterface": {
         "title": "Wählen Sie, wie Ergebnisse erscheinen.",
-        "summary": "Öffnen Sie die Benutzeroberfläche → Aufzeichnen von Overlay → Voreinstellung Packs und klicken Sie auf eine Voreinstellung, um die Aufzeichnungsanzeige zu ändern. Sie können auch Ihren eigenen Stil speichern und exportieren oder importieren. Das Aussehen des App-Fensters ändern Sie auf derselben Seite unter „Design der Oberfläche“; „Arbeitsbereich“ bietet zusätzlich Zoom sowie einen hellen und dunklen Modus."
+        "summary": "Öffnen Sie „Oberfläche → Aufnahmeanzeige → Voreinstellungspakete“ und klicken Sie auf eine Voreinstellung, um die Aufnahmeanzeige zu ändern. Sie können auch einen eigenen Stil speichern, exportieren oder importieren.\nUnter Windows bietet „Design für den Speichersparmodus“ 20 schlanke Overlays; „Farbe“ färbt sie in Abstufungen einer Farbe ein. Sie erscheinen im reinen Diktiermodus, solange „<lowMemoryToggle>Overlay im Speichersparmodus anzeigen</lowMemoryToggle>“ aktiv ist. Für den normalen Betrieb aktivieren Sie „Auch im normalen Modus verwenden“; mit „<unloadOnClose>Oberfläche beim Schließen des Fensters entladen (weniger RAM)</unloadOnClose>“ geschieht das automatisch.\nDas Aussehen des App-Fensters ändern Sie auf derselben Seite unter „Design der Oberfläche“; „Arbeitsbereich“ bietet zusätzlich Zoom sowie einen hellen und dunklen Modus."
       },
       "debug": {
         "title": "Testmerkmale und Diagnoseprobleme.",
@@ -801,8 +801,17 @@
     "whatsNew": {
       "since": "Seit Version 1.0.66",
       "title": "Was ist neu?",
-      "description": "Highlights seit der vorherigen Veröffentlichung hinzugefügt:",
+      "description": "Die wichtigsten Neuerungen seit der vorherigen Version. Einige sind in den Einstellungen noch als experimentell oder Beta gekennzeichnet.",
       "items": {
+        "unloadInterfaceOnClose": "„Oberfläche beim Schließen des Fensters entladen (weniger RAM)“: gibt den Arbeitsspeicher der Oberfläche frei, solange die App im Infobereich ruht — alle Funktionen bleiben verfügbar (Windows).",
+        "lightweightOverlays": "20 schlanke Aufnahme-Overlays für den Speichersparmodus. Sie lassen sich in Abstufungen einer Farbe einfärben und auch im normalen Modus verwenden (Windows).",
+        "handsFreeStop": "Freihändig beenden: Im Umschaltmodus kann die Aufnahme nach einer Sprechpause von selbst enden, ein Live-Diktat auch durch eine Stoppphrase wie „over“.",
+        "annotateScreenshot": "„Beim Sprechen auf dem Bildschirm zeichnen“: Bildschirm einfrieren, beim Sprechen markieren und Screenshot samt Text einfügen (Windows).",
+        "smartSpacing": "„Intelligente Leerzeichen und Großschreibung“: passt Leerzeichen, Großschreibung und Satzanschlüsse automatisch an den Text rund um den Cursor an (Windows).",
+        "videoTranscription": "„Datei transkribieren“ akzeptiert jetzt auch Videos im Format MP4, MKV, MOV und M4V. Zusatztools sind nicht nötig.",
+        "mediaKeyShortcuts": "Play/Pause-Tasten von Bluetooth-Headsets und Medientasten als Tastenkürzel verwenden (Windows).",
+        "postProcessingTools": "Neu in „Nachbearbeitung“: „Benutzerdefinierte Prompt-Variablen“ (${name}), Überspringen kurzer Diktate und die Schaltfläche „Verbindung testen“.",
+        "saveCancelledRecordings": "Abgebrochene Diktataufnahmen optional im „Verlauf“ speichern, um sie später abzuhören oder zu transkribieren.",
         "cancelKeepsData": "„Abbrechen“ bricht jetzt wirklich ab. Bisher konnten Verlauf, Vorlagen und andere gespeicherte Daten trotzdem gelöscht werden.",
         "loginFreeze": "Behoben: Direkt nach der Anmeldung bei Windows konnten das Tray-Symbol und die Tastenkürzel hängen bleiben und nicht mehr reagieren."
       }
