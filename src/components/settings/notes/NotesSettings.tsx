@@ -40,6 +40,7 @@ import {
   getRecordingHintKey,
   getStopButtonLabelKey,
   getTranscribingStatusKey,
+  mergeRecordedDraft,
 } from "./notesHelpers";
 
 const DRAFT_SAVE_DEBOUNCE_MS = 250;
@@ -75,6 +76,7 @@ export const NotesSettings: React.FC = () => {
   const dirtyDraftRef = useRef(false);
   useWebviewBusy(() => dirtyDraftRef.current || savingNote || libraryBusy);
   const draftSaveRef = useRef(0);
+  const recordingBaseRef = useRef<string | null>(null);
   const saveTimerRef = useRef<number | null>(null);
 
   const flushDraftToBackend = useCallback(async (textToSave?: string) => {
@@ -117,7 +119,22 @@ export const NotesSettings: React.FC = () => {
 
   const applyBackendState = useCallback((payload: NotesStatePayload) => {
     setState(payload);
-    if (!dirtyDraftRef.current) {
+    const base = recordingBaseRef.current;
+    recordingBaseRef.current = payload.recording_phase === "ready" ? null : payload.draft;
+    if (dirtyDraftRef.current && recordingBaseRef.current !== null) {
+      // The backend rejects draft writes while recording or transcribing.
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+    } else if (dirtyDraftRef.current && base !== null) {
+      const merged = mergeRecordedDraft(base, draftRef.current, payload.draft);
+      if (merged !== null) {
+        draftRef.current = merged;
+        setDraft(merged);
+        void flushDraftToBackend(merged);
+      }
+    } else if (!dirtyDraftRef.current) {
       setDraft(payload.draft);
       if (payload.draft.length > 0) {
         setClearedDraft(null);
@@ -128,7 +145,7 @@ export const NotesSettings: React.FC = () => {
     } else if (payload.recording_phase !== "ready") {
       setErrorMessage(null);
     }
-  }, []);
+  }, [flushDraftToBackend]);
 
   useEffect(() => {
     let disposed = false;
@@ -549,7 +566,7 @@ export const NotesSettings: React.FC = () => {
               value={draft}
               onChange={(event) => handleDraftChange(event.target.value)}
               onBlur={() => {
-                if (dirtyDraftRef.current) {
+                if (dirtyDraftRef.current && recordingBaseRef.current === null) {
                   void flushDraftToBackend();
                 }
               }}

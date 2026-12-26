@@ -75,6 +75,16 @@ export function formatRecordingDuration(totalSeconds: number): string {
   return `${minutes}:${seconds.toString().padStart(2, "0")}`;
 }
 
+// NotesManager appends trimmed speech on a fresh line. The recording
+// hotkey can start before the editor's last debounced change reaches it.
+export function mergeRecordedDraft(base: string, local: string, result: string): string | null {
+  if (result === base) return local;
+  const prefix = (text: string) => !text || text.endsWith("\n") ? text : text + "\n";
+  const before = prefix(base);
+  if (!result.startsWith(before)) return null;
+  return prefix(local) + result.slice(before.length);
+}
+
 export function canUndoClear(
   clearedDraft: string | null,
   currentDraft: string,
