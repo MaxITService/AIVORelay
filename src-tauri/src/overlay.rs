@@ -110,6 +110,69 @@ const SONIOX_LIVE_PREVIEW_MAX_CUSTOM_WIDTH_PX: u16 = 2200;
 const SONIOX_LIVE_PREVIEW_MIN_CUSTOM_HEIGHT_PX: u16 = 100;
 const SONIOX_LIVE_PREVIEW_MAX_CUSTOM_HEIGHT_PX: u16 = 1400;
 
+// A newly built or reloaded page may subscribe after both the show and
+// the first microphone samples. Retain only the current WebView presentation.
+#[derive(Clone)]
+struct WebviewPresentation {
+    event: &'static str,
+    payload: serde_json::Value,
+    ready_session: Option<u64>,
+}
+
+impl WebviewPresentation {
+    fn mark_ready(&mut self, session: u64) {
+        if self.payload["recording_session_id"].as_u64() == Some(session) {
+            self.ready_session = Some(session);
+        }
+    }
+}
+
+static WEBVIEW_PRESENTATION: Mutex<Option<WebviewPresentation>> = Mutex::new(None);
+
+pub(crate) fn emit_webview_presentation(
+    window: &tauri::WebviewWindow,
+    event: &'static str,
+    payload: impl Serialize,
+) {
+    let Ok(payload) = serde_json::to_value(payload) else { return };
+    *WEBVIEW_PRESENTATION.lock().unwrap() = Some(WebviewPresentation {
+        event,
+        payload: payload.clone(),
+        ready_session: None,
+    });
+    let _ = window.emit(event, payload);
+}
+
+pub(crate) fn emit_webview_hide(window: &tauri::WebviewWindow) {
+    WEBVIEW_PRESENTATION.lock().unwrap().take();
+    let _ = window.emit("hide-overlay", ());
+}
+
+fn listen_for_overlay_page(app: &AppHandle) {
+    use tauri::Listener;
+    static LISTENER: std::sync::Once = std::sync::Once::new();
+    LISTENER.call_once(|| {
+        let handle = app.clone();
+        app.listen("recording-overlay-listening", move |_| {
+            let app = handle.clone();
+            // Serialize replay with live presentations without restarting
+            // the visibility epoch, positioning or auto-hide timers.
+            let _ = handle.run_on_main_thread(move || {
+                let Some(window) = app.get_webview_window("recording_overlay") else { return };
+                let current = WEBVIEW_PRESENTATION.lock().unwrap().clone();
+                if let Some(current) = current {
+                    let _ = window.emit(current.event, current.payload);
+                    if let Some(session) = current.ready_session {
+                        let _ = window.emit("recording-ready", session);
+                    }
+                } else {
+                    let _ = window.emit("hide-overlay", ());
+                }
+            });
+        });
+    });
+}
+
 #[derive(Serialize, Clone)]
 struct OverlayStatePayload {
     state: String,
@@ -2214,6 +2277,7 @@ fn resolve_soniox_live_preview_geometry(app_handle: &AppHandle) -> Option<(f64, 
 /// Creates the recording overlay window and keeps it hidden by default
 #[cfg(not(target_os = "macos"))]
 pub fn create_recording_overlay(app_handle: &AppHandle) {
+    listen_for_overlay_page(app_handle);
     if crate::webview_mode::webviews_disabled() || native_overlay::active() {
         debug!("Skipping WebView overlay creation; the native Windows overlay is lazy");
         return;
@@ -2568,6 +2632,7 @@ pub fn set_tts_overlay_queue_expanded(
 /// Creates the recording overlay panel and keeps it hidden by default (macOS)
 #[cfg(target_os = "macos")]
 pub fn create_recording_overlay(app_handle: &AppHandle) {
+    listen_for_overlay_page(app_handle);
     if crate::webview_mode::webviews_disabled() {
         debug!("Skipping recording overlay creation in no-WebView mode");
         return;
@@ -2682,7 +2747,7 @@ fn present_recording_overlay(app_handle: &AppHandle, overlay_generation: u64, pa
             }
             set_recording_overlay_default_layout(app_handle);
             if let Some(overlay_window) = app_handle.get_webview_window("recording_overlay") {
-                let _ = overlay_window.emit("show-overlay", payload);
+                emit_webview_presentation(&overlay_window, "show-overlay", payload);
                 show_positioned_recording_overlay_window(app_handle);
             }
         },
@@ -2728,7 +2793,7 @@ pub(crate) fn show_astra_fallback_overlay(app_handle: &AppHandle, recording_id: 
         }
         set_recording_overlay_error_layout(app_handle);
         if let Some(overlay_window) = app_handle.get_webview_window("recording_overlay") {
-            let _ = overlay_window.emit("show-overlay", payload);
+            emit_webview_presentation(&overlay_window, "show-overlay", payload);
             show_positioned_recording_overlay_window(app_handle);
         }
     });
@@ -2758,7 +2823,7 @@ pub(crate) fn clear_astra_fallback_overlay(app_handle: &AppHandle, recording_id:
         }
         set_recording_overlay_default_layout(app_handle);
         if let Some(overlay_window) = app_handle.get_webview_window("recording_overlay") {
-            let _ = overlay_window.emit("show-overlay", payload);
+            emit_webview_presentation(&overlay_window, "show-overlay", payload);
             show_positioned_recording_overlay_window(app_handle);
         }
     });
@@ -2870,6 +2935,7 @@ fn mark_recording_overlay_window_shown() {
 }
 
 fn mark_recording_overlay_window_hidden() -> u64 {
+    WEBVIEW_PRESENTATION.lock().unwrap().take();
     RECORDING_OVERLAY_WINDOW_SHOWN.store(false, Ordering::SeqCst);
     RECORDING_OVERLAY_VISIBILITY_EPOCH.fetch_add(1, Ordering::SeqCst) + 1
 }
@@ -2900,9 +2966,9 @@ pub fn hide_recording_overlay(app_handle: &AppHandle) {
     }
 
     // Emit event to trigger the exit animation
-    let _ = overlay_window.emit("hide-overlay", ());
     let was_shown = RECORDING_OVERLAY_WINDOW_SHOWN.load(Ordering::SeqCst);
     let epoch = mark_recording_overlay_window_hidden();
+    let _ = overlay_window.emit("hide-overlay", ());
 
     if !animate_exit || !was_shown {
         // Hide immediately for faster stop/finalization response.
@@ -3408,6 +3474,9 @@ pub fn emit_recording_ready(
             native_overlay::ready(recording_session_id);
             return;
         }
+        if let Some(current) = WEBVIEW_PRESENTATION.lock().unwrap().as_mut() {
+            current.mark_ready(recording_session_id);
+        }
         let _ = handle.emit_to("recording_overlay", "recording-ready", recording_session_id);
     });
 }
@@ -3811,7 +3880,7 @@ fn show_transient_overlay<P: Serialize + Clone + Send + 'static>(
                 native_overlay::present(app_handle, "message", None, message);
             } else if let Some(window) = app_handle.get_webview_window("recording_overlay") {
                 set_recording_overlay_default_layout(app_handle);
-                let _ = window.emit("show-message-overlay", payload);
+                emit_webview_presentation(&window, "show-message-overlay", payload);
                 show_positioned_recording_overlay_window(app_handle);
             } else {
                 return;
@@ -4038,6 +4107,20 @@ mod tests {
         scale_recording_overlay_metrics, LogicalBounds, RecordingOverlayLayout,
         RecordingOverlayWindowMetrics,
     };
+
+    #[test]
+    fn webview_presentation_replays_only_its_own_capture_readiness() {
+        let mut current = super::WebviewPresentation {
+            event: "show-overlay",
+            payload: serde_json::json!({"state": "recording", "recording_session_id": 42}),
+            ready_session: None,
+        };
+        current.mark_ready(41);
+        assert_eq!(current.ready_session, None);
+        current.mark_ready(42);
+        current.mark_ready(41);
+        assert_eq!(current.ready_session, Some(42));
+    }
 
     // A 4K monitor at 100% with a bottom taskbar, and this fork's overlay
     // sizes with a 13 px / 19 px window padding.

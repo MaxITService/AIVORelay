@@ -1,6 +1,6 @@
 import { t as uiText } from "i18next";
 import { useRecordingModelLoading } from "../hooks/useRecordingModelLoading";
-import { listen } from "@tauri-apps/api/event";
+import { emit, listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { type as getOsType } from "@tauri-apps/plugin-os";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -1286,6 +1286,7 @@ const RecordingOverlay: React.FC = () => {
     const setupEventListeners = async () => {
       // Listen for show-overlay event from Rust
       const unlistenShow = await listen("show-overlay", async (event) => {
+        if (disposed) return;
         const presentationSequence = ++overlayPresentationSequenceRef.current;
         const nextState = isExtendedPayload(event.payload)
           ? event.payload.state
@@ -1308,7 +1309,7 @@ const RecordingOverlay: React.FC = () => {
         if (nextState !== "recording" || recordingSessionIdRef.current !== null) {
           await syncLanguageFromSettings();
         }
-        if (presentationSequence !== overlayPresentationSequenceRef.current) {
+        if (disposed || presentationSequence !== overlayPresentationSequenceRef.current) {
           return;
         }
 
@@ -1383,9 +1384,10 @@ const RecordingOverlay: React.FC = () => {
         message?: string;
         completionVariant?: GeminiLiveCompletionVariant;
       }>("show-message-overlay", async (event) => {
+        if (disposed) return;
         const presentationSequence = ++overlayPresentationSequenceRef.current;
         await syncLanguageFromSettings();
-        if (presentationSequence !== overlayPresentationSequenceRef.current) {
+        if (disposed || presentationSequence !== overlayPresentationSequenceRef.current) {
           return;
         }
 
@@ -1410,6 +1412,7 @@ const RecordingOverlay: React.FC = () => {
 
       // Listen for hide-overlay event from Rust
       const unlistenHide = await listen("hide-overlay", () => {
+        if (disposed) return;
         overlayPresentationSequenceRef.current += 1;
         recordingSessionIdRef.current = null;
         concealOverlay();
@@ -1423,7 +1426,7 @@ const RecordingOverlay: React.FC = () => {
       const unlistenReady = await listen<number>(
         "recording-ready",
         (event) => {
-          if (event.payload === recordingSessionIdRef.current) {
+          if (!disposed && event.payload === recordingSessionIdRef.current) {
             setCaptureReady(true);
           }
         },
@@ -1451,6 +1454,7 @@ const RecordingOverlay: React.FC = () => {
         unlistenLevel();
       };
       if (disposed) cleanup();
+      else await emit("recording-overlay-listening");
     };
 
     void setupEventListeners();
