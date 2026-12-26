@@ -64,7 +64,7 @@ export const SkipShortDictationsSetting: React.FC<
         label={t("settings.postProcessing.skipShort.title")}
         labelSuffix={<ExperimentalTag />}
         description={t("settings.postProcessing.skipShort.description", {
-          minWords,
+          count: minWords,
         })}
         descriptionMode="inline"
         grouped={grouped}
@@ -77,7 +77,7 @@ export const SkipShortDictationsSetting: React.FC<
             title={t("settings.postProcessing.skipShort.minWords.title")}
             description={t(
               "settings.postProcessing.skipShort.minWords.description",
-              { minWords },
+              { count: minWords },
             )}
             descriptionMode="inline"
             grouped={true}
@@ -105,7 +105,9 @@ export const SkipShortDictationsSetting: React.FC<
                 variant="compact"
               />
               <span className="text-xs text-(--ink-3,#a0a0a0)">
-                {t("settings.postProcessing.skipShort.minWords.unit")}
+                {t("settings.postProcessing.skipShort.minWords.unit", {
+                  count: clampMinWords(Number.parseInt(draft, 10) || minWords),
+                })}
               </span>
             </div>
           </SettingContainer>
