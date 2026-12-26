@@ -488,6 +488,8 @@ enum KeySlot {
     Provider { scope: &'static str, user: String },
     CustomOrigin { origin: String, user: String },
     /// An additional key of a provider, used only by fallback steps naming it.
+    /// Built only by tests; the app edits these slots through `shared`.
+    #[cfg_attr(not(test), allow(dead_code))]
     Extra { scope: &'static str, slot: u32, user: String },
     /// Custom preset without a usable base URL: no key can be read or written.
     CustomInvalid,
