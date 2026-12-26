@@ -814,6 +814,7 @@ impl LocalTtsRuntime {
                 transient: false,
             })?;
         fs::create_dir_all(self.worker_output_dir()).map_err(permanent_local_error)?;
+        remove_stale_outputs(&self.root.join("worker-output"));
         let mut command = Command::new(self.venv_python_path());
         command
             .arg("-I")
@@ -1259,7 +1260,7 @@ impl LocalTtsRuntime {
     }
 
     fn worker_output_dir(&self) -> PathBuf {
-        self.root.join("worker-output")
+        process_output_dir(self.root.join("worker-output"))
     }
 
     fn manifest_path(&self) -> PathBuf {
@@ -1274,6 +1275,37 @@ impl LocalTtsRuntime {
         self.root
             .join("licenses")
             .join("Qwen3-TTS-UPSTREAM-MODEL-CARD.md")
+    }
+}
+
+/// Workers empty their output folder when they start, so every running copy
+/// of the app needs its own.
+pub(super) fn process_output_dir(root: PathBuf) -> PathBuf {
+    root.join(std::process::id().to_string())
+}
+
+/// Removes output folders left behind by copies of the app that are long gone.
+pub(super) fn remove_stale_outputs(root: &Path) {
+    const STALE_AFTER: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+    let Ok(entries) = fs::read_dir(root) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let another_process = entry
+            .file_name()
+            .to_str()
+            .and_then(|name| name.parse::<u32>().ok())
+            .is_some_and(|pid| pid != std::process::id());
+        let stale = entry
+            .metadata()
+            .ok()
+            .filter(|metadata| metadata.is_dir())
+            .and_then(|metadata| metadata.modified().ok())
+            .and_then(|modified| modified.elapsed().ok())
+            .is_some_and(|age| age > STALE_AFTER);
+        if another_process && stale {
+            let _ = fs::remove_dir_all(entry.path());
+        }
     }
 }
 

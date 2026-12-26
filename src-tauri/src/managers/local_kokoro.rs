@@ -661,6 +661,7 @@ impl KokoroTtsRuntime {
     ) -> std::result::Result<KokoroWorker, LocalTtsAttemptError> {
         validate_model_dir(&self.model_dir()).map_err(permanent_local_error)?;
         fs::create_dir_all(self.output_dir()).map_err(permanent_local_error)?;
+        super::local_tts::remove_stale_outputs(&self.root.join("output"));
         let threads = std::thread::available_parallelism()
             .map(|value| value.get().clamp(1, 4))
             .unwrap_or(2);
@@ -1012,7 +1013,7 @@ impl KokoroTtsRuntime {
     }
 
     fn output_dir(&self) -> PathBuf {
-        self.root.join("output")
+        super::local_tts::process_output_dir(self.root.join("output"))
     }
 
     fn uv_path(&self) -> PathBuf {
