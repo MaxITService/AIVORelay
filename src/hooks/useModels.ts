@@ -54,10 +54,10 @@ export const useModels = () => {
         ));
         setError(null);
       } else {
-        setError(`Failed to load models: ${result.error}`);
+        setError(i18n.t("modelSelector.errors.loadModels", { error: result.error }));
       }
     } catch (err) {
-      setError(`Failed to load models: ${err}`);
+      setError(i18n.t("modelSelector.errors.loadModels", { error: err }));
     } finally {
       setLoading(false);
     }
@@ -108,11 +108,11 @@ export const useModels = () => {
         setHasAnyModels(true);
         return true;
       } else {
-        setError(`Failed to switch to model: ${result.error}`);
+        setError(i18n.t("onboarding.errors.selectModel", { error: result.error }));
         return false;
       }
     } catch (err) {
-      setError(`Failed to switch to model: ${err}`);
+      setError(i18n.t("onboarding.errors.selectModel", { error: err }));
       return false;
     }
   };
@@ -146,7 +146,7 @@ export const useModels = () => {
         return true;
       } else {
         cancelModelDownloadActivationIntent(modelId);
-        setError(`Failed to download model: ${result.error}`);
+        setError(i18n.t("onboarding.errors.downloadModel", { error: result.error }));
         setDownloadingModels((prev) => {
           const next = new Set(prev);
           next.delete(modelId);
@@ -156,7 +156,7 @@ export const useModels = () => {
       }
     } catch (err) {
       cancelModelDownloadActivationIntent(modelId);
-      setError(`Failed to download model: ${err}`);
+      setError(i18n.t("onboarding.errors.downloadModel", { error: err }));
       setDownloadingModels((prev) => {
         const next = new Set(prev);
         next.delete(modelId);
@@ -183,7 +183,7 @@ export const useModels = () => {
       await requestModelDeletion(modelId);
       return true;
     } catch (err) {
-      setError(`Failed to delete model: ${err}`);
+      setError(i18n.t("modelSelector.errors.deleteModel", { error: err }));
       toast.error(i18n.t("modelSelector.deletion.failed"), { description: String(err) });
       return false;
     }
@@ -198,10 +198,10 @@ export const useModels = () => {
         await loadModels();
         return true;
       }
-      setError(`Failed to cancel download: ${result.error}`);
+      setError(i18n.t("modelSelector.errors.cancelDownload", { error: result.error }));
       return false;
     } catch (err) {
-      setError(`Failed to cancel download: ${err}`);
+      setError(i18n.t("modelSelector.errors.cancelDownload", { error: err }));
       return false;
     }
   };
@@ -327,7 +327,7 @@ export const useModels = () => {
         next.delete(modelId);
         return next;
       });
-      setError(`Failed to extract model: ${event.payload.error}`);
+      setError(i18n.t("modelSelector.errors.extractModel", { error: event.payload.error }));
     });
 
     const downloadFailedUnlisten = listen<ModelDownloadFailedEvent>(

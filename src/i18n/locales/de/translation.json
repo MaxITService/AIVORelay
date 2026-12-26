@@ -2387,7 +2387,16 @@
     "remoteSetupNeededCustomUrl": "Die eigene API-URL fehlt oder ist ungültig. Öffne „Modelle“.",
     "remoteSetupNeededGeneric": "Der externe Anbieter ist unvollständig eingerichtet. Öffne „Modelle“.",
     "remoteNotReadyTooltip": "{{model}} — {{reason}}",
-    "remoteSetupActionTooltip": "{{reason}}\nZum Einrichten unter Modelle > Remote-API klicken."
+    "remoteSetupActionTooltip": "{{reason}}\nZum Einrichten unter Modelle > Remote-API klicken.",
+    "errors": {
+      "loadModels": "Modelle konnten nicht geladen werden: {{error}}",
+      "loadModel": "Das Modell konnte nicht geladen werden",
+      "deleteModel": "Das Modell konnte nicht gelöscht werden: {{error}}",
+      "cancelDownload": "Der Download konnte nicht abgebrochen werden: {{error}}",
+      "extractModel": "Das Modell konnte nicht entpackt werden: {{error}}",
+      "checkStatus": "Der Modellstatus konnte nicht geprüft werden",
+      "switchRemoteProvider": "Wechsel zum externen Anbieter fehlgeschlagen: {{error}}"
+    }
   },
   "settings": {
     "spokenLanguage": {

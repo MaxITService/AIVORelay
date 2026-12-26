@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { AlertTriangle } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import i18n from "@/i18n";
 import { listen } from "@tauri-apps/api/event";
 import { commands, type ModelInfo, type RemoteSttSettings, type SttModelSelection } from "@/bindings";
 import { navigateToSettingsAnchor } from "@/lib/anchorNavigation";
@@ -305,7 +306,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
             break;
           case "loading_failed":
             setModelStatus("error");
-            setModelError(error || "Failed to load model");
+            setModelError(error || i18n.t("modelSelector.errors.loadModel"));
             break;
           case "unloaded":
             setModelStatus("unloaded");
@@ -458,7 +459,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
         next.delete(modelId);
         return next;
       });
-      setModelError(`Failed to extract model: ${event.payload.error}`);
+      setModelError(i18n.t("modelSelector.errors.extractModel", { error: event.payload.error }));
       setModelStatus("error");
     });
 
@@ -572,7 +573,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
     } catch (err) {
       console.error("Failed to load current model:", err);
       setModelStatus("error");
-      setModelError("Failed to check model status");
+      setModelError(i18n.t("modelSelector.errors.checkStatus"));
     }
   };
 
@@ -819,7 +820,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
         setModelError(null);
         setModelStatus("ready");
       } catch (err) {
-        const errorMsg = `Failed to switch to remote provider: ${err}`;
+        const errorMsg = t("modelSelector.errors.switchRemoteProvider", { error: String(err) });
         setModelError(errorMsg);
         setModelStatus("error");
         onError?.(errorMsg);
