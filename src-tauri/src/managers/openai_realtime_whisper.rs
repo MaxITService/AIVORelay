@@ -442,9 +442,16 @@ impl OpenAiRealtimeWhisperManager {
             .await
             .map_err(|e| anyhow!("Failed to flush OpenAI transcription stream: {}", e))?;
 
+        let text = Self::read_flattened(&mut read).await?;
+        let _ = write.close().await;
+        Ok(text)
+    }
+
+    async fn read_flattened<R>(read: &mut R) -> Result<String>
+    where
+        R: Stream<Item = Result<Message, tokio_tungstenite::tungstenite::Error>> + Unpin,
+    {
         let mut deltas = String::new();
-        let mut transcripts = Vec::new();
-        let mut completed_item_ids: HashSet<String> = HashSet::new();
 
         loop {
             let frame = timeout(
@@ -453,11 +460,12 @@ impl OpenAiRealtimeWhisperManager {
             )
             .await
             .map_err(|_| anyhow!("OpenAI Realtime Whisper WebSocket read timed out"))?;
-            let Some(frame) = frame else {
-                break;
+            let frame = match frame {
+                None | Some(Ok(Message::Close(_))) => {
+                    return Err(anyhow!("OpenAI Realtime Whisper WebSocket closed before transcription completed"));
+                }
+                Some(frame) => frame.map_err(|e| anyhow!("OpenAI Realtime Whisper WebSocket read failed: {}", e))?,
             };
-            let frame = frame
-                .map_err(|e| anyhow!("OpenAI Realtime Whisper WebSocket read failed: {}", e))?;
             let Message::Text(text) = frame else {
                 continue;
             };
@@ -474,7 +482,7 @@ impl OpenAiRealtimeWhisperManager {
                 .and_then(|v| v.as_str())
                 .unwrap_or_default();
 
-            if msg_type == "error" {
+            if matches!(msg_type, "error" | "conversation.item.input_audio_transcription.failed") {
                 let message = parse_provider_error_value(
                     &payload,
                     "OpenAI Realtime Whisper returned an error",
@@ -489,35 +497,17 @@ impl OpenAiRealtimeWhisperManager {
                     }
                 }
                 "conversation.item.input_audio_transcription.completed" => {
-                    let item_id = payload
-                        .get("item_id")
-                        .and_then(|v| v.as_str())
-                        .unwrap_or_default()
-                        .to_string();
-                    if !item_id.is_empty() && !completed_item_ids.insert(item_id) {
-                        continue;
-                    }
-
+                    // This request sends one commit. Only its completion confirms the deltas.
                     let transcript = payload
                         .get("transcript")
                         .and_then(|v| v.as_str())
-                        .unwrap_or_default()
-                        .trim()
-                        .to_string();
-                    if !transcript.is_empty() {
-                        transcripts.push(transcript);
-                    }
-                    break;
+                        .map(str::trim)
+                        .filter(|text| !text.is_empty())
+                        .unwrap_or_else(|| deltas.trim());
+                    return Ok(transcript.to_string());
                 }
                 _ => {}
             }
-        }
-
-        let _ = write.close().await;
-        if transcripts.is_empty() {
-            Ok(deltas.trim().to_string())
-        } else {
-            Ok(transcripts.join(" ").trim().to_string())
         }
     }
 
@@ -1161,6 +1151,27 @@ mod tests {
         assert!(!OpenAiRealtimeWhisperManager::is_realtime_model(
             "gpt-realtime-2"
         ));
+    }
+
+    #[tokio::test]
+    async fn flattened_transcription_requires_a_successful_completion() {
+        let delta = json!({
+            "type": "conversation.item.input_audio_transcription.delta", "delta": "partial",
+        });
+        let failed = json!({
+            "type": "conversation.item.input_audio_transcription.failed",
+            "error": { "message": "invalid audio" },
+        });
+        let completed = json!({
+            "type": "conversation.item.input_audio_transcription.completed", "transcript": "final",
+        });
+        let read = |events: Vec<Value>| futures::stream::iter(events.into_iter()
+            .map(|event| Ok(Message::Text(event.to_string().into()))));
+        let error = OpenAiRealtimeWhisperManager::read_flattened(&mut read(vec![delta.clone(), failed]))
+            .await.unwrap_err();
+        assert!(error.to_string().contains("invalid audio"));
+        assert!(OpenAiRealtimeWhisperManager::read_flattened(&mut read(vec![delta.clone()])).await.is_err());
+        assert_eq!(OpenAiRealtimeWhisperManager::read_flattened(&mut read(vec![delta, completed])).await.unwrap(), "final");
     }
 
     async fn interrupted_replay(last_event: Option<Message>) {
