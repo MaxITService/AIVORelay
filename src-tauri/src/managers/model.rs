@@ -62,6 +62,8 @@ const HF_SOURCE_PREFIX: &str = "hf://";
 const DOWNLOAD_CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
 const DOWNLOAD_STALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
 const HF_DOWNLOAD_ATTEMPTS: usize = 3;
+const HF_WATCHDOG_POLL_INTERVAL: std::time::Duration = std::time::Duration::from_secs(5);
+const HF_CANCEL_GRACE_PERIOD: std::time::Duration = std::time::Duration::from_millis(250);
 
 struct CancellationAwareReader<R> {
     inner: R,
@@ -591,6 +593,10 @@ impl HfDownloadProgress {
 
     fn last_activity(&self) -> std::time::Instant {
         self.state.lock().unwrap().last_activity
+    }
+
+    fn touch_activity(&self) {
+        self.state.lock().unwrap().last_activity = std::time::Instant::now();
     }
 
     fn emit(&self, downloaded: u64, total: u64) {
@@ -2551,6 +2557,61 @@ impl ModelManager {
         Ok(true)
     }
 
+    async fn run_hf_download_attempt<F>(
+        download: F,
+        attempt_token: CancellationToken,
+        last_activity: impl Fn() -> std::time::Instant + Send + 'static,
+        stall_timeout: std::time::Duration,
+        watchdog_poll: std::time::Duration,
+        cancel_grace: std::time::Duration,
+    ) -> std::result::Result<PathBuf, ApiError>
+    where
+        F: std::future::Future<Output = std::result::Result<PathBuf, ApiError>>,
+    {
+        if attempt_token.is_cancelled() {
+            return Err(ApiError::Cancelled);
+        }
+
+        let watchdog_token = attempt_token.clone();
+        let watchdog = tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(watchdog_poll).await;
+                if watchdog_token.is_cancelled() {
+                    break;
+                }
+                if last_activity().elapsed() > stall_timeout {
+                    watchdog_token.cancel();
+                    break;
+                }
+            }
+        });
+
+        tokio::pin!(download);
+        let transfer = tokio::select! {
+            res = &mut download => res,
+            _ = attempt_token.cancelled() => {
+                // hf-hub awaits metadata and sequential connect requests without
+                // observing the cancellation token. Give its own cancellation path
+                // (chunk JoinSet shutdown, lock release, or an in-flight rename)
+                // a brief window before dropping the future.
+                match tokio::time::timeout(cancel_grace, &mut download).await {
+                    Ok(res) => res,
+                    Err(_) => Err(ApiError::Cancelled),
+                }
+            }
+        };
+
+        watchdog.abort();
+        let _ = watchdog.await;
+        // An unrelated error racing with cancellation must not turn a user cancel
+        // into a failed download, or hide a stall. A published file is kept so the
+        // caller can remove it or use it.
+        match transfer {
+            Err(_) if attempt_token.is_cancelled() => Err(ApiError::Cancelled),
+            transfer => transfer,
+        }
+    }
+
     async fn download_hf_model(
         &self,
         model_info: &ModelInfo,
@@ -2600,6 +2661,10 @@ impl ModelManager {
                     return Ok(false);
                 }
 
+                // Fresh stall budget per attempt (a previous metadata stall
+                // never reaches Progress::init).
+                progress.touch_activity();
+
                 // Every catalog repository is public. Ignore cached credentials
                 // so an expired token cannot break a public model download.
                 // Use the same HF_HOME as lookup, verification and deletion, including portable mode.
@@ -2610,26 +2675,20 @@ impl ModelManager {
                     revision.clone(),
                 ));
                 let attempt_token = cancel_token.child_token();
-                let watchdog_token = attempt_token.clone();
                 let watchdog_progress = progress.clone();
-                let watchdog = tokio::spawn(async move {
-                    loop {
-                        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
-                        if watchdog_token.is_cancelled() {
-                            break;
-                        }
-                        if watchdog_progress.last_activity().elapsed() > DOWNLOAD_STALL_TIMEOUT {
-                            watchdog_token.cancel();
-                            break;
-                        }
-                    }
-                });
-
-                let transfer = repo
-                    .download_with_progress_cancellable(&filename, progress.clone(), attempt_token)
-                    .await;
-                watchdog.abort();
-                let _ = watchdog.await;
+                let transfer = Self::run_hf_download_attempt(
+                    repo.download_with_progress_cancellable(
+                        &filename,
+                        progress.clone(),
+                        attempt_token.clone(),
+                    ),
+                    attempt_token,
+                    move || watchdog_progress.last_activity(),
+                    DOWNLOAD_STALL_TIMEOUT,
+                    HF_WATCHDOG_POLL_INTERVAL,
+                    HF_CANCEL_GRACE_PERIOD,
+                )
+                .await;
 
                 match transfer {
                     Ok(path) => {
@@ -2672,12 +2731,18 @@ impl ModelManager {
                         delay.as_secs(),
                         last_error
                     );
-                    tokio::time::sleep(delay).await;
+                    tokio::select! {
+                        _ = cancel_token.cancelled() => return Ok(false),
+                        _ = tokio::time::sleep(delay) => {}
+                    }
                 }
             }
 
             let partial_path = self.models_dir.join(format!("{}.partial", &filename));
             for mirror in crate::catalog::mirror_fallbacks(&model_info.id) {
+                if cancel_token.is_cancelled() {
+                    return Ok(false);
+                }
                 info!(
                     "Falling back to model mirror for {}: {}",
                     model_info.id, mirror.url
@@ -3720,6 +3785,297 @@ mod tests {
             assert!(!file.exists());
             assert!(old.is_file());
         }
+    }
+
+    #[tokio::test]
+    async fn hf_stalled_metadata_cancels_promptly_and_retry_succeeds() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let fixture = HfCacheFixture::new();
+        let cache = fixture.cache("stall-cancel");
+
+        let stall_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let stall_addr = stall_listener.local_addr().unwrap();
+        let stall_server = tokio::spawn(async move {
+            let mut held = Vec::new();
+            while let Ok((stream, _)) = stall_listener.accept().await {
+                held.push(stream);
+            }
+        });
+
+        let api = super::ApiBuilder::from_cache(cache.clone())
+            .with_endpoint(format!("http://{stall_addr}"))
+            .with_token(None)
+            .build()
+            .unwrap();
+        let repo = api.repo(hf_hub::Repo::with_revision(
+            "test/model".into(),
+            hf_hub::RepoType::Model,
+            "main".into(),
+        ));
+
+        let cancel_token = CancellationToken::new();
+        let attempt_token = cancel_token.child_token();
+        let cancel_trigger = cancel_token.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+            cancel_trigger.cancel();
+        });
+
+        let started = std::time::Instant::now();
+        let result = ModelManager::run_hf_download_attempt(
+            repo.download_with_progress_cancellable("model.gguf", (), attempt_token.clone()),
+            attempt_token,
+            move || started,
+            std::time::Duration::from_secs(60),
+            std::time::Duration::from_secs(5),
+            std::time::Duration::from_millis(50),
+        )
+        .await;
+        stall_server.abort();
+
+        assert!(matches!(result, Err(super::ApiError::Cancelled)));
+        assert!(started.elapsed() < std::time::Duration::from_secs(2));
+        assert!(super::hf_cached_paths_in(&[cache.clone()], "test/model", "main", "model.gguf").is_empty());
+
+        let payload = b"hello world";
+        let ok_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let ok_addr = ok_listener.local_addr().unwrap();
+        let ok_server = tokio::spawn(async move {
+            while let Ok((mut stream, _)) = ok_listener.accept().await {
+                tokio::spawn(async move {
+                    let mut req = Vec::new();
+                    let mut buf = [0u8; 1024];
+                    while let Ok(n) = stream.read(&mut buf).await {
+                        if n == 0 {
+                            break;
+                        }
+                        req.extend_from_slice(&buf[..n]);
+                        if req.windows(4).any(|w| w == b"\r\n\r\n") {
+                            break;
+                        }
+                    }
+                    let req_text = String::from_utf8_lossy(&req).to_ascii_lowercase();
+                    if req_text.contains("range: bytes=0-0") {
+                        let resp = format!(
+                            "HTTP/1.1 206 Partial Content\r\n\
+                             x-repo-commit: abc123\r\n\
+                             x-linked-etag: \"etag-abc\"\r\n\
+                             x-linked-size: {}\r\n\
+                             Content-Length: 1\r\n\
+                             Connection: close\r\n\r\n",
+                            payload.len()
+                        );
+                        let _ = stream.write_all(resp.as_bytes()).await;
+                        let _ = stream.write_all(&payload[..1]).await;
+                    } else {
+                        let resp = format!(
+                            "HTTP/1.1 206 Partial Content\r\n\
+                             Content-Length: {}\r\n\
+                             Connection: close\r\n\r\n",
+                            payload.len()
+                        );
+                        let _ = stream.write_all(resp.as_bytes()).await;
+                        let _ = stream.write_all(payload).await;
+                    }
+                });
+            }
+        });
+
+        let retry_api = super::ApiBuilder::from_cache(cache.clone())
+            .with_endpoint(format!("http://{ok_addr}"))
+            .with_token(None)
+            .build()
+            .unwrap();
+        let retry_repo = retry_api.repo(hf_hub::Repo::with_revision(
+            "test/model".into(),
+            hf_hub::RepoType::Model,
+            "main".into(),
+        ));
+        let retry_token = CancellationToken::new();
+        let retry_started = std::time::Instant::now();
+        let path = ModelManager::run_hf_download_attempt(
+            retry_repo.download_with_progress_cancellable("model.gguf", (), retry_token.clone()),
+            retry_token,
+            move || retry_started,
+            std::time::Duration::from_secs(60),
+            std::time::Duration::from_secs(5),
+            std::time::Duration::from_millis(50),
+        )
+        .await
+        .unwrap();
+        ok_server.abort();
+
+        assert_eq!(fs::read(&path).unwrap(), payload);
+    }
+
+    #[tokio::test]
+    async fn hf_stalled_metadata_triggers_watchdog_promptly() {
+        use tokio::net::TcpListener;
+
+        let fixture = HfCacheFixture::new();
+        let cache = fixture.cache("stall-watchdog");
+
+        let stall_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let stall_addr = stall_listener.local_addr().unwrap();
+        let stall_server = tokio::spawn(async move {
+            let mut held = Vec::new();
+            while let Ok((stream, _)) = stall_listener.accept().await {
+                held.push(stream);
+            }
+        });
+
+        let api = super::ApiBuilder::from_cache(cache.clone())
+            .with_endpoint(format!("http://{stall_addr}"))
+            .with_token(None)
+            .build()
+            .unwrap();
+        let repo = api.repo(hf_hub::Repo::with_revision(
+            "test/model".into(),
+            hf_hub::RepoType::Model,
+            "main".into(),
+        ));
+
+        let cancel_token = CancellationToken::new();
+        let attempt_token = cancel_token.child_token();
+        let started = std::time::Instant::now();
+        let result = ModelManager::run_hf_download_attempt(
+            repo.download_with_progress_cancellable("model.gguf", (), attempt_token.clone()),
+            attempt_token,
+            move || started,
+            std::time::Duration::from_millis(60),
+            std::time::Duration::from_millis(20),
+            std::time::Duration::from_millis(50),
+        )
+        .await;
+        stall_server.abort();
+
+        assert!(matches!(result, Err(super::ApiError::Cancelled)));
+        assert!(!cancel_token.is_cancelled());
+        assert!(started.elapsed() < std::time::Duration::from_secs(2));
+        assert!(super::hf_cached_paths_in(&[cache], "test/model", "main", "model.gguf").is_empty());
+    }
+
+    #[tokio::test]
+    async fn hf_cancelled_attempt_reports_cancellation_unless_it_published() {
+        async fn attempt(outcome: Result<PathBuf, super::ApiError>) -> Result<PathBuf, super::ApiError> {
+            let token = CancellationToken::new();
+            let hf_token = token.clone();
+            let started = std::time::Instant::now();
+            let user_token = token.clone();
+            tokio::spawn(async move { user_token.cancel() });
+            ModelManager::run_hf_download_attempt(
+                async move {
+                    hf_token.cancelled().await;
+                    outcome
+                },
+                token,
+                move || started,
+                std::time::Duration::from_secs(60),
+                std::time::Duration::from_secs(5),
+                std::time::Duration::from_secs(5),
+            )
+            .await
+        }
+
+        // A request that fails while the user cancels is not a failed download.
+        let late_error = super::ApiError::LockAcquisition(PathBuf::from("blob.lock"));
+        assert!(matches!(attempt(Err(late_error)).await, Err(super::ApiError::Cancelled)));
+
+        // A finished download is still handed over, so the caller can clean it up.
+        let published = PathBuf::from("model.gguf");
+        assert_eq!(attempt(Ok(published.clone())).await.unwrap(), published);
+    }
+
+    /// Dropping hf-hub mid-transfer must free its lock and leave a partial file
+    /// that the next attempt resumes.
+    #[tokio::test]
+    async fn hf_transfer_dropped_after_cancel_releases_lock_and_resumes() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        const PAYLOAD: &[u8] = b"hello world!";
+        let fixture = HfCacheFixture::new();
+        let cache = fixture.cache("drop-resume");
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let api = super::ApiBuilder::from_cache(cache.clone())
+            .with_endpoint(format!("http://{}", listener.local_addr().unwrap()))
+            .with_token(None)
+            .with_chunk_size(Some(4))
+            .build()
+            .unwrap();
+        let repo = api.repo(hf_hub::Repo::with_revision(
+            "test/model".into(),
+            hf_hub::RepoType::Model,
+            "main".into(),
+        ));
+
+        // Until cancelled, only the first chunk honors Range. hf-hub then falls
+        // back to a plain GET, whose response it awaits without watching the token.
+        let cancel_token = CancellationToken::new();
+        let server_token = cancel_token.clone();
+        let resumed_from = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let server_resumed_from = resumed_from.clone();
+        let server = tokio::spawn(async move {
+            let mut held = Vec::new();
+            while let Ok((mut stream, _)) = listener.accept().await {
+                let mut request = Vec::new();
+                while !request.ends_with(b"\r\n\r\n") {
+                    match stream.read_u8().await {
+                        Ok(byte) => request.push(byte),
+                        Err(_) => break,
+                    }
+                }
+                let request = String::from_utf8_lossy(&request).to_ascii_lowercase();
+                let Some((start, stop)) = request
+                    .split("range: bytes=")
+                    .nth(1)
+                    .and_then(|range| range.lines().next()?.split_once('-'))
+                    .map(|(a, b)| (a.parse::<usize>().unwrap(), b.parse::<usize>().unwrap()))
+                else {
+                    held.push(stream);
+                    server_token.cancel();
+                    continue;
+                };
+                let metadata = (start, stop) == (0, 0);
+                let retrying = server_token.is_cancelled();
+                if retrying && !metadata {
+                    server_resumed_from.lock().unwrap().push(start);
+                }
+                let (status, body) = if metadata || start == 0 || retrying {
+                    ("206 Partial Content", &PAYLOAD[start..=stop.min(PAYLOAD.len() - 1)])
+                } else {
+                    ("200 OK", PAYLOAD)
+                };
+                let head = format!(
+                    "HTTP/1.1 {status}\r\nx-repo-commit: abc123\r\nx-linked-etag: \"etag\"\r\n\
+                     x-linked-size: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    PAYLOAD.len(),
+                    body.len()
+                );
+                let _ = stream.write_all(head.as_bytes()).await;
+                let _ = stream.write_all(body).await;
+            }
+        });
+
+        let attempt = |token: CancellationToken| {
+            let started = std::time::Instant::now();
+            ModelManager::run_hf_download_attempt(
+                repo.download_with_progress_cancellable("model.gguf", (), token.clone()),
+                token,
+                move || started,
+                std::time::Duration::from_secs(60),
+                std::time::Duration::from_secs(5),
+                std::time::Duration::from_millis(50),
+            )
+        };
+        assert!(matches!(attempt(cancel_token).await, Err(super::ApiError::Cancelled)));
+        assert!(super::hf_cached_paths_in(&[cache], "test/model", "main", "model.gguf").is_empty());
+
+        let path = attempt(CancellationToken::new()).await.unwrap();
+        server.abort();
+        assert_eq!(fs::read(&path).unwrap(), PAYLOAD);
+        assert_eq!(*resumed_from.lock().unwrap(), [4, 8]);
     }
 
     #[test]
