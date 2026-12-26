@@ -1108,7 +1108,7 @@ pub struct TranscriptionManager {
     stream_router: Arc<StreamRouter>,
     stream_workers: StreamWorkers,
     stream_committed_text: Arc<Mutex<String>>,
-    stream_delivered_text: Arc<AtomicBool>,
+    stream_delivered_text: Arc<Mutex<String>>,
     file_transcription_cancel_requested: Arc<AtomicBool>,
     /// True while a file transcription holds the engine, so cancelling a
     /// dictation leaves the file alone and the other way round.
@@ -1204,7 +1204,7 @@ impl TranscriptionManager {
             stream_router: Arc::new(StreamRouter::new()),
             stream_workers: StreamWorkers::new(),
             stream_committed_text: Arc::new(Mutex::new(String::new())),
-            stream_delivered_text: Arc::new(AtomicBool::new(false)),
+            stream_delivered_text: Arc::new(Mutex::new(String::new())),
             file_transcription_cancel_requested: Arc::new(AtomicBool::new(false)),
             file_transcription_in_engine: AtomicFlag::default(),
             shutdown_signal: Arc::new(AtomicBool::new(false)),
@@ -1322,9 +1322,9 @@ impl TranscriptionManager {
         })
     }
 
-    /// Whether the last native stream already sent text to the target window.
-    pub fn stream_delivered_text(&self) -> bool {
-        self.stream_delivered_text.load(Ordering::Acquire)
+    /// Text the last native stream already sent to the target window.
+    pub fn stream_delivered_text(&self) -> String {
+        self.stream_delivered_text.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     pub fn is_streaming(&self) -> bool {
@@ -1341,7 +1341,7 @@ impl TranscriptionManager {
         detection_mode: crate::language_detection::LanguageDetectionMode,
     ) {
         self.stream_committed_text.lock().unwrap_or_else(|e| e.into_inner()).clear();
-        self.stream_delivered_text.store(false, Ordering::Release);
+        self.stream_delivered_text.lock().unwrap_or_else(|e| e.into_inner()).clear();
         if self.stream_router.is_open() {
             warn!("start_stream called while a stream is already open");
             return;
@@ -1626,7 +1626,7 @@ impl TranscriptionManager {
                                                 &committed,
                                             ),
                                         ) {
-                                            self.stream_delivered_text.store(true, Ordering::Release);
+                                            self.stream_delivered_text.lock().unwrap_or_else(|e| e.into_inner()).push_str(&delta);
                                             callback(delta);
                                         }
                                     }
@@ -1696,7 +1696,7 @@ impl TranscriptionManager {
                                         &converted_final,
                                     ),
                                 ) {
-                                    self.stream_delivered_text.store(true, Ordering::Release);
+                                    self.stream_delivered_text.lock().unwrap_or_else(|e| e.into_inner()).push_str(&delta);
                                     callback(delta);
                                 }
                                 crate::overlay::emit_live_preview_update(
