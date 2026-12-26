@@ -391,8 +391,9 @@ export const TtsHistory: React.FC<TtsHistoryProps> = ({
   const [entries, setEntries] = useState<TtsHistoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [busyEntryId, setBusyEntryId] = useState<number | null>(null);
-  useWebviewBusy(busyEntryId !== null);
+  const [loadingAudioId, setLoadingAudioId] = useState<number | null>(null);
+  const [busyActionIds, setBusyActionIds] = useState<number[]>([]);
+  useWebviewBusy(loadingAudioId !== null || busyActionIds.length > 0);
   const [activeEntryId, setActiveEntryId] = useState<number | null>(null);
   const [loadedEntryId, setLoadedEntryId] = useState<number | null>(null);
   const [playbackTime, setPlaybackTime] = useState(0);
@@ -444,6 +445,8 @@ export const TtsHistory: React.FC<TtsHistoryProps> = ({
 
   const stopAudio = useCallback(() => {
     playbackGenerationRef.current += 1;
+    // The superseded load's finally block no longer owns the player.
+    setLoadingAudioId(null);
     playbackAbortRef.current?.abort();
     playbackAbortRef.current = null;
     const audio = audioRef.current;
@@ -560,7 +563,7 @@ export const TtsHistory: React.FC<TtsHistoryProps> = ({
 
     stopAudio();
     const playbackGeneration = playbackGenerationRef.current;
-    setBusyEntryId(entry.id);
+    setLoadingAudioId(entry.id);
     try {
       const audioPath = await invoke<string | null>(
         "get_tts_history_audio_path",
@@ -660,7 +663,7 @@ export const TtsHistory: React.FC<TtsHistoryProps> = ({
       }
     } finally {
       if (playbackGenerationRef.current === playbackGeneration) {
-        setBusyEntryId(null);
+        setLoadingAudioId(null);
       }
     }
   };
@@ -702,7 +705,7 @@ export const TtsHistory: React.FC<TtsHistoryProps> = ({
     });
     if (!destination) return;
 
-    setBusyEntryId(entry.id);
+    setBusyActionIds((ids) => [...ids, entry.id]);
     try {
       await invoke<string>("export_tts_history_audio", {
         id: entry.id,
@@ -716,13 +719,13 @@ export const TtsHistory: React.FC<TtsHistoryProps> = ({
     } catch (error) {
       showActionError("textToSpeech.history.errors.export", error);
     } finally {
-      setBusyEntryId(null);
+      setBusyActionIds((ids) => ids.filter((id) => id !== entry.id));
     }
   };
 
   const deleteEntry = async (entry: TtsHistoryEntry) => {
     setActionMessage(null);
-    setBusyEntryId(entry.id);
+    setBusyActionIds((ids) => [...ids, entry.id]);
     try {
       const outcome = await invoke<TtsHistoryDeleteOutcome | null>(
         "delete_tts_history_entry_detailed",
@@ -762,7 +765,7 @@ export const TtsHistory: React.FC<TtsHistoryProps> = ({
     } catch (error) {
       showActionError("textToSpeech.history.errors.delete", error);
     } finally {
-      setBusyEntryId(null);
+      setBusyActionIds((ids) => ids.filter((id) => id !== entry.id));
     }
   };
 
@@ -770,7 +773,7 @@ export const TtsHistory: React.FC<TtsHistoryProps> = ({
     const provider = tts.provider ?? entry.provider;
     if (isTtsProviderUnavailable(provider)) return;
     setActionMessage(null);
-    setBusyEntryId(entry.id);
+    setBusyActionIds((ids) => [...ids, entry.id]);
     try {
       await flushPendingSettingsWrites();
       const model = modelForProvider(tts, provider);
@@ -827,7 +830,7 @@ export const TtsHistory: React.FC<TtsHistoryProps> = ({
     } catch (error) {
       showActionError("textToSpeech.history.errors.regenerate", error);
     } finally {
-      setBusyEntryId(null);
+      setBusyActionIds((ids) => ids.filter((id) => id !== entry.id));
     }
   };
 
@@ -1121,7 +1124,7 @@ export const TtsHistory: React.FC<TtsHistoryProps> = ({
                     {group.entries.map((entry) => {
                       const isPlaying = activeEntryId === entry.id;
                       const isLoaded = loadedEntryId === entry.id;
-                      const isBusy = busyEntryId === entry.id;
+                      const isBusy = loadingAudioId === entry.id || busyActionIds.includes(entry.id);
                       const regenerationBlocked = isTtsProviderUnavailable(
                         tts.provider ?? entry.provider,
                       );
