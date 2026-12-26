@@ -185,6 +185,20 @@ struct OperationStamp {
     audio_cancel_generation: u64,
 }
 
+fn operation_owns_session_cleanup(
+    session_state: &session_manager::SessionState,
+    operation_id: u64,
+    was_cancelled: bool,
+) -> bool {
+    !was_cancelled
+        && matches!(
+            session_state,
+            session_manager::SessionState::Recording { operation_id: active, .. }
+                | session_manager::SessionState::Processing { operation_id: active, .. }
+                if *active == operation_id
+        )
+}
+
 impl OperationStamp {
     fn is_current(self, app: &AppHandle) -> bool {
         session_manager::is_operation_current(app, self.operation_id)
@@ -193,6 +207,13 @@ impl OperationStamp {
     fn was_cancelled(self, app: &AppHandle) -> bool {
         app.state::<Arc<AudioRecordingManager>>()
             .was_cancelled_since(self.audio_cancel_generation)
+    }
+
+    fn owns_session_cleanup(self, app: &AppHandle) -> bool {
+        let was_cancelled = self.was_cancelled(app);
+        let state = app.state::<ManagedSessionState>();
+        let state_guard = session_manager::lock_session_state(&state, "owns_session_cleanup");
+        operation_owns_session_cleanup(&state_guard, self.operation_id, was_cancelled)
     }
 }
 
@@ -7442,6 +7463,19 @@ mod local_preview_text_tests {
     }
 
     #[test]
+    fn cancelled_soniox_replay_does_not_own_cleanup_for_replaced_or_idle_session() {
+        assert!(operation_owns_session_cleanup(&processing(1), 1, false));
+        assert!(!operation_owns_session_cleanup(&processing(1), 1, true));
+        assert!(!operation_owns_session_cleanup(
+            &session_manager::SessionState::Idle,
+            1,
+            false,
+        ));
+        assert!(!operation_owns_session_cleanup(&processing(2), 1, false));
+        assert!(!operation_owns_session_cleanup(&processing(2), 1, true));
+    }
+
+    #[test]
     fn filters_common_short_tail_and_repairs_cyrillic_capitalization() {
         let existing = "Это приводит к тому, что государство берет эти деньги и тратит.";
         let incoming = "это максимально неэффективно. Thank you.";
@@ -13129,19 +13163,21 @@ impl ShortcutAction for TranscribeAction {
                                         .unwrap_or(text)
                                 }
                                 TranscriptionOutcome::Cancelled => {
-                                    if !preview_output_only_enabled {
-                                        end_streaming_paste_session_after_output_queue(
-                                            &ah,
-                                            recording_operation_id,
-                                            streaming_clipboard_timeout_ms,
-                                        );
-                                    } else if !invoked_from_preview_action {
-                                        close_preview_output_mode_workflow(&ah, true);
-                                    }
-                                    if binding_id == LIVE_SOUND_TRANSCRIPTION_BINDING_ID {
-                                        crate::managers::live_sound_transcription::finish_session(
-                                            &ah,
-                                        );
+                                    if operation_stamp.owns_session_cleanup(&ah) {
+                                        if !preview_output_only_enabled {
+                                            end_streaming_paste_session_after_output_queue(
+                                                &ah,
+                                                recording_operation_id,
+                                                streaming_clipboard_timeout_ms,
+                                            );
+                                        } else if !invoked_from_preview_action {
+                                            close_preview_output_mode_workflow(&ah, true);
+                                        }
+                                        if binding_id == LIVE_SOUND_TRANSCRIPTION_BINDING_ID {
+                                            crate::managers::live_sound_transcription::finish_session(
+                                                &ah,
+                                            );
+                                        }
                                     }
                                     maybe_save_cancelled_dictation_recording(&ah, &binding_id, None, samples);
                                     finish_guard.finish();
@@ -13151,6 +13187,16 @@ impl ShortcutAction for TranscribeAction {
                                     message,
                                     shown_in_overlay,
                                 } => {
+                                    if !operation_stamp.owns_session_cleanup(&ah) {
+                                        maybe_save_cancelled_dictation_recording(
+                                            &ah,
+                                            &binding_id,
+                                            None,
+                                            samples,
+                                        );
+                                        finish_guard.finish();
+                                        return;
+                                    }
                                     handle_live_transcription_failure_after_stop(
                                         &ah,
                                         &binding_id,
