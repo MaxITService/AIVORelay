@@ -1039,7 +1039,7 @@ export const TtsHistory: React.FC<TtsHistoryProps> = ({
                   aria-hidden="true"
                 />
               )}
-              <span className="break-words">{actionMessage.text}</span>
+              <span className="wrap-anywhere">{actionMessage.text}</span>
             </div>
           )}
 
@@ -1053,7 +1053,7 @@ export const TtsHistory: React.FC<TtsHistoryProps> = ({
                   className="mt-0.5 h-4 w-4 shrink-0"
                   aria-hidden="true"
                 />
-                <span className="break-words">
+                <span className="wrap-anywhere">
                   {t("textToSpeech.history.errors.load", { error: loadError })}
                 </span>
               </div>

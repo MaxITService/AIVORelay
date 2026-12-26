@@ -1179,7 +1179,7 @@ export const TtsAiCleanup: React.FC<TtsAiCleanupProps> = ({
                       </pre>
                     )}
                     {result.error && (
-                      <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded bg-red-500/10 p-3 text-red-200">
+                      <pre className="wrap-anywhere max-h-40 overflow-auto whitespace-pre-wrap rounded bg-red-500/10 p-3 text-red-200">
                         {result.error}
                       </pre>
                     )}
@@ -1192,7 +1192,7 @@ export const TtsAiCleanup: React.FC<TtsAiCleanupProps> = ({
       </SettingsGroup>
 
       {error && (
-        <div className="mx-6 my-4 rounded-lg border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-200">
+        <div className="wrap-anywhere mx-6 my-4 rounded-lg border border-red-500/25 bg-red-500/10 px-4 py-3 text-sm text-red-200">
           {error}
         </div>
       )}
