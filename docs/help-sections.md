@@ -26,27 +26,29 @@ Smart Help gives beginners five direct starting points:
 - **I want to read text aloud** — choose a voice and shortcut for selected text.
 - **Something is not working** — open tests, logs, and diagnostic tools.
 
-Each card explains what is needed, jumps to the matching Help section, and has a
-button for the related settings page.
+Each card explains what is needed and jumps to the matching Help section (which
+includes a button for the related settings page).
 
 ## Contents
 
 1. [[#1. Press a key. Speak. Text appears.|Press a key. Speak. Text appears.]]
    1. [[#Choose a local model or cloud provider.|Choose a local model or cloud provider.]]
-   2. [[#Improve microphone audio.|Improve microphone audio.]]
+   2. [[#Filter silence and tune voice detection.|Filter silence and tune voice detection.]]
    3. [[#Control advanced application behaviour.|Control advanced application behaviour.]]
 2. [[#2. Speak naturally. AI cleans up the result.|Speak naturally. AI cleans up the result.]]
 3. [[#3. Select text. Say what to change. It is replaced.|Select text. Say what to change. It is replaced.]]
-4. [[#4. Choose an audio or video file. Get text.|Choose an audio or video file. Get text.]]
-5. [[#5. Play computer audio. See the words live.|Play computer audio. See the words live.]]
-6. [[#6. Select text. Press a key. Hear it spoken.|Select text. Press a key. Hear it spoken.]]
-7. [[#7. Choose text files. Get MP3, Opus, or WAV audio.|Choose text files. Get MP3, Opus, or WAV audio.]]
-8. [[#8. Speak a command. AivoRelay performs it.|Speak a command. AivoRelay performs it.]]
-9. [[#9. Connect to an LLM chat open in Chrome via the separate extension.|Connect to an LLM chat open in Chrome via the separate extension.]]
-10. [[#10. Add corrections once. Apply them automatically.|Add corrections once. Apply them automatically.]]
-11. [[#11. Find your previous transcriptions.|Find your previous transcriptions.]]
-12. [[#12. Choose how results appear.|Choose how results appear.]]
-13. [[#13. Test features and diagnose problems.|Test features and diagnose problems.]]
+4. [[#4. Select text. Save it or run a command.|Select text. Save it or run a command.]]
+5. [[#5. Choose an audio or video file. Get text.|Choose an audio or video file. Get text.]]
+6. [[#6. Play computer audio. See the words live.|Play computer audio. See the words live.]]
+7. [[#7. Select text. Press a key. Hear it spoken.|Select text. Press a key. Hear it spoken.]]
+8. [[#8. Choose text files. Get MP3, Opus, or WAV audio.|Choose text files. Get MP3, Opus, or WAV audio.]]
+9. [[#9. Speak a command. AivoRelay performs it.|Speak a command. AivoRelay performs it.]]
+10. [[#10. Connect to an LLM chat open in Chrome via the separate extension.|Connect to an LLM chat open in Chrome via the separate extension.]]
+11. [[#11. Add corrections once. Apply them automatically.|Add corrections once. Apply them automatically.]]
+12. [[#12. Find your previous transcriptions.|Find your previous transcriptions.]]
+13. [[#13. Compare models and audio settings side by side.|Compare models and audio settings side by side.]]
+14. [[#14. Choose how results appear.|Choose how results appear.]]
+15. [[#15. Test features and diagnose problems.|Test features and diagnose problems.]]
 
 ## 1. Press a key. Speak. Text appears.
 
@@ -55,6 +57,21 @@ set a model and shortcut. Press the shortcut and speak. For another setup, click
 **Create New Profile**. In a profile, open **More → Key presses before and after
 insertion**. Set **Press this key after recording ends, before insertion** to
 open chat and **Press this key after insertion** to send text.
+
+Console commands (controlling a running instance):
+
+```powershell
+AivoRelay.exe recording start
+AivoRelay.exe recording stop
+AivoRelay.exe recording toggle
+AivoRelay.exe recording cancel
+AivoRelay.exe transcript clipboard
+AivoRelay.exe transcript paste --method ctrl_v
+```
+
+Legacy single-flag equivalents are also supported: `--toggle-transcription`,
+`--toggle-post-process`, and `--cancel`. Structured remote controls cannot be
+combined with `--json` or headless conversion commands.
 
 ### Choose a local model or cloud provider.
 
@@ -80,27 +97,36 @@ or usage caps wherever the provider allows them.
 
 Console commands: no direct command is documented for changing this setting.
 
-### Improve microphone audio.
+### Filter silence and tune voice detection.
 
-In **Speech / Mic**, adjust microphone input boost and noise cancellation before
-transcription. This can help when speech is too quiet or background noise is distracting.
+In **Speech Processing**, turn on **Remove silence**, choose the **Silence
+removal engine**, and tune **Voice Detection Sensitivity** to trim silence
+or reduce background noise and stuttering artifacts. Microphone input boost and
+noise cancellation live in **Speech / Mic**.
 
 Console commands: no direct command is documented for these settings.
 
 ### Control advanced application behaviour.
 
-**Advanced** contains less common controls. Use it to change startup, recording
-limits, playback muting, or model acceleration.
+**Advanced** contains less common controls: startup, recording limits, muting, model
+acceleration, hands-free stopping, drawing on screen while talking, and low-memory modes.
 
 Console commands: no direct command is documented for these settings.
 
 ## 2. Speak naturally. AI cleans up the result.
 
 An LLM is an AI text editor. **LLM Post Processing** can fix wording after
-speech becomes text.
+speech becomes text, skip short dictations, and reuse your own prompt variables.
 
-Console commands: this page has no direct console command in the current CLI
-documentation.
+Console commands (triggering dictation with post-processing):
+
+```powershell
+AivoRelay.exe recording start --post-process
+AivoRelay.exe recording toggle --post-process
+AivoRelay.exe --toggle-post-process
+```
+
+No direct command is documented for changing LLM post-processing settings.
 
 ## 3. Select text. Say what to change. It is replaced.
 
@@ -110,10 +136,20 @@ text for the selection.
 Console commands: this page has no direct console command in the current CLI
 documentation.
 
-## 4. Choose an audio or video file. Get text.
+## 4. Select text. Save it or run a command.
 
-Choose an audio or video file. **Transcribe File** creates a text transcript you
-can save as Markdown or plain text.
+On Windows, **Send Selected Text** captures selected text with a shortcut, saves
+it to Markdown or JSON (creating, appending, or overwriting files), and can
+optionally run a custom command or script on the saved file.
+
+Console commands: this page has no direct console command in the current CLI
+documentation.
+
+## 5. Choose an audio or video file. Get text.
+
+Choose a supported audio or video file (WAV, MP3, M4A, OGG/OGA, Opus, FLAC, WebM, MP4, MKV, MOV, or M4V).
+**Transcribe File** creates a text transcript you can save as Markdown or plain
+text (or SRT/VTT subtitles in the app where supported).
 
 Console commands:
 
@@ -126,14 +162,14 @@ AivoRelay.exe --convert-file .\meeting.mp3 --output .\meeting.md --json
 See [[CLI-SPEECH-TO-TEXT|CLI Speech-to-Text File Conversion]] for input types,
 progress, and output rules.
 
-## 5. Play computer audio. See the words live.
+## 6. Play computer audio. See the words live.
 
 Play audio from your computer. **Live Monitor** writes the words while the audio
 plays.
 
 Console commands: no direct command is documented for the live monitor page.
 
-## 6. Select text. Press a key. Hear it spoken.
+## 7. Select text. Press a key. Hear it spoken.
 
 Open **Speak selected text** and choose a cloud provider, an installed Windows
 voice, or an optional local model. Start with the recommended preset, then
@@ -149,7 +185,7 @@ generation on this computer, but optional LLM cleanup can still send text online
 Console commands: selected-text reading has no direct console command in the
 current CLI documentation.
 
-## 7. Choose text files. Get MP3, Opus, or WAV audio.
+## 8. Choose text files. Get MP3, Opus, or WAV audio.
 
 Open **Text file to mp3** and choose a cloud provider, an installed Windows
 voice, or an optional local model. Select a text or Markdown file, inspect its
@@ -168,12 +204,13 @@ Console commands:
 AivoRelay.exe --convert-file .\chapter.md --output .\chapter.mp3
 AivoRelay.exe --convert-file .\notes.txt --output .\notes.wav
 AivoRelay.exe --convert-file .\chapter.md --output .\windows.wav --tts-provider windows
+AivoRelay.exe --convert-file .\ch1.md .\ch2.md --output .\audio-out --tts-format mp3
 ```
 
-See [[CLI-TEXT-TO-SPEECH|CLI Text-to-Speech File Conversion]] for provider
-overrides, safe output handling, and local voice engines.
+See [[CLI-TEXT-TO-SPEECH|CLI Text-to-Speech File Conversion]] for batch mode,
+provider overrides, safe output handling, and local voice engines.
 
-## 8. Speak a command. AivoRelay performs it.
+## 9. Speak a command. AivoRelay performs it.
 
 **Voice Commands** is a Windows-only experimental feature. The Help entry stays
 visible while the feature is off so you can find these instructions.
@@ -193,7 +230,7 @@ understand PowerShell and review every command.
 Console commands: no direct command is documented for configuring voice
 commands.
 
-## 9. Connect to an LLM chat open in Chrome via the separate extension.
+## 10. Connect to an LLM chat open in Chrome via the separate extension.
 
 The **Connector** sends text from AivoRelay to a web chat, such as ChatGPT or
 Claude, open in Chrome through a separate extension. Open Connector to set up
@@ -201,31 +238,48 @@ that connection.
 
 Console commands: no direct command is documented for the connector page.
 
-## 10. Add corrections once. Apply them automatically.
+## 11. Add corrections once. Apply them automatically.
 
-Add a replacement such as a common spelling fix. **Text Processing** applies it
-when matching text appears.
+Add a replacement such as a common spelling fix. **Text Processing** applies it to
+matching text. On Windows, **Smart Spacing & Capitalization** fits dictation to nearby text.
 
 Console commands: no general text-processing command is documented for this
 page.
 
-## 11. Find your previous transcriptions.
+## 12. Find your previous transcriptions.
 
 In **History**, type in **Search transcriptions** to find saved text; matches are
 highlighted. To recognize a saved recording again with your active profile, click
-its circular-arrow button (**Re-transcribe**). Live models work too.
+its circular-arrow button (**Re-transcribe**). Cancelled recordings can be kept here too.
 
 Console commands: no direct command is documented for transcription History.
 
-## 12. Choose how results appear.
+## 13. Compare models and audio settings side by side.
+
+In **Benchmark**, record or import sample clips, run them across different
+transcription models, boost, noise cancellation, or VAD settings, and compare
+transcripts and timing against a reference text.
+
+Console commands (headless local-model WAV benchmark):
+
+```powershell
+AivoRelay.exe --list-devices
+AivoRelay.exe --transcribe-file .\sample.wav --model small --device-index 0 --repeat 3 --json
+```
+
+See [[CLI-SPEECH-TO-TEXT|CLI Speech-to-Text File Conversion]] for benchmark flag
+details.
+
+## 14. Choose how results appear.
 
 Open **User Interface → Recording Overlay → Preset Packs** and click a preset to
-change the recording indicator. You can also save your own style and export or
-import it.
+change the recording indicator. You can also save, export, or import your own style;
+Windows adds 20 lightweight overlays. To change how the app window looks, choose an **Interface Theme** on
+the same page; **Workspace** adds zoom and light and dark modes.
 
 Console commands: no direct command is documented for this page.
 
-## 13. Test features and diagnose problems.
+## 15. Test features and diagnose problems.
 
 **Debug** contains tests, logs, and diagnostic tools. Open it when a feature does
 not behave as expected.
@@ -235,7 +289,8 @@ Console commands:
 ```powershell
 AivoRelay.exe --help
 AivoRelay.exe --version
+AivoRelay.exe --debug
 ```
 
-These commands show the available CLI help and installed version. They do not
-change settings.
+`--help` and `--version` show the available CLI help and installed version
+without changing settings. `--debug` launches with verbose logging enabled.
