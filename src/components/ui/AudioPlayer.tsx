@@ -11,7 +11,7 @@ import React, {
 } from "react";
 import { Play, Pause } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { loadAudioSource } from "@/lib/loadAudioSource";
+import { createPlaybackRequests, loadAudioSource } from "@/lib/loadAudioSource";
 
 interface AudioPlayerProps {
   /** Audio source URL. If not provided, onLoadRequest must be provided. */
@@ -25,6 +25,7 @@ interface AudioPlayerProps {
 }
 
 interface AudioPlayerGroupContextValue {
+  beginRequest: () => () => boolean;
   requestPlayback: (audio: HTMLAudioElement) => void;
   releasePlayback: (audio: HTMLAudioElement) => void;
 }
@@ -38,6 +39,7 @@ export const AudioPlayerGroup: React.FC<React.PropsWithChildren> = ({
   const activeAudioRef = useRef<HTMLAudioElement | null>(null);
   const value = useMemo<AudioPlayerGroupContextValue>(
     () => ({
+      beginRequest: createPlaybackRequests(),
       requestPlayback: (audio) => {
         if (activeAudioRef.current !== audio) {
           activeAudioRef.current?.pause();
@@ -90,6 +92,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   const animationRef = useRef<number>();
   const dragTimeRef = useRef<number>(0);
   const sourceGeneration = useRef(0);
+  const isLatestRequest = useRef<() => boolean>(() => true);
   const ownedBlob = useRef<string | null>(null);
 
   // Use refs to avoid stale closures in animation loop
@@ -200,7 +203,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     if (!audio) return;
 
     // Play when loadedSrc changes from null to a value (lazy load case)
-    if (loadedSrc && !prevLoadedSrc.current && onLoadRequest) {
+    if (loadedSrc && !prevLoadedSrc.current && onLoadRequest && isLatestRequest.current()) {
       audio.play().catch((error) => {
         console.error("Auto-play failed:", error);
       });
@@ -247,13 +250,16 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
       if (isPlaying) {
         audio.pause();
       } else {
+        isLatestRequest.current = group?.beginRequest() ?? (() => true);
         // If no src loaded yet, request it
         if (!src && onLoadRequest) {
           setIsLoading(true);
           const generation = sourceGeneration.current;
           try {
-            const newSrc = await loadAudioSource(onLoadRequest, () => generation === sourceGeneration.current);
-            if (newSrc && generation !== sourceGeneration.current) {
+            const latest = isLatestRequest.current;
+            const isCurrent = () => generation === sourceGeneration.current && latest();
+            const newSrc = await loadAudioSource(onLoadRequest, isCurrent);
+            if (newSrc && !isCurrent()) {
               // The row can unmount in the microtask gap after the read resolved.
               if (newSrc.startsWith("blob:")) URL.revokeObjectURL(newSrc);
             } else if (newSrc) {
