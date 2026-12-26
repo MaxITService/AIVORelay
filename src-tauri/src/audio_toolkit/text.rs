@@ -353,7 +353,7 @@ fn collapse_stutters(text: &str) -> String {
         let word_lower = word.to_lowercase();
 
         // Only process 1-2 letter words
-        if word_lower.len() <= 2 && word_lower.chars().all(|c| c.is_alphabetic()) {
+        if word_lower.chars().count() <= 2 && word_lower.chars().all(|c| c.is_alphabetic()) {
             // Count consecutive repetitions (case-insensitive)
             let mut count = 1;
             while i + count < words.len() && words[i + count].to_lowercase() == word_lower {
@@ -799,6 +799,12 @@ mod tests {
         let text = "I I I I think so so so so";
         let result = filter_transcription_output(text, "en", &None);
         assert_eq!(result, "I think so");
+    }
+
+    #[test]
+    fn test_filter_stutter_cyrillic() {
+        let result = filter_transcription_output("ну ну ну ну да", "ru", &None);
+        assert_eq!(result, "ну да");
     }
 
     #[test]
