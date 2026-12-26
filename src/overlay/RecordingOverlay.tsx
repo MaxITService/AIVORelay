@@ -1059,6 +1059,10 @@ const RecordingOverlay: React.FC = () => {
         const unlisten = await listen<unknown>(eventName, (event) => {
           applyAppearance(event.payload);
         });
+        if (!active) {
+          unlisten();
+          return;
+        }
         unlistenFns.push(unlisten);
       }
 
@@ -1096,6 +1100,7 @@ const RecordingOverlay: React.FC = () => {
             }
           }, 180);
         });
+        if (!active) unlistenMoved();
       } catch (error) {
         console.error(
           "Failed to subscribe to recording overlay move events:",
@@ -1275,6 +1280,7 @@ const RecordingOverlay: React.FC = () => {
   }, [isErrorState]);
 
   useEffect(() => {
+    let disposed = false;
     let cleanup: (() => void) | undefined;
 
     const setupEventListeners = async () => {
@@ -1444,11 +1450,13 @@ const RecordingOverlay: React.FC = () => {
         unlistenReady();
         unlistenLevel();
       };
+      if (disposed) cleanup();
     };
 
     void setupEventListeners();
 
     return () => {
+      disposed = true;
       cleanup?.();
     };
   }, [t]);
