@@ -9,6 +9,7 @@ import {
   getStopButtonLabelKey,
   getTranscribingStatusKey,
   groupSavedNoteCopies,
+  mergeRecordedDraft,
 } from "./notesHelpers";
 
 const makeCopy = (overrides: Partial<SavedNoteCopy>): SavedNoteCopy => ({
@@ -38,6 +39,14 @@ describe("notesHelpers", () => {
     expect(getRecordingHintKey(true, "ready")).toBe("notes.hints.readyAppend");
     expect(getRecordingHintKey(false, "listening")).toBe("notes.hints.listeningEmpty");
     expect(getRecordingHintKey(true, "listening")).toBe("notes.hints.listeningAppend");
+  });
+
+  it("keeps local edits made just before the recording hotkey and appends only the new speech", () => {
+    expect(mergeRecordedDraft("old", "new", "old\nspeech")).toBe("new\nspeech");
+    expect(mergeRecordedDraft("", "first\n", "speech")).toBe("first\nspeech");
+    expect(mergeRecordedDraft("old\n", "", "old\nspeech")).toBe("speech");
+    expect(mergeRecordedDraft("old", "edited", "old")).toBe("edited");
+    expect(mergeRecordedDraft("old", "edited", "unrelated")).toBeNull();
   });
 
   it("formats elapsed recording durations cleanly", () => {
