@@ -13,6 +13,7 @@ Rules:
 
 | Propagation Date | Target Branch | Main SHA | Main Message | Branch SHA | Branch Message | Issues |
 | --- | --- | --- | --- | --- | --- | --- |
+| 2026-12-26 | `release/microsoft-store` | `c05ba9060` | fix(overlay): keep preview controls in sync across settings navigation | `87f6ccbaa` | fix(overlay): keep preview controls in sync across settings navigation | Seven clean picks from a70c1d010 through c05ba9060. Shared source identical. No build or tests run. |
 | 2026-12-26 | `release/microsoft-store` | `81dbfb65f` | chore(bindings): refresh TTS file job and restart types | `ae8706b6a` | chore(bindings): refresh TTS file job and restart types | Clean pick. Bindings identical. No build or tests run. |
 | 2026-12-26 | `release/microsoft-store` | `238c76bda` | chore: bump version to 1.0.68 | `315f7ce1b` | chore: bump version to 1.0.68 | Everything since 1.0.67, history cleaned up in both branches before push. Main-only docs excluded. Source identical to main. Store cargo check, Rust, frontend and TypeScript checks passed. |
 | 2026-12-24 | `release/microsoft-store` | `4c32f3c7c` | chore: bump version to 1.0.67 | `9abc6e966` | chore: bump version to 1.0.67 | Main-only release notes excluded. Source identical to main. No Store-side build/tests. |
@@ -22,7 +23,6 @@ Rules:
 | 2026-12-23 | `release/microsoft-store` | `f61b5d4b2` | feat(keys): let a deleted API key leave its features without a key | `e0166c8c0` | feat(keys): let a deleted API key leave its features without a key | Clean pick. Source identical to main. TypeScript passed; 541/542 frontend tests (known GigaAM catalog failure). |
 | 2026-12-22 | `release/microsoft-store` | `53b4fe3c8` | feat(keys): use one list of API keys for the whole app | `cbd02361f` | feat(keys): use one list of API keys for the whole app | Conflicts only in main-only docs (release notes, code notes), kept as in Store. Source identical to main. TypeScript passed; 541/542 frontend tests (known GigaAM catalog failure). |
 | 2026-12-22 | `release/microsoft-store` | `bb3d280d9` | fix(ui): shorten model descriptions in the footer model menu | `a75efe9e7` | fix(ui): shorten model descriptions in the footer model menu | Clean pick. Source identical to main. TypeScript passed; 541/542 frontend tests (known GigaAM catalog failure). |
-| 2026-12-22 | `release/microsoft-store` | `2673bf792` | chore: bump version to 1.0.66 | `3f83f2506` | chore: bump version to 1.0.66 | Clean pick. Source identical to main. No Store-side build/tests. |
 
 Entry template:
 
