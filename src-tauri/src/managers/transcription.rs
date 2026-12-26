@@ -1863,12 +1863,20 @@ impl TranscriptionManager {
         Ok(result)
     }
 
-    pub fn is_model_loaded(&self) -> bool {
+    fn try_engine(&self) -> Option<MutexGuard<'_, Option<LoadedEngine>>> {
         // Transcription holds the engine for its whole run; never wait for it here.
         match self.engine.try_lock() {
-            Ok(engine) => engine.is_some(),
-            Err(TryLockError::WouldBlock) => true,
-            Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner().is_some(),
+            Ok(engine) => Some(engine),
+            Err(TryLockError::WouldBlock) => None,
+            Err(TryLockError::Poisoned(poisoned)) => Some(poisoned.into_inner()),
+        }
+    }
+
+    pub fn is_model_loaded(&self) -> bool {
+        let Some(engine) = self.try_engine() else { return true };
+        match engine.as_ref() {
+            Some(LoadedEngine::TranscribeCpp(session)) => session.is_loaded(),
+            other => other.is_some(),
         }
     }
 
@@ -2568,6 +2576,15 @@ impl TranscriptionManager {
     }
 
     pub fn get_current_model(&self) -> Option<String> {
+        // An empty slot may be borrowed by a stream. Only discard the id
+        // when a session is still here but its worker model is gone.
+        if let Some(engine) = self.try_engine() {
+            if let Some(LoadedEngine::TranscribeCpp(session)) = engine.as_ref() {
+                if !session.is_loaded() {
+                    return None;
+                }
+            }
+        }
         let current_model = self.current_model_id.lock().unwrap();
         current_model.clone()
     }
