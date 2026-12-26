@@ -469,27 +469,29 @@ export const TtsHistory: React.FC<TtsHistoryProps> = ({
     setPlaybackDuration(0);
   }, []);
 
+  const historyRequest = useRef<symbol | null>(null);
   const refreshHistory = useCallback(async () => {
+    if (!historyRequest.current) return;
+    const request = Symbol();
+    historyRequest.current = request;
     setLoadError(null);
     try {
       const nextEntries = await invoke<TtsHistoryEntry[]>(
         "get_tts_history_entries",
         { scope },
       );
+      if (historyRequest.current !== request) return;
       setEntries(nextEntries);
       onAvailabilityChange?.(nextEntries.length > 0);
     } catch (error) {
-      setLoadError(asErrorMessage(error));
+      if (historyRequest.current === request) setLoadError(asErrorMessage(error));
     } finally {
-      setLoading(false);
+      if (historyRequest.current === request) setLoading(false);
     }
   }, [onAvailabilityChange, scope]);
 
   useEffect(() => {
-    void refreshHistory();
-  }, [refreshHistory]);
-
-  useEffect(() => {
+    historyRequest.current = Symbol();
     let disposed = false;
     const unlisteners: Array<() => void> = [];
     void listen("tts-history-changed", () => {
@@ -497,6 +499,9 @@ export const TtsHistory: React.FC<TtsHistoryProps> = ({
     }).then((nextUnlisten) => {
       if (disposed) nextUnlisten();
       else unlisteners.push(nextUnlisten);
+    }).catch(console.error).then(() => {
+      // Subscribe before reading so a save during mount cannot be missed.
+      if (!disposed) void refreshHistory();
     });
     void listen<string>("tts-history-error", (event) => {
       if (!disposed) {
@@ -510,9 +515,10 @@ export const TtsHistory: React.FC<TtsHistoryProps> = ({
     }).then((nextUnlisten) => {
       if (disposed) nextUnlisten();
       else unlisteners.push(nextUnlisten);
-    });
+    }).catch(console.error);
     return () => {
       disposed = true;
+      historyRequest.current = null;
       unlisteners.forEach((unlisten) => unlisten());
     };
   }, [refreshHistory, t]);
