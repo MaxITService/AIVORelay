@@ -3159,6 +3159,7 @@ pub fn remember_soniox_live_preview_window_position(
     x_px: i32,
     y_px: i32,
 ) -> Result<(), String> {
+    let _guard = settings::lock_settings_mutation("saving the live preview position")?;
     let mut settings = settings::get_settings(&app);
     settings.soniox_live_preview_position = SonioxLivePreviewPosition::CustomXY;
     settings.soniox_live_preview_custom_x_px = clamp_soniox_live_preview_custom_coord_px(x_px);
@@ -3174,6 +3175,7 @@ pub fn remember_soniox_live_preview_window_size(
     width_px: u16,
     height_px: u16,
 ) -> Result<(), String> {
+    let _guard = settings::lock_settings_mutation("saving the live preview size")?;
     let mut settings = settings::get_settings(&app);
     settings.soniox_live_preview_size = SonioxLivePreviewSize::Custom;
     settings.soniox_live_preview_custom_width_px =
