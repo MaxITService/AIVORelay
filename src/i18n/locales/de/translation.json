@@ -801,7 +801,7 @@
       }
     },
     "whatsNew": {
-      "since": "Seit Version 1.0.66",
+      "since": "Seit Version 1.0.67",
       "title": "Was ist neu?",
       "description": "Die wichtigsten Neuerungen seit der vorherigen Version. Einige sind in den Einstellungen noch als experimentell oder Beta gekennzeichnet.",
       "items": {
@@ -814,8 +814,8 @@
         "mediaKeyShortcuts": "Play/Pause-Tasten von Bluetooth-Headsets und Medientasten als Tastenkürzel verwenden (Windows).",
         "postProcessingTools": "Neu in „Nachbearbeitung“: „Benutzerdefinierte Prompt-Variablen“ (${name}), Überspringen kurzer Diktate und die Schaltfläche „Verbindung testen“.",
         "saveCancelledRecordings": "Abgebrochene Diktataufnahmen optional im „Verlauf“ speichern, um sie später abzuhören oder zu transkribieren.",
-        "cancelKeepsData": "„Abbrechen“ bricht jetzt wirklich ab. Bisher konnten Verlauf, Vorlagen und andere gespeicherte Daten trotzdem gelöscht werden.",
-        "loginFreeze": "Behoben: Direkt nach der Anmeldung bei Windows konnten das Tray-Symbol und die Tastenkürzel hängen bleiben und nicht mehr reagieren."
+        "interfaceLanguages": "Die Oberfläche ist jetzt vollständig auf Russisch und Chinesisch verfügbar, einschließlich vieler Fehlermeldungen.",
+        "reliableDictation": "Zuverlässigeres Diktieren: Die Aufnahme bleibt erhalten, wenn ein Live-Diktat fehlschlägt, und die App erholt sich selbst, wenn die Grafikkarte hängt."
       }
     },
     "aboutLinkPrefix": "Version, Updates, Lizenzen und Projektinformationen:"

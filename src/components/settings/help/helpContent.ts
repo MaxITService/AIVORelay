@@ -42,8 +42,8 @@ export const WHATS_NEW_ITEMS: readonly HelpWhatsNewItem[] = [
   { key: "help.whatsNew.items.mediaKeyShortcuts", destination: "general", searchEntryId: "active-profile-shortcut" },
   { key: "help.whatsNew.items.postProcessingTools", destination: "postprocessing", searchEntryId: "custom-prompt-variables" },
   { key: "help.whatsNew.items.saveCancelledRecordings", destination: "advanced", searchEntryId: "save-cancelled-recordings-in-history" },
-  { key: "help.whatsNew.items.cancelKeepsData", destination: "sendSelectedText", searchEntryId: "send-selected" },
-  { key: "help.whatsNew.items.loginFreeze", destination: "advanced", searchEntryId: "autostart" },
+  { key: "help.whatsNew.items.interfaceLanguages", destination: "about", searchEntryId: "application-language" },
+  { key: "help.whatsNew.items.reliableDictation", destination: "history", searchEntryId: "history" },
 ] as const;
 
 export const HELP_SECTIONS: readonly HelpSectionDefinition[] = [
