@@ -2122,6 +2122,7 @@ fn is_tts_model_identity_field(field: &str) -> bool {
             | "elevenlabs_model"
             | "cartesia_model"
             | "openai_compatible_model"
+            | "openai_compatible_base_url"
     )
 }
 
