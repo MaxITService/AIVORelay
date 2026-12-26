@@ -120,6 +120,52 @@ async changeNeverLaunchWebviewSetting(enabled: boolean) : Promise<Result<null, s
     else return { status: "error", error: e  as any };
 }
 },
+async changeUnloadWebviewOnCloseSetting(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_unload_webview_on_close_setting", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Whether this session unloads the interface; the setting itself may already
+ * have a new value that takes effect after a restart.
+ */
+async isWebviewUnloadedOnClose() : Promise<boolean> {
+    return await TAURI_INVOKE("is_webview_unloaded_on_close");
+},
+/**
+ * Collect a request once, including one sent before React mounted.
+ */
+async takePendingUiRequest(event: string) : Promise<string | null> {
+    return await TAURI_INVOKE("take_pending_ui_request", { event });
+},
+/**
+ * A live dictation can finish while the main page and its persistent
+ * "waiting" notice are absent. Read the actual buffer, not an old event.
+ */
+async hasWaitingLiveOutput() : Promise<boolean> {
+    return await TAURI_INVOKE("has_waiting_live_output");
+},
+/**
+ * All transitions are serialized with open and close. Never hold the state
+ * lock across a window operation or destroy a controller in an IPC callback.
+ */
+async mainWindowReleaseStep(step: string, section: string | null) : Promise<Result<boolean, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("main_window_release_step", { step, section }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async sessionToasts(snapshot: string | null) : Promise<string | null> {
+    return await TAURI_INVOKE("session_toasts", { snapshot });
+},
+async sessionVoiceResults(clear: boolean) : Promise<string[]> {
+    return await TAURI_INVOKE("session_voice_results", { clear });
+},
 async changeShowSpeechOnlyModeInTraySetting(enabled: boolean) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_show_speech_only_mode_in_tray_setting", { enabled }) };
@@ -320,6 +366,57 @@ async changeRecordingOverlayEntranceAnimationSetting(animation: string) : Promis
 async changeRecordingOverlayExitAnimationSetting(animation: string) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_recording_overlay_exit_animation_setting", { animation }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async changeLowMemoryOverlayDesignSetting(design: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_low_memory_overlay_design_setting", { design }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async changeLowMemoryOverlayEnabledSetting(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_low_memory_overlay_enabled_setting", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+/**
+ * Async: turning it off may build a WebView, which deadlocks in a sync command.
+ */
+async changeLowMemoryOverlayInNormalModeSetting(enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_low_memory_overlay_in_normal_mode_setting", { enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async changeLowMemoryOverlayColorSetting(color: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("change_low_memory_overlay_color_setting", { color }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async getLowMemoryOverlayPreview(design: string, color: string) : Promise<Result<LowMemoryOverlayPreview, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("get_low_memory_overlay_preview", { design, color }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
+async showLowMemoryOverlayDemo(design: string) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("show_low_memory_overlay_demo", { design }) };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { status: "error", error: e  as any };
@@ -5576,7 +5673,11 @@ export type Activity = { id: string; kind: CliKind | null; state: ActivityState;
 export type ActivitySnapshot = { revision: number; items: Activity[] }
 export type ActivityState = "starting" | "ready" | "busy" | "releasing" | "idle" | "stopping"
 export type AddTranscriptionProfilePayload = { name: string; language: string; spokenLanguages?: string[]; languageDetection?: LanguageDetectionMode; languageDetectionWindowSecs?: number; translateToEnglish: boolean; automaticAppRules?: string[] | null; systemPrompt: string; sttPromptOverrideEnabled?: boolean; astraPromptMode?: AstraPromptMode; astraPromptId?: string | null; astraCustomPrompt?: string; geminiNeonPrompt?: ProfileLlmSttPrompt; geminiHeliumPrompt?: ProfileLlmSttPrompt; sttModelSelectionOverride?: SttModelSelection | null; pushToTalk: boolean; autoShortcutActivation?: boolean; previewOutputOnlyEnabled?: boolean; sonioxLanguageHintsStrict?: boolean | null; geminiLanguageCodeOverride?: string | null; geminiCustomVocabularyOverride?: string[] | null; includeInCycle: boolean | null; llmSettings: ProfileLlmSettings | null; sonioxContextGeneralJson: string | null; sonioxContextText: string | null; sonioxContextTerms: string[] | null; chineseScript?: ChineseScript | null; outputSettings?: ProfileOutputSettings }
-export type AppSettings = { bindings: Partial<{ [key in string]: ShortcutBinding }>; push_to_talk: boolean; auto_shortcut_activation?: boolean; allow_shared_profile_shortcuts?: boolean; shortcut_hold_threshold_ms?: number; preview_output_only_enabled?: boolean; audio_feedback: boolean; result_ready_audio_feedback?: boolean; audio_feedback_volume?: number; sound_theme?: SoundTheme; start_hidden?: boolean; first_start_wizard_skipped?: boolean; never_launch_webview?: boolean; show_speech_only_mode_in_tray?: boolean; autostart_enabled?: boolean; autostart_as_admin_enabled?: boolean;
+export type AppSettings = { bindings: Partial<{ [key in string]: ShortcutBinding }>; push_to_talk: boolean; auto_shortcut_activation?: boolean; allow_shared_profile_shortcuts?: boolean; shortcut_hold_threshold_ms?: number; preview_output_only_enabled?: boolean; audio_feedback: boolean; result_ready_audio_feedback?: boolean; audio_feedback_volume?: number; sound_theme?: SoundTheme; start_hidden?: boolean; first_start_wizard_skipped?: boolean; never_launch_webview?: boolean;
+/**
+ * Windows: destroy the main window's WebView whenever the window is closed.
+ */
+unload_webview_on_close?: boolean; show_speech_only_mode_in_tray?: boolean; autostart_enabled?: boolean; autostart_as_admin_enabled?: boolean;
 /**
  * Hide "(Administrator)" from the main window title while administrator
  * autostart is on. The tray always shows it.
@@ -5766,7 +5867,11 @@ error_overlay_auto_hide_ms?: number;
 /**
  * Show runtime errors in the recording overlay.
  */
-error_feedback_enabled?: boolean; recording_overlay_custom_enabled?: boolean; recording_overlay_show_drag_grip?: boolean; recording_overlay_entrance_animation?: RecordingOverlayEntranceAnimation; recording_overlay_exit_animation?: RecordingOverlayExitAnimation; recording_overlay_theme?: RecordingOverlayTheme; recording_overlay_background_mode?: RecordingOverlayBackgroundMode; recording_overlay_material_mode?: RecordingOverlayMaterialMode; recording_overlay_centerpiece_mode?: RecordingOverlayCenterpieceMode; recording_overlay_animated_border_mode?: RecordingOverlayAnimatedBorderMode; recording_overlay_show_status_icon?: boolean; recording_overlay_status_icon_style?: RecordingOverlayStatusIconStyle;
+error_feedback_enabled?: boolean; recording_overlay_custom_enabled?: boolean; recording_overlay_show_drag_grip?: boolean; recording_overlay_entrance_animation?: RecordingOverlayEntranceAnimation; recording_overlay_exit_animation?: RecordingOverlayExitAnimation; low_memory_overlay_design?: LowMemoryOverlayDesign; low_memory_overlay_enabled?: boolean; low_memory_overlay_in_normal_mode?: boolean;
+/**
+ * `#RRGGBB`, or empty for the own colors of the design.
+ */
+low_memory_overlay_color?: string; recording_overlay_theme?: RecordingOverlayTheme; recording_overlay_background_mode?: RecordingOverlayBackgroundMode; recording_overlay_material_mode?: RecordingOverlayMaterialMode; recording_overlay_centerpiece_mode?: RecordingOverlayCenterpieceMode; recording_overlay_animated_border_mode?: RecordingOverlayAnimatedBorderMode; recording_overlay_show_status_icon?: boolean; recording_overlay_status_icon_style?: RecordingOverlayStatusIconStyle;
 /**
  * Keeps the cancel button clickable but draws nothing in its place.
  */
@@ -5904,13 +6009,10 @@ annotate_screenshot_enabled?: boolean; annotate_screenshot_push_to_talk?: boolea
  */
 connector_password_user_set?: boolean;
 /**
- * Pending password awaiting acknowledgement from extension (two-phase commit)
+ * New password the extension has not acknowledged yet. Both passwords are
+ * accepted until it does, however long the extension stays offline.
  */
 connector_pending_password?: SecretOptionString;
-/**
- * Timestamp (Unix ms) when the pending connector password was issued.
- */
-connector_pending_password_issued_at_ms?: number;
 /**
  * Last extension export directory created by AivoRelay for the browser connector.
  */
@@ -6615,6 +6717,8 @@ export type LocalModelStorageSnapshot = { entries: LocalModelStorageEntry[]; tot
 export type LocalTtsKind = "qwen" | "kokoro"
 export type LocalTtsStatus = { kind?: LocalTtsKind; installed: boolean; installing: boolean; phase: string; downloaded_bytes: number; total_bytes: number; percentage: number; runtime_profile: string; model_repository: string; model_revision: string; model_download_bytes: number; install_root?: string; installed_size_bytes?: number; estimated_install_bytes?: number; model_author?: string; model_source_url?: string; model_license_name?: string; model_license_url?: string; model_license_path?: string; model_license_declaration_path?: string; model_license_available?: boolean; error: string | null }
 export type LogLevel = "trace" | "debug" | "info" | "warn" | "error"
+export type LowMemoryOverlayDesign = "neon_bars" | "flow_wave" | "pulse_orb" | "light_ink" | "ember_bars" | "dot_matrix" | "ribbon" | "vu_meter" | "aurora" | "heartbeat" | "phosphor" | "helix" | "halo_ring" | "ripple" | "eclipse" | "liquid_blob" | "tiny_dot" | "hairline" | "paper_wave" | "constellation"
+export type LowMemoryOverlayPreview = { data_url: string; frame_count: number; frame_width: number; frame_height: number; frame_duration_ms: number }
 /**
  * Algorithm used when microphone noise cancellation is enabled. The enable
  * toggle stays separate so "off" keeps meaning raw microphone audio.
