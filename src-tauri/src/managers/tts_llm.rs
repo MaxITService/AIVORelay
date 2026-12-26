@@ -477,7 +477,7 @@ async fn preprocess_chunk_with_retry(
             ),
         });
 
-        let request = llm_client::send_chat_completion_with_system_and_reasoning(
+        let request = llm_client::send_chat_completion_with_system_details(
             &config.provider,
             config.api_key.clone(),
             &config.model,
@@ -487,12 +487,17 @@ async fn preprocess_chunk_with_retry(
         );
         let result = tokio::time::timeout(config.request_timeout, request).await;
         match result {
-            Ok(Ok(Some(output))) => {
+            Ok(Ok(result)) if result.truncated => {
+                return Err(anyhow!(
+                    "TTS AI cleanup answer was cut off for part {chunk_index}/{total_chunks}; use a smaller cleanup part size or another model"
+                ));
+            }
+            Ok(Ok(llm_client::ChatCompletionResult { content: Some(output), .. })) => {
                 let output = output.trim().to_string();
                 validate_cleaned_chunk_output(input, &output, chunk_index, total_chunks)?;
                 return Ok(output);
             }
-            Ok(Ok(None)) => {
+            Ok(Ok(_)) => {
                 return Err(anyhow!(
                     "TTS AI cleanup provider returned no content for part {chunk_index}/{total_chunks}"
                 ));

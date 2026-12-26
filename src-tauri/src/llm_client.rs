@@ -1044,18 +1044,6 @@ pub async fn send_chat_completion_with_system_details(
     send_chat_completion_resuming(provider, api_key, model, messages, reasoning, &base_url, None).await
 }
 
-pub async fn send_chat_completion_with_system_and_reasoning(
-    provider: &PostProcessProvider,
-    api_key: String,
-    model: &str,
-    system_prompt: String,
-    user_prompt: String,
-    reasoning: ReasoningConfig,
-) -> Result<Option<String>, String> {
-    let messages = system_and_user_messages(system_prompt, user_prompt);
-    send_chat_completion_with_messages_internal(provider, api_key, model, messages, reasoning).await
-}
-
 fn user_message(prompt: String) -> ChatMessage {
     ChatMessage {
         role: "user".to_string(),
@@ -1139,6 +1127,7 @@ fn log_reasoning_preview(reasoning_text: &str) {
 
 /// Internal function that sends the actual chat completion request
 /// with optional reasoning and fail-soft retry
+#[cfg(test)]
 async fn send_chat_completion_with_messages_internal(
     provider: &PostProcessProvider,
     api_key: String,
@@ -1153,6 +1142,7 @@ async fn send_chat_completion_with_messages_internal(
     .await
 }
 
+#[cfg(test)]
 async fn send_chat_completion_with_messages_at_base_url(
     provider: &PostProcessProvider,
     api_key: String,
