@@ -326,9 +326,14 @@
     "advanced": {
       "neverLaunchWebview": {
         "groupTitle": "Użycie pamięci",
-        "lightOverlay": "Używaj lekkiej nakładki nagrywania",
-        "lightOverlayDescription": "Wskaźnik nagrywania działa bez WebView. Główne okno i pozostałe funkcje działają jak zwykle.",
-        "lightOverlayAutomatic": "Lekka nakładka jest używana automatycznie, gdy można zwolnić pamięć zajmowaną przez główne okno.",
+        "indicator": {
+          "standard": "Standardowa",
+          "lightweight": "Lekka",
+          "tray": "Wyłączona (tylko ikona w zasobniku)"
+        },
+        "lightOverlay": "Nakładka nagrywania",
+        "lightOverlayDescription": "Lekka nakładka zużywa mniej pamięci i działa bez WebView.",
+        "lightOverlayAutomatic": "Standardowa nakładka wymaga WebView i jest niedostępna w tym trybie oszczędzania pamięci.",
         "previewMemory": "Główne okno i <preview>Podgląd na żywo</preview> możesz zamknąć w dowolnej kolejności. Pamięć zajmowana przez ukryte i nieaktywne okna podglądu jest zwalniana automatycznie po około 30–40 sekundach. WebView może pozostać w pamięci, dopóki potrzebują go inne okna.",
         "label": "Tylko dyktowanie — bez ładowania WebView",
         "overrides": "Tryb samego dyktowania ma pierwszeństwo. Pozostałe ustawienia są zachowywane.",
@@ -340,7 +345,7 @@
         "description": "Ta opcja pozwala zaoszczędzić najwięcej pamięci. Po ponownym uruchomieniu skróty dyktowania i zastępowanie zaznaczenia przez AI działają bez okien WebView. Podgląd na żywo, ustawienia i synteza mowy wrócą po ponownym uruchomieniu z pełnym interfejsem.",
         "warning": "Aktywne pozostają tylko skróty transkrypcji, transkrypcji z profilem, zastępowania zaznaczenia przez AI i anulowania. Podgląd na żywo, polecenia głosowe, synteza mowy i jej nakładka oraz inne funkcje interfejsu wymagają ponownego uruchomienia z pełnym interfejsem.",
         "trayIndicatorHint": "Ikona w zasobniku może migać podczas nagrywania.",
-        "overlayEnabled": "Pokaż nakładkę w trybie oszczędzania pamięci",
+        "overlayEnabled": "Pokazuj nakładkę w trybie samego dyktowania",
         "overlayDescription": "Podczas dyktowania wyświetlaj lekki wskaźnik nagrywania niezależnie od zwykłej nakładki.",
         "overlayDesignLink": "Wybierz wygląd"
       },

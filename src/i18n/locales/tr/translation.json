@@ -346,9 +346,14 @@
     "advanced": {
       "neverLaunchWebview": {
         "groupTitle": "Bellek kullanımı",
-        "lightOverlay": "Hafif bir kayıt katmanı kullan",
-        "lightOverlayDescription": "Kayıt göstergesi WebView olmadan çalışır. Ana pencere ve diğer özellikler her zamanki gibi çalışır.",
-        "lightOverlayAutomatic": "Ana pencere bellekten kaldırılabiliyorsa hafif katman otomatik olarak kullanılır.",
+        "indicator": {
+          "standard": "Standart",
+          "lightweight": "Hafif",
+          "tray": "Kapalı (yalnızca sistem tepsisinde)"
+        },
+        "lightOverlay": "Kayıt göstergesi",
+        "lightOverlayDescription": "Hafif gösterge daha az bellek kullanır ve WebView olmadan çalışır.",
+        "lightOverlayAutomatic": "Standart gösterge WebView gerektirdiği için bu bellek tasarrufu modunda kullanılamaz.",
         "previewMemory": "Ana pencereyi ve <preview>Canlı Önizleme</preview> penceresini istediğiniz sırada kapatabilirsiniz. Gizli ve etkin olmayan önizleme pencereleri yaklaşık 30–40 saniye sonra otomatik olarak bellekten kaldırılır. Diğer pencereler ihtiyaç duyduğu sürece WebView bellekte kalabilir.",
         "label": "Yalnızca dikte — WebView’ı hiçbir zaman yükleme",
         "overrides": "Yalnızca dikte modu önceliklidir. Diğer tercihleriniz kayıtlı kalır.",
@@ -360,7 +365,7 @@
         "description": "Bu seçenek en fazla bellek tasarrufu sağlar. Yeniden başlattıktan sonra dikte kısayolları ve seçimi yapay zekâyla değiştirme özelliği, hiçbir WebView penceresi olmadan çalışır. Canlı Önizleme, ayarlar ve metin okuma, uygulamayı tam arayüzle yeniden başlatana kadar kullanılamaz.",
         "warning": "Yalnızca yazıya dönüştürme, profille yazıya dönüştürme, seçimi yapay zekâyla değiştirme ve iptal kısayolları etkin kalır. Canlı önizleme, sesli komutlar, sesli okuma ve katmanı ile diğer arayüz özellikleri için tam arayüzle yeniden başlatın.",
         "trayIndicatorHint": "Kayıt sırasında sistem tepsisi simgesi yanıp sönebilir.",
-        "overlayEnabled": "Düşük bellek modunda katmanı göster",
+        "overlayEnabled": "Yalnızca dikte modunda göstergeyi göster",
         "overlayDescription": "Dikte sırasında normal katmandan bağımsız, az bellek kullanan bir kayıt göstergesi gösterir.",
         "overlayDesignLink": "Tasarım seç"
       },

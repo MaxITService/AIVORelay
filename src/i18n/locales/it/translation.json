@@ -326,9 +326,14 @@
     "advanced": {
       "neverLaunchWebview": {
         "groupTitle": "Utilizzo della memoria",
-        "lightOverlay": "Usa una sovrimpressione di registrazione leggera",
-        "lightOverlayDescription": "L’indicatore di registrazione funziona senza WebView. La finestra principale e le altre funzioni continuano a funzionare come al solito.",
-        "lightOverlayAutomatic": "La sovrimpressione leggera viene usata automaticamente quando è possibile rimuovere la finestra principale dalla memoria.",
+        "indicator": {
+          "standard": "Standard",
+          "lightweight": "Leggero",
+          "tray": "Disattivato (solo nell’area di notifica)"
+        },
+        "lightOverlay": "Indicatore di registrazione",
+        "lightOverlayDescription": "L’indicatore leggero usa meno memoria e funziona senza WebView.",
+        "lightOverlayAutomatic": "L’indicatore standard richiede WebView e non è disponibile in questa modalità di risparmio della memoria.",
         "previewMemory": "Puoi chiudere la finestra principale e l’<preview>Anteprima in tempo reale</preview> in qualsiasi ordine. Le finestre di anteprima nascoste e inattive vengono rimosse automaticamente dalla memoria dopo circa 30–40 secondi. WebView può rimanere in memoria finché serve ad altre finestre.",
         "label": "Solo dettatura — non caricare mai WebView",
         "overrides": "La modalità di sola dettatura ha la precedenza. Le altre scelte vengono conservate.",
@@ -340,7 +345,7 @@
         "description": "È l’opzione che fa risparmiare più memoria. Dopo il riavvio, le scorciatoie di dettatura e la sostituzione della selezione con IA funzionano senza finestre WebView. L’anteprima in tempo reale, le impostazioni e la sintesi vocale tornano disponibili dopo un riavvio con l’interfaccia completa.",
         "warning": "Restano attive solo le scorciatoie per trascrivere, trascrivere con un profilo, sostituire la selezione con IA e annullare. L’anteprima in tempo reale, i comandi vocali, la sintesi vocale e la relativa sovrimpressione e le altre funzioni dell’interfaccia richiedono un riavvio con l’interfaccia completa.",
         "trayIndicatorHint": "L’icona nell’area di notifica può lampeggiare durante la registrazione.",
-        "overlayEnabled": "Mostra la sovrimpressione in modalità a basso consumo di memoria",
+        "overlayEnabled": "Mostra l’indicatore in modalità solo dettatura",
         "overlayDescription": "Mostra un indicatore di registrazione leggero durante la dettatura, indipendente dalla sovrimpressione normale.",
         "overlayDesignLink": "Scegli lo stile"
       },

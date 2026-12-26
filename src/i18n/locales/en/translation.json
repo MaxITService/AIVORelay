@@ -733,7 +733,7 @@
         },
         "advanced": {
           "title": "Control advanced application behaviour.",
-          "summary": "Advanced contains less common controls: startup, recording limits, playback muting, and model acceleration. For hands-free dictation in Toggle mode, turn on Auto-Stop on Silence (VAD) to finish recording after a pause in speech, or Spoken End-Word to finish live dictation by saying a stop phrase such as “over”. Save Cancelled Recordings in History keeps the audio of cancelled recordings in <history>History</history>.\nOn Windows, Draw on Screen while Talking lets you mark up a frozen screenshot while you speak, then pastes the image together with the text.\nTo use less RAM on Windows, turn on <unloadOnClose>Free memory when closing the main window</unloadOnClose>. All features stay available; restart AivoRelay to apply the change. <dictationOnly>Dictation only — never load WebView</dictationOnly> also saves memory, but turns off most features other than dictation. On Windows, that mode has its own recording indicator: <lowMemoryToggle>Show overlay in low-memory mode</lowMemoryToggle> is on by default, and you can change its look in <lowMemoryDesign>Design for low-memory mode</lowMemoryDesign>."
+          "summary": "Advanced contains less common controls: startup, recording limits, playback muting, and model acceleration. For hands-free dictation in Toggle mode, turn on Auto-Stop on Silence (VAD) to finish recording after a pause in speech, or Spoken End-Word to finish live dictation by saying a stop phrase such as “over”. Save Cancelled Recordings in History keeps the audio of cancelled recordings in <history>History</history>.\nOn Windows, Draw on Screen while Talking lets you mark up a frozen screenshot while you speak, then pastes the image together with the text.\nTo use less RAM on Windows, turn on <unloadOnClose>Free memory when closing the main window</unloadOnClose>. All features stay available; restart AivoRelay to apply the change. <dictationOnly>Dictation only — never load WebView</dictationOnly> also saves memory, but turns off most features other than dictation. On Windows, that mode has its own recording indicator: <lowMemoryToggle>Show overlay in dictation-only mode</lowMemoryToggle> is on by default, and you can change its look in <lowMemoryDesign>Design for low-memory mode</lowMemoryDesign>."
         }
       },
       "postProcessing": {
@@ -781,7 +781,7 @@
       },
       "userInterface": {
         "title": "Choose how results appear.",
-        "summary": "Open User Interface → Recording Overlay → Preset Packs and click a preset to change the recording indicator. You can also save your own style and export or import it.\nOn Windows, Design for low-memory mode offers 20 lightweight overlays; Color recolors them in shades of one color. They appear in dictation-only mode while <lowMemoryToggle>Show overlay in low-memory mode</lowMemoryToggle> is on. To see them in normal mode, turn on Use in normal mode too; it turns on by itself with <unloadOnClose>Free memory when closing the main window</unloadOnClose>.\nTo change how the app window looks, choose an Interface Theme on the same page; Workspace adds zoom and light and dark modes."
+        "summary": "Open User Interface → Recording Overlay → Preset Packs and click a preset to change the recording indicator. You can also save your own style and export or import it.\nOn Windows, Design for low-memory mode offers 20 lightweight overlays; Color recolors them in shades of one color. They appear in dictation-only mode while <lowMemoryToggle>Show overlay in dictation-only mode</lowMemoryToggle> is on. To see them in normal mode, turn on Use in normal mode too; it turns on by itself with <unloadOnClose>Free memory when closing the main window</unloadOnClose>.\nTo change how the app window looks, choose an Interface Theme on the same page; Workspace adds zoom and light and dark modes."
       },
       "debug": {
         "title": "Test features and diagnose problems.",
@@ -3683,15 +3683,20 @@
       },
       "title": "Advanced",
       "neverLaunchWebview": {
-        "lightOverlay": "Use a lightweight recording overlay",
-        "lightOverlayDescription": "The recording indicator runs without WebView. The main window and other features work as usual.",
-        "lightOverlayAutomatic": "The lightweight overlay is used automatically when the main window can be unloaded.",
+        "indicator": {
+          "standard": "Standard",
+          "lightweight": "Lightweight",
+          "tray": "Off (tray icon only)"
+        },
+        "lightOverlay": "Recording overlay",
+        "lightOverlayDescription": "The lightweight overlay uses less memory and runs without WebView.",
+        "lightOverlayAutomatic": "The standard overlay needs WebView, so it’s unavailable in this memory-saving mode.",
         "unloadOnClose": "Free memory when closing the main window",
         "unloadOnCloseDescription": "Closing to the tray unloads the main window after pending work finishes. All features stay available. Reopening takes a little longer.",
         "previewMemory": "You can close the main window and <preview>Live Preview</preview> in either order. Hidden, inactive preview windows unload automatically after about 30–40 seconds. WebView can stay in memory while other windows need it.",
         "unloadOnCloseRestart": "Restart AivoRelay to apply this change.",
         "unloadOnCloseRestartNow": "Restart now",
-        "overlayEnabled": "Show overlay in low-memory mode",
+        "overlayEnabled": "Show overlay in dictation-only mode",
         "overlayDescription": "Show a lightweight recording indicator during dictation, independently of the normal overlay.",
         "overlayDesignLink": "Choose design",
         "groupTitle": "Memory usage",

@@ -326,9 +326,14 @@
     "advanced": {
       "neverLaunchWebview": {
         "groupTitle": "Využití paměti",
-        "lightOverlay": "Používat nenáročný překryv nahrávání",
-        "lightOverlayDescription": "Indikátor nahrávání funguje bez WebView. Hlavní okno i ostatní funkce fungují jako obvykle.",
-        "lightOverlayAutomatic": "Nenáročný překryv se použije automaticky, pokud lze hlavní okno uvolnit z paměti.",
+        "indicator": {
+          "standard": "Standardní",
+          "lightweight": "Odlehčený",
+          "tray": "Vypnuto (pouze ikona v oznamovací oblasti)"
+        },
+        "lightOverlay": "Překryv nahrávání",
+        "lightOverlayDescription": "Odlehčený překryv využívá méně paměti a funguje bez WebView.",
+        "lightOverlayAutomatic": "Standardní překryv vyžaduje WebView a v tomto režimu úspory paměti není dostupný.",
         "previewMemory": "Hlavní okno a <preview>Živý náhled</preview> můžete zavřít v libovolném pořadí. Skrytá a neaktivní okna náhledu se automaticky uvolní z paměti přibližně po 30–40 sekundách. WebView může zůstat v paměti, dokud jej potřebují jiná okna.",
         "label": "Pouze diktování — nikdy nenačítat WebView",
         "overrides": "Režim pouze pro diktování má přednost. Ostatní volby zůstanou uložené.",
@@ -340,7 +345,7 @@
         "description": "Tato volba šetří nejvíce paměti. Po restartu fungují zkratky pro diktování a nahrazení výběru pomocí AI bez oken WebView. Živý náhled, nastavení a čtení nahlas budou dostupné až po restartu s plným rozhraním.",
         "warning": "Aktivní zůstanou jen zkratky pro přepis, přepis s profilem, nahrazení výběru pomocí AI a zrušení. Živý náhled, hlasové příkazy, čtení nahlas a jeho překryv i ostatní funkce rozhraní vyžadují restart s plným rozhraním.",
         "trayIndicatorHint": "Nahrávání může signalizovat blikající ikona v oznamovací oblasti.",
-        "overlayEnabled": "Zobrazit překryv v úsporném režimu",
+        "overlayEnabled": "Zobrazovat překryv v režimu pouze pro diktování",
         "overlayDescription": "Při diktování zobrazovat nenáročný indikátor nahrávání nezávisle na běžném překryvu.",
         "overlayDesignLink": "Vybrat vzhled"
       },
