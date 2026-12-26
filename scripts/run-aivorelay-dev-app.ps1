@@ -2,6 +2,7 @@
 param([string]$Executable)
 
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\aivorelay-dev-restart.ps1"
 $sessionDir = $env:AIVORELAY_DEV_SESSION_DIR
 if (-not $sessionDir -or -not (Test-Path -LiteralPath $sessionDir -PathType Container)) {
     throw 'The AivoRelay dev session has ended; refusing to launch an orphan app.'
@@ -30,16 +31,33 @@ if (-not (Test-Path -LiteralPath $sessionDir) -or (Test-Path -LiteralPath (Join-
 }
 $app = [Diagnostics.Process]::Start($startInfo)
 try {
-    $appRecord = @{ ProcessId = $app.Id; StartTimeTicks = $app.StartTime.ToUniversalTime().Ticks }
     $appRecordPath = Join-Path $sessionDir "app-$PID.json"
-    [IO.File]::WriteAllText("$appRecordPath.tmp", ($appRecord | ConvertTo-Json -Compress))
-    [IO.File]::Move("$appRecordPath.tmp", $appRecordPath)
-    if (Test-Path -LiteralPath (Join-Path $sessionDir 'stopping')) {
-        if (-not $app.HasExited) { $app.Kill($true) }
-    } else {
-        Write-Host '[AivoRelay] DEV ACTIVE: dev app started.' -ForegroundColor Green
+    while ($true) {
+        $appRecord = @{ ProcessId = $app.Id; StartTimeTicks = $app.StartTime.ToUniversalTime().Ticks }
+        [IO.File]::WriteAllText("$appRecordPath.tmp", ($appRecord | ConvertTo-Json -Compress))
+        [IO.File]::Move("$appRecordPath.tmp", $appRecordPath, $true)
+        if (Test-Path -LiteralPath (Join-Path $sessionDir 'stopping')) { exit 0 }
+        Write-Host "[AivoRelay] DEV ACTIVE: tracking app PID $($app.Id)." -ForegroundColor Green
+        $app.WaitForExit()
+        if ($app.ExitCode -ne 0) { break }
+
+        # Tauri spawns its replacement before exiting. Keep Cargo (and Vite)
+        # alive across these restarts, including a return from speech-only mode.
+        $children = @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $($app.Id) AND Name = 'aivorelay.exe'")
+        $nextId = Find-AivoRelayDevReplacement $app $request.ExecutablePath $children
+        if (-not $nextId) { break }
+        $next = Get-Process -Id $nextId -ErrorAction SilentlyContinue
+        if (-not $next) { break }
+        try {
+            $null = $next.Handle
+            if (-not (Test-AivoRelayDevReplacement $app $request.ExecutablePath $next)) { break }
+            $app.Dispose()
+            $app = $next
+        }
+        finally {
+            if ($app -ne $next) { $next.Dispose() }
+        }
     }
-    $app.WaitForExit()
     exit $app.ExitCode
 }
 finally {
