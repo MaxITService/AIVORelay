@@ -457,6 +457,13 @@ function App() {
         description: t(payload === "elevationBlocked" ? "errors.elevationBlocked" : "errors.pasteFailed"),
       });
     });
+    const unlistenRepaste = listen<string>("repaste-error", ({ payload }) => {
+      // Known cases send a locale key, technical failures send their own text.
+      toast.error(t("errors.repasteFailedTitle"), {
+        duration: ERROR_TOAST_DURATION_MS,
+        description: payload.startsWith("errors.") ? t(payload) : payload,
+      });
+    });
     const showLiveWindowNotice = (payload: { state: string }) => {
       const id = "live-window-output";
       if (payload.state === "resumed" || payload.state === "previewed") {
@@ -670,6 +677,7 @@ function App() {
       unlistenVoiceCommand.then((unlisten) => unlisten());
       unlistenRecording();
       unlistenPaste.then((unlisten) => unlisten());
+      unlistenRepaste.then((unlisten) => unlisten());
       needLiveSnapshot = false;
       unlistenLiveWindow.then((unlisten) => unlisten());
       unlistenRecordingBlockedByDownload.then((unlisten) => unlisten());
