@@ -1,6 +1,7 @@
 import { expect, it } from "bun:test";
 import type { SidebarSection } from "../../Sidebar";
-import { HELP_SECTIONS } from "./helpContent";
+import { SETTINGS_SEARCH_ENTRIES } from "../settingsSearchCatalog";
+import { HELP_SECTIONS, WHATS_NEW_ITEMS } from "./helpContent";
 import { searchHelp } from "./helpSearch";
 
 it("normalizes search queries across casing, diacritics, and surrounding whitespace while rejecting empty input", () => {
@@ -147,4 +148,64 @@ it("preserves subsection structural hierarchy, dedicated sub-anchors, and contex
   // Non-hierarchical sections omit subsections
   const historySection = HELP_SECTIONS.find(s => s.id === "history");
   expect(historySection?.subsections).toBeUndefined();
+});
+
+it("resolves every What's New and inline Help link to a matching settings search target", () => {
+  const entryById = new Map(
+    SETTINGS_SEARCH_ENTRIES.map((entry) => [entry.id, entry]),
+  );
+
+  for (const item of WHATS_NEW_ITEMS) {
+    const target = entryById.get(item.searchEntryId);
+    expect(target).toBeDefined();
+    expect(target?.section).toBe(item.destination);
+  }
+
+  for (const section of HELP_SECTIONS) {
+    for (const link of Object.values(section.summaryLinks ?? {})) {
+      const target = entryById.get(link.searchEntryId);
+      expect(target).toBeDefined();
+      expect(target?.section).toBe(link.destination);
+    }
+    for (const subsection of section.subsections ?? []) {
+      for (const link of Object.values(subsection.summaryLinks ?? {})) {
+        const target = entryById.get(link.searchEntryId);
+        expect(target).toBeDefined();
+        expect(target?.section).toBe(link.destination);
+      }
+    }
+  }
+});
+
+it("finds new post-v1.0.66 features by natural English and Russian Help queries", () => {
+  const cases: readonly [string, string][] = [
+    ["cancelled recordings", "help-history"],
+    ["отменённые записи", "help-history"],
+    ["skip short dictations", "help-post-processing"],
+    ["короткие диктовки", "help-post-processing"],
+    ["custom prompt variables", "help-post-processing"],
+    ["переменные промптов", "help-post-processing"],
+    ["test connection", "help-post-processing"],
+    ["проверить соединение", "help-post-processing"],
+    ["auto-stop on silence", "help-advanced"],
+    ["автоостановка по тишине", "help-advanced"],
+    ["spoken end word", "help-advanced"],
+    ["голосовое стоп-слово", "help-advanced"],
+    ["draw on screen", "help-advanced"],
+    ["рисование на экране", "help-advanced"],
+    ["unload interface", "help-advanced"],
+    ["выгружать интерфейс", "help-advanced"],
+    ["bluetooth headset", "help-transcription"],
+    ["медиаклавиши", "help-transcription"],
+    ["mp4", "help-transcribe-file"],
+    ["видеофайл", "help-transcribe-file"],
+    ["smart spacing", "help-text-processing"],
+    ["умные пробелы", "help-text-processing"],
+    ["lightweight overlay", "help-user-interface"],
+    ["лёгкий оверлей", "help-user-interface"],
+  ];
+
+  for (const [query, expectedAnchor] of cases) {
+    expect(searchHelp(query)[0]?.anchor).toBe(expectedAnchor);
+  }
 });

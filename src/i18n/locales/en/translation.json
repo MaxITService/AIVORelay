@@ -719,7 +719,7 @@
     "sections": {
       "transcription": {
         "title": "Press a key. Speak. Text appears.",
-        "summary": "In Speech / Mic, choose your microphone, then open Default (Global) to set a model and shortcut. Press the shortcut and speak. For another setup, click Create New Profile. In a profile, open More → Key presses before and after insertion. Set “Press this key after recording ends, before insertion” to open chat and “Press this key after insertion” to send text.",
+        "summary": "In Speech / Mic, choose your microphone, then open Default (Global) to set a model and shortcut (media keys and Bluetooth headset Play/Pause buttons work on Windows too). Press the shortcut and speak. For another setup, click Create New Profile. In a profile, open More → Key presses before and after insertion. Set “Press this key after recording ends, before insertion” to open chat and “Press this key after insertion” to send text.",
         "models": {
           "title": "Choose a local model or cloud provider.",
           "summary": "Local models run on your computer. They usually do not need an online account or usage payments, but they need enough disk space, memory, and processing power. Cloud/API providers run online. You usually need to sign in to the provider’s website or console, enable the service, create an API key, and usually add a payment method or credits. Cloud providers may charge for each request. They can have free plans with limits. AivoRelay does not control provider prices. Check the provider’s pricing and usage limits before using it.",
@@ -727,16 +727,16 @@
         },
         "speechProcessing": {
           "title": "Filter silence and tune voice detection.",
-          "summary": "In Speech Processing, turn on silence removal, choose the Voice Activity Detection (VAD) engine, and tune Voice Detection Sensitivity to trim silence or reduce background noise and stuttering artifacts. Microphone input boost and noise cancellation are in Speech / Mic."
+          "summary": "In Speech Processing, turn on silence removal, choose the Silence removal engine, and tune Voice Detection Sensitivity to trim silence or reduce background noise and stuttering artifacts. Microphone input boost and noise cancellation are in <speechMic>Speech / Mic</speechMic>."
         },
         "advanced": {
           "title": "Control advanced application behaviour.",
-          "summary": "Advanced contains less common controls. Use it to change startup, recording limits, playback muting, or model acceleration."
+          "summary": "Advanced contains less common controls: startup, recording limits, playback muting, and model acceleration. For hands-free dictation in Toggle mode, turn on Auto-Stop on Silence (VAD) to finish recording after a pause in speech, or Spoken End-Word to finish live dictation by saying a stop phrase such as “over”. Save Cancelled Recordings in History keeps the audio of cancelled recordings in <history>History</history>.\nOn Windows, Draw on Screen while Talking lets you mark up a frozen screenshot while you speak, then pastes the image together with the text.\nTo use less RAM on Windows, turn on Unload the interface when the window is closed (less RAM). All features stay available; restart AivoRelay to apply the change. Start in dictation-only mode (less RAM) also saves memory, but turns off most features other than dictation. On Windows, that mode has its own recording indicator: Show overlay in low-memory mode is on by default, and you can change its look in <lowMemoryDesign>Design for low-memory mode</lowMemoryDesign>."
         }
       },
       "postProcessing": {
         "title": "Speak naturally. AI cleans up the result.",
-        "summary": "An LLM is an AI text editor. It can fix wording after speech becomes text."
+        "summary": "An LLM is an AI text editor. It can fix wording after speech becomes text. Use Test connection to check that your provider responds. Skip LLM post-processing for short dictations inserts brief phrases without AI editing. With Custom Prompt Variables, you write personal context or style rules once and reuse them in your AI prompts as ${name}."
       },
       "aiReplace": {
         "title": "Select text. Say what to change. It is replaced.",
@@ -771,15 +771,15 @@
       },
       "textProcessing": {
         "title": "Add corrections once. Apply them automatically.",
-        "summary": "Add a replacement such as a common spelling fix. AivoRelay applies it when matching text appears."
+        "summary": "Add a replacement such as a common spelling fix. AivoRelay applies it when matching text appears.\nOn Windows, you can also turn on Fit dictation to the text around the cursor under Smart Spacing & Capitalization. It adds missing spaces, fixes capitalization, and can join unfinished sentences. Password fields and terminals are never read."
       },
       "history": {
         "title": "Find your previous transcriptions.",
-        "summary": "In History, type in Search transcriptions to find saved text; matches are highlighted. To recognize a saved recording again with your active profile, click its circular-arrow button (Re-transcribe). Live models work too."
+        "summary": "In History, type in Search transcriptions to find saved text; matches are highlighted. To recognize a saved recording again with your active profile, click its circular-arrow button (Re-transcribe). Live models work too. If you turn on <saveCancelled>Save Cancelled Recordings in History</saveCancelled>, cancelled dictations are also kept here as audio so you can play or transcribe them later."
       },
       "userInterface": {
         "title": "Choose how results appear.",
-        "summary": "Open User Interface → Recording Overlay → Preset Packs and click a preset to change the recording indicator. You can also save your own style and export or import it. To change how the app window looks, choose an Interface Theme on the same page; Workspace adds zoom and light and dark modes."
+        "summary": "Open User Interface → Recording Overlay → Preset Packs and click a preset to change the recording indicator. You can also save your own style and export or import it.\nOn Windows, Design for low-memory mode offers 20 lightweight overlays; Color recolors them in shades of one color. They appear in dictation-only mode while <lowMemoryToggle>Show overlay in low-memory mode</lowMemoryToggle> is on. To see them in normal mode, turn on Use in normal mode too; it turns on by itself with <unloadOnClose>Unload the interface when the window is closed (less RAM)</unloadOnClose>.\nTo change how the app window looks, choose an Interface Theme on the same page; Workspace adds zoom and light and dark modes."
       },
       "debug": {
         "title": "Test features and diagnose problems.",
@@ -801,8 +801,17 @@
     "whatsNew": {
       "since": "Since version 1.0.66",
       "title": "What's New",
-      "description": "Highlights added since the previous release:",
+      "description": "Highlights added since the previous release. Some are still marked Experimental or Beta in the settings.",
       "items": {
+        "unloadInterfaceOnClose": "Unload the interface when the window is closed (less RAM): frees interface memory while the app sits in the tray, with every feature still available (Windows).",
+        "lightweightOverlays": "20 lightweight recording overlays for low-memory mode. You can recolor them in shades of one color and use them in normal mode too (Windows).",
+        "handsFreeStop": "Hands-free stopping: in Toggle mode, recording can end by itself after a pause in speech, or live dictation can end when you say a stop phrase such as “over”.",
+        "annotateScreenshot": "Draw on Screen while Talking: freeze the screen, mark it up while speaking, and paste the annotated screenshot together with your text (Windows).",
+        "smartSpacing": "Smart Spacing & Capitalization: fit dictated text to what is already around the cursor, fix capitalization, and join unfinished sentences (Windows).",
+        "videoTranscription": "Transcribe File now accepts MP4, MKV, MOV, and M4V videos. No extra tools are needed.",
+        "mediaKeyShortcuts": "Use Bluetooth headset Play/Pause buttons and media keys as dictation shortcuts (Windows).",
+        "postProcessingTools": "LLM Post Processing additions: reusable Custom Prompt Variables (${name}), skipping short dictations, and a Test connection button.",
+        "saveCancelledRecordings": "Optionally save cancelled dictation recordings in History so you can listen to or transcribe them later.",
         "cancelKeepsData": "Pressing Cancel now really cancels. Before, history, presets and other saved items could be deleted anyway.",
         "loginFreeze": "Fixed a freeze right after signing in to Windows, when the tray icon and hotkeys stopped responding."
       }

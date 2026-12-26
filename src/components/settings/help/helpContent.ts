@@ -1,10 +1,20 @@
 import type { SidebarSection } from "../../Sidebar";
 
+export interface HelpLinkTarget {
+  destination: SidebarSection;
+  searchEntryId: string;
+}
+
+export interface HelpWhatsNewItem extends HelpLinkTarget {
+  key: string;
+}
+
 export interface HelpSubsectionDefinition {
   id: string;
   anchor: string;
   titleKey: string;
   summaryKey: string;
+  summaryLinks?: Readonly<Record<string, HelpLinkTarget>>;
   warningKey?: string;
   destination: SidebarSection;
   destinationLabelKey: string;
@@ -15,10 +25,26 @@ export interface HelpSectionDefinition {
   anchor: string;
   titleKey: string;
   summaryKey: string;
+  summaryLinks?: Readonly<Record<string, HelpLinkTarget>>;
   destination: SidebarSection;
   destinationLabelKey: string;
   subsections?: readonly HelpSubsectionDefinition[];
 }
+
+// A settings search entry opens the exact setting the same way settings search does.
+export const WHATS_NEW_ITEMS: readonly HelpWhatsNewItem[] = [
+  { key: "help.whatsNew.items.unloadInterfaceOnClose", destination: "advanced", searchEntryId: "unload-webview-on-close" },
+  { key: "help.whatsNew.items.lightweightOverlays", destination: "userInterface", searchEntryId: "low-memory-overlay-design" },
+  { key: "help.whatsNew.items.handsFreeStop", destination: "advanced", searchEntryId: "recording-silence-auto-stop" },
+  { key: "help.whatsNew.items.annotateScreenshot", destination: "advanced", searchEntryId: "annotate-screenshot" },
+  { key: "help.whatsNew.items.smartSpacing", destination: "textReplacement", searchEntryId: "smart-spacing" },
+  { key: "help.whatsNew.items.videoTranscription", destination: "transcribeFile", searchEntryId: "file-transcription-input" },
+  { key: "help.whatsNew.items.mediaKeyShortcuts", destination: "general", searchEntryId: "active-profile-shortcut" },
+  { key: "help.whatsNew.items.postProcessingTools", destination: "postprocessing", searchEntryId: "custom-prompt-variables" },
+  { key: "help.whatsNew.items.saveCancelledRecordings", destination: "advanced", searchEntryId: "save-cancelled-recordings-in-history" },
+  { key: "help.whatsNew.items.cancelKeepsData", destination: "sendSelectedText", searchEntryId: "send-selected" },
+  { key: "help.whatsNew.items.loginFreeze", destination: "advanced", searchEntryId: "autostart" },
+] as const;
 
 export const HELP_SECTIONS: readonly HelpSectionDefinition[] = [
   {
@@ -43,6 +69,9 @@ export const HELP_SECTIONS: readonly HelpSectionDefinition[] = [
         anchor: "help-speech-processing",
         titleKey: "help.sections.transcription.speechProcessing.title",
         summaryKey: "help.sections.transcription.speechProcessing.summary",
+        summaryLinks: {
+          speechMic: { destination: "general", searchEntryId: "microphone-boost" },
+        },
         destination: "audioProcessing",
         destinationLabelKey: "sidebar.audioProcessing",
       },
@@ -51,6 +80,10 @@ export const HELP_SECTIONS: readonly HelpSectionDefinition[] = [
         anchor: "help-advanced",
         titleKey: "help.sections.transcription.advanced.title",
         summaryKey: "help.sections.transcription.advanced.summary",
+        summaryLinks: {
+          history: { destination: "history", searchEntryId: "history" },
+          lowMemoryDesign: { destination: "userInterface", searchEntryId: "low-memory-overlay-design" },
+        },
         destination: "advanced",
         destinationLabelKey: "sidebar.advanced",
       },
@@ -149,6 +182,9 @@ export const HELP_SECTIONS: readonly HelpSectionDefinition[] = [
     anchor: "help-history",
     titleKey: "help.sections.history.title",
     summaryKey: "help.sections.history.summary",
+    summaryLinks: {
+      saveCancelled: { destination: "advanced", searchEntryId: "save-cancelled-recordings-in-history" },
+    },
     destination: "history",
     destinationLabelKey: "sidebar.history",
   },
@@ -165,6 +201,10 @@ export const HELP_SECTIONS: readonly HelpSectionDefinition[] = [
     anchor: "help-user-interface",
     titleKey: "help.sections.userInterface.title",
     summaryKey: "help.sections.userInterface.summary",
+    summaryLinks: {
+      lowMemoryToggle: { destination: "advanced", searchEntryId: "low-memory-overlay-enabled" },
+      unloadOnClose: { destination: "advanced", searchEntryId: "unload-webview-on-close" },
+    },
     destination: "userInterface",
     destinationLabelKey: "sidebar.userInterface",
   },

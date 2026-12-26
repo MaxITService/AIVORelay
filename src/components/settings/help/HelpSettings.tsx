@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import {
   AlertTriangle,
   Cloud,
@@ -28,9 +28,11 @@ import { SETTINGS_SEARCH_ENTRIES } from "../settingsSearchCatalog";
 import type { SettingsSearchEntry } from "../settingsSearchTypes";
 import {
   HELP_SECTIONS,
+  WHATS_NEW_ITEMS,
   type HelpSectionDefinition,
   type HelpSubsectionDefinition,
 } from "./helpContent";
+import type { SidebarSection } from "../../Sidebar";
 import type { HelpSearchResult } from "./helpSearch";
 
 type HelpEntry = HelpSectionDefinition | HelpSubsectionDefinition;
@@ -71,11 +73,8 @@ const SMART_HELP_ACTIONS = [
   },
 ] as const;
 
-// A settings search entry opens the exact setting the same way settings search does.
-const WHATS_NEW_ITEMS = [
-  { key: "help.whatsNew.items.cancelKeepsData", destination: "sendSelectedText", searchEntryId: "send-selected" },
-  { key: "help.whatsNew.items.loginFreeze", destination: "advanced", searchEntryId: "autostart" },
-] as const;
+const HELP_LINK_CLASS =
+  "rounded-sm underline decoration-(--ink-4,#707070) underline-offset-4 hover:text-(--accent-soft,#ffb3c9) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--accent,#ff4d8d)/60";
 
 export const HelpSettings: React.FC = () => {
   const isMulticolor = useIsMulticolor();
@@ -276,6 +275,47 @@ export const HelpSettings: React.FC = () => {
     },
     [activeResultIndex, chooseSearchResult, searchQuery, searchResults],
   );
+
+  const openSettingsTarget = useCallback(
+    (destination: SidebarSection, searchEntryId: string) => {
+      const entry: SettingsSearchEntry | undefined =
+        SETTINGS_SEARCH_ENTRIES.find((candidate) => candidate.id === searchEntryId);
+      if (entry) {
+        navigateToSettingsSearchTarget(
+          () => setSection(destination),
+          entry.section,
+          entry.anchor,
+          entry.expandAnchor,
+          entry.fallbackAnchor,
+        );
+      } else {
+        setSection(destination);
+      }
+    },
+    [setSection],
+  );
+
+  const renderSummary = (entry: HelpEntry) => {
+    if (!entry.summaryLinks) {
+      return t(entry.summaryKey);
+    }
+
+    const components: Record<string, React.ReactElement> = {};
+    for (const [tag, link] of Object.entries(entry.summaryLinks)) {
+      components[tag] = (
+        <a
+          href={`#${link.destination}`}
+          onClick={(event) => {
+            event.preventDefault();
+            openSettingsTarget(link.destination, link.searchEntryId);
+          }}
+          className={HELP_LINK_CLASS}
+        />
+      );
+    }
+
+    return <Trans i18nKey={entry.summaryKey} components={components} />;
+  };
 
   const renderDestinationButton = (entry: HelpEntry) => {
     const needsNotesEnable =
@@ -567,8 +607,8 @@ export const HelpSettings: React.FC = () => {
                 >
                   {t(section.titleKey)}
                 </h2>
-                <p className="mt-1.5 text-sm leading-relaxed text-(--ink-3,#b8b8b8)">
-                  {t(section.summaryKey)}
+                <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-(--ink-3,#b8b8b8)">
+                  {renderSummary(section)}
                 </p>
                 {section.id === "voiceCommands" && (
                   <div className="mt-3 rounded-lg border border-red-500/35 bg-red-500/10 p-3 text-xs leading-relaxed text-red-100">
@@ -608,8 +648,8 @@ export const HelpSettings: React.FC = () => {
                       {t(subsection.titleKey)}
                     </h3>
                     <div className="mt-1.5 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                      <p className="text-xs leading-relaxed text-(--ink-3,#a0a0a0)">
-                        {t(subsection.summaryKey)}
+                      <p className="whitespace-pre-line text-xs leading-relaxed text-(--ink-3,#a0a0a0)">
+                        {renderSummary(subsection)}
                       </p>
                       {renderDestinationButton(subsection)}
                     </div>
@@ -642,7 +682,8 @@ export const HelpSettings: React.FC = () => {
           <div className="min-w-0">
             <h2
               id="help-whats-new-title"
-              className="text-base font-semibold text-(--ink,#f5f5f5)"
+              tabIndex={-1}
+              className="scroll-mt-6 rounded-sm text-base font-semibold text-(--ink,#f5f5f5) outline-none focus:ring-2 focus:ring-(--accent,#ff4d8d)/60 focus:ring-offset-2 focus:ring-offset-(--ground,#121212)"
             >
               {t("help.whatsNew.title")}
             </h2>
@@ -665,22 +706,9 @@ export const HelpSettings: React.FC = () => {
                 href={`#${item.destination}`}
                 onClick={(event) => {
                   event.preventDefault();
-                  const searchEntryId = item.searchEntryId;
-                  const entry: SettingsSearchEntry | undefined =
-                    SETTINGS_SEARCH_ENTRIES.find((candidate) => candidate.id === searchEntryId);
-                  if (entry) {
-                    navigateToSettingsSearchTarget(
-                      () => setSection(item.destination),
-                      entry.section,
-                      entry.anchor,
-                      entry.expandAnchor,
-                      entry.fallbackAnchor,
-                    );
-                  } else {
-                    setSection(item.destination);
-                  }
+                  openSettingsTarget(item.destination, item.searchEntryId);
                 }}
-                className="rounded-sm underline decoration-(--ink-4,#707070) underline-offset-4 hover:text-(--accent-soft,#ffb3c9) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--accent,#ff4d8d)/60"
+                className={HELP_LINK_CLASS}
               >
                 {t(item.key)}
               </a>
