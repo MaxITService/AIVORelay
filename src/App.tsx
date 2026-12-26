@@ -658,15 +658,9 @@ function App() {
       },
     );
 
-    const unlistenAuthFailed = listen<{ message: string }>(
-      "connector-auth-failed",
-      (event) => {
-        toast.warning(
-          event.payload.message || "Connector authentication failed",
-          { duration: 5000 },
-        );
-      },
-    );
+    const unlistenAuthFailed = listen("connector-auth-failed", () => {
+      toast.warning(t("errors.connectorAuthFailedTitle"), { duration: 5000 });
+    });
 
     return () => {
       unlistenRemote.then((unlisten) => unlisten());

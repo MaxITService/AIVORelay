@@ -6459,7 +6459,14 @@
     "repasteAiMissing": "No AI response to repaste",
     "repasteNoText": "No text to repaste",
     "repasteNoHistory": "History is empty",
-    "repasteHistoryFailed": "Could not read history"
+    "repasteHistoryFailed": "Could not read history",
+    "screenshotFailedTitle": "Screenshot failed",
+    "voiceCommandFailedTitle": "Voice command failed",
+    "ttsFailedTitle": "Text-to-speech failed",
+    "ttsHistoryFailedTitle": "Speech not saved to history",
+    "profileLanguageFailedTitle": "Profile language not changed",
+    "connectorAuthFailedTitle": "Browser extension: wrong password",
+    "modelDownloadFailedTitle": "Model download failed"
   },
   "interfaceTheme": {
     "title": "Interface Theme",

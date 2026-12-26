@@ -6827,7 +6827,14 @@
     "repasteAiMissing": "Нет ответа ИИ для вставки",
     "repasteNoText": "Нет текста для вставки",
     "repasteNoHistory": "История пуста",
-    "repasteHistoryFailed": "Не удалось прочитать историю"
+    "repasteHistoryFailed": "Не удалось прочитать историю",
+    "screenshotFailedTitle": "Не удалось сделать скриншот",
+    "voiceCommandFailedTitle": "Голосовая команда не выполнена",
+    "ttsFailedTitle": "Не удалось озвучить текст",
+    "ttsHistoryFailedTitle": "Озвучка не сохранена в истории",
+    "profileLanguageFailedTitle": "Язык профиля не изменён",
+    "connectorAuthFailedTitle": "Расширение браузера: неверный пароль",
+    "modelDownloadFailedTitle": "Не удалось скачать модель"
   },
   "interfaceTheme": {
     "title": "Тема интерфейса",

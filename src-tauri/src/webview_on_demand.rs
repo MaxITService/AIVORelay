@@ -215,37 +215,43 @@ pub(crate) fn track_session_events(app: &AppHandle) {
             if lock(&WINDOW).receives_notices() {
                 return;
             }
-            let Some((level, title, key)) = background_notice(name, event.payload()) else {
+            let Some((level, title, key, detail)) = background_notice(name, event.payload()) else {
                 return;
             };
             // Event producers can hold manager locks that a tray refresh reads.
             let app = handle.clone();
             tauri::async_runtime::spawn_blocking(move || {
-                crate::notices::raise(&app, name, None, level, &title, key, None, None);
+                crate::notices::raise(&app, name, None, level, title, Some(key), detail, None);
             });
         });
     }
 }
 
-fn background_notice(name: &str, payload: &str) -> Option<(&'static str, String, Option<&'static str>)> {
+fn background_notice(name: &str, payload: &str) -> Option<(&'static str, &'static str, &'static str, Option<String>)> {
     let value: serde_json::Value = serde_json::from_str(payload).ok()?;
-    let message = match name {
-        "paste-error" => return Some(match value.as_str() {
-            Some("elevatedClipboardCopy") => ("warning", "Transcript ready to paste manually".into(), Some("errors.elevatedClipboardCopied")),
-            Some("elevationBlocked") => ("error", "Windows blocked text insertion".into(), Some("errors.elevationBlocked")),
-            _ => ("error", "Failed to paste text".into(), Some("errors.pasteFailed")),
-        }),
-        "connector-auth-failed" => return Some(("warning", value["message"].as_str()?.into(), None)),
-        "model-download-failed" => format!("{}: {}", value["model_id"].as_str()?, value["error"].as_str()?),
+    let detail = value.as_str().map(str::to_string);
+    Some(match name {
+        "paste-error" => match value.as_str() {
+            Some("elevatedClipboardCopy") => ("warning", "Transcript ready to paste manually", "errors.elevatedClipboardCopied", None),
+            Some("elevationBlocked") => ("error", "Windows blocked text insertion", "errors.elevationBlocked", None),
+            _ => ("error", "Failed to paste text", "errors.pasteFailed", None),
+        },
+        "screenshot-error" => ("error", "Screenshot failed", "errors.screenshotFailedTitle", Some(detail?)),
+        "voice-command-error" => ("error", "Voice command failed", "errors.voiceCommandFailedTitle", Some(detail?)),
+        "tts-error" => ("error", "Text-to-speech failed", "errors.ttsFailedTitle", Some(detail?)),
+        "tts-history-error" => ("error", "Speech not saved to history", "errors.ttsHistoryFailedTitle", Some(detail?)),
+        "profile-language-change-failed" => ("error", "Profile language not changed", "errors.profileLanguageFailedTitle", Some(detail?)),
+        "connector-auth-failed" => ("warning", "Browser extension: wrong password", "errors.connectorAuthFailedTitle", None),
+        "model-download-failed" => ("error", "Model download failed", "errors.modelDownloadFailedTitle",
+            Some(format!("{}: {}", value["model_id"].as_str()?, value["error"].as_str()?))),
         crate::managers::tts::TTS_EVENT_STATE => {
             if value["kind"] != "file_conversion" || value["phase"] != "error" || value["operation_id"] != 0 {
                 return None;
             }
-            value["message"].as_str()?.into()
+            ("error", "Text-to-speech failed", "errors.ttsFailedTitle", Some(value["message"].as_str()?.into()))
         }
-        _ => value.as_str()?.into(),
-    };
-    Some(("error", message, None))
+        _ => return None,
+    })
 }
 
 #[tauri::command]
@@ -612,10 +618,16 @@ mod tests {
         assert!(state.receives_notices());
         assert!(state.step("begin", awake_time()).unwrap());
         assert!(!state.receives_notices());
-        assert_eq!(background_notice("voice-command-error", r#""No command""#).unwrap().1, "No command");
+        let (_, _, key, detail) = background_notice("voice-command-error", r#""No command""#).unwrap();
+        assert_eq!((key, detail.as_deref()), ("errors.voiceCommandFailedTitle", Some("No command")));
+        #[cfg(windows)]
+        for key in ["screenshot", "voiceCommand", "tts", "ttsHistory", "profileLanguage", "connectorAuth", "modelDownload"] {
+            let key = format!("errors.{key}FailedTitle");
+            assert!(!crate::native_overlay::text("en", &key).is_empty(), "{key} is missing in build.rs");
+        }
         assert_eq!(background_notice("paste-error", r#""elevatedClipboardCopy""#).unwrap().0, "warning");
         let failed = r#"{"kind":"file_conversion","operation_id":0,"phase":"error","message":"Failed"}"#;
-        assert_eq!(background_notice("tts://state", failed).unwrap().1, "Failed");
+        assert_eq!(background_notice("tts://state", failed).unwrap().3.as_deref(), Some("Failed"));
         assert!(background_notice("tts://state", &failed.replace("error", "ready")).is_none());
         assert!(background_notice("tts://state", &failed.replace(":0", ":1")).is_none());
     }

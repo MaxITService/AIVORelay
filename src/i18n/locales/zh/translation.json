@@ -6491,7 +6491,14 @@
     "repasteAiMissing": "没有可粘贴的 AI 回复",
     "repasteNoText": "没有可粘贴的文本",
     "repasteNoHistory": "历史记录为空",
-    "repasteHistoryFailed": "无法读取历史记录"
+    "repasteHistoryFailed": "无法读取历史记录",
+    "screenshotFailedTitle": "截图失败",
+    "voiceCommandFailedTitle": "语音命令失败",
+    "ttsFailedTitle": "文字转语音失败",
+    "ttsHistoryFailedTitle": "语音未保存到历史记录",
+    "profileLanguageFailedTitle": "配置方案语言未更改",
+    "connectorAuthFailedTitle": "浏览器扩展：密码错误",
+    "modelDownloadFailedTitle": "模型下载失败"
   },
   "interfaceTheme": {
     "title": "界面主题",
