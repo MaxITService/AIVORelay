@@ -4105,10 +4105,12 @@ pub fn capture_selection_text(app_handle: &AppHandle) -> Result<String, String> 
     let clipboard = app_handle.clipboard();
     let backup = SelectionClipboardBackup::take(app_handle);
 
+    // Old content must be gone, or it would be taken for the cut selection.
+    if let Err(error) = clipboard.write_text("") {
+        backup.restore(app_handle);
+        return Err(format!("Failed to clear clipboard: {}", error));
+    }
     let capture_result = (|| -> Result<String, String> {
-        // Clear clipboard to ensure we don't pick up old content if selection is empty
-        let _ = clipboard.write_text("");
-
         with_enigo(app_handle, input::send_cut_ctrl_x)?;
         std::thread::sleep(std::time::Duration::from_millis(80));
 
