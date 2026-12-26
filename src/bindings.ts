@@ -422,6 +422,14 @@ async showLowMemoryOverlayDemo(design: string) : Promise<Result<null, string>> {
     else return { status: "error", error: e  as any };
 }
 },
+async stopLowMemoryOverlayDemo() : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("stop_low_memory_overlay_demo") };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async changeRecordingOverlayThemeSetting(theme: string) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_recording_overlay_theme_setting", { theme }) };
