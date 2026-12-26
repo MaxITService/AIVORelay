@@ -46,7 +46,6 @@ export default function RegionCaptureOverlay() {
 
   // For double-click handling: save region before click sequence starts
   const savedRegionRef = useRef<Region | null>(null);
-  const lastMouseDownTime = useRef<number>(0);
 
   // Fetch data from backend when component mounts
   useEffect(() => {
@@ -172,12 +171,9 @@ export default function RegionCaptureOverlay() {
       const rect = containerRef.current?.getBoundingClientRect();
       if (!rect) return;
 
-      // Save region at start of new click sequence (for double-click handling)
-      const now = Date.now();
-      if (now - lastMouseDownTime.current > 400) {
-        savedRegionRef.current = region;
-      }
-      lastMouseDownTime.current = now;
+      // Use the same click sequence as onDoubleClick. The first click
+      // outside a selection clears it, even with a long OS double-click interval.
+      if (e.detail === 1) savedRegionRef.current = region;
 
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
