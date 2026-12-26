@@ -2482,6 +2482,7 @@
         "description": "These lightweight overlays use less memory because they run without WebView. Choose a design for <mode>dictation-only mode</mode> or use it in normal mode too.",
         "disabled": "The <toggle>low-memory recording overlay</toggle> is off.",
         "demo": "Show on screen",
+        "demoActive": "Previewing…",
         "demoFailed": "Couldn’t show the overlay. Wait for recording or processing to finish, then try again.",
         "inNormalMode": {
           "required": "Enabled automatically when you <setting>unload the interface on close</setting>.",
