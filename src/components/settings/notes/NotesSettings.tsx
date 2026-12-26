@@ -41,6 +41,7 @@ import {
   getStopButtonLabelKey,
   getTranscribingStatusKey,
   mergeRecordedDraft,
+  saveDraftOnLeave,
 } from "./notesHelpers";
 
 const DRAFT_SAVE_DEBOUNCE_MS = 250;
@@ -153,12 +154,15 @@ export const NotesSettings: React.FC = () => {
     // A recording may finish while Notes is opening. Subscribe first,
     // and never replace a live update with an older initial snapshot.
     let receivedState = false;
+    let finishRecording: ((draft: string) => void) | undefined;
     const unlistenState = listen<NotesStatePayload>(
       "notes-state-changed",
       (event) => {
         if (!disposed) {
           receivedState = true;
           applyBackendState(event.payload);
+        } else if (event.payload.recording_phase === "ready") {
+          finishRecording?.(event.payload.draft);
         }
       },
     );
@@ -186,10 +190,17 @@ export const NotesSettings: React.FC = () => {
         window.clearTimeout(saveTimerRef.current);
         saveTimerRef.current = null;
       }
-      if (dirtyDraftRef.current) {
-        void trackPageWork(commands.setNoteDraft(draftRef.current));
-      }
-      void unlistenState.then((stop) => stop()).catch(() => undefined);
+      // Keep the existing listener across navigation until the backend
+      // accepts writes again. A new subscription could miss the final state.
+      const save = dirtyDraftRef.current
+        ? saveDraftOnLeave(
+            recordingBaseRef.current,
+            draftRef.current,
+            () => new Promise(resolve => { finishRecording = resolve; }),
+            commands.setNoteDraft,
+          )
+        : Promise.resolve();
+      void trackPageWork(save).finally(() => unlistenState.then(stop => stop())).catch(console.error);
       void unlistenLibrary.then((stop) => stop()).catch(() => undefined);
     };
   }, [applyBackendState, refreshCopies, refreshSttStatus]);
