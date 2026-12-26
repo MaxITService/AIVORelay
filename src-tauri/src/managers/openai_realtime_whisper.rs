@@ -705,14 +705,13 @@ impl OpenAiRealtimeWhisperManager {
                     }
                 }
                 frame = read.next() => {
+                    // Normal completion exits the loop once every commit has a result.
+                    // Earlier completed items say nothing about the remaining audio.
                     let frame = match frame {
-                        Some(frame) => frame.map_err(|e| anyhow!("OpenAI Realtime Whisper WebSocket read failed: {}", e))?,
-                        None => {
-                            if completed_item_ids.is_empty() {
-                                return Err(anyhow!("OpenAI Realtime Whisper WebSocket closed before transcription completed"));
-                            }
-                            break;
+                        None | Some(Ok(Message::Close(_))) => {
+                            return Err(anyhow!("OpenAI Realtime Whisper WebSocket closed before transcription completed"));
                         }
+                        Some(frame) => frame.map_err(|e| anyhow!("OpenAI Realtime Whisper WebSocket read failed: {}", e))?,
                     };
 
                     let Message::Text(text) = frame else {
@@ -857,7 +856,9 @@ impl OpenAiRealtimeWhisperManager {
                                 &payload,
                                 "OpenAI Realtime Whisper transcription failed",
                             );
-                            if finish_requested && audio_input_closed && pending_commits == 0 {
+                            if binding_id != super::history_replay::HISTORY_REPLAY_BINDING
+                                && finish_requested && audio_input_closed && pending_commits == 0
+                            {
                                 let partial = final_text.lock().trim().to_string();
                                 if !partial.is_empty() {
                                     warn!(
@@ -1160,6 +1161,56 @@ mod tests {
         assert!(!OpenAiRealtimeWhisperManager::is_realtime_model(
             "gpt-realtime-2"
         ));
+    }
+
+    async fn interrupted_replay(last_event: Option<Message>) {
+        use tokio_tungstenite::tungstenite::Error;
+        let (sent_tx, mut sent) = futures::channel::mpsc::unbounded::<Message>();
+        let mut write = Box::pin(sent_tx.sink_map_err(|_| Error::ConnectionClosed));
+        let (events, mut read) = futures::channel::mpsc::unbounded::<Result<Message, Error>>();
+        let (audio_tx, audio_rx) = mpsc::channel(4);
+        let (control_tx, control_rx) = mpsc::unbounded_channel();
+        let text = Arc::new(Mutex::new(String::new()));
+        let session = OpenAiRealtimeWhisperManager::run_session_loop(
+            &mut write, &mut read, audio_rx, control_rx, Arc::clone(&text),
+            crate::test_app_handle().clone(),
+            crate::managers::history_replay::HISTORY_REPLAY_BINDING.to_string(),
+            None, 10, Some(Arc::new(|_| {})), None,
+        );
+        let peer = async move {
+            let mut commits = sent.by_ref().filter(|message| futures::future::ready(
+                matches!(message, Message::Text(s) if s.contains("input_audio_buffer.commit"))
+            ));
+            audio_tx.send(vec![1; MIN_COMMIT_AUDIO_BYTES]).await.unwrap();
+            commits.next().await.unwrap();
+            audio_tx.send(vec![1; MIN_COMMIT_AUDIO_BYTES]).await.unwrap();
+            control_tx.send(ControlMessage::Finish).unwrap();
+            drop(audio_tx);
+            commits.next().await.unwrap();
+            let completed = json!({
+                "type": "conversation.item.input_audio_transcription.completed",
+                "item_id": "first", "transcript": "first words",
+            });
+            events.unbounded_send(Ok(Message::Text(completed.to_string().into()))).unwrap();
+            if let Some(event) = last_event {
+                events.unbounded_send(Ok(event)).unwrap();
+            }
+            drop(events);
+        };
+        let result = timeout(Duration::from_secs(5), async { tokio::join!(session, peer).0 }).await.unwrap();
+        assert_eq!(&*text.lock(), "first words");
+        assert!(result.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_completed_item_does_not_make_an_interrupted_replay_complete() {
+        interrupted_replay(None).await;
+        interrupted_replay(Some(Message::Close(None))).await;
+        let failed = json!({
+            "type": "conversation.item.input_audio_transcription.failed",
+            "item_id": "last", "error": { "message": "failed" },
+        });
+        interrupted_replay(Some(Message::Text(failed.to_string().into()))).await;
     }
 
     #[tokio::test]
