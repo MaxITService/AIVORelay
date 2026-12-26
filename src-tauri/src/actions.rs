@@ -14940,10 +14940,33 @@ impl ShortcutAction for SendToExtensionWithSelectionAction {
     }
 }
 
+#[derive(Clone, Serialize)]
+struct LocalizedErrorPayload {
+    key: Option<&'static str>,
+    value: Option<String>,
+    message: String,
+}
+
 fn emit_screenshot_error(app: &AppHandle, message: impl Into<String>) {
+    emit_screenshot_error_localized(app, None, None, message);
+}
+
+fn emit_screenshot_error_localized(
+    app: &AppHandle,
+    key: Option<&'static str>,
+    value: Option<String>,
+    message: impl Into<String>,
+) {
     let message = message.into();
     error!("Screenshot action error: {}", message);
-    let _ = app.emit("screenshot-error", message);
+    let _ = app.emit(
+        "screenshot-error",
+        LocalizedErrorPayload {
+            key,
+            value,
+            message,
+        },
+    );
 }
 
 /// Expands Windows-style environment variables like %USERPROFILE% in a path string.
@@ -16664,9 +16687,25 @@ pub async fn generate_command_with_llm(
 }
 
 fn emit_voice_command_error(app: &AppHandle, message: impl Into<String>) {
+    emit_voice_command_error_localized(app, None, None, message);
+}
+
+fn emit_voice_command_error_localized(
+    app: &AppHandle,
+    key: Option<&'static str>,
+    value: Option<String>,
+    message: impl Into<String>,
+) {
     let message = message.into();
     warn!("Voice Command error: {}", message);
-    let _ = app.emit("voice-command-error", message);
+    let _ = app.emit(
+        "voice-command-error",
+        LocalizedErrorPayload {
+            key,
+            value,
+            message,
+        },
+    );
 }
 
 #[cfg(target_os = "windows")]
@@ -16749,7 +16788,12 @@ impl ShortcutAction for VoiceCommandAction {
             }
 
             if transcription.trim().is_empty() {
-                emit_voice_command_error(&ah, "No command detected");
+                emit_voice_command_error_localized(
+                    &ah,
+                    Some("errors.voiceCommand.noCommand"),
+                    None,
+                    "No command detected",
+                );
                 utils::hide_recording_overlay(&ah);
                 change_tray_icon(&ah, TrayIconState::Idle);
                 finish_guard.finish();
@@ -16852,13 +16896,22 @@ impl ShortcutAction for VoiceCommandAction {
                         );
                     }
                     Err(e) => {
-                        emit_voice_command_error(&ah, format!("Failed to generate command: {}", e));
+                        let message = format!("Failed to generate command: {}", e);
+                        emit_voice_command_error_localized(
+                            &ah,
+                            Some("errors.voiceCommand.generateFailed"),
+                            Some(e.to_string()),
+                            message,
+                        );
                     }
                 }
             } else {
-                emit_voice_command_error(
+                let message = format!("No matching command found for: '{}'", transcription);
+                emit_voice_command_error_localized(
                     &ah,
-                    format!("No matching command found for: '{}'", transcription),
+                    Some("errors.voiceCommand.noMatchingCommand"),
+                    Some(transcription),
+                    message,
                 );
             }
 

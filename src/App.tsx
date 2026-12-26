@@ -64,6 +64,12 @@ type OnDemandModelDownloadPayload = ModelDownloadProgressPayload & {
   model_name?: string;
 };
 
+type LocalizedErrorPayload = {
+  key?: string | null;
+  value?: string | null;
+  message: string;
+};
+
 type TtsBackgroundStatePayload = {
   operation_id?: number | string;
   operationId?: number | string;
@@ -371,9 +377,21 @@ function App() {
         });
       },
     );
-    const unlistenScreenshot = listen<string>("screenshot-error", (event) => {
-      toast.error(event.payload, { duration: ERROR_TOAST_DURATION_MS });
-    });
+    const formatLocalizedError = (payload: LocalizedErrorPayload) =>
+      payload.key
+        ? t(payload.key, {
+            value: payload.value ?? undefined,
+            defaultValue: payload.message,
+          })
+        : payload.message;
+    const unlistenScreenshot = listen<LocalizedErrorPayload>(
+      "screenshot-error",
+      (event) => {
+        toast.error(formatLocalizedError(event.payload), {
+          duration: ERROR_TOAST_DURATION_MS,
+        });
+      },
+    );
     const unlistenTts = listen<string>("tts-error", (event) => {
       toast.error(event.payload, { duration: ERROR_TOAST_DURATION_MS });
     });
@@ -403,10 +421,12 @@ function App() {
         }
       },
     );
-    const unlistenVoiceCommand = listen<string>(
+    const unlistenVoiceCommand = listen<LocalizedErrorPayload>(
       "voice-command-error",
       (event) => {
-        toast.error(event.payload, { duration: ERROR_TOAST_DURATION_MS });
+        toast.error(formatLocalizedError(event.payload), {
+          duration: ERROR_TOAST_DURATION_MS,
+        });
       },
     );
     const unlistenRecording = listenUiRequest<RecordingErrorPayload>(

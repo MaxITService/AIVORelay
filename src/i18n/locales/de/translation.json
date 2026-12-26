@@ -6478,7 +6478,12 @@
     "microphoneSuspended": "Der Computer ist während der Aufnahme in den Energiesparmodus gewechselt. Das Mikrofon wird für die nächste Aufnahme neu geöffnet.",
     "microphoneStoppedAudioKept": "Das Mikrofon hat während der Aufnahme kein Audio mehr gesendet. Das bis dahin aufgenommene Audio wurde behalten, und das Mikrofon wird für die nächste Aufnahme neu geöffnet. Falls das öfter passiert, wähle in den Einstellungen ein anderes Mikrofon.",
     "microphoneSentNothing": "Das Mikrofon hat während der Aufnahme kein Audio gesendet. Es wird für die nächste Aufnahme neu geöffnet. Falls das öfter passiert, wähle in den Einstellungen ein anderes Mikrofon.",
-    "microphoneSilent": "Das Mikrofon hat nur Stille gesendet. Prüfe, ob es stummgeschaltet ist, oder wähle in den Einstellungen ein anderes Mikrofon."
+    "microphoneSilent": "Das Mikrofon hat nur Stille gesendet. Prüfe, ob es stummgeschaltet ist, oder wähle in den Einstellungen ein anderes Mikrofon.",
+    "voiceCommand": {
+      "noCommand": "Kein Befehl erkannt",
+      "generateFailed": "Befehl konnte nicht generiert werden: {{value}}",
+      "noMatchingCommand": "Kein passender Befehl gefunden für: '{{value}}'"
+    }
   },
   "interfaceTheme": {
     "title": "Design der Oberfläche",

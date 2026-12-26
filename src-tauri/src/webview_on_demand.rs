@@ -227,6 +227,15 @@ pub(crate) fn track_session_events(app: &AppHandle) {
     }
 }
 
+fn error_payload_detail(value: &serde_json::Value) -> Option<String> {
+    if value["value"].is_null() {
+        if let Some(key) = value["key"].as_str() {
+            return Some(key.to_string());
+        }
+    }
+    value["message"].as_str().map(str::to_string)
+}
+
 fn background_notice(name: &str, payload: &str) -> Option<(&'static str, &'static str, &'static str, Option<String>)> {
     let value: serde_json::Value = serde_json::from_str(payload).ok()?;
     let detail = value.as_str().map(str::to_string);
@@ -236,8 +245,8 @@ fn background_notice(name: &str, payload: &str) -> Option<(&'static str, &'stati
             Some("elevationBlocked") => ("error", "Windows blocked text insertion", "errors.elevationBlocked", None),
             _ => ("error", "Failed to paste text", "errors.pasteFailed", None),
         },
-        "screenshot-error" => ("error", "Screenshot failed", "errors.screenshotFailedTitle", Some(detail?)),
-        "voice-command-error" => ("error", "Voice command failed", "errors.voiceCommandFailedTitle", Some(detail?)),
+        "screenshot-error" => ("error", "Screenshot failed", "errors.screenshotFailedTitle", Some(error_payload_detail(&value)?)),
+        "voice-command-error" => ("error", "Voice command failed", "errors.voiceCommandFailedTitle", Some(error_payload_detail(&value)?)),
         "tts-error" => ("error", "Text-to-speech failed", "errors.ttsFailedTitle", Some(detail?)),
         "tts-history-error" => ("error", "Speech not saved to history", "errors.ttsHistoryFailedTitle", Some(detail?)),
         "profile-language-change-failed" => ("error", "Profile language not changed", "errors.profileLanguageFailedTitle", Some(detail?)),
@@ -618,8 +627,21 @@ mod tests {
         assert!(state.receives_notices());
         assert!(state.step("begin", awake_time()).unwrap());
         assert!(!state.receives_notices());
-        let (_, _, key, detail) = background_notice("voice-command-error", r#""No command""#).unwrap();
-        assert_eq!((key, detail.as_deref()), ("errors.voiceCommandFailedTitle", Some("No command")));
+        let (_, _, key, detail) = background_notice(
+            "voice-command-error",
+            r#"{"key":"errors.voiceCommand.noCommand","value":null,"message":"No command detected"}"#,
+        ).unwrap();
+        assert_eq!((key, detail.as_deref()), ("errors.voiceCommandFailedTitle", Some("errors.voiceCommand.noCommand")));
+        let (_, _, key, detail) = background_notice(
+            "voice-command-error",
+            r#"{"key":"errors.voiceCommand.generateFailed","value":"timeout","message":"Failed to generate command: timeout"}"#,
+        ).unwrap();
+        assert_eq!((key, detail.as_deref()), ("errors.voiceCommandFailedTitle", Some("Failed to generate command: timeout")));
+        let (_, _, key, detail) = background_notice(
+            "screenshot-error",
+            r#"{"key":null,"value":null,"message":"Raw error"}"#,
+        ).unwrap();
+        assert_eq!((key, detail.as_deref()), ("errors.screenshotFailedTitle", Some("Raw error")));
         #[cfg(windows)]
         for key in ["screenshot", "voiceCommand", "tts", "ttsHistory", "profileLanguage", "connectorAuth", "modelDownload"] {
             let key = format!("errors.{key}FailedTitle");
