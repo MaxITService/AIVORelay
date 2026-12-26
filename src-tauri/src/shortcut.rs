@@ -1555,11 +1555,12 @@ pub fn change_transcription_provider_setting(
 #[tauri::command]
 #[specta::specta]
 pub fn change_overlay_position_setting(app: AppHandle, position: String) -> Result<(), String> {
+    // Older settings windows use "none" to disable the overlay without losing its position.
+    if position == "none" {
+        return change_recording_overlay_enabled_setting(app, false);
+    }
     let mut settings = settings::get_settings(&app);
     match position.as_str() {
-        // Retained for compatibility with older settings windows. Visibility
-        // no longer destroys or deactivates the selected position mode.
-        "none" => settings.recording_overlay_enabled = false,
         "custom" => {
             if !settings.recording_overlay_has_saved_custom_position {
                 return Err("No saved Custom recording overlay position exists".to_string());
@@ -1590,18 +1591,9 @@ pub fn change_overlay_position_setting(app: AppHandle, position: String) -> Resu
             settings.overlay_position = OverlayPosition::BottomRight;
             settings.recording_overlay_use_manual_position = false;
         }
-        other => {
-            warn!(
-                "Invalid overlay position '{}', defaulting to bottom left",
-                other
-            );
-            settings.overlay_position = settings::default_overlay_position();
-            settings.recording_overlay_use_manual_position = false;
-        }
+        other => return Err(format!("Invalid overlay position: {other}")),
     }
-    let recording_overlay_enabled = settings.recording_overlay_enabled;
-    settings::write_settings(&app, settings);
-    crate::overlay::update_recording_overlay_enabled_cache(recording_overlay_enabled);
+    settings::write_settings_checked(&app, settings)?;
 
     // Update overlay position without recreating window
     refresh_recording_overlay_window(&app);
@@ -1618,7 +1610,7 @@ pub fn change_recording_overlay_enabled_setting(
 ) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
     settings.recording_overlay_enabled = enabled;
-    settings::write_settings(&app, settings);
+    settings::write_settings_checked(&app, settings)?;
     crate::overlay::update_recording_overlay_enabled_cache(enabled);
 
     if !enabled && !crate::webview_mode::webviews_disabled() {
