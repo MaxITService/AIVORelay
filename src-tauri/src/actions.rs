@@ -6524,6 +6524,29 @@ pub(crate) fn preview_text_after_words<'a>(text: &'a str, seen: &str) -> &'a str
     drop_preview_words(text, preview_words(seen).len())
 }
 
+/// The part of a complete transcription that follows text already typed by a
+/// live stream. The two may differ slightly, so match by position, not wording.
+fn undelivered_stream_text(complete: &str, delivered: &str) -> String {
+    if let Some(rest) = complete.strip_prefix(delivered) {
+        return rest.to_string();
+    }
+    let written_without_spaces = delivered.chars().any(|c| {
+        matches!(c as u32, 0x0E00..=0x0EFF | 0x1000..=0x109F | 0x1780..=0x17FF
+            | 0x3040..=0x30FF | 0x3400..=0x9FFF | 0x20000..=0x3FFFF)
+    });
+    if written_without_spaces {
+        let typed = delivered.chars().filter(|c| c.is_alphanumeric()).count();
+        return complete.char_indices().filter(|(_, c)| c.is_alphanumeric()).nth(typed)
+            .map_or_else(String::new, |(start, _)| complete[start..].to_string());
+    }
+    let rest = preview_text_after_words(complete, delivered);
+    if rest.is_empty() || delivered.is_empty() || delivered.ends_with(char::is_whitespace) {
+        rest.to_string()
+    } else {
+        format!(" {rest}")
+    }
+}
+
 fn preview_word_similarity(a: &str, b: &str) -> f64 {
     if a == b {
         return 1.0;
@@ -7367,6 +7390,20 @@ mod local_preview_text_tests {
             effective_soniox_timeout_seconds(200, samples_for_secs(30)),
             200
         );
+    }
+
+    #[test]
+    fn failed_stream_inserts_only_the_text_it_did_not_type() {
+        for (complete, delivered, rest) in [
+            ("one two three", "", "one two three"),
+            ("one two three", "one two", " three"),
+            ("One, two three.", "one two", " three."),
+            ("One, two three.", "one two ", "three."),
+            ("one two", "one two three", ""),
+            ("你好，世界。再见", "你好世界", "再见"),
+        ] {
+            assert_eq!(undelivered_stream_text(complete, delivered), rest);
+        }
     }
 
     #[test]
@@ -14023,11 +14060,10 @@ impl ShortcutAction for TranscribeAction {
             } else {
                 None
             };
-            // The complete recording is transcribed instead, and none of it is inserted yet.
+            // The complete recording is transcribed instead; insert what the stream did not.
             let insert_native_fallback = is_native_streaming_insert
                 && !preview_output_only_enabled
-                && native_stream_text.is_none()
-                && !ah.state::<Arc<TranscriptionManager>>().stream_delivered_text();
+                && native_stream_text.is_none();
 
             // The terminal delta has been delivered; insert what the end-word gate still holds.
             insert_end_word_remainder(
@@ -14397,9 +14433,10 @@ impl ShortcutAction for TranscribeAction {
 
             if insert_native_fallback {
                 let app_for_paste = ah.clone();
-                let text = final_text.clone();
+                let delivered = ah.state::<Arc<TranscriptionManager>>().stream_delivered_text();
+                let text = undelivered_stream_text(&final_text, &delivered);
                 if let Err(error) = crate::output_dispatch::run(move || {
-                    if operation_stamp.was_cancelled(&app_for_paste) {
+                    if text.is_empty() || operation_stamp.was_cancelled(&app_for_paste) {
                         return;
                     }
                     if let Err(error) = crate::clipboard::paste_stream_chunk_for_operation(
