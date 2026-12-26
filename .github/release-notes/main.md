@@ -10,7 +10,8 @@ For Windows security and Smart App Control information, see [Windows security](h
 ### What's new in 1.0.68
 
 - **Uses less memory in the tray.** The app can unload its interface when you close the window, with every feature still available (Windows).
-- **20 lightweight recording overlays** that you can recolor and also use in normal mode (Windows).
+- **Choose your recording indicator on Windows.** Use the standard overlay, preview and recolor 20 lightweight designs, or keep just the tray icon.
+- **Codex uses less memory when idle.** AivoRelay closes it when neither dictation nor post-processing needs it, including while Astra waits for usage limits to reset.
 - **Hands-free stopping.** Recording can end after a pause in speech, and live dictation can end when you say a stop phrase.
 - **Draw on Screen while Talking.** Mark up a frozen screen while you speak, then paste the screenshot with your text (Windows).
 - **Smart Spacing & Capitalization** fits dictated text to what is already around the cursor (Windows).
