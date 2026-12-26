@@ -60,7 +60,11 @@ enum LoadedEngine {
     Cohere(CohereModel),
 }
 
-const STREAM_FINALIZE_REPLY_TIMEOUT: Duration = Duration::from_secs(30);
+/// Longer than the supervisor's own 30 s limit for a hung GPU, so that it
+/// notices the hang itself and recovers from it.
+const STREAM_FINALIZE_REPLY_TIMEOUT: Duration = Duration::from_secs(35);
+/// How long a stream stopped by that timeout gets to return the engine.
+const STREAM_STOP_TIMEOUT: Duration = Duration::from_secs(2);
 const STREAM_PERF_LOG_INTERVAL: Duration = Duration::from_secs(5);
 static NATIVE_ENGINE_SUPERVISOR: OnceLock<EngineSupervisor> = OnceLock::new();
 
@@ -160,28 +164,104 @@ impl StreamRouter {
     }
 }
 
+/// Which native stream worker is current. A cancelled worker may still be
+/// finishing an engine call; the next one starts anyway and waits its turn.
+#[derive(Clone)]
+struct StreamWorkers {
+    next_id: Arc<AtomicU64>,
+    /// The latest worker, 0 if it has exited.
+    active: Arc<AtomicU64>,
+    /// The worker using the engine, 0 if none.
+    engine_lease: Arc<AtomicU64>,
+    /// Workers up to this id are cancelled and must not deliver more text.
+    cancelled: Arc<AtomicU64>,
+    streaming: Arc<AtomicBool>,
+}
+
+impl StreamWorkers {
+    fn new() -> Self {
+        Self {
+            next_id: Arc::new(AtomicU64::new(1)),
+            active: Arc::new(AtomicU64::new(0)),
+            engine_lease: Arc::new(AtomicU64::new(0)),
+            cancelled: Arc::new(AtomicU64::new(0)),
+            streaming: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    fn is_running(&self) -> bool {
+        self.active.load(Ordering::Acquire) != 0
+    }
+
+    /// Claim the stream for a new worker, unless one that isn't cancelled has it.
+    fn claim(&self) -> Option<StreamWorkerGuard> {
+        let active = self.active.load(Ordering::Acquire);
+        if active != 0 && !self.is_cancelled(active) {
+            return None;
+        }
+        let worker_id = self.next_id.fetch_add(1, Ordering::AcqRel);
+        self.active
+            .compare_exchange(active, worker_id, Ordering::AcqRel, Ordering::Acquire)
+            .ok()?;
+        self.streaming.store(false, Ordering::Release);
+        Some(StreamWorkerGuard { worker_id, workers: self.clone() })
+    }
+
+    fn cancel_active(&self) {
+        self.cancelled.fetch_max(self.active.load(Ordering::Acquire), Ordering::AcqRel);
+        self.streaming.store(false, Ordering::Release);
+    }
+
+    fn is_cancelled(&self, worker_id: u64) -> bool {
+        worker_id <= self.cancelled.load(Ordering::Acquire)
+    }
+}
+
 struct StreamWorkerGuard {
     worker_id: u64,
-    active_stream_worker: Arc<AtomicU64>,
-    active_engine_lease: Arc<AtomicU64>,
-    stream_active: Arc<AtomicBool>,
+    workers: StreamWorkers,
+}
+
+impl StreamWorkerGuard {
+    fn is_cancelled(&self) -> bool {
+        self.workers.is_cancelled(self.worker_id)
+    }
+
+    fn is_active(&self) -> bool {
+        self.workers.active.load(Ordering::Acquire) == self.worker_id
+    }
+
+    /// Wait for a cancelled worker to return the engine. False if this worker
+    /// is cancelled meanwhile.
+    fn wait_for_engine(&self) -> bool {
+        while !self.is_cancelled() {
+            if self.workers.engine_lease
+                .compare_exchange(0, self.worker_id, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+            {
+                return true;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        false
+    }
+
+    fn release_engine(&self) {
+        let _ = self.workers.engine_lease.compare_exchange(
+            self.worker_id, 0, Ordering::AcqRel, Ordering::Acquire,
+        );
+    }
 }
 
 impl Drop for StreamWorkerGuard {
     fn drop(&mut self) {
-        let _ = self.active_engine_lease.compare_exchange(
-            self.worker_id,
-            0,
-            Ordering::AcqRel,
-            Ordering::Acquire,
+        self.release_engine();
+        if self.is_active() {
+            self.workers.streaming.store(false, Ordering::Release);
+        }
+        let _ = self.workers.active.compare_exchange(
+            self.worker_id, 0, Ordering::AcqRel, Ordering::Acquire,
         );
-        let _ = self.active_stream_worker.compare_exchange(
-            self.worker_id,
-            0,
-            Ordering::AcqRel,
-            Ordering::Acquire,
-        );
-        self.stream_active.store(false, Ordering::Release);
     }
 }
 
@@ -1026,12 +1106,9 @@ pub struct TranscriptionManager {
     /// The loaded model still uses settings that have changed since.
     reload_requested: Arc<AtomicBool>,
     stream_router: Arc<StreamRouter>,
-    active_stream_worker: Arc<AtomicU64>,
-    active_engine_lease: Arc<AtomicU64>,
-    stream_active: Arc<AtomicBool>,
+    stream_workers: StreamWorkers,
     stream_committed_text: Arc<Mutex<String>>,
     stream_delivered_text: Arc<AtomicBool>,
-    next_stream_worker_id: Arc<AtomicU64>,
     file_transcription_cancel_requested: Arc<AtomicBool>,
     /// True while a file transcription holds the engine, so cancelling a
     /// dictation leaves the file alone and the other way round.
@@ -1125,12 +1202,9 @@ impl TranscriptionManager {
             reload_requested: Arc::new(AtomicBool::new(false)),
             model_users: ModelUsers::default(),
             stream_router: Arc::new(StreamRouter::new()),
-            active_stream_worker: Arc::new(AtomicU64::new(0)),
-            active_engine_lease: Arc::new(AtomicU64::new(0)),
-            stream_active: Arc::new(AtomicBool::new(false)),
+            stream_workers: StreamWorkers::new(),
             stream_committed_text: Arc::new(Mutex::new(String::new())),
             stream_delivered_text: Arc::new(AtomicBool::new(false)),
-            next_stream_worker_id: Arc::new(AtomicU64::new(1)),
             file_transcription_cancel_requested: Arc::new(AtomicBool::new(false)),
             file_transcription_in_engine: AtomicFlag::default(),
             shutdown_signal: Arc::new(AtomicBool::new(false)),
@@ -1254,7 +1328,7 @@ impl TranscriptionManager {
     }
 
     pub fn is_streaming(&self) -> bool {
-        self.stream_router.is_open() || self.stream_active.load(Ordering::Acquire)
+        self.stream_router.is_open() || self.stream_workers.streaming.load(Ordering::Acquire)
     }
 
     pub fn start_stream(
@@ -1268,30 +1342,23 @@ impl TranscriptionManager {
     ) {
         self.stream_committed_text.lock().unwrap_or_else(|e| e.into_inner()).clear();
         self.stream_delivered_text.store(false, Ordering::Release);
-        if self.stream_router.is_open() || self.active_stream_worker.load(Ordering::Acquire) != 0 {
+        if self.stream_router.is_open() {
+            warn!("start_stream called while a stream is already open");
+            return;
+        }
+        let Some(worker) = self.stream_workers.claim() else {
             warn!("start_stream called while a stream worker is already active");
             return;
-        }
-
+        };
         self.begin_operation();
-        let worker_id = self.next_stream_worker_id.fetch_add(1, Ordering::Relaxed);
-        if self
-            .active_stream_worker
-            .compare_exchange(0, worker_id, Ordering::AcqRel, Ordering::Acquire)
-            .is_err()
-        {
-            warn!("start_stream lost a race with another stream worker");
-            return;
-        }
 
         let rx = self.stream_router.open();
-        self.stream_active.store(false, Ordering::Release);
         let manager = self.clone();
         let end_word = crate::spoken_end_word::observer(None);
         thread::spawn(move || {
             manager.run_stream_worker(
                 rx,
-                worker_id,
+                worker,
                 selected_language,
                 translate_to_english,
                 on_committed_text,
@@ -1306,7 +1373,7 @@ impl TranscriptionManager {
     fn run_stream_worker(
         &self,
         rx: mpsc::Receiver<StreamCmd>,
-        worker_id: u64,
+        worker: StreamWorkerGuard,
         selected_language: String,
         translate_to_english: bool,
         on_committed_text: Option<NativeStreamCommittedCallback>,
@@ -1315,18 +1382,19 @@ impl TranscriptionManager {
         detection_mode: crate::language_detection::LanguageDetectionMode,
         end_word: Option<crate::spoken_end_word::Observer>,
     ) {
-        let _worker = StreamWorkerGuard {
-            worker_id,
-            active_stream_worker: Arc::clone(&self.active_stream_worker),
-            active_engine_lease: Arc::clone(&self.active_engine_lease),
-            stream_active: Arc::clone(&self.stream_active),
-        };
+        if !worker.wait_for_engine() {
+            return;
+        }
 
         {
             let mut is_loading = self.is_loading.lock().unwrap();
             while *is_loading {
                 is_loading = self.loading_condvar.wait(is_loading).unwrap();
             }
+        }
+
+        if worker.is_cancelled() {
+            return;
         }
 
         let model_id = self.get_current_model().unwrap_or_default();
@@ -1355,17 +1423,6 @@ impl TranscriptionManager {
         } else {
             effective_language_for_model(&self.model_manager, &model_id, &selected_language)
         };
-        if self
-            .active_engine_lease
-            .compare_exchange(0, worker_id, Ordering::AcqRel, Ordering::Acquire)
-            .is_err()
-        {
-            warn!("Native stream: another worker already holds the transcription engine");
-            self.stream_router.clear();
-            drain_until_finalize(rx);
-            return;
-        }
-
         let taken_engine = {
             let loading = self.is_loading.lock().unwrap_or_else(|e| e.into_inner());
             let mut engine = self.lock_engine();
@@ -1381,13 +1438,10 @@ impl TranscriptionManager {
                     "Native stream: model '{}' was unavailable before stream start; falling back to batch",
                     model_id
                 );
-                let _ = self.active_engine_lease.compare_exchange(
-                    worker_id,
-                    0,
-                    Ordering::AcqRel,
-                    Ordering::Acquire,
-                );
-                self.stream_router.clear();
+                worker.release_engine();
+                if worker.is_active() {
+                    self.stream_router.clear();
+                }
                 drain_until_finalize(rx);
                 return;
             }
@@ -1416,7 +1470,9 @@ impl TranscriptionManager {
 
         if !supports_streaming {
             self.return_engine(engine, &model_id, loading_generation);
-            self.stream_router.clear();
+            if worker.is_active() {
+                self.stream_router.clear();
+            }
             drain_until_finalize(rx);
             return;
         }
@@ -1479,7 +1535,11 @@ impl TranscriptionManager {
                 }
             };
 
-            self.stream_active.store(true, Ordering::Release);
+            if worker.is_cancelled() {
+                stream.reset();
+                break 'stream true;
+            }
+            self.stream_workers.streaming.store(true, Ordering::Release);
             self.touch_activity();
             info!(
                 "Native transcribe.cpp stream started for model '{}' arch='{}' variant='{}' on backend '{}' with commit_policy={:?} sink={:?} latency_preset={:?} latency_extension_active={}",
@@ -1498,12 +1558,21 @@ impl TranscriptionManager {
             // Freeze confident language before any irreversible script-converted output.
             let mut stream_output_language = initial_output_language.clone();
             while let Ok(cmd) = rx.recv() {
+                if worker.is_cancelled() {
+                    stream.reset();
+                    break;
+                }
                 match cmd {
                     StreamCmd::Feed(pcm) => {
                         self.touch_activity();
                         perf.record_feed(pcm.len());
                         let feed_start = Instant::now();
-                        match stream.feed(&pcm) {
+                        let fed = stream.feed(&pcm);
+                        if worker.is_cancelled() {
+                            stream.reset();
+                            break;
+                        }
+                        match fed {
                             Ok(update) => {
                                 perf.record_compute(feed_start.elapsed());
                                 perf.record_update(
@@ -1583,7 +1652,15 @@ impl TranscriptionManager {
                     }
                     StreamCmd::Finalize(reply) => {
                         let finalize_start = Instant::now();
-                        let result = match stream.finalize() {
+                        let finalized = stream.finalize();
+                        if worker.is_cancelled() {
+                            // The recording is transcribed again or discarded.
+                            // Reply only once the engine is back.
+                            finalize_reply = Some(reply);
+                            finalize_result = Some(None);
+                            break;
+                        }
+                        let result = match finalized {
                             Ok(update) => {
                                 perf.record_compute(finalize_start.elapsed());
                                 perf.record_update(
@@ -1701,11 +1778,18 @@ impl TranscriptionManager {
             Ok(None) => return Ok(None),
             Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(None),
             Err(mpsc::RecvTimeoutError::Timeout) => {
-                self.stream_active.store(false, Ordering::Release);
-                anyhow::bail!(
-                    "Timed out waiting {:?} for native stream finalization",
-                    STREAM_FINALIZE_REPLY_TIMEOUT
-                );
+                // Free the engine for the batch run that follows, and keep a
+                // late result from inserting the same text twice.
+                self.stream_workers.cancel_active();
+                self.cancel_dictation_engine_work();
+                match reply_rx.recv_timeout(STREAM_STOP_TIMEOUT) {
+                    // It finished just before the cancel.
+                    Ok(Some(result)) => result,
+                    _ => anyhow::bail!(
+                        "Timed out waiting {:?} for native stream finalization",
+                        STREAM_FINALIZE_REPLY_TIMEOUT
+                    ),
+                }
             }
         };
 
@@ -1722,13 +1806,14 @@ impl TranscriptionManager {
     }
 
     pub fn cancel_stream(&self) {
-        if self.stream_router.is_open() || self.active_stream_worker.load(Ordering::Acquire) != 0 {
+        // Before the engine: its worker must not go on to the next queued frame.
+        self.stream_workers.cancel_active();
+        if self.stream_router.is_open() || self.stream_workers.is_running() {
             self.cancel_dictation_engine_work();
         }
         if let Some(tx) = self.stream_router.take() {
             let _ = tx.send(StreamCmd::Cancel);
         }
-        self.stream_active.store(false, Ordering::Release);
     }
 
     pub fn cancel_file_transcription(&self) {
@@ -1836,7 +1921,7 @@ impl TranscriptionManager {
 
     fn unload_in_background(self: &Arc<Self>, cancel_running: bool) {
         let generation = self.loading_generation.load(Ordering::Acquire);
-        let stream_generation = self.next_stream_worker_id.load(Ordering::Acquire);
+        let stream_generation = self.stream_workers.next_id.load(Ordering::Acquire);
         let operation_generation = self.operation_generation.load(Ordering::Acquire);
         if cancel_running {
             // An explicit unload stops a file transcription too.
@@ -1857,7 +1942,7 @@ impl TranscriptionManager {
                 loading = manager.loading_condvar.wait(loading).unwrap_or_else(|e| e.into_inner());
             }
             if manager.loading_generation.load(Ordering::Acquire) != generation
-                || manager.next_stream_worker_id.load(Ordering::Acquire) != stream_generation
+                || manager.stream_workers.next_id.load(Ordering::Acquire) != stream_generation
                 || manager.operation_generation.load(Ordering::Acquire) != operation_generation {
                 return;
             }
@@ -4591,6 +4676,45 @@ mod tests {
 
     fn languages(codes: &[&str]) -> Vec<String> {
         codes.iter().map(|code| (*code).to_string()).collect()
+    }
+
+    #[test]
+    fn a_new_stream_starts_while_a_cancelled_one_still_holds_the_engine() {
+        let workers = super::StreamWorkers::new();
+        let old = workers.claim().unwrap();
+        assert!(old.wait_for_engine());
+        assert!(workers.claim().is_none(), "a running stream is not replaced");
+
+        workers.cancel_active();
+        assert!(old.is_cancelled());
+        let new = workers.claim().unwrap();
+        assert!(!new.is_cancelled() && new.is_active() && !old.is_active());
+
+        let (tx, rx) = std::sync::mpsc::channel();
+        let waiting = std::thread::spawn(move || {
+            tx.send(new.wait_for_engine()).unwrap();
+            new
+        });
+        assert!(rx.recv_timeout(std::time::Duration::from_millis(50)).is_err());
+        workers.streaming.store(true, std::sync::atomic::Ordering::Release);
+        drop(old);
+        assert!(rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap());
+        assert!(workers.is_running());
+        assert!(workers.streaming.load(std::sync::atomic::Ordering::Acquire));
+        drop(waiting.join().unwrap());
+        assert!(!workers.is_running());
+        assert!(!workers.streaming.load(std::sync::atomic::Ordering::Acquire));
+    }
+
+    #[test]
+    fn a_stream_cancelled_while_waiting_for_the_engine_gives_up() {
+        let workers = super::StreamWorkers::new();
+        let old = workers.claim().unwrap();
+        assert!(old.wait_for_engine());
+        workers.cancel_active();
+        let new = workers.claim().unwrap();
+        workers.cancel_active();
+        assert!(!new.wait_for_engine());
     }
 
     #[test]
