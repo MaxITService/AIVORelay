@@ -161,8 +161,8 @@ export const DebugSettings: React.FC = () => {
 
       {/* Beta Features Section */}
       <SettingsGroup title={t("settings.debug.experimentalFeatures.title")}>
-        <div className="px-4 py-3 mb-2 bg-yellow-500/10 border border-yellow-500/30 rounded-lg">
-          <div className="flex items-start gap-2">
+        <div className="px-3 pt-3">
+          <div className="flex items-start gap-2 rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-3 py-2.5">
             <AlertTriangle className="w-4 h-4 text-yellow-400 mt-0.5 flex-shrink-0" />
             <p className="text-sm text-yellow-200/90">
               {t("settings.debug.experimentalFeatures.warning")}
