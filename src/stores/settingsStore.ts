@@ -211,6 +211,8 @@ const MAX_MICROPHONE_INPUT_BOOST_DB = 17;
 // Keep frontend persistence ordered so two normal UI changes cannot both read
 // the same snapshot and let the later completion erase the earlier field.
 let settingsPersistenceQueue: Promise<void> = Promise.resolve();
+let settingsReadId = 0;
+let lastAppliedSettingsRead = 0;
 
 type OptimisticSettingUpdate = {
   confirmedValue: unknown;
@@ -272,8 +274,7 @@ export const settingsPersistenceSettled = async (): Promise<void> => {
 const persistRemoteSttSetting = (
   operation: () => Promise<unknown>,
   refreshSettings: () => Promise<unknown>,
-) => persistSettingInOrder(async () => {
-  const result = await operation();
+) => persistSettingInOrder(operation).then(async (result) => {
   if (
     result &&
     typeof result === "object" &&
@@ -1328,8 +1329,22 @@ export const useSettingsStore = create<SettingsStore>()(
     // Load settings from store
     refreshSettings: async () => {
       try {
-        const result = await commands.getAppSettings();
+        // A refresh inside a Remote STT save used to replace optimistic
+        // edits still waiting behind it. Read after writes, and retry if
+        // another edit was queued while the snapshot was in flight.
+        let result;
+        let readId;
+        for (;;) {
+          const queue = settingsPersistenceQueue;
+          await queue;
+          if (queue !== settingsPersistenceQueue) continue;
+          readId = ++settingsReadId;
+          result = await commands.getAppSettings();
+          if (readId < lastAppliedSettingsRead) return;
+          if (queue === settingsPersistenceQueue) break;
+        }
         if (result.status === "ok") {
+          lastAppliedSettingsRead = readId;
           const settings = result.data;
           const normalizedSettings: Settings = {
             ...settings,

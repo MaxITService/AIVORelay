@@ -283,6 +283,65 @@ test("Remote STT edits share the ordered settings persistence queue", async () =
   await Promise.all([baseUrl, modelId]);
 });
 
+test("Remote STT refresh cannot erase a queued profile edit", async () => {
+  const saved = settings();
+  invokeBackend = async (command) => {
+    if (command === "get_app_settings") return structuredClone(saved);
+    if (command === "change_post_process_enabled_setting") {
+      saved.transcription_profiles[0]!.llm_post_process_enabled = true;
+    }
+  };
+  const store = useSettingsStore.getState();
+  await Promise.all([
+    store.updateRemoteSttModelId("model-v2"),
+    store.updateSetting("post_process_enabled", true),
+  ]);
+  expect(useSettingsStore.getState().settings?.transcription_profiles[0]?.llm_post_process_enabled).toBe(true);
+});
+
+test("refresh started before an edit cannot undo the saved value", async () => {
+  const started = deferred();
+  const oldSnapshot = deferred();
+  let width = 250;
+  invokeBackend = async (command) => {
+    if (command === "change_sidebar_width_setting") width = 300;
+    if (command === "get_app_settings") {
+      if (width === 250) {
+        started.resolve();
+        return oldSnapshot.promise;
+      }
+      return { ...settings(), sidebar_width: width };
+    }
+  };
+  const store = useSettingsStore.getState();
+  const refresh = store.refreshSettings();
+  await started.promise;
+  await store.updateSetting("sidebar_width", 300);
+  oldSnapshot.resolve({ ...settings(), sidebar_width: 250 });
+  await refresh;
+  expect(useSettingsStore.getState().settings?.sidebar_width).toBe(300);
+});
+
+test("late refresh cannot replace a newer profile selection", async () => {
+  const started = deferred();
+  const oldSnapshot = deferred();
+  let reads = 0;
+  invokeBackend = async () => {
+    if (++reads === 1) {
+      started.resolve();
+      return oldSnapshot.promise;
+    }
+    return { ...settings(), active_profile_id: "profile-b" };
+  };
+  const store = useSettingsStore.getState();
+  const refresh = store.refreshSettings();
+  await started.promise;
+  await store.refreshSettings();
+  oldSnapshot.resolve(settings());
+  await refresh;
+  expect(useSettingsStore.getState().settings?.active_profile_id).toBe("profile-b");
+});
+
 test("failed Remote STT writes reject once and skip settings refresh", async () => {
   let refreshCalls = 0;
   useSettingsStore.setState({ refreshSettings: async () => { refreshCalls += 1; } });
