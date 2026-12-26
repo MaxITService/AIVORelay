@@ -244,6 +244,44 @@ impl OverlayErrorCategory {
     }
 }
 
+/// Locale key of the localized title for an error, shared by the native overlay
+/// pill, the notice list and the tray.
+pub(crate) fn error_title_key(
+    category: &OverlayErrorCategory,
+    envelope: Option<&OverlayErrorEnvelope>,
+) -> &'static str {
+    use {OverlayErrorCategory::*, OverlayErrorContext::*};
+    let connect = envelope.is_some_and(|e| matches!(e.phase, OverlayErrorPhase::Connect));
+    match (envelope.and_then(|e| e.context.as_ref()), category) {
+        (Some(SendSelectedText), _) => "overlay.errors.sendSelectedText.title",
+        (Some(AiReplace), Auth) => "overlay.errors.aiReplace.authTitle",
+        (Some(AiReplace), BadRequest) => "overlay.errors.aiReplace.badRequestTitle",
+        (Some(AiReplace), Unknown) => "overlay.errors.aiReplace.genericTitle",
+        (_, Auth) => "overlay.errors.auth.title",
+        (_, RateLimited) => "overlay.errors.rateLimited.title",
+        (_, Billing) => "overlay.errors.billing.title",
+        (_, BadRequest) => "overlay.errors.badRequest.title",
+        (_, TlsCertificate) => "overlay.errors.tlsCertificate.title",
+        (_, TlsHandshake) if connect => "overlay.errors.tlsHandshake.connectTitle",
+        (_, TlsHandshake) => "overlay.errors.tlsHandshake.title",
+        (_, Timeout) if connect => "overlay.errors.timeout.connectTitle",
+        (_, Timeout) => "overlay.errors.timeout.title",
+        (_, NetworkError) if connect => "overlay.errors.network.connectTitle",
+        (_, NetworkError) => "overlay.errors.network.title",
+        (_, ServerError) => "overlay.errors.server.title",
+        (_, ParseError) => "overlay.errors.parse.title",
+        (_, ExtensionOffline) => "overlay.errors.extensionOffline.title",
+        (_, MicrophoneUnavailable) => "overlay.errors.microphone.title",
+        (_, ModelDownloading) => "modelSelector.recordingBlockedDownloadTitle",
+        (_, LanguageDetectorDownloading) => "settings.spokenLanguage.blockedDownloadingTitle",
+        (_, LanguageDetectorMissing) => "settings.spokenLanguage.blockedMissingTitle",
+        (_, NoText) => "overlay.errors.noText.title",
+        (_, GeminiEarlyFinalizationNoText) => "overlay.errors.geminiEarlyNoText.title",
+        (_, ElevenLabsZeroRetention) => "overlay.errors.elevenLabsZeroRetention.title",
+        (_, Unknown) => "overlay.errors.unknown.title",
+    }
+}
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OverlayErrorProvider {
@@ -910,8 +948,12 @@ fn show_error_overlay_internal(
     // Every branch below moves the tray to Idle, which then shows the error.
     // Clear any deferred notice from the same session before showing this richer error.
     overlay::clear_pending_native_notice();
-    let notice_id = crate::notices::raise_with_id_without_native_overlay(app, "dictation", None, "error", category.display_text(), None,
-        error_message.clone().or_else(|| error_envelope.as_ref().map(|e| e.user_message.clone())), Some("speech"));
+    let title_key = error_title_key(&category, error_envelope.as_ref());
+    // The English category text would only repeat the localized title.
+    let detail = error_message.clone().or_else(|| error_envelope.as_ref().map(|e| e.user_message.clone()))
+        .filter(|detail| detail != category.display_text());
+    let notice_id = crate::notices::raise_with_id_without_native_overlay(app, "dictation", None, "error", category.display_text(),
+        Some(title_key), detail, Some("speech"));
     crate::tray::record_tray_error(app, category.display_text(), notice_id);
     let settings = crate::settings::get_settings(app);
     if !settings.error_feedback_enabled || !overlay::recording_overlay_enabled(&settings) {

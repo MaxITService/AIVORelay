@@ -804,7 +804,7 @@ fn compute_desired(
         Vec::new()
     };
 
-    let active_notice = crate::notices::headline(app);
+    let active_notice = crate::notices::headline(app, &settings.app_language);
     let icon_error = last_error.or_else(|| active_notice.as_ref().filter(|(_, error)| *error).map(|_| "Notice"));
     TrayDesired {
         icon_path: desired_icon_path(get_current_theme(app), icon_state, icon_error),

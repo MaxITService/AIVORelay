@@ -142,7 +142,14 @@ pub(crate) fn resolve_native_notice_text(
         // webview_on_demand stores the body key for paste-error; prefer the short title.
         Some("errors.elevatedClipboardCopied") => Some("errors.elevatedClipboardTitle"),
         Some("errors.pasteFailed") => Some("errors.pasteFailedTitle"),
-        other => other,
+        Some("errors.elevationBlocked") => Some("errors.elevationBlockedTitle"),
+        Some("notices.duplicateShortcutRemoved") => Some("notices.duplicateShortcutRemovedTitle"),
+        // build.rs compiles these under shorter names.
+        Some(key) => ["overlay.errors.", "modelSelector.", "settings.spokenLanguage."]
+            .iter()
+            .find_map(|prefix| key.strip_prefix(prefix))
+            .or(Some(key)),
+        None => None,
     };
     if let Some(key) = lookup_key {
         let localized = crate::native_overlay::text(locale, key);
@@ -212,11 +219,12 @@ pub fn request_open(app: &AppHandle) {
     }
     let _ = app.emit("open-active-notices", ());
 }
-pub fn headline(app: &AppHandle) -> Option<(String, bool)> {
+pub fn headline(app: &AppHandle, locale: &str) -> Option<(String, bool)> {
     let store = app.try_state::<NoticeStore>()?;
     let inner = store.0.lock().unwrap_or_else(|e| e.into_inner());
     inner.snapshot.notices.iter().find(|n| n.level == "error")
-        .or(inner.snapshot.notices.first()).map(|n| (n.title.clone(), n.level == "error"))
+        .or(inner.snapshot.notices.first()).map(|n| (
+            resolve_native_notice_text(locale, &n.title, n.title_key.as_deref()), n.level == "error"))
 }
 #[tauri::command]
 #[specta::specta]
@@ -342,6 +350,19 @@ mod tests {
         assert_eq!(
             resolve_native_notice_text("en", "Fallback", Some("errors.pasteFailed")),
             if cfg!(windows) { "Failed to Paste Text" } else { "Fallback" }
+        );
+        assert_eq!(
+            resolve_native_notice_text("en", "Fallback", Some("errors.elevationBlocked")),
+            if cfg!(windows) { "Windows blocked text insertion" } else { "Fallback" }
+        );
+        assert_eq!(
+            resolve_native_notice_text("en", "Fallback", Some("notices.duplicateShortcutRemoved")),
+            if cfg!(windows) { "Duplicate shortcut removed" } else { "Fallback" }
+        );
+        // Overlay error titles are stored with their full key.
+        assert_eq!(
+            resolve_native_notice_text("en", "Fallback", Some("overlay.errors.auth.title")),
+            if cfg!(windows) { crate::native_overlay::text("en", "auth.title") } else { "Fallback" }
         );
         // Unknown or missing key falls back to the English title.
         assert_eq!(
