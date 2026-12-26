@@ -79,6 +79,11 @@ impl RemoteModel {
 pub(crate) struct RemoteSession { model: RemoteModel }
 impl RemoteSession {
     pub fn model(&self) -> RemoteModel { self.model.clone() }
+    // A replacement load invalidates the old generation even if it fails.
+    // A failed worker restart also clears the supervisor's logical model.
+    pub fn is_loaded(&self) -> bool {
+        MODEL_OWNERSHIP.is_current(self.model.generation) && supervisor().loaded().is_some()
+    }
     pub fn run(&mut self, pcm: &[f32], options: &RunOptions) -> Result<Transcript> {
         self.ensure_current()?;
         Ok(supervisor().transcribe(pcm.to_vec(), options.clone())?)
