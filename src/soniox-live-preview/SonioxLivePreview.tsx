@@ -757,6 +757,10 @@ export default function SonioxLivePreview() {
         const unlistenApp = await listen<unknown>(eventName, (event) => {
           applyPayload(event.payload);
         });
+        if (!active) {
+          unlistenApp();
+          return;
+        }
         unlistenFns.push(unlistenApp);
       }
 
@@ -764,6 +768,10 @@ export default function SonioxLivePreview() {
         const unlistenApp = await listen<unknown>(eventName, (event) => {
           applyAppearancePayload(event.payload);
         });
+        if (!active) {
+          unlistenApp();
+          return;
+        }
         unlistenFns.push(unlistenApp);
       }
 
@@ -778,6 +786,10 @@ export default function SonioxLivePreview() {
         };
 
         const unlistenApp = await listen(eventName, resetHandler);
+        if (!active) {
+          unlistenApp();
+          return;
+        }
         unlistenFns.push(unlistenApp);
       }
 
@@ -785,6 +797,10 @@ export default function SonioxLivePreview() {
         const unlistenApp = await listen<unknown>(eventName, (event) => {
           applyWorkflowPayload(event.payload);
         });
+        if (!active) {
+          unlistenApp();
+          return;
+        }
         unlistenFns.push(unlistenApp);
       }
     };
@@ -923,6 +939,7 @@ export default function SonioxLivePreview() {
   }, [fullText]);
 
   useEffect(() => {
+    let disposed = false;
     let unlistenMoved: (() => void) | null = null;
     let unlistenResized: (() => void) | null = null;
 
@@ -957,6 +974,10 @@ export default function SonioxLivePreview() {
             }
           }, 180);
         });
+        if (disposed) {
+          unlistenMoved();
+          return;
+        }
       } catch (error) {
         console.error("Failed to subscribe to live preview move events:", error);
       }
@@ -1003,6 +1024,7 @@ export default function SonioxLivePreview() {
             }
           }, 180);
         });
+        if (disposed) unlistenResized();
       } catch (error) {
         console.error("Failed to subscribe to live preview resize events:", error);
       }
@@ -1011,6 +1033,7 @@ export default function SonioxLivePreview() {
     void setup();
 
     return () => {
+      disposed = true;
       const dragState = dragGripStateRef.current;
       if (dragState.saveTimer !== null) {
         window.clearTimeout(dragState.saveTimer);
