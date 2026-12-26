@@ -1985,7 +1985,7 @@ pub(crate) fn paths_refer_to_same_output(left: &Path, right: &Path) -> bool {
     output_path_identity(left) == output_path_identity(right)
 }
 
-fn output_path_identity(path: &Path) -> String {
+pub(crate) fn output_path_identity(path: &Path) -> String {
     let parent = path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
