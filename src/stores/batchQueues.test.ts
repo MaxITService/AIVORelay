@@ -252,6 +252,15 @@ describe("TTS batch queue", () => {
     await run;
   });
 
+  test("Stop waiting for a batch ID cannot cancel a later run", async () => {
+    tts.setState({ running: true, activeClientId: "first", batchId: null });
+    const stopping = tts.getState().stop("No batch ID");
+    // The first conversion ends before the next ID check. Resume starts a new one.
+    tts.setState({ running: true, stopping: false, activeClientId: "next", batchId: "2" });
+    await stopping;
+    expect(calls.filter(({ command }) => command === "cancel_tts_batch")).toHaveLength(0);
+  });
+
   test("Stop retains the interrupted failed file and unstarted files, but not completed files", async () => {
     const job = deferred<BatchSummary>();
     let args: any;
