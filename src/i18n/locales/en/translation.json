@@ -2387,7 +2387,16 @@
     "remoteSetupNeededCustomUrl": "Custom API URL is missing or invalid. Configure it in Models.",
     "remoteSetupNeededGeneric": "Remote provider setup is incomplete. Configure it in Models.",
     "remoteNotReadyTooltip": "{{model}} — {{reason}}",
-    "remoteSetupActionTooltip": "{{reason}}\nClick to configure in Models > Remote API."
+    "remoteSetupActionTooltip": "{{reason}}\nClick to configure in Models > Remote API.",
+    "errors": {
+      "loadModels": "Failed to load models: {{error}}",
+      "loadModel": "Failed to load model",
+      "deleteModel": "Failed to delete model: {{error}}",
+      "cancelDownload": "Failed to cancel download: {{error}}",
+      "extractModel": "Failed to extract model: {{error}}",
+      "checkStatus": "Failed to check model status",
+      "switchRemoteProvider": "Failed to switch to remote provider: {{error}}"
+    }
   },
   "settings": {
     "spokenLanguage": {

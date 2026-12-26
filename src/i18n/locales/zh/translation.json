@@ -2281,6 +2281,15 @@
       "noResults": "没有符合当前筛选条件的模型",
       "activeIndicator": "已启用筛选",
       "scrollToFilter": "筛选已生效——点击滚动至筛选栏"
+    },
+    "errors": {
+      "loadModels": "无法加载模型：{{error}}",
+      "loadModel": "模型加载失败",
+      "deleteModel": "删除模型失败：{{error}}",
+      "cancelDownload": "取消下载失败：{{error}}",
+      "extractModel": "解压模型失败：{{error}}",
+      "checkStatus": "无法检查模型状态",
+      "switchRemoteProvider": "切换到远程服务提供商失败：{{error}}"
     }
   },
   "settings": {

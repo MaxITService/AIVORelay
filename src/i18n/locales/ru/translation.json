@@ -2639,7 +2639,16 @@
     "remoteSetupNeededCustomUrl": "URL пользовательского API не указан или некорректен. Настройте его в разделе «Модели».",
     "remoteSetupNeededGeneric": "Настройка удалённого провайдера не завершена. Завершите её в разделе «Модели».",
     "remoteNotReadyTooltip": "{{model}} — {{reason}}",
-    "remoteSetupActionTooltip": "{{reason}}\nНажмите, чтобы настроить в разделе «Модели» > «Удалённый API»."
+    "remoteSetupActionTooltip": "{{reason}}\nНажмите, чтобы настроить в разделе «Модели» > «Удалённый API».",
+    "errors": {
+      "loadModels": "Не удалось загрузить список моделей: {{error}}",
+      "loadModel": "Не удалось загрузить модель",
+      "deleteModel": "Не удалось удалить модель: {{error}}",
+      "cancelDownload": "Не удалось отменить скачивание: {{error}}",
+      "extractModel": "Не удалось распаковать модель: {{error}}",
+      "checkStatus": "Не удалось проверить состояние модели",
+      "switchRemoteProvider": "Не удалось переключиться на удалённого провайдера: {{error}}"
+    }
   },
   "settings": {
     "spokenLanguage": {
