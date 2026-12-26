@@ -457,6 +457,16 @@ mod win_clipboard {
         LAST_WRITE_SEQUENCE.load(Ordering::Relaxed)
     }
 
+    pub const CLIPBOARD_CHANGED: &str = "The clipboard changed before the paste shortcut could be sent.";
+
+    pub fn check_paste_source() -> Result<(), String> {
+        let expected = last_write_sequence();
+        if expected == 0 || expected != unsafe { GetClipboardSequenceNumber() } {
+            return Err(CLIPBOARD_CHANGED.to_string());
+        }
+        Ok(())
+    }
+
     // Standard clipboard format IDs (Win32 API constants).
     const CF_BITMAP_ID: u32 = 2;
     const CF_METAFILEPICT_ID: u32 = 3;
@@ -736,8 +746,11 @@ mod win_clipboard {
                     return Ok(None);
                 }
             }
+            if let Err(e) = EmptyClipboard() {
+                let _ = CloseClipboard();
+                return Err(format!("Failed to empty clipboard: {}", e));
+            }
             let result = (|| {
-                EmptyClipboard().map_err(|e| format!("Failed to empty clipboard: {}", e))?;
                 let mut wide: Vec<u16> = text.encode_utf16().collect();
                 wide.push(0);
                 let bytes = std::slice::from_raw_parts(wide.as_ptr() as *const u8, wide.len() * 2);
@@ -783,10 +796,11 @@ mod win_clipboard {
                 }
                 std::thread::sleep(super::CLIPBOARD_RETRY_DELAY);
             }
+            if let Err(e) = EmptyClipboard() {
+                let _ = CloseClipboard();
+                return Err(format!("Failed to empty clipboard for image: {}", e));
+            }
             let result = (|| {
-                EmptyClipboard()
-                    .map_err(|e| format!("Failed to empty clipboard for image: {}", e))?;
-
                 let png_format_name: Vec<u16> =
                     "PNG".encode_utf16().chain(std::iter::once(0)).collect();
                 let png_format = RegisterClipboardFormatW(PCWSTR(png_format_name.as_ptr()));
@@ -1350,17 +1364,6 @@ fn restore_clipboard_backup(
                 .map_err(|e| format!("Failed to restore clipboard image: {}", e));
         }
     }
-    restore_plain_text_without_history(app_handle, text)
-}
-
-fn restore_plain_text_without_history(app_handle: &AppHandle, text: &str) -> Result<(), String> {
-    #[cfg(target_os = "windows")]
-    {
-        let _ = app_handle;
-        return win_clipboard::write_text_with_history_policy(text, true);
-    }
-
-    #[cfg(not(target_os = "windows"))]
     write_plain_clipboard_text(app_handle, text)
         .map_err(|e| format!("Failed to restore clipboard: {}", e))
 }
@@ -1381,6 +1384,8 @@ fn paste_via_clipboard_no_restore_guarded(
     if !wait_for_output_delay(paste_delay_ms, can_continue) {
         return Ok(None);
     }
+    #[cfg(target_os = "windows")]
+    win_clipboard::check_paste_source()?;
     send_paste_shortcut(app_handle, paste_method)?;
     let paste_sent_at = Instant::now();
     std::thread::sleep(Duration::from_millis(50));
@@ -1909,6 +1914,8 @@ fn paste_via_clipboard_guarded(
     #[cfg(not(target_os = "linux"))]
     {
         // The non-streaming paste write is also the final write.
+        #[cfg(target_os = "windows")]
+        let sequence_before_write = win_clipboard::last_write_sequence();
         let paste_result = paste_via_clipboard_no_restore_guarded(
             text,
             app_handle,
@@ -1924,13 +1931,22 @@ fn paste_via_clipboard_guarded(
 
         // Restore clipboard based on handling mode.
         #[cfg(target_os = "windows")]
+        let expected = {
+            let sequence = win_clipboard::last_write_sequence();
+            if sequence == sequence_before_write {
+                // Opening the clipboard failed before we wrote anything.
+                return paste_result.map(|sent_at| sent_at.is_some());
+            }
+            Some(sequence)
+        };
+        #[cfg(target_os = "windows")]
         if let Some(backup) = advanced_backup {
             let restore_result = restore_advanced_clipboard_with_text_fallback(
                 app_handle,
                 backup,
                 &text_backup,
                 uses_documented_clipboard_owner(clipboard_handling),
-                None,
+                expected,
             );
             return delivery_after_clipboard_cleanup(
                 paste_result.map(|sent_at| sent_at.is_some()), restore_result,
@@ -1948,7 +1964,7 @@ fn paste_via_clipboard_guarded(
         ) {
             #[cfg(target_os = "windows")]
             {
-                restore_plain_text_without_history(app_handle, &text_backup)
+                win_clipboard::write_text_if_unchanged(&text_backup, true, expected).map(|_| ())
             }
             #[cfg(not(target_os = "windows"))]
             {
@@ -3438,9 +3454,13 @@ fn paste_fitted(
             }
             if keep_transcript {
                 let transcript = convert_text_for_clipboard(&text, settings.convert_lf_to_crlf);
-                if let Err(error) =
-                    write_transcription_text(&app_handle, &transcript, exclude_final_from_history)
-                {
+                #[cfg(target_os = "windows")]
+                let result = win_clipboard::write_text_if_unchanged(
+                    &transcript, exclude_final_from_history, Some(win_clipboard::last_write_sequence()),
+                );
+                #[cfg(not(target_os = "windows"))]
+                let result = write_transcription_text(&app_handle, &transcript, exclude_final_from_history);
+                if let Err(error) = result {
                     warn!("Text was inserted, but the transcript was not left on the clipboard: {}", error);
                 }
             }
@@ -3584,7 +3604,7 @@ pub fn paste_annotated_screenshot_and_text(
 
     let mut last_paste_sent_at: Option<Instant> = None;
     #[cfg(target_os = "windows")]
-    let mut last_clipboard_sequence: Option<u32> = None;
+    let sequence_before_write = win_clipboard::last_write_sequence();
     let mut keep_picture = false;
 
     let delivery_result: Result<(), String> = (|| {
@@ -3593,11 +3613,7 @@ pub fn paste_annotated_screenshot_and_text(
         // or when history capture is disabled.
         let mut image_error = None;
         match write_image(exclude_from_history || text_to_paste.is_some()) {
-            Ok(_sequence) => {
-                #[cfg(target_os = "windows")]
-                {
-                    last_clipboard_sequence = _sequence;
-                }
+            Ok(_) => {
                 match wait_until_ready(paste_delay_ms) {
                     Ok(true) => {}
                     Ok(false) => return Ok(()),
@@ -3606,6 +3622,8 @@ pub fn paste_annotated_screenshot_and_text(
                         return Err(NOTHING_PASTED.to_string());
                     }
                 }
+                #[cfg(target_os = "windows")]
+                win_clipboard::check_paste_source()?;
                 send_paste_shortcut(app_handle, &PasteMethod::CtrlV)?;
                 last_paste_sent_at = Some(Instant::now());
                 smart_spacing::forget_last_paste();
@@ -3636,12 +3654,14 @@ pub fn paste_annotated_screenshot_and_text(
                         convert_text_for_clipboard(final_text, settings.convert_lf_to_crlf);
                     #[cfg(target_os = "windows")]
                     {
+                        let sequence = win_clipboard::last_write_sequence();
+                        let expected = (sequence != sequence_before_write).then_some(sequence);
                         let mut attempt = 1;
                         let written = loop {
                             match win_clipboard::write_text_if_unchanged(
                                 &converted,
                                 exclude_from_history,
-                                None,
+                                expected,
                             ) {
                                 Err(_) if attempt < CLIPBOARD_OPEN_ATTEMPTS => {
                                     attempt += 1;
@@ -3650,8 +3670,8 @@ pub fn paste_annotated_screenshot_and_text(
                                 result => break result?,
                             }
                         };
-                        if let Some(seq) = written {
-                            last_clipboard_sequence = Some(seq);
+                        if written.is_none() {
+                            return Err(win_clipboard::CLIPBOARD_CHANGED.to_string());
                         }
                     }
                     #[cfg(not(target_os = "windows"))]
@@ -3662,6 +3682,8 @@ pub fn paste_annotated_screenshot_and_text(
                     if !wait_until_ready(paste_delay_ms)? {
                         return Ok(());
                     }
+                    #[cfg(target_os = "windows")]
+                    win_clipboard::check_paste_source()?;
                     send_paste_shortcut(app_handle, &text_method)?;
                     last_paste_sent_at = Some(Instant::now());
                     smart_spacing::forget_last_paste();
@@ -3698,6 +3720,14 @@ pub fn paste_annotated_screenshot_and_text(
 
     // Restore previous clipboard unless KeepTranscription is active.
     if restores_clipboard_contents(clipboard_handling) && !keep_picture {
+        #[cfg(target_os = "windows")]
+        let last_clipboard_sequence = {
+            let sequence = win_clipboard::last_write_sequence();
+            if sequence == sequence_before_write {
+                return delivery_result;
+            }
+            Some(sequence)
+        };
         #[cfg(target_os = "windows")]
         let restore_result = if let Some(backup) = advanced_backup {
             restore_advanced_clipboard_with_text_fallback(
