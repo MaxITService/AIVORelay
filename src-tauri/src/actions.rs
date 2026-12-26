@@ -1692,6 +1692,9 @@ async fn maybe_post_process_transcription(
     result
 }
 
+/// Notice detail; the page translates details that are locale keys.
+const POST_PROCESS_NO_TEXT: &str = "errors.postProcessNoText";
+
 async fn maybe_post_process_transcription_inner(
     app: &AppHandle,
     settings: &AppSettings,
@@ -1856,7 +1859,7 @@ async fn maybe_post_process_transcription_inner(
                     if result.trim().is_empty() {
                         debug!("Apple Intelligence returned an empty response");
                         crate::notices::raise(app, notice_source, Some(notice_generation), "warning", "Text processing failed",
-                            Some("errors.postProcessNoticeTitle"), Some("Apple Intelligence returned no text. The original transcript was kept.".into()), Some("speech"));
+                            Some("errors.postProcessNoticeTitle"), Some(POST_PROCESS_NO_TEXT.into()), Some("speech"));
                         PostProcessTranscriptionOutcome::Failed {
                             prompt_template: Some(prompt_template),
                             metadata: build_post_process_history_metadata(&provider, &model, None),
@@ -1947,7 +1950,7 @@ async fn maybe_post_process_transcription_inner(
             if is_blank_transcription(&content) {
                 warn!("LLM post-processing returned blank text; using the original transcription");
                 crate::notices::raise(app, notice_source, Some(notice_generation), "warning", "Text processing failed",
-                    Some("errors.postProcessNoticeTitle"), Some("The provider returned blank text. The original transcript was kept.".into()), Some("speech"));
+                    Some("errors.postProcessNoticeTitle"), Some(POST_PROCESS_NO_TEXT.into()), Some("speech"));
                 return PostProcessTranscriptionOutcome::Failed {
                     prompt_template: Some(prompt_template),
                     metadata: routed_metadata(&route, effective_reasoning),
@@ -1985,7 +1988,7 @@ async fn maybe_post_process_transcription_inner(
 
             error!("LLM API response has no content");
             crate::notices::raise(app, notice_source, Some(notice_generation), "warning", "Text processing failed",
-                Some("errors.postProcessNoticeTitle"), Some("The provider returned no text. The original transcript was kept.".into()), Some("speech"));
+                Some("errors.postProcessNoticeTitle"), Some(POST_PROCESS_NO_TEXT.into()), Some("speech"));
             PostProcessTranscriptionOutcome::Failed {
                 prompt_template: Some(prompt_template),
                 metadata: routed_metadata(&route, effective_reasoning),
@@ -2056,7 +2059,7 @@ async fn stream_post_process_into_live_insert(
         report_completion_failure(&live.app, "postprocess", notice_generation, error, live.has_emitted_text());
     } else if live.processor.raw_text().is_empty() {
         crate::notices::raise(&live.app, "postprocess", Some(notice_generation), "warning", "Text processing failed",
-            Some("errors.postProcessNoticeTitle"), Some("The provider returned no text. The original transcript was kept.".into()), Some("speech"));
+            Some("errors.postProcessNoticeTitle"), Some(POST_PROCESS_NO_TEXT.into()), Some("speech"));
     }
     let effective_reasoning = result
         .as_ref()
