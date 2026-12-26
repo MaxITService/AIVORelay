@@ -2525,6 +2525,32 @@ impl ModelManager {
         Ok(true)
     }
 
+    // hf-hub publishes the snapshot before returning, even if cancellation
+    // raced with its final rename. Only touch the file this transfer produced.
+    async fn verify_hf_download(
+        path: PathBuf,
+        expected: Option<&str>,
+        model_id: &str,
+        cancel_token: &CancellationToken,
+    ) -> Result<bool> {
+        if let Some(expected) = expected {
+            let file = path.clone();
+            let id = model_id.to_string();
+            let expected = expected.to_string();
+            let token = cancel_token.clone();
+            tokio::task::spawn_blocking(move || {
+                Self::verify_sha256_cancellable(&file, Some(&expected), &id, Some(&token))
+            })
+            .await
+            .map_err(|error| anyhow::anyhow!("SHA256 task panicked: {}", error))??;
+        }
+        if cancel_token.is_cancelled() {
+            remove_hf_cached_copies(&[path])?;
+            return Ok(false);
+        }
+        Ok(true)
+    }
+
     async fn download_hf_model(
         &self,
         model_info: &ModelInfo,
@@ -2606,50 +2632,11 @@ impl ModelManager {
                 let _ = watchdog.await;
 
                 match transfer {
-                    Ok(_) => {
-                        if cancel_token.is_cancelled() {
-                            return Ok(false);
-                        }
-                        let verified = if let Some(expected) = model_info.sha256.as_deref() {
-                            match hf_cached_path(&repo_id, &revision, &filename) {
-                                Some(path) => {
-                                    let id = model_info.id.clone();
-                                    let expected = expected.to_string();
-                                    let verification_token = cancel_token.clone();
-                                    tokio::task::spawn_blocking(move || {
-                                        Self::verify_sha256_cancellable(
-                                            &path,
-                                            Some(&expected),
-                                            &id,
-                                            Some(&verification_token),
-                                        )
-                                    })
-                                    .await
-                                    .map_err(|error| {
-                                        anyhow::anyhow!("SHA256 task panicked: {}", error)
-                                    })?
-                                }
-                                None => Err(anyhow::anyhow!(
-                                    "HF download completed but the cached file was not found"
-                                )),
-                            }
-                        } else {
-                            Ok(true)
-                        };
-
-                        match verified {
-                            Ok(false) => {
-                                if let Some(path) = hf_cached_path(&repo_id, &revision, &filename) {
-                                    let _ = fs::remove_file(path);
-                                }
-                                return Ok(false);
-                            }
-                            Ok(true) if cancel_token.is_cancelled() => {
-                                if let Some(path) = hf_cached_path(&repo_id, &revision, &filename) {
-                                    let _ = fs::remove_file(path);
-                                }
-                                return Ok(false);
-                            }
+                    Ok(path) => {
+                        match Self::verify_hf_download(
+                            path, model_info.sha256.as_deref(), &model_info.id, &cancel_token,
+                        ).await {
+                            Ok(false) => return Ok(false),
                             Ok(true) => {
                                 self.update_download_status()?;
                                 info!("Successfully downloaded HF model {}", model_info.id);
@@ -3715,6 +3702,23 @@ mod tests {
     impl Drop for HfCacheFixture {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[tokio::test]
+    async fn hf_download_cancelled_after_publish_removes_only_the_new_snapshot() {
+        let fixture = HfCacheFixture::new();
+        let active = fixture.cache("active");
+        let legacy = fixture.cache("legacy");
+        let old = fixture.snapshot(&legacy, "main", "old");
+        let token = CancellationToken::new();
+        token.cancel();
+        for expected in [Some("unverified"), None] {
+            let file = fixture.snapshot(&active, "main", "new");
+            assert!(!ModelManager::verify_hf_download(file.clone(), expected, "model", &token)
+                .await.unwrap());
+            assert!(!file.exists());
+            assert!(old.is_file());
         }
     }
 
