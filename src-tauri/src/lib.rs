@@ -2189,6 +2189,8 @@ pub fn run(cli_args: CliArgs) {
                         log::warn!("Invalid second-instance command: {error}");
                     } else if let Some(command) = args.remote_command() {
                         remote_control::dispatch(app, command);
+                    } else if !remote_control::is_core_ready() {
+                        log::info!("Ignoring a relaunch while the app is still starting");
                     } else {
                         // Relaunching is the natural "where did my icon go?" moment.
                         #[cfg(target_os = "macos")]
@@ -2394,6 +2396,7 @@ pub fn run(cli_args: CliArgs) {
                 #[cfg(target_os = "windows")]
                 webview_mode::create_clipboard_owner_window(&app_handle)?;
                 timed_startup("core logic", || initialize_core_logic(&app_handle));
+                remote_control::mark_core_ready();
                 log::info!("Speech-only runtime: skipped accelerator pre-warm");
                 return Ok(());
             }
@@ -2410,6 +2413,7 @@ pub fn run(cli_args: CliArgs) {
             }
 
             timed_startup("core logic", || initialize_core_logic(&app_handle));
+            remote_control::mark_core_ready();
 
             if should_eagerly_initialize_local_backends(&settings) {
                 // The first call into transcribe.cpp's device registry loads the

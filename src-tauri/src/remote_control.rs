@@ -3,7 +3,9 @@ use crate::cli::{RecordingCommand, RemoteCommand, TranscriptCommand};
 use crate::managers::history::HistoryManager;
 use crate::{clipboard, utils};
 use log::{error, warn};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, OnceLock};
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
@@ -12,11 +14,39 @@ use tauri_plugin_clipboard_manager::ClipboardExt;
 // the event loop, and successive requests must retain their arrival order.
 static COMMAND_QUEUE: OnceLock<mpsc::SyncSender<(AppHandle, RemoteCommand)>> = OnceLock::new();
 
+// Creating the main window pumps native messages, so a second launch can be
+// handled before setup has registered the managers these commands use.
+static CORE_READY: AtomicBool = AtomicBool::new(false);
+const CORE_READY_TIMEOUT: Duration = Duration::from_secs(60);
+
+pub(crate) fn mark_core_ready() {
+    CORE_READY.store(true, Ordering::Release);
+}
+
+pub(crate) fn is_core_ready() -> bool {
+    CORE_READY.load(Ordering::Acquire)
+}
+
+fn wait_until_ready(is_ready: impl Fn() -> bool, timeout: Duration) -> bool {
+    let started = Instant::now();
+    while !is_ready() {
+        if started.elapsed() >= timeout {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    true
+}
+
 pub(crate) fn dispatch(app: &AppHandle, command: RemoteCommand) {
     let sender = COMMAND_QUEUE.get_or_init(|| {
         let (sender, receiver) = mpsc::sync_channel::<(AppHandle, RemoteCommand)>(64);
         std::thread::spawn(move || {
             for (app, command) in receiver {
+                if !wait_until_ready(is_core_ready, CORE_READY_TIMEOUT) {
+                    error!("Skipping CLI remote command: the app has not finished starting");
+                    continue;
+                }
                 let result = match command {
                     RemoteCommand::Recording(action) => execute_recording(&app, action),
                     RemoteCommand::Transcript(action) => execute_transcript(&app, action),
@@ -85,5 +115,22 @@ fn execute_transcript(app: &AppHandle, action: TranscriptCommand) -> Result<(), 
                 }
             }).map_err(|error| format!("Failed to schedule transcript paste: {error}"))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn commands_wait_for_startup_and_give_up_after_the_limit() {
+        let checks = std::cell::Cell::new(0);
+        let ready_on_third_check = || {
+            checks.set(checks.get() + 1);
+            checks.get() >= 3
+        };
+        assert!(wait_until_ready(ready_on_third_check, Duration::from_secs(5)));
+        assert_eq!(checks.get(), 3);
+        assert!(!wait_until_ready(|| false, Duration::ZERO));
     }
 }
