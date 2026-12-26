@@ -3350,6 +3350,8 @@ fn start_recording_with_feedback_with_settings(
             *state_guard = session_manager::SessionState::Idle;
         }
         drop(state_guard);
+        // Clean up now: dropping an unfinished session would hide the error shown below.
+        session.finish();
         crate::clipboard::end_dictation_output_session_if_matches(operation_id);
 
         if matches!(recording_error, Some(StartRecordingError::Cancelled)) {
