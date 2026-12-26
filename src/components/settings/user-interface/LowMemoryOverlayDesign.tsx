@@ -227,7 +227,8 @@ export const LowMemoryOverlayDesign = () => {
     setDraftColor(value);
     colorSave.schedule(value);
   };
-  const [demoActive, setDemoActive] = useState(false);
+  const [demoState, setDemoState] = useState<"idle" | "starting" | "active">("idle");
+  const demoActive = demoState === "active";
   const [demoFailed, setDemoFailed] = useState(false);
   const [previews, setPreviews] = useState<Partial<Record<Design, Preview>>>({});
   const [visibleDesigns, setVisibleDesigns] = useState<Visibility>({});
@@ -304,17 +305,26 @@ export const LowMemoryOverlayDesign = () => {
     };
   }, [savedColor]);
 
-  const showDemo = async () => {
-    setDemoActive(true);
+  const toggleDemo = async () => {
+    if (demoActive) {
+      try {
+        await invoke("stop_low_memory_overlay_demo");
+      } catch (error) {
+        console.error("Could not stop overlay preview", error);
+      }
+      return;
+    }
+    setDemoState("starting");
     setDemoFailed(false);
     try {
       // The backend draws the demo in the saved color.
       await colorSave.flush();
+      setDemoState("active");
       await invoke("show_low_memory_overlay_demo", { design: selected });
     } catch {
       setDemoFailed(true);
     } finally {
-      setDemoActive(false);
+      setDemoState("idle");
     }
   };
 
@@ -457,15 +467,16 @@ export const LowMemoryOverlayDesign = () => {
       </div>
       <button
         type="button"
-        onClick={() => void showDemo()}
-        disabled={demoActive}
-        className="inline-flex items-center gap-2 disabled:cursor-wait disabled:border-(--accent,#ff4d8d) rounded-md border border-(--line,#3c3c3c) bg-(--raised,#202020) px-3 py-1.5 font-medium text-(--ink,#ededed) hover:border-(--accent,#ff4d8d)"
+        onClick={() => void toggleDemo()}
+        disabled={demoState === "starting"}
+        data-active={demoActive}
+        className="inline-flex items-center gap-2 disabled:cursor-wait data-[active=true]:border-(--accent,#ff4d8d) rounded-md border border-(--line,#3c3c3c) bg-(--raised,#202020) px-3 py-1.5 font-medium text-(--ink,#ededed) hover:border-(--accent,#ff4d8d)"
       >
         {demoActive && (
           <span aria-hidden="true" className="size-3 rounded-full border-2 border-current border-r-transparent motion-safe:animate-spin" />
         )}
         <span aria-live="polite">
-          {demoActive ? t(`${prefix}.demoActive`) : t(`${prefix}.demo`)}
+          {demoActive ? t(`${prefix}.stopDemo`) : t(`${prefix}.demo`)}
         </span>
       </button>
       {demoFailed && <p role="alert">{t(`${prefix}.demoFailed`)}</p>}

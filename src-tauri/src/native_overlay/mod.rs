@@ -291,6 +291,16 @@ pub async fn get_low_memory_overlay_preview(
 
 #[tauri::command]
 #[specta::specta]
+pub fn stop_low_memory_overlay_demo(app: AppHandle) -> Result<(), String> {
+    #[cfg(windows)]
+    app.run_on_main_thread(window::dismiss_demo).map_err(|e| e.to_string())?;
+    #[cfg(not(windows))]
+    let _ = app;
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
 pub async fn show_low_memory_overlay_demo(app: AppHandle, design: String) -> Result<(), String> {
     let design = Design::from_key(&design).ok_or("Invalid low-memory overlay design")?;
     #[cfg(windows)]
