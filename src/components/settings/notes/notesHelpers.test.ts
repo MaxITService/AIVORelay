@@ -10,6 +10,7 @@ import {
   getTranscribingStatusKey,
   groupSavedNoteCopies,
   mergeRecordedDraft,
+  saveDraftOnLeave,
 } from "./notesHelpers";
 
 const makeCopy = (overrides: Partial<SavedNoteCopy>): SavedNoteCopy => ({
@@ -47,6 +48,20 @@ describe("notesHelpers", () => {
     expect(mergeRecordedDraft("old\n", "", "old\nspeech")).toBe("speech");
     expect(mergeRecordedDraft("old", "edited", "old")).toBe("edited");
     expect(mergeRecordedDraft("old", "edited", "unrelated")).toBeNull();
+  });
+
+  it("waits for recording to finish or cancel when leaving Notes with unsaved edits", async () => {
+    for (const result of ["old\nspeech", "old"]) {
+      const saved: string[] = [];
+      let finish!: (draft: string) => void;
+      const saving = saveDraftOnLeave("old", "typed",
+        () => new Promise(resolve => { finish = resolve; }),
+        async text => { saved.push(text); });
+      expect(saved).toEqual([]);
+      finish(result);
+      await saving;
+      expect(saved).toEqual([result === "old" ? "typed" : "typed\nspeech"]);
+    }
   });
 
   it("formats elapsed recording durations cleanly", () => {

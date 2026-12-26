@@ -85,6 +85,18 @@ export function mergeRecordedDraft(base: string, local: string, result: string):
   return prefix(local) + result.slice(before.length);
 }
 
+export async function saveDraftOnLeave(
+  recordingBase: string | null,
+  local: string,
+  waitForReady: () => Promise<string>,
+  save: (text: string) => Promise<unknown>,
+) {
+  const text = recordingBase === null
+    ? local
+    : mergeRecordedDraft(recordingBase, local, await waitForReady());
+  if (text !== null) await save(text);
+}
+
 export function canUndoClear(
   clearedDraft: string | null,
   currentDraft: string,
