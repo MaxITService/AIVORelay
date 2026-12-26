@@ -5,6 +5,7 @@
 //! bodies, titles, and the draft are protected with current-user DPAPI (`CryptProtectData`); any
 //! protection failure fails closed and never falls back to plaintext.
 
+use crate::managers::tts_resume::output_path_identity;
 use crate::no_clobber::publish_new_file;
 use chrono::{DateTime, Local, Utc};
 use log::{debug, error};
@@ -14,6 +15,7 @@ use parking_lot::Mutex;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use specta::Type;
+use std::collections::HashSet;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
@@ -455,6 +457,7 @@ fn read_tracked_disk_file(
 }
 
 fn write_unique_note_file(
+    conn: &Connection,
     folder: &Path,
     text: &str,
     format: NoteFormat,
@@ -463,6 +466,22 @@ fn write_unique_note_file(
     let folder = validate_folder_path(&folder.to_string_lossy())?;
     let ext = format.as_str();
     let base = format!("note-{}", now.format("%Y-%m-%d-%H%M%S"));
+
+    // A missing copy still owns its path until its link is removed.
+    let tracked_paths: HashSet<String> = {
+        let mut stmt = conn
+            .prepare("SELECT file_path FROM note_copies WHERE is_internal = 0 AND file_path IS NOT NULL")
+            .map_err(|err| format!("Could not check saved note filename: {err}"))?;
+        let rows = stmt
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(|err| format!("Could not check saved note filename: {err}"))?;
+        let mut paths = HashSet::new();
+        for row in rows {
+            let stored = row.map_err(|err| format!("Could not check saved note filename: {err}"))?;
+            paths.insert(output_path_identity(Path::new(&stored)));
+        }
+        paths
+    };
 
     let temp_path = {
         let mut created = None;
@@ -507,6 +526,9 @@ fn write_unique_note_file(
     let try_publish = |candidate_name: String| -> Result<Option<(String, PathBuf)>, String> {
         let destination = folder.join(&candidate_name);
         if fs::symlink_metadata(&destination).is_ok() {
+            return Ok(None);
+        }
+        if tracked_paths.contains(&output_path_identity(&destination)) {
             return Ok(None);
         }
         match publish_new_file(&temp_path, &destination) {
@@ -897,7 +919,7 @@ impl NotesStore {
         let result = if let Some(folder_str) = default_folder {
             let folder_path = PathBuf::from(&folder_str);
             let (file_name, file_path) =
-                write_unique_note_file(&folder_path, text, default_format, now)?;
+                write_unique_note_file(&conn, &folder_path, text, default_format, now)?;
             let file_path_str = file_path.to_string_lossy().to_string();
             let copy_id = self.insert_disk_copy_locked(
                 &conn,
@@ -1167,7 +1189,7 @@ impl NotesStore {
         let text = self.read_copy_body_locked(&row)?;
 
         // Never modifies default_folder or default_format.
-        let (file_name, file_path) = write_unique_note_file(&folder, &text, format, now)?;
+        let (file_name, file_path) = write_unique_note_file(&conn, &folder, &text, format, now)?;
         let file_path_str = file_path.to_string_lossy().to_string();
         let new_copy_id = self.insert_disk_copy_locked(
             &conn,
@@ -1790,6 +1812,50 @@ mod tests {
             store.load_draft_and_prefs().0,
             "Draft that must survive error"
         );
+    }
+
+    #[test]
+    fn a_missing_disk_copy_still_reserves_its_note_filename() {
+        let temp = TempDir::new().unwrap();
+        let store = NotesStore::open(temp.path().join("notes.db"), default_cipher()).unwrap();
+        store.set_default_folder(Some(temp.path().to_string_lossy().to_string())).unwrap();
+        store.set_default_format(NoteFormat::Txt).unwrap();
+        let ts = Local.with_ymd_and_hms(2026, 6, 15, 10, 30, 0).unwrap();
+        let old = store.save_note_at("old", ts).unwrap();
+        fs::remove_file(old.file_path.unwrap()).unwrap();
+
+        let new = store.save_note_at("new", ts).unwrap();
+        assert_eq!(new.file_name.as_deref(), Some("note-2026-06-15-103000-2.txt"));
+        assert!(store.read_saved_copy(old.copy_id).is_err());
+        assert!(store.delete_copy(old.copy_id, true).unwrap().removed_link_only);
+        assert_eq!(store.read_saved_copy(new.copy_id).unwrap(), "new");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_missing_disk_copy_reserves_its_filename_across_windows_unicode_folder_casing() {
+        let temp = TempDir::new().unwrap();
+        let folder = temp.path().join("Заметки");
+        fs::create_dir_all(&folder).unwrap();
+        let upper_folder = temp.path().join("ЗАМЕТКИ");
+
+        let store = NotesStore::open(temp.path().join("notes.db"), default_cipher()).unwrap();
+        store
+            .set_default_folder(Some(folder.to_string_lossy().to_string()))
+            .unwrap();
+        store.set_default_format(NoteFormat::Txt).unwrap();
+        let ts = Local.with_ymd_and_hms(2026, 6, 15, 10, 30, 0).unwrap();
+        let old = store.save_note_at("old", ts).unwrap();
+        fs::remove_file(old.file_path.unwrap()).unwrap();
+
+        store
+            .set_default_folder(Some(upper_folder.to_string_lossy().to_string()))
+            .unwrap();
+        let new = store.save_note_at("new", ts).unwrap();
+        assert_eq!(new.file_name.as_deref(), Some("note-2026-06-15-103000-2.txt"));
+        assert!(store.read_saved_copy(old.copy_id).is_err());
+        assert!(store.delete_copy(old.copy_id, true).unwrap().removed_link_only);
+        assert_eq!(store.read_saved_copy(new.copy_id).unwrap(), "new");
     }
 
     #[test]
