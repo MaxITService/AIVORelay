@@ -104,7 +104,7 @@ const HELP_SEARCH_RECORDS: readonly HelpSearchRecord[] = [
     anchor: "help-advanced",
     title: "Control advanced application behaviour.",
     summary:
-      "Advanced contains less common controls: startup, recording limits, playback muting, and model acceleration. For hands-free dictation in Toggle mode, turn on Auto-Stop on Silence (VAD) to finish recording after a pause in speech, or Spoken End-Word to finish live dictation by saying a stop phrase such as “over”. Save Cancelled Recordings in History keeps the audio of cancelled recordings in History. On Windows, Draw on Screen while Talking lets you mark up a frozen screenshot while you speak, then pastes the image together with the text. To use less RAM on Windows, turn on Unload the interface when the window is closed (less RAM). All features stay available; restart AivoRelay to apply the change. Start in dictation-only mode (less RAM) also saves memory, but turns off most features other than dictation. On Windows, that mode has its own recording indicator: Show overlay in low-memory mode is on by default, and you can change its look in Design for low-memory mode.",
+      "Advanced contains less common controls: startup, recording limits, playback muting, and model acceleration. For hands-free dictation in Toggle mode, turn on Auto-Stop on Silence (VAD) to finish recording after a pause in speech, or Spoken End-Word to finish live dictation by saying a stop phrase such as “over”. Save Cancelled Recordings in History keeps the audio of cancelled recordings in History. On Windows, Draw on Screen while Talking lets you mark up a frozen screenshot while you speak, then pastes the image together with the text. To use less RAM on Windows, turn on Free memory when closing the main window. All features stay available; restart AivoRelay to apply the change. Dictation only — never load WebView also saves memory, but turns off most features other than dictation. On Windows, that mode has its own recording indicator: Show overlay in low-memory mode is on by default, and you can change its look in Design for low-memory mode.",
     destination: "Advanced",
     keywords: [
       "advanced",
@@ -128,6 +128,8 @@ const HELP_SEARCH_RECORDS: readonly HelpSearchRecord[] = [
       "screenshot dictation",
       "annotate screenshot",
       "annotated screenshot",
+      "memory usage",
+      "lightweight recording overlay",
       "unload interface",
       "unload on close",
       "close to tray",
@@ -409,7 +411,7 @@ const HELP_SEARCH_RECORDS: readonly HelpSearchRecord[] = [
     anchor: "help-user-interface",
     title: "Choose how results appear.",
     summary:
-      "Open User Interface → Recording Overlay → Preset Packs and click a preset to change the recording indicator. You can also save your own style and export or import it. On Windows, Design for low-memory mode offers 20 lightweight overlays; Color recolors them in shades of one color. They appear in dictation-only mode while Show overlay in low-memory mode is on. To see them in normal mode, turn on Use in normal mode too; it turns on by itself with Unload the interface when the window is closed (less RAM). To change how the app window looks, choose an Interface Theme on the same page; Workspace adds zoom and light and dark modes.",
+      "Open User Interface → Recording Overlay → Preset Packs and click a preset to change the recording indicator. You can also save your own style and export or import it. On Windows, Design for low-memory mode offers 20 lightweight overlays; Color recolors them in shades of one color. They appear in dictation-only mode while Show overlay in low-memory mode is on. To see them in normal mode, turn on Use in normal mode too; it turns on by itself with Free memory when closing the main window. To change how the app window looks, choose an Interface Theme on the same page; Workspace adds zoom and light and dark modes.",
     destination: "User Interface",
     keywords: [
       "UI",
