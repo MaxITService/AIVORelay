@@ -299,9 +299,12 @@ pub async fn show_low_memory_overlay_demo(app: AppHandle, design: String) -> Res
         let generation = plus_overlay_state::current_recording_overlay_generation();
         let owner = app.clone();
         let (send, receive) = tokio::sync::oneshot::channel();
+        // Keep the command pending until the demo is dismissed or replaced.
+        let (lifetime, dismissed) = tokio::sync::oneshot::channel::<()>();
         app.run_on_main_thread(move || {
             let handle = owner.clone();
             let idle = move || {
+                let _keep_alive = &lifetime;
                 generation == plus_overlay_state::current_recording_overlay_generation()
                     && owner.try_state::<ManagedSessionState>().is_some_and(|state| {
                         state.try_lock().is_ok_and(|s| matches!(*s, SessionState::Idle))
@@ -322,7 +325,9 @@ pub async fn show_low_memory_overlay_demo(app: AppHandle, design: String) -> Res
             };
             let _ = send.send(result);
         }).map_err(|e| e.to_string())?;
-        receive.await.map_err(|e| e.to_string())?
+        receive.await.map_err(|e| e.to_string())??;
+        let _ = dismissed.await;
+        Ok(())
     }
     #[cfg(not(windows))]
     {

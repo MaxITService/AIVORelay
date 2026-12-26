@@ -227,7 +227,7 @@ export const LowMemoryOverlayDesign = () => {
     setDraftColor(value);
     colorSave.schedule(value);
   };
-  const [startingDemo, setStartingDemo] = useState(false);
+  const [demoActive, setDemoActive] = useState(false);
   const [demoFailed, setDemoFailed] = useState(false);
   const [previews, setPreviews] = useState<Partial<Record<Design, Preview>>>({});
   const [visibleDesigns, setVisibleDesigns] = useState<Visibility>({});
@@ -305,7 +305,7 @@ export const LowMemoryOverlayDesign = () => {
   }, [savedColor]);
 
   const showDemo = async () => {
-    setStartingDemo(true);
+    setDemoActive(true);
     setDemoFailed(false);
     try {
       // The backend draws the demo in the saved color.
@@ -314,7 +314,7 @@ export const LowMemoryOverlayDesign = () => {
     } catch {
       setDemoFailed(true);
     } finally {
-      setStartingDemo(false);
+      setDemoActive(false);
     }
   };
 
@@ -458,10 +458,15 @@ export const LowMemoryOverlayDesign = () => {
       <button
         type="button"
         onClick={() => void showDemo()}
-        disabled={startingDemo}
-        className="disabled:opacity-50 rounded-md border border-(--line,#3c3c3c) bg-(--raised,#202020) px-3 py-1.5 font-medium text-(--ink,#ededed) hover:border-(--accent,#ff4d8d)"
+        disabled={demoActive}
+        className="inline-flex items-center gap-2 disabled:cursor-wait disabled:border-(--accent,#ff4d8d) rounded-md border border-(--line,#3c3c3c) bg-(--raised,#202020) px-3 py-1.5 font-medium text-(--ink,#ededed) hover:border-(--accent,#ff4d8d)"
       >
-        {t(`${prefix}.demo`)}
+        {demoActive && (
+          <span aria-hidden="true" className="size-3 rounded-full border-2 border-current border-r-transparent motion-safe:animate-spin" />
+        )}
+        <span aria-live="polite">
+          {demoActive ? t(`${prefix}.demoActive`) : t(`${prefix}.demo`)}
+        </span>
       </button>
       {demoFailed && <p role="alert">{t(`${prefix}.demoFailed`)}</p>}
     </section>
