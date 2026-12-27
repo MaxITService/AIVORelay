@@ -4,6 +4,7 @@
 
 ## Dictation
 
+- [Different dictation profiles for different apps](app-profiles.md)
 - [Bluetooth headset and media shortcuts](headset.md)
 - [Auto-stop on silence](silence.md)
 - [Spoken stop phrases](stop-phrase.md)

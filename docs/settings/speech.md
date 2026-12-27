@@ -10,7 +10,9 @@ Choose a microphone and open **Default (Global)**. Assign **Transcribe with Acti
 
 ## Profiles
 
-Duplicate a profile to reuse its settings. Give the copy a language, a model and an optional direct shortcut. The active-profile shortcut follows your current choice. A direct shortcut always calls its assigned profile.
+Duplicate a profile to reuse its settings. Give the copy a language, a model and an optional direct shortcut. **Transcribe with Active Profile** uses the profile assigned to the foreground app for that recording, or your manually selected profile if no rule matches. A direct shortcut always uses its assigned profile.
+
+[Set up different profiles for different apps](../features/app-profiles.md) to switch languages, models or prompts without changing shortcuts.
 
 For a translation profile, enable [LLM Post Processing](post-processing.md) and use `Translate into Finnish: ${output}`. Keep your everyday profile unchanged.
 
