@@ -1,5 +1,7 @@
 # Feature guides
 
+[Browse all settings with screenshots](../settings/README.md)
+
 ## Dictation
 
 - [Bluetooth headset and media shortcuts](headset.md)
