@@ -22,4 +22,14 @@ Choose the edit key, usually Backspace, and a timeout. After correcting a word, 
 
 For spacing and punctuation based on surrounding text, see [Smart Spacing](../features/spacing.md).
 
+## Replacement order
+
+With AI editing enabled, use **Apply Before LLM Post-Processing** when the AI needs the corrected term to understand the sentence. Leave it off for formatting that should apply to the AI’s reply. Use **Try your rules** on a sample containing both a desired match and a similar word that should stay unchanged.
+
+## Soniox live corrections
+
+Enable fuzzy correction for live chunks to apply **Custom Words** while speaking. Use multi-word matching for names split into several words. Raise the similarity threshold if unrelated words change.
+
+**Keep Safety Buffer for Cross-chunk Matching** holds back about three words so a phrase can match across two updates. Turn it off for faster insertion.
+
 **Related** · [Speech / Mic](speech.md) · [LLM Post Processing](post-processing.md)

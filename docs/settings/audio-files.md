@@ -12,4 +12,10 @@ This page has its own active voice settings. Presets are shared with **Speak sel
 
 [Command-line audio export](../../CLI-TEXT-TO-SPEECH.md)
 
+## Resume or regenerate
+
+Open **Unfinished conversions** to continue an interrupted job. Keep the original voice settings to reuse verified audio chunks. Changing synthesis settings can require a fresh conversion.
+
+Use **File TTS History** to replay or export saved results. Choose **Generate again** to compare another voice without replacing the earlier result. Cloud synthesis and optional AI cleanup can incur new charges.
+
 **Related** · [Speak selected text](speak.md) · [Transcribe File](transcribe-file.md)

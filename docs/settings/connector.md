@@ -13,4 +13,8 @@ Choose voice alone for a question, selection for a passage, or screenshot for a 
 
 If the extension cannot connect, check the server port and pairing password. An exported extension includes pairing information. Keep its folder private.
 
+## Send without speaking
+
+Enable **Allow Quick Tap** for the selection or screenshot action. A quick tap sends the selection alone or the screenshot with its default prompt. Check the bound tab before tapping.
+
 **Related** · [Send Selected Text](send-selected-text.md) · [AI Replace](ai-replace.md)

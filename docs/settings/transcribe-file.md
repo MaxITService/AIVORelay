@@ -12,4 +12,8 @@ For interviews, enable speaker labels with a compatible provider such as Deepgra
 
 [Command-line file conversion](../../CLI-SPEECH-TO-TEXT.md)
 
+## Rename speakers
+
+With speaker labels enabled, edit **Speaker Names** and choose **Re-apply**. This rebuilds the transcript from the temporary recognition session. Save manual edits first. For live audio, [rename speakers in Live Monitor](live-monitor.md#speaker-names-and-summaries).
+
 **Related** · [Models](models.md) · [History](history.md)

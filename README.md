@@ -25,15 +25,13 @@ Then after speech-to-text model produced text, it can be processed by LLM model 
 And also there are some other processings that can be made, like replacing any text by regular expression or some minor form of post processing.
 Then there are some additional features that you might want to use or not: like relaying your text to the ChatGPT, running commands, making text out of audio files, recording computer audio as text and so on. The app is complex but capable and you can make it simpler by not using some features.
 
-[Detailed guide](docs/settings/speech.md#first-dictation)
+[Speech / Mic](docs/settings/speech.md#first-dictation)
 
 ### 🎙️ GPT-6.3 Astra Speech-to-Text
 
 Dictate with OpenAI's GPT-6.3 Astra, which takes audio natively: it catches even the slightest whisper and handles accents well. Use it with your ChatGPT sign-in through the Codex app, an OpenAI key or OpenRouter; optional Fast mode and per-profile prompts (with `${language}`, `${custom_words}` and `${current_app}` variables). Gemini 4 Neon and Gemini Helium are audio models too, sharing that system prompt: use your Antigravity sign-in through the `agy` CLI (no API key; optional fallback to your Google, Vertex AI, Vercel AI Gateway and OpenRouter keys), or one of those keys directly (Vertex AI is untested; Vercel needs purchased credits), for finished recordings and files up to 7 minutes (no live text, translation, timestamps or speaker labels).
 
-**Setup:** Models
-
-[Detailed guide](docs/settings/models.md#gpt-63-astra)
+[Models → GPT-6.3 Astra](docs/settings/models.md#gpt-63-astra)
 
 ### 🎚️ Transcription Profiles
 
@@ -101,9 +99,7 @@ Assign key combinations to the following actions:
 
 The "Default Profile" uses your global settings (Speech / Mic). It cannot be deleted but can be customized or set as active.
 
-**Setup:** Transcription Profiles
-
-[Detailed guide](docs/settings/speech.md#profiles)
+[Speech / Mic → Profiles](docs/settings/speech.md#profiles)
 
 [Set up a profile for each app](docs/features/app-profiles.md)
 
@@ -129,7 +125,9 @@ Open **Text file to mp3** in the sidebar to convert one or more `.txt` or `.md` 
 
 Available choices include Soniox, Deepgram, OpenAI, OpenAI-compatible custom servers, Murf AI (Falcon 2.1 and Gen2), ElevenLabs (Eleven v3 and Multilingual v2), Cartesia Sonic 3.6, Windows installed voices, the unofficial Microsoft Read Aloud integration, and optional local Qwen or Kokoro models. File conversion and interactive speech keep separate active settings while sharing saved presets.
 
-[Detailed guide](docs/settings/speak.md)
+[Speak selected text](docs/settings/speak.md)
+
+[Text file to mp3](docs/settings/audio-files.md)
 
 ### 📺 Live Preview (only if you want it)
 
@@ -140,10 +138,9 @@ See your transcription in real-time in a separate, customizable, always-on-top w
 - **Smart Positioning** — Can follow your mouse cursor or stay in a fixed corner.
 - **Hotkey Controls** — Assign shortcuts to toggle visibility or trigger actions.
 
-**Setup:** User Interface → Live Preview
 ![Live Preview](Promo/preview_window.png)
 
-[Detailed guide](docs/settings/interface.md#live-preview)
+[User Interface → Live Preview](docs/settings/interface.md#live-preview)
 
 ### 🔴 Soniox Live Transcription
 
@@ -154,9 +151,7 @@ Real-time speech-to-text streaming — see your words appear as you speak!
 - **Live streaming** — Words appear instantly during speech
 - **Language hints** — Guide recognition with expected languages  
 
-**Setup:** Models
-
-[Detailed guide](docs/settings/models.md#soniox)
+[Models → Soniox](docs/settings/models.md#soniox)
 
 ### 🌐 Deepgram Support for live transcription
 
@@ -166,9 +161,7 @@ Use Deepgram for fast cloud transcription, including live speech-to-text.
 - **Flexible tuning** — Adjust settings for speed and accuracy
 - **Speaker diarization** — Can label different speakers in audio file transcription
 
-**Setup:** Models
-
-[Detailed guide](docs/settings/models.md#deepgram)
+[Models → Deepgram](docs/settings/models.md#deepgram)
 
 ### 🎧 ElevenLabs Scribe v3 Live (speech-to-text)
 
@@ -181,9 +174,7 @@ Use ElevenLabs for realtime dictation and Live Monitor.
 - **Transcript options** — Optional toggles for removing filler words, writing numbers as digits, tagging sounds like (laughter), and asking ElevenLabs not to keep your data (zero retention, Enterprise plans only)
 - **One saved key** — The same ElevenLabs key works for speech-to-text and text-to-speech, or choose a different one for each
 
-**Setup:** Models
-
-[Detailed guide](docs/settings/models.md#elevenlabs)
+[Models → ElevenLabs](docs/settings/models.md#elevenlabs)
 
 ### 🤖 AI Replace Selection
 
@@ -198,9 +189,7 @@ Voice-controlled text editing — select text, speak instruction, get AI-transfo
 
 In the demonstration above, first I ask to solve the mathematical task, and then to translate text to Finnish.
 
-**Setup:** AI Replace
-
-[Detailed guide](docs/settings/ai-replace.md)
+[AI Replace](docs/settings/ai-replace.md)
 
 ### 🎙️ Automatic Preferred Microphone Selection
 
@@ -212,9 +201,7 @@ Set a case-insensitive microphone name mask such as `Remote Audio` (wildcards `*
 
 ![Automatic Microphone Selection](Promo/aivorelay_AutoMicSelection.png)
 
-**Setup:** Speech / Mic → Automatic Microphone Selection
-
-[Detailed guide](docs/settings/speech.md#automatic-microphone-selection)
+[Speech / Mic → Automatic microphone selection](docs/settings/speech.md#automatic-microphone-selection)
 
 ### 📤 Send to ChatGPT / Claude (Browser Connector)
 
@@ -247,9 +234,7 @@ Voice-to-AI bridge via the [AivoRelay Connector](https://github.com/MaxITService
 4. Click the extension icon in your browser toolbar → **"Bind to this tab"** (connects to `http://127.0.0.1:38243`).
 5. Configure your desired shortcut keys under **Actions** to send voice, selections, or screenshots directly into the active tab!
 
-**Setup:** Browser Connector
-
-[Detailed guide](docs/settings/connector.md)
+[Connector](docs/settings/connector.md)
 
 ### 📺 Live Monitor
 
@@ -257,9 +242,7 @@ Capture live audio from your computer speakers (loopback), microphone, or both t
 
 ![Live Monitor](Promo/live-sound-transcription.png)
 
-**Setup:** Live Monitor
-
-[Detailed guide](docs/settings/live-monitor.md)
+[Live Monitor](docs/settings/live-monitor.md)
 
 ### 📁 Transcribe Audio Files (with diarization for supporting API providers)
 
@@ -270,9 +253,7 @@ Drag and drop audio files to get a transcript.
 - Uses your local or cloud models (including Gemini, Soniox, Deepgram, ElevenLabs, Reson8)
 - Deepgram can label different speakers in multi-speaker recordings
 
-**Setup:** Transcribe File
-
-[Detailed guide](docs/settings/transcribe-file.md)
+[Transcribe File](docs/settings/transcribe-file.md)
 
 ### ✏️ Text Replacement
 
@@ -290,25 +271,23 @@ Automatically fix transcription errors and apply formatting rules.
 - Remove repeated words: `\b(\w+)\s+\1\b` → `$1` (regex)
 - Add paragraph breaks: `.\n` → `.\n\n`
 
-Applied after LLM post-processing, so you get the final word on the output!
+Choose whether replacements run before or after LLM post-processing.
 
-**Setup:** Text Processing
-
-[Detailed guide](docs/settings/text-processing.md#text-replacement)
+[Text Processing → Text replacement](docs/settings/text-processing.md#text-replacement)
 
 ### 🔠 Custom Words (Fuzzy Matching)
 
 Automatically recombine and fix complex terms split by speech-to-text (e.g., "Chat G P T" → "ChatGPT") using fuzzy n-gram matching.
 
-**Setup:** Text Processing → Custom Words
-
-[Detailed guide](docs/settings/text-processing.md#custom-words)
+[Text Processing → Custom words](docs/settings/text-processing.md#custom-words)
 
 ### 🧹 Audio Clean-Up & Smart Prompts
 
 Automatically filter out filler words and stutters from transcriptions. Enhance LLM templates with dynamic context variables like `${current_app}` and `${time_local}`!
 
-[Detailed guide](docs/settings/text-processing.md#audio-clean-up)
+[Text Processing → Audio clean-up](docs/settings/text-processing.md#audio-clean-up)
+
+[LLM Post Processing](docs/settings/post-processing.md)
 
 ### 🔠 Smart Decapitalize After Edit
 
@@ -323,9 +302,7 @@ AivoRelay passively monitors your "edit" key (default: **Backspace**). If you pr
 - **Configurable Timeout** — Set how long the "resume" window remains active after your edit.
 - **Real-time Support** — Works seamlessly with Soniox Live transcription and standard modes.
 
-**Setup:** Text Processing → Decapitalize After Manual Edit
-
-[Detailed guide](docs/settings/text-processing.md#decapitalize-after-manual-edit)
+[Text Processing → Decapitalize after manual edit](docs/settings/text-processing.md#decapitalize-after-manual-edit)
 
 ### ☁️ Cloud STT Option
 
@@ -336,9 +313,7 @@ Use GPT-6.3 Astra, Gemini 4 Neon, Gemini Helium, Gemini 3.5 Transcribe, Gemini L
 - Have a powerful GPU? Run locally for privacy
 - Switch between providers anytime
 
-**Setup:** Models
-
-[Detailed guide](docs/settings/models.md#local-or-cloud)
+[Models → Local or cloud](docs/settings/models.md#local-or-cloud)
 
 ---
 ### 🗣️ Voice Command Center (Dangerous! Do not use)
@@ -350,9 +325,7 @@ Execute PowerShell scripts with your voice. Pre-write scripts... or make LLM wri
 - **Somewhat safe:** Always shows confirmation before running
 - **Smart:** If no command matches, use AI to generate a script on the fly (e.g., "open Chrome and go to YouTube")
 
-**Setup:** Voice Commands
-
-[Detailed guide](docs/settings/voice-commands.md)
+[Voice Commands](docs/settings/voice-commands.md)
 
 ## 🚀 Quick Start
 
