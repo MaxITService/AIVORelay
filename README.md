@@ -105,6 +105,8 @@ The "Default Profile" uses your global settings (Speech / Mic). It cannot be del
 
 [Detailed guide](docs/settings/speech.md#profiles)
 
+[Set up a profile for each app](docs/features/app-profiles.md)
+
 ### 🔊 Text to Speech (App can also do that!)
 
 **Read text aloud or turn complete documents into narrated MP3, Opus, or WAV files.** AivoRelay can speak clipboard or selected text in most Windows applications and convert `.txt` and `.md` documents to audio with cloud, Windows, or optional local voices. Cloud services receive the supplied text and set their own pricing; Windows voices and local models keep synthesis on the device.
@@ -447,6 +449,7 @@ the matching app settings pages.
 
 ## [Additional Features](docs/features/README.md)
 
+- [Different dictation profiles for different apps](docs/features/app-profiles.md)
 - [Bluetooth headset and media shortcuts](docs/features/headset.md)
 - [Auto-stop on silence](docs/features/silence.md)
 - [Spoken stop phrases](docs/features/stop-phrase.md)
