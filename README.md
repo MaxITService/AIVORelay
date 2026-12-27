@@ -13,23 +13,6 @@ AI Voice Relay
 
 > 🛒 **[Microsoft Store Version](https://apps.microsoft.com/detail/9ppfkfh2zn1l)** — This is the official Microsoft Store listing. Store releases may be published less frequently than the desktop application available here on GitHub, but they do not require administrator rights to install, are signed by Microsoft, and are verified by Microsoft before release.
 
-## [Feature guides](docs/features/README.md)
-
-- [Bluetooth headset and media shortcuts](docs/features/headset.md)
-- [Auto-stop on silence](docs/features/silence.md)
-- [Spoken stop phrases](docs/features/stop-phrase.md)
-- [Draw on Screen while Talking](docs/features/draw.md)
-- [Smart Spacing & Capitalization](docs/features/spacing.md)
-- [Recover cancelled recordings](docs/features/cancelled.md)
-- [Reduce memory use in the tray](docs/features/memory.md)
-- [Standard, lightweight and tray-only indicators](docs/features/overlay.md)
-- [Dictation without WebView](docs/features/dictation-only.md)
-- [Send Astra audio while recording](docs/features/astra-upload.md)
-- [When Codex stays running](docs/features/codex.md)
-- [Custom prompt variables](docs/features/variables.md)
-- [Skip AI editing for short dictations](docs/features/short-dictations.md)
-- [Test an LLM connection](docs/features/connection.md)
-
 ## ✨ Key Features
 
 ### Place cursor anywhere, press hotkey, speak, and watch your text appear in place!
@@ -421,6 +404,25 @@ terminal:
 
 Provider credentials and detailed conversion behavior remain configured in
 the matching app settings pages.
+
+---
+
+## [Additional Features](docs/features/README.md)
+
+- [Bluetooth headset and media shortcuts](docs/features/headset.md)
+- [Auto-stop on silence](docs/features/silence.md)
+- [Spoken stop phrases](docs/features/stop-phrase.md)
+- [Draw on Screen while Talking](docs/features/draw.md)
+- [Smart Spacing & Capitalization](docs/features/spacing.md)
+- [Recover cancelled recordings](docs/features/cancelled.md)
+- [Reduce memory use in the tray](docs/features/memory.md)
+- [Standard, lightweight and tray-only indicators](docs/features/overlay.md)
+- [Dictation without WebView](docs/features/dictation-only.md)
+- [Send Astra audio while recording](docs/features/astra-upload.md)
+- [When Codex stays running](docs/features/codex.md)
+- [Custom prompt variables](docs/features/variables.md)
+- [Skip AI editing for short dictations](docs/features/short-dictations.md)
+- [Test an LLM connection](docs/features/connection.md)
 
 ---
 
