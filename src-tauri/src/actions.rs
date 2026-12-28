@@ -15645,7 +15645,12 @@ impl ShortcutAction for AiReplaceSelectionAction {
                 return;
             }
 
-            let selected_text = match utils::capture_selection_text(&ah) {
+            let mode = utils::AiReplaceMode::new(
+                get_settings(&ah).paste_method,
+                recording_settings.ai_replace_restore_on_error,
+            );
+            let restore_on_error = mode.restore_on_error();
+            let selected_text = match mode.capture(&ah) {
                 Ok(text) => text,
                 Err(_) => {
                     if recording_settings.ai_replace_allow_no_selection {
@@ -15673,7 +15678,7 @@ impl ShortcutAction for AiReplaceSelectionAction {
                 maybe_restore_ai_replace_selection(
                     &ah,
                     &selected_text,
-                    recording_settings.ai_replace_restore_on_error,
+                    restore_on_error,
                     "LLM cancellation",
                 );
                 // cancel_current_operation already handled overlay/session cleanup.
@@ -15707,7 +15712,7 @@ impl ShortcutAction for AiReplaceSelectionAction {
                         maybe_restore_ai_replace_selection(
                             &ah,
                             &selected_text,
-                            recording_settings.ai_replace_restore_on_error,
+                            restore_on_error,
                             "LLM cancellation",
                         );
                         // Overlay already hidden by cancel_current_operation
@@ -15735,7 +15740,6 @@ impl ShortcutAction for AiReplaceSelectionAction {
 
                     let ah_clone = ah.clone();
                     let restore_text = selected_text.clone();
-                    let restore_on_error = recording_settings.ai_replace_restore_on_error;
                     let llm_tracker_for_apply = Arc::clone(&llm_tracker);
                     let operation_id_for_apply = operation_id;
                     let overlay_generation =
@@ -15759,8 +15763,8 @@ impl ShortcutAction for AiReplaceSelectionAction {
                             return;
                         }
 
-                        if let Err(e) = utils::paste_with_method_override(output, ah_clone.clone(), None) {
-                            error!("Failed to paste AI Replace output: {}", e);
+                        if let Err(e) = mode.apply(output, ah_clone.clone()) {
+                            error!("Failed to apply AI Replace output: {}", e);
                             if restore_on_error && !restore_text.is_empty() {
                                 if let Err(restore_err) =
                                     utils::restore_ai_replace_selection(restore_text.clone(), ah_clone.clone())
@@ -15794,7 +15798,7 @@ impl ShortcutAction for AiReplaceSelectionAction {
                         maybe_restore_ai_replace_selection(
                             &ah,
                             &selected_text,
-                            recording_settings.ai_replace_restore_on_error,
+                            restore_on_error,
                             "LLM cancellation",
                         );
                         // exit_processing already called by cancel
@@ -15818,7 +15822,7 @@ impl ShortcutAction for AiReplaceSelectionAction {
                     maybe_restore_ai_replace_selection(
                         &ah,
                         &selected_text,
-                        recording_settings.ai_replace_restore_on_error,
+                        restore_on_error,
                         "AI Replace error",
                     );
 

@@ -3302,6 +3302,49 @@ fn generic_paste_output(
     output
 }
 
+// Keep capture and delivery paired even if the user changes settings during the LLM request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AiReplaceMode {
+    CopyOnly,
+    Replace { restore_on_error: bool },
+}
+
+impl AiReplaceMode {
+    pub(crate) fn new(method: PasteMethod, restore_on_error: bool) -> Self {
+        match method {
+            PasteMethod::None => Self::CopyOnly,
+            _ => Self::Replace { restore_on_error },
+        }
+    }
+
+    pub(crate) fn restore_on_error(self) -> bool {
+        matches!(self, Self::Replace { restore_on_error: true })
+    }
+
+    pub(crate) fn capture(self, app: &AppHandle) -> Result<String, String> {
+        match self {
+            Self::CopyOnly => capture_selection_text_copy(app),
+            Self::Replace { .. } => capture_selection_text(app),
+        }
+    }
+
+    pub(crate) fn apply(self, text: String, app: AppHandle) -> Result<(), String> {
+        match self {
+            Self::CopyOnly => {
+                let settings = ResolvedOutputSettings::resolve(&get_settings(&app), None);
+                let _clipboard_guard = lock_clipboard_transaction("copying AI Replace result")?;
+                let _output_guard = lock_output();
+                write_transcription_text(
+                    &app,
+                    &convert_text_for_clipboard(&text, settings.convert_lf_to_crlf),
+                    exclude_final_write_from_history(&settings),
+                )
+            }
+            Self::Replace { .. } => paste_with_method_override(text, app, None),
+        }
+    }
+}
+
 fn ai_replace_restore_output(settings: &crate::settings::AppSettings) -> ResolvedOutputSettings {
     ResolvedOutputSettings::resolve(settings, None).without_key_actions()
 }
@@ -4855,6 +4898,19 @@ e.g. 28:1 28:0 means pressing on the Enter button on a standard US keyboard.
 
         #[cfg(not(target_os = "windows"))]
         assert_eq!(convert_text_for_clipboard(input, true), input);
+    }
+
+    #[test]
+    fn ai_replace_none_only_copies_and_never_restores() {
+        for restore in [true, false] {
+            let mode = AiReplaceMode::new(PasteMethod::None, restore);
+            assert_eq!(mode, AiReplaceMode::CopyOnly);
+            assert!(!mode.restore_on_error());
+
+            let normal = AiReplaceMode::new(PasteMethod::CtrlV, restore);
+            assert_eq!(normal, AiReplaceMode::Replace { restore_on_error: restore });
+            assert_eq!(normal.restore_on_error(), restore);
+        }
     }
 
     #[test]
