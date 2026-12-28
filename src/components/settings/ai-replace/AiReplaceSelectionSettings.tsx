@@ -578,6 +578,18 @@ export const AiReplaceSelectionSettings: React.FC = () => {
             </span>
           </div>
         </SettingContainer>
+        {osType === "windows" && (
+          <ToggleSwitch
+            id="settings-ai-replace-protect-target"
+            label={t("settings.aiReplace.withSelection.protectTarget.label")}
+            description={t("settings.aiReplace.withSelection.protectTarget.description")}
+            descriptionMode="tooltip"
+            grouped={true}
+            checked={getSetting("ai_replace_protect_target") ?? true}
+            onChange={(checked) => void updateSetting("ai_replace_protect_target", checked)}
+            disabled={isUpdating("ai_replace_protect_target")}
+          />
+        )}
         <ToggleSwitch
           id="settings-ai-replace-restore-on-error"
           label={t("settings.aiReplace.withSelection.restoreOnError.label")}
@@ -586,7 +598,7 @@ export const AiReplaceSelectionSettings: React.FC = () => {
           grouped={true}
           checked={getSetting("ai_replace_restore_on_error") ?? true}
           onChange={(checked) => void updateSetting("ai_replace_restore_on_error", checked)}
-          disabled={isUpdating("ai_replace_restore_on_error")}
+          disabled={isUpdating("ai_replace_restore_on_error") || (osType === "windows" && (getSetting("ai_replace_protect_target") ?? true))}
         />
       </SettingsGroup>
 

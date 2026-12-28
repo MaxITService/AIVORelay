@@ -6193,6 +6193,10 @@
           "description": "Limit selection size to avoid high API costs. Skips processing if exceeded.",
           "suffix": "characters"
         },
+        "protectTarget": {
+          "label": "Protect the original window and selection",
+          "description": "Keep the original text in place. Replace it only if the original window is active and the selected text still matches. Identical text elsewhere in that window counts as a match. If the check fails, there is no selection, or you use an external script, review the result in Preview. With paste disabled, the result is copied to the clipboard."
+        },
         "restoreOnError": {
           "label": "Attempt Restore On Error",
           "description": "Best-effort: if AI Replace fails or is cancelled after cutting selection, try to paste the original text back."

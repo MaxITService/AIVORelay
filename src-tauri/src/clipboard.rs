@@ -3306,6 +3306,7 @@ fn generic_paste_output(
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum AiReplaceMode {
     CopyOnly,
+    Protected { window: usize },
     Replace { restore_on_error: bool },
 }
 
@@ -3321,9 +3322,11 @@ impl AiReplaceMode {
         matches!(self, Self::Replace { restore_on_error: true })
     }
 
-    pub(crate) fn capture(self, app: &AppHandle, allow_no_selection: bool) -> Result<String, String> {
+    pub(crate) fn capture(self, app: &AppHandle, allow_no_selection: bool, target: Option<usize>) -> Result<String, String> {
         let window = output_foreground_window();
-        let copied = capture_selection_text_copy(app)?;
+        let copied = capture_selection_copy_after_release(input::wait_for_modifiers_released, || {
+            capture_selection_text_copy_ready(app, target)
+        })?;
         self.capture_after_copy(copied, allow_no_selection, || capture_selection_text(app, window))
     }
 
@@ -3339,14 +3342,31 @@ impl AiReplaceMode {
         if copied.trim().is_empty() {
             return Err("Could not capture selection.".to_string());
         }
-        if self == Self::CopyOnly {
+        if !matches!(self, Self::Replace { .. }) {
             return Ok(copied);
         }
         cut()
     }
 
-    pub(crate) fn apply(self, text: String, app: AppHandle) -> Result<(), String> {
+    // False means no text was inserted and the result needs manual review.
+    pub(crate) fn apply(
+        self, text: String, original: &str, app: AppHandle, cancelled: impl Fn() -> bool,
+    ) -> Result<bool, String> {
         match self {
+            Self::Protected { window } => {
+                let current = || !cancelled() && output_foreground_window() == Some(window);
+                let output = generic_paste_output(&get_settings(&app), None);
+                if matches!(output.paste_method, PasteMethod::None | PasteMethod::ExternalScript)
+                    || !ai_replace_selection_matches(original, &current, || {
+                        capture_selection_copy_after_release(input::wait_for_modifiers_released, || {
+                            capture_selection_text_copy_ready(&app, Some(window))
+                        })
+                    })
+                {
+                    return Ok(false);
+                }
+                paste_with_output_settings(text, app, &output, current)
+            }
             Self::CopyOnly => {
                 let settings = ResolvedOutputSettings::resolve(&get_settings(&app), None);
                 let _clipboard_guard = lock_clipboard_transaction("copying AI Replace result")?;
@@ -3355,11 +3375,19 @@ impl AiReplaceMode {
                     &app,
                     &convert_text_for_clipboard(&text, settings.convert_lf_to_crlf),
                     exclude_final_write_from_history(&settings),
-                )
+                ).map(|_| true)
             }
-            Self::Replace { .. } => paste_with_method_override(text, app, None),
+            Self::Replace { .. } => paste_with_method_override(text, app, None).map(|_| true),
         }
     }
+}
+
+fn ai_replace_selection_matches(
+    original: &str,
+    current: impl Fn() -> bool,
+    read: impl FnOnce() -> Result<String, String>,
+) -> bool {
+    !original.is_empty() && current() && read().is_ok_and(|text| text == original) && current()
 }
 
 fn ai_replace_restore_output(settings: &crate::settings::AppSettings) -> ResolvedOutputSettings {
@@ -4263,7 +4291,7 @@ fn capture_selection_text(app_handle: &AppHandle, window: Option<usize>) -> Resu
 
 pub fn capture_selection_text_copy(app_handle: &AppHandle) -> Result<String, String> {
     capture_selection_copy_after_release(input::wait_for_modifiers_released, || {
-        capture_selection_text_copy_ready(app_handle)
+        capture_selection_text_copy_ready(app_handle, None)
     })
 }
 
@@ -4280,7 +4308,7 @@ fn capture_selection_copy_after_release(
     capture()
 }
 
-fn capture_selection_text_copy_ready(app_handle: &AppHandle) -> Result<String, String> {
+fn capture_selection_text_copy_ready(app_handle: &AppHandle, target: Option<usize>) -> Result<String, String> {
     let _capture_guard = lock_clipboard_transaction("copying selected text")?;
     let clipboard = app_handle.clipboard();
     let backup = SelectionClipboardBackup::take(app_handle);
@@ -4291,6 +4319,9 @@ fn capture_selection_text_copy_ready(app_handle: &AppHandle) -> Result<String, S
             .write_text("")
             .map_err(|error| format!("Failed to clear clipboard: {}", error))?;
 
+        if target.is_some() && target != output_foreground_window() {
+            return Err("The active window changed before copying the selection.".to_string());
+        }
         with_enigo(app_handle, input::send_copy_ctrl_c)?;
         std::thread::sleep(std::time::Duration::from_millis(80));
 
@@ -4924,6 +4955,29 @@ e.g. 28:1 28:0 means pressing on the Enter button on a standard US keyboard.
 
         #[cfg(not(target_os = "windows"))]
         assert_eq!(convert_text_for_clipboard(input, true), input);
+    }
+
+    #[test]
+    fn protected_ai_replace_keeps_the_original_and_never_restores() {
+        let mode = AiReplaceMode::Protected { window: 42 };
+        assert!(!mode.restore_on_error());
+        assert_eq!(mode.capture_after_copy(" original ".into(), false, || panic!("cut")).unwrap(), " original ");
+    }
+
+    #[test]
+    fn protected_ai_replace_requires_the_same_window_and_exact_selection() {
+        assert!(ai_replace_selection_matches("abc", || true, || Ok("abc".into())));
+        assert!(!ai_replace_selection_matches("abc", || false, || panic!("read another window")));
+        assert!(!ai_replace_selection_matches("", || true, || panic!("no selection")));
+        for text in ["", "abc ", "xyz"] {
+            assert!(!ai_replace_selection_matches("abc", || true, || Ok(text.into())));
+        }
+        assert!(!ai_replace_selection_matches("abc", || true, || Err("busy".into())));
+        let current = std::cell::Cell::new(true);
+        assert!(!ai_replace_selection_matches("abc", || current.get(), || {
+            current.set(false);
+            Ok("abc".into())
+        }));
     }
 
     #[test]

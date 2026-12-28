@@ -7594,6 +7594,15 @@ pub fn change_ai_replace_max_chars_setting(app: AppHandle, max_chars: usize) -> 
 
 #[tauri::command]
 #[specta::specta]
+pub fn change_ai_replace_protect_target_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let mut settings = settings::get_settings(&app);
+    settings.ai_replace_protect_target = enabled;
+    settings::write_settings(&app, settings);
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
 pub fn change_ai_replace_restore_on_error_setting(
     app: AppHandle,
     enabled: bool,

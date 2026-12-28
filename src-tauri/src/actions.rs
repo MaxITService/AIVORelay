@@ -15535,6 +15535,7 @@ impl ShortcutAction for SendScreenshotToExtensionAction {
 
 impl ShortcutAction for AiReplaceSelectionAction {
     fn start(&self, app: &AppHandle, binding_id: &str, _shortcut_str: &str) {
+        let target = utils::output_foreground_window();
         let start_time = Instant::now();
         debug!(
             "AiReplaceSelectionAction::start called for binding: {}",
@@ -15547,10 +15548,11 @@ impl ShortcutAction for AiReplaceSelectionAction {
             return;
         }
 
-        let settings = get_settings(app);
+        let mut settings = settings_for_binding(app, binding_id);
+        settings.ai_replace_target_window = target;
         let use_soniox_live = should_use_live_streaming(&settings);
 
-        if !start_recording_with_feedback(app, binding_id) {
+        if !start_recording_with_feedback_with_settings(app, binding_id, settings.clone(), None, true, false, None) {
             reset_toggle_state(app, binding_id);
             return;
         }
@@ -15645,12 +15647,24 @@ impl ShortcutAction for AiReplaceSelectionAction {
                 return;
             }
 
-            let mode = utils::AiReplaceMode::new(
-                get_settings(&ah).paste_method,
-                recording_settings.ai_replace_restore_on_error,
-            );
+            let target = if recording_settings.ai_replace_protect_target {
+                let Some(window) = recording_settings.ai_replace_target_window else {
+                    show_ai_replace_error_overlay(&ah, "Could not identify the original window.");
+                    finish_guard.finish();
+                    return;
+                };
+                Some(window)
+            } else {
+                None
+            };
+            let method = get_settings(&ah).paste_method;
+            let mode = match target {
+                Some(window) if method != crate::settings::PasteMethod::None =>
+                    utils::AiReplaceMode::Protected { window },
+                _ => utils::AiReplaceMode::new(method, recording_settings.ai_replace_restore_on_error),
+            };
             let restore_on_error = mode.restore_on_error();
-            let selected_text = match mode.capture(&ah, recording_settings.ai_replace_allow_no_selection) {
+            let selected_text = match mode.capture(&ah, recording_settings.ai_replace_allow_no_selection, target) {
                 Ok(text) => text,
                 Err(_) => {
                     show_ai_replace_error_overlay(&ah, "Could not capture selection.");
@@ -15752,7 +15766,9 @@ impl ShortcutAction for AiReplaceSelectionAction {
                             return;
                         }
 
-                        if let Err(e) = mode.apply(output, ah_clone.clone()) {
+                        let cancelled = || llm_tracker_for_apply.is_cancelled(operation_id_for_apply);
+                        let applied = mode.apply(output.clone(), &restore_text, ah_clone.clone(), cancelled);
+                        if let Err(e) = applied {
                             error!("Failed to apply AI Replace output: {}", e);
                             if restore_on_error && !restore_text.is_empty() {
                                 if let Err(restore_err) =
@@ -15769,6 +15785,18 @@ impl ShortcutAction for AiReplaceSelectionAction {
                                 "AI replace failed while applying result.",
                             );
                             return;
+                        }
+                        if matches!(applied, Ok(false)) && !cancelled() {
+                            if crate::webview_mode::webviews_disabled()
+                                || crate::managers::preview_output_mode::is_active()
+                                || crate::overlay::is_soniox_live_preview_session_active()
+                            {
+                                show_ai_replace_error_overlay(&ah_clone, "Target changed. Check AI Replace history for the result.");
+                                return;
+                            }
+                            let settings = crate::settings::ResolvedOutputSettings::resolve(&get_settings(&ah_clone), None);
+                            show_retained_live_output_preview(&ah_clone, output, "ai_replace_selection".into(),
+                                None, settings.without_key_actions());
                         }
                         crate::plus_overlay_state::hide_recording_overlay_if_generation_matches(
                             &ah_clone,
