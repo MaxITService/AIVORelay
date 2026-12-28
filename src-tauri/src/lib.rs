@@ -1714,6 +1714,7 @@ pub fn run(cli_args: CliArgs) {
         shortcut::change_ai_replace_user_prompt_setting,
         shortcut::change_ai_replace_max_chars_setting,
         shortcut::change_ai_replace_restore_on_error_setting,
+        shortcut::change_ai_replace_protect_target_setting,
         shortcut::change_ai_replace_allow_no_selection_setting,
         shortcut::change_ai_replace_no_selection_system_prompt_setting,
         shortcut::change_ai_replace_no_selection_user_prompt_setting,

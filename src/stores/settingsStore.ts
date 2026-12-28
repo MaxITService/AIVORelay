@@ -45,6 +45,7 @@ export const LOW_MEMORY_OVERLAY_DESIGNS = [
 export type LowMemoryOverlayDesign = (typeof LOW_MEMORY_OVERLAY_DESIGNS)[number];
 export type { CustomPromptVariable } from "@/bindings";
 export type Settings = GeneratedSettings & {
+  ai_replace_protect_target?: boolean;
   unload_webview_on_close?: boolean;
   low_memory_overlay_enabled?: boolean;
   low_memory_overlay_design?: LowMemoryOverlayDesign;
@@ -447,6 +448,8 @@ const settingUpdaters: {
     commands.changeAiReplaceUserPromptSetting(value as string),
   ai_replace_max_chars: (value) =>
     commands.changeAiReplaceMaxCharsSetting(value as number),
+  ai_replace_protect_target: (value) =>
+    invoke("change_ai_replace_protect_target_setting", { enabled: value as boolean }),
   ai_replace_restore_on_error: (value) =>
     invoke("change_ai_replace_restore_on_error_setting", {
       enabled: value as boolean,

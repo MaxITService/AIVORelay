@@ -5106,6 +5106,11 @@ pub struct AppSettings {
     pub ai_replace_max_chars: usize,
     #[serde(default = "default_ai_replace_restore_on_error")]
     pub ai_replace_restore_on_error: bool,
+    #[serde(default = "default_true")]
+    pub ai_replace_protect_target: bool,
+    /// Foreground window at AI Replace start, scoped to this recording.
+    #[serde(skip)]
+    pub ai_replace_target_window: Option<usize>,
     #[serde(default = "default_ai_replace_allow_no_selection")]
     pub ai_replace_allow_no_selection: bool,
     #[serde(default = "default_ai_replace_no_selection_system_prompt")]
@@ -8015,6 +8020,8 @@ pub fn get_default_settings() -> AppSettings {
         ai_replace_user_prompt: default_ai_replace_user_prompt(),
         ai_replace_max_chars: default_ai_replace_max_chars(),
         ai_replace_restore_on_error: default_ai_replace_restore_on_error(),
+        ai_replace_protect_target: true,
+        ai_replace_target_window: None,
         ai_replace_allow_no_selection: default_ai_replace_allow_no_selection(),
         ai_replace_no_selection_system_prompt: default_ai_replace_no_selection_system_prompt(),
         ai_replace_no_selection_user_prompt: default_ai_replace_no_selection_user_prompt(),
