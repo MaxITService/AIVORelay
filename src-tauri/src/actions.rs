@@ -2730,7 +2730,7 @@ fn maybe_restore_ai_replace_selection(
     let restore_text = original_text.to_string();
     let reason_owned = reason.to_string();
     if let Err(err) = crate::output_dispatch::run(move || {
-        if let Err(paste_err) = utils::paste_with_method_override(restore_text, ah.clone(), None) {
+        if let Err(paste_err) = utils::restore_ai_replace_selection(restore_text, ah.clone()) {
             error!(
                 "Failed to restore original selection after {}: {}",
                 reason_owned, paste_err
@@ -15748,7 +15748,7 @@ impl ShortcutAction for AiReplaceSelectionAction {
                             );
                             if restore_on_error && !restore_text.is_empty() {
                                 if let Err(restore_err) =
-                                    utils::paste_with_method_override(restore_text.clone(), ah_clone.clone(), None)
+                                    utils::restore_ai_replace_selection(restore_text.clone(), ah_clone.clone())
                                 {
                                     error!(
                                         "Failed to restore original selection after cancellation: {}",
@@ -15763,7 +15763,7 @@ impl ShortcutAction for AiReplaceSelectionAction {
                             error!("Failed to paste AI Replace output: {}", e);
                             if restore_on_error && !restore_text.is_empty() {
                                 if let Err(restore_err) =
-                                    utils::paste_with_method_override(restore_text.clone(), ah_clone.clone(), None)
+                                    utils::restore_ai_replace_selection(restore_text.clone(), ah_clone.clone())
                                 {
                                     error!(
                                         "Failed to restore original selection after paste error: {}",
