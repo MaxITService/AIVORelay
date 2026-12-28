@@ -3321,11 +3321,28 @@ impl AiReplaceMode {
         matches!(self, Self::Replace { restore_on_error: true })
     }
 
-    pub(crate) fn capture(self, app: &AppHandle) -> Result<String, String> {
-        match self {
-            Self::CopyOnly => capture_selection_text_copy(app),
-            Self::Replace { .. } => capture_selection_text(app),
+    pub(crate) fn capture(self, app: &AppHandle, allow_no_selection: bool) -> Result<String, String> {
+        let window = output_foreground_window();
+        let copied = capture_selection_text_copy(app)?;
+        self.capture_after_copy(copied, allow_no_selection, || capture_selection_text(app, window))
+    }
+
+    fn capture_after_copy(
+        self,
+        copied: String,
+        allow_no_selection: bool,
+        cut: impl FnOnce() -> Result<String, String>,
+    ) -> Result<String, String> {
+        if copied.is_empty() && allow_no_selection {
+            return Ok(copied);
         }
+        if copied.trim().is_empty() {
+            return Err("Could not capture selection.".to_string());
+        }
+        if self == Self::CopyOnly {
+            return Ok(copied);
+        }
+        cut()
     }
 
     pub(crate) fn apply(self, text: String, app: AppHandle) -> Result<(), String> {
@@ -4197,10 +4214,7 @@ impl SelectionClipboardBackup {
     }
 }
 
-pub fn capture_selection_text(app_handle: &AppHandle) -> Result<String, String> {
-    if !input::wait_for_modifiers_released(std::time::Duration::from_secs(3)) {
-        warn!("Hotkey modifiers still held before cutting the selection; cutting anyway");
-    }
+fn capture_selection_text(app_handle: &AppHandle, window: Option<usize>) -> Result<String, String> {
     let _capture_guard = lock_clipboard_transaction("capturing selected text")?;
     let clipboard = app_handle.clipboard();
     let backup = SelectionClipboardBackup::take(app_handle);
@@ -4211,6 +4225,9 @@ pub fn capture_selection_text(app_handle: &AppHandle) -> Result<String, String> 
         return Err(format!("Failed to clear clipboard: {}", error));
     }
     let capture_result = (|| -> Result<String, String> {
+        if !output_target_is_current(window, output_foreground_window()) {
+            return Err("The active window changed before cutting the selection.".to_string());
+        }
         with_enigo(app_handle, input::send_cut_ctrl_x)?;
         std::thread::sleep(std::time::Duration::from_millis(80));
 
@@ -4219,20 +4236,29 @@ pub fn capture_selection_text(app_handle: &AppHandle) -> Result<String, String> 
             .map_err(|e| format!("Failed to read clipboard: {}", e))
     })();
 
-    // A cut picture or other object is not text: put it back into the document.
+    // The selection may have changed between copy and cut.
+    let put_back = capture_result.as_ref().is_ok_and(|text| !text.is_empty() && text.trim().is_empty());
     #[cfg(target_os = "windows")]
-    if capture_result.as_ref().map_or(true, |text| text.is_empty())
-        && win_clipboard::holds_cut_object()
-    {
+    let put_back = put_back || (capture_result.as_ref().map_or(true, |text| text.is_empty())
+        && win_clipboard::holds_cut_object());
+    if put_back {
         let _output_guard = lock_output();
-        match send_paste_shortcut(app_handle, &PasteMethod::CtrlV) {
-            Ok(()) => std::thread::sleep(CLIPBOARD_CONSUMER_GRACE),
-            Err(error) => warn!("Failed to put the cut selection back: {}", error),
+        if output_target_is_current(window, output_foreground_window()) {
+            match send_paste_shortcut(app_handle, &PasteMethod::CtrlV) {
+                Ok(()) => std::thread::sleep(CLIPBOARD_CONSUMER_GRACE),
+                Err(error) => warn!("Failed to put the cut selection back: {}", error),
+            }
         }
     }
 
     backup.restore(app_handle);
-    capture_result
+    capture_result.and_then(|text| {
+        if text.trim().is_empty() {
+            Err("Could not capture selection.".to_string())
+        } else {
+            Ok(text)
+        }
+    })
 }
 
 pub fn capture_selection_text_copy(app_handle: &AppHandle) -> Result<String, String> {
@@ -4898,6 +4924,34 @@ e.g. 28:1 28:0 means pressing on the Enter button on a standard US keyboard.
 
         #[cfg(not(target_os = "windows"))]
         assert_eq!(convert_text_for_clipboard(input, true), input);
+    }
+
+    #[test]
+    fn ai_replace_does_not_cut_blank_selections() {
+        for method in [PasteMethod::CtrlV, PasteMethod::None] {
+            let mode = AiReplaceMode::new(method, false);
+            for allow_empty in [true, false] {
+                for text in ["", " ", "\t", "\r\n", " \n\t\u{a0}"] {
+                    let captured = mode.capture_after_copy(text.to_string(), allow_empty, || panic!("unexpected cut"));
+                    assert_eq!(captured.is_ok(), text.is_empty() && allow_empty);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn ai_replace_preserves_whitespace_around_text() {
+        let text = " \tHello\r\n";
+        for method in [PasteMethod::CtrlV, PasteMethod::None] {
+            let mode = AiReplaceMode::new(method, true);
+            let mut cut = false;
+            let result = mode.capture_after_copy(text.to_string(), true, || {
+                cut = true;
+                Ok(text.to_string())
+            });
+            assert_eq!(result.unwrap(), text);
+            assert_eq!(cut, method == PasteMethod::CtrlV);
+        }
     }
 
     #[test]

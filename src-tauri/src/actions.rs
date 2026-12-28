@@ -15650,25 +15650,14 @@ impl ShortcutAction for AiReplaceSelectionAction {
                 recording_settings.ai_replace_restore_on_error,
             );
             let restore_on_error = mode.restore_on_error();
-            let selected_text = match mode.capture(&ah) {
+            let selected_text = match mode.capture(&ah, recording_settings.ai_replace_allow_no_selection) {
                 Ok(text) => text,
                 Err(_) => {
-                    if recording_settings.ai_replace_allow_no_selection {
-                        String::new()
-                    } else {
-                        show_ai_replace_error_overlay(&ah, "Could not capture selection.");
-                        finish_guard.finish();
-                        return;
-                    }
+                    show_ai_replace_error_overlay(&ah, "Could not capture selection.");
+                    finish_guard.finish();
+                    return;
                 }
             };
-
-            if selected_text.trim().is_empty() && !recording_settings.ai_replace_allow_no_selection
-            {
-                show_ai_replace_error_overlay(&ah, "Could not capture selection.");
-                finish_guard.finish();
-                return;
-            }
 
             if llm_tracker.is_cancelled(operation_id) {
                 debug!(
