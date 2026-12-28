@@ -3286,12 +3286,36 @@ pub(crate) fn paste_with_method_override(
     app_handle: AppHandle,
     method: Option<PasteMethod>,
 ) -> Result<(), String> {
-    let settings = get_settings(&app_handle);
-    let mut output = ResolvedOutputSettings::resolve(&settings, None);
+    let output = generic_paste_output(&get_settings(&app_handle), method);
+    paste_with_resolved_output(text, app_handle, output)
+}
+
+fn generic_paste_output(
+    settings: &crate::settings::AppSettings,
+    method: Option<PasteMethod>,
+) -> ResolvedOutputSettings {
+    let mut output = ResolvedOutputSettings::resolve(settings, None);
     output.paste_method = method.unwrap_or(settings.paste_method);
-    // Generic pastes (including selection restoration) do not open chat.
+    // Generic pastes skip opening keys but retain the configured submit action.
     output.before_insert_key.clear();
     output.recording_start_key.clear();
+    output
+}
+
+fn ai_replace_restore_output(settings: &crate::settings::AppSettings) -> ResolvedOutputSettings {
+    ResolvedOutputSettings::resolve(settings, None).without_key_actions()
+}
+
+pub(crate) fn restore_ai_replace_selection(text: String, app_handle: AppHandle) -> Result<(), String> {
+    let output = ai_replace_restore_output(&get_settings(&app_handle));
+    paste_with_resolved_output(text, app_handle, output)
+}
+
+fn paste_with_resolved_output(
+    text: String,
+    app_handle: AppHandle,
+    output: ResolvedOutputSettings,
+) -> Result<(), String> {
     if text.is_empty() {
         return Ok(());
     }
@@ -4831,6 +4855,19 @@ e.g. 28:1 28:0 means pressing on the Enter button on a standard US keyboard.
 
         #[cfg(not(target_os = "windows"))]
         assert_eq!(convert_text_for_clipboard(input, true), input);
+    }
+
+    #[test]
+    fn ai_replace_restore_never_auto_submits() {
+        let mut settings = crate::settings::get_default_settings();
+        settings.auto_submit = true;
+        settings.paste_method = PasteMethod::CtrlV;
+
+        let normal = generic_paste_output(&settings, None);
+        assert!(should_send_auto_submit(normal.auto_submit, normal.paste_method));
+        let restore = ai_replace_restore_output(&settings);
+        assert_eq!(restore.paste_method, PasteMethod::CtrlV);
+        assert!(!should_send_auto_submit(restore.auto_submit, restore.paste_method));
     }
 
     #[test]
