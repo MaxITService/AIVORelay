@@ -145,16 +145,16 @@ fn wildcard_match(pattern: &str, candidate: &str) -> bool {
     let mut match_index = 0usize;
 
     while candidate_index < candidate_chars.len() {
-        if pattern_index < pattern_chars.len()
+        if pattern_index < pattern_chars.len() && pattern_chars[pattern_index] == '*' {
+            star_index = Some(pattern_index);
+            match_index = candidate_index;
+            pattern_index += 1;
+        } else if pattern_index < pattern_chars.len()
             && (pattern_chars[pattern_index] == '?'
                 || pattern_chars[pattern_index] == candidate_chars[candidate_index])
         {
             pattern_index += 1;
             candidate_index += 1;
-        } else if pattern_index < pattern_chars.len() && pattern_chars[pattern_index] == '*' {
-            star_index = Some(pattern_index);
-            match_index = candidate_index;
-            pattern_index += 1;
         } else if let Some(star) = star_index {
             pattern_index = star + 1;
             match_index += 1;
@@ -346,6 +346,17 @@ mod tests {
 
         assert!(automatic_rule_match_score("title:заметки*проект ?", &snapshot).is_some());
         assert!(automatic_rule_match_score("title:заметки*проект ??", &snapshot).is_none());
+    }
+
+    #[test]
+    fn title_wildcard_matches_a_title_starting_with_an_asterisk() {
+        let snapshot = ActiveAppContext {
+            window_title: "*draft.txt - Notepad".to_string(),
+            ..ActiveAppContext::default()
+        };
+
+        assert!(automatic_rule_match_score("title:*Notepad*", &snapshot).is_some());
+        assert!(automatic_rule_match_score("title:*WordPad*", &snapshot).is_none());
     }
 
     #[test]
