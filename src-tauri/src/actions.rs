@@ -8060,6 +8060,22 @@ fn replace_preview_text_for_output_mode(app: &AppHandle, text: &str) {
     crate::overlay::emit_live_preview_update(app, text, "");
 }
 
+// A retained result owns no recording and must never resolve to a shortcut.
+const AI_REPLACE_RESULT_PREVIEW: &str = "ai_replace_result";
+
+fn retained_preview_busy(binding_id: &str, idle: bool) -> bool {
+    binding_id == AI_REPLACE_RESULT_PREVIEW && !idle
+}
+
+fn check_retained_preview_idle(app: &AppHandle, binding_id: &str) -> Result<(), String> {
+    if retained_preview_busy(binding_id, session_manager::is_idle(app)) {
+        let message = "Finish the current recording or processing before using this preview.".to_string();
+        crate::managers::preview_output_mode::set_error(app, Some(message.clone()));
+        return Err(message);
+    }
+    Ok(())
+}
+
 pub(crate) fn show_retained_live_output_preview(
     app: &AppHandle,
     text: String,
@@ -8236,6 +8252,7 @@ async fn preview_delete_action(app: AppHandle, mode: PreviewDeleteMode) -> Resul
         "No active transcription binding for Output to Preview workflow.".to_string()
     })?;
 
+    check_retained_preview_idle(&app, &binding_id)?;
     let was_recording = is_recording_for_binding(&app, &binding_id);
     // LastChar only trims finalized text — never interrupt an active recording session.
     if was_recording && mode != PreviewDeleteMode::LastChar {
@@ -8770,6 +8787,15 @@ mod dictation_paste_feedback_tests {
 mod preview_insert_tests {
     use super::preview_insert_refusal;
     use crate::settings::PasteMethod;
+
+    #[test]
+    fn ai_replace_result_preview_cannot_control_a_new_recording() {
+        let result = super::AI_REPLACE_RESULT_PREVIEW;
+        assert!(super::transcribe_action_for_binding(result).is_none());
+        assert!(super::retained_preview_busy(result, false));
+        assert!(!super::retained_preview_busy(result, true));
+        assert!(!super::retained_preview_busy("transcribe", false));
+    }
 
     #[test]
     fn paste_method_none_refuses_preview_insert_instead_of_clearing_the_text() {
@@ -15795,7 +15821,7 @@ impl ShortcutAction for AiReplaceSelectionAction {
                                 return;
                             }
                             let settings = crate::settings::ResolvedOutputSettings::resolve(&get_settings(&ah_clone), None);
-                            show_retained_live_output_preview(&ah_clone, output, "ai_replace_selection".into(),
+                            show_retained_live_output_preview(&ah_clone, output, AI_REPLACE_RESULT_PREVIEW.into(),
                                 None, settings.without_key_actions());
                         }
                         crate::plus_overlay_state::hide_recording_overlay_if_generation_matches(
@@ -16968,7 +16994,9 @@ pub fn cancel_preview_llm_processing_if_active(app: &AppHandle) -> bool {
 pub fn preview_close_action(app: AppHandle) -> Result<(), String> {
     if crate::managers::preview_output_mode::is_active() {
         let state = crate::managers::preview_output_mode::get_state_payload();
-        if state.processing_llm
+        let unrelated_session = state.binding_id.as_deref()
+            .is_some_and(|id| retained_preview_busy(id, session_manager::is_idle(&app)));
+        if (state.processing_llm && !unrelated_session)
             || state
                 .binding_id
                 .as_deref()
@@ -16994,6 +17022,9 @@ static LAST_PREVIEW_CLEAR: Lazy<Mutex<Instant>> =
 #[tauri::command]
 #[specta::specta]
 pub fn preview_clear_action(app: AppHandle) -> Result<(), String> {
+    if let Some(id) = crate::managers::preview_output_mode::get_state_payload().binding_id {
+        check_retained_preview_idle(&app, &id)?;
+    }
     {
         if let Ok(mut last_clear) = LAST_PREVIEW_CLEAR.lock() {
             if last_clear.elapsed() < Duration::from_millis(500) {
@@ -17067,6 +17098,7 @@ pub async fn preview_insert_action(app: AppHandle) -> Result<(), String> {
         "No active transcription binding for Output to Preview workflow.".to_string()
     })?;
 
+    check_retained_preview_idle(&app, &binding_id)?;
     if is_recording_for_binding(&app, &binding_id) {
         crate::managers::preview_output_mode::set_recording(&app, false);
         stop_transcribe_binding_from_preview(&app, &binding_id)?;
@@ -17100,6 +17132,7 @@ pub async fn preview_llm_process_action(app: AppHandle) -> Result<(), String> {
         "No active transcription binding for Output to Preview workflow.".to_string()
     })?;
 
+    check_retained_preview_idle(&app, &binding_id)?;
     let was_recording = is_recording_for_binding(&app, &binding_id);
     crate::managers::preview_output_mode::set_processing_llm(&app, true);
     crate::managers::preview_output_mode::set_error(&app, None);
@@ -17210,7 +17243,7 @@ pub async fn preview_llm_process_action(app: AppHandle) -> Result<(), String> {
         }
     }
 
-    if !resumed_recording {
+    if !resumed_recording && !retained_preview_busy(&binding_id, session_manager::is_idle(&app)) {
         utils::hide_recording_overlay(&app);
     }
 
