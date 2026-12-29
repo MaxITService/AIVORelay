@@ -55,8 +55,14 @@ const formatElapsedSeconds = (seconds: number): string => {
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 };
 
-const formatDurationMs = (durationMs: number): string =>
-  `${(durationMs / 1000).toFixed(2)} s`;
+const formatSeconds = (seconds: number, locale: string, digits = 1): string =>
+  new Intl.NumberFormat(locale, {
+    style: "unit",
+    unit: "second",
+    unitDisplay: "short",
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(seconds);
 
 const clipActionClass =
   "p-1.5 rounded text-(--ink-3,#9a9a9a) hover:bg-white/[0.06] disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer shrink-0";
@@ -148,7 +154,7 @@ const BenchmarkResultRow: React.FC<ResultRowProps> = ({
             >
               <FileAudio className="w-3 h-3 shrink-0" />
               <span className="min-w-0 wrap-anywhere">
-                {clipBadgeLabel} · {item.clipDurationSeconds.toFixed(1)} s
+                {clipBadgeLabel} · {formatSeconds(item.clipDurationSeconds, i18n.language)}
               </span>
             </button>
           ) : (
@@ -189,7 +195,7 @@ const BenchmarkResultRow: React.FC<ResultRowProps> = ({
           )}
 
           <span className="text-xs font-mono text-(--ink-3,#9a9a9a)">
-            {formatDurationMs(item.durationMs)}
+            {formatSeconds(item.durationMs / 1000, i18n.language, 2)}
           </span>
           <span className="text-xs text-(--ink-4,#707070)">{formattedTime}</span>
         </div>
@@ -822,7 +828,7 @@ export const BenchmarkSettings: React.FC = () => {
                               {clip.name}
                             </span>
                             <span className="text-xs font-mono text-(--ink-2,#c8c8c8)">
-                              {clip.durationSeconds.toFixed(1)} s
+                              {formatSeconds(clip.durationSeconds, i18n.language)}
                             </span>
                             <span className="text-xs text-(--ink-4,#8a8a8a) truncate">
                               {clip.deviceName}
