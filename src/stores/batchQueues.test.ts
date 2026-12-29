@@ -261,6 +261,28 @@ describe("TTS batch queue", () => {
     expect(calls.filter(({ command }) => command === "cancel_tts_batch")).toHaveLength(0);
   });
 
+  test("Resume keeps failures and skips reported before Stop without counting the interrupted file twice", async () => {
+    const job = deferred<BatchSummary>();
+    let args: any;
+    backend = async (command, value) => {
+      if (command === "convert_tts_batch") { args = value; return job.promise; }
+      if (command === "cancel_tts_batch") return true;
+    };
+    const files = [plan("bad"), plan("existing"), plan("interrupted"), plan("waiting")];
+    const run = tts.getState().beginFromScan(scan(...files), bitrates);
+    await until(() => !!args);
+    emit({ file: { ...queuedRow(files[0], 0), status: "failed" } });
+    emit({ file: { ...queuedRow(files[1], 1), status: "skipped" } });
+    await tts.getState().stop("No batch ID");
+    emit({ cancelled: true, file: { ...queuedRow(files[2], 2), status: "failed" } });
+    job.resolve(summary(args, true, ["failed", "skipped", "failed", "skipped"]));
+    await run;
+    expect(tts.getState().queue.map((file) => file.relativePath)).toEqual(["interrupted.txt", "waiting.txt"]);
+    backend = async (_command, value) => summary(value);
+    await tts.getState().resume();
+    expect(tts.getState().summary).toMatchObject({ total: 4, completed: 2, skipped: 1, failed: 1 });
+  });
+
   test("Stop retains the interrupted failed file and unstarted files, but not completed files", async () => {
     const job = deferred<BatchSummary>();
     let args: any;

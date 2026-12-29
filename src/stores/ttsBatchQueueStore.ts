@@ -225,6 +225,19 @@ const addCompleted = (
 const isTerminalStatus = (status: BatchFileStatus): boolean =>
   status === "completed" || status === "failed" || status === "skipped";
 
+// Stop marks the whole batch cancelled, including earlier failures and skips
+// already removed by their individual progress events. Keep those on Resume.
+const resultsToKeep = (
+  rows: BatchFileResult[],
+  cancelled: boolean,
+  queue: QueuedBatchFile[],
+) => {
+  if (!cancelled) return rows.filter((row) => isTerminalStatus(row.status));
+  const pending = new Set(queue.map(entryKey));
+  return rows.filter((row) => row.status === "completed" ||
+    (isTerminalStatus(row.status) && !pending.has(entryKey(row))));
+};
+
 // One result per input file; a newer final result replaces an older one, and a
 // file that is only queued again never hides an earlier final result.
 const mergeResults = (
@@ -352,9 +365,7 @@ export const useTtsBatchQueueStore = create<TtsBatchQueueState>()(
               rows: result.files,
               finishedResults: mergeResults(
                 current.finishedResults,
-                result.files.filter((file) =>
-                  isFileFinishedForQueue(file.status, result.cancelled),
-                ),
+                resultsToKeep(result.files, result.cancelled, current.queue),
               ),
               summary: aggregateSummary(current.finishedResults, result),
               progress: {
@@ -618,7 +629,7 @@ export const ensureTtsBatchListener = (): Promise<void> => {
       const rows = patch.rows ?? state.rows;
       patch.finishedResults = mergeResults(
         state.finishedResults,
-        rows.filter((row) => isFileFinishedForQueue(row.status, next.cancelled)),
+        resultsToKeep(rows, next.cancelled, patch.queue ?? state.queue),
       );
       patch.summary = aggregateSummary(state.finishedResults, {
         clientId: next.clientId,
