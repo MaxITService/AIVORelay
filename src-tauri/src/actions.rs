@@ -6538,6 +6538,11 @@ async fn run_local_preview_flush(
 }
 
 fn normalized_preview_word(word: &str) -> String {
+    // Keep signs, decimal separators and units. Stripping punctuation would
+    // make "1.5" indistinguishable from "15" before overlap matching.
+    if word.chars().any(char::is_numeric) {
+        return word.trim_end_matches(['.', ',', ';', ':', '!', '?']).to_lowercase();
+    }
     word.chars()
         .filter(|ch| ch.is_alphanumeric())
         .flat_map(char::to_lowercase)
@@ -6649,6 +6654,15 @@ fn fuzzy_preview_overlap_word_count(
     for overlap in (min_overlap..=max_overlap).rev() {
         let existing_tail = &existing_words[existing_words.len() - overlap..];
         let incoming_head = &incoming_words[..overlap];
+
+        // Even a single changed digit can pass the average similarity test.
+        if existing_tail.iter().zip(incoming_head).any(|(a, b)| {
+            a.normalized != b.normalized
+                && (a.normalized.chars().any(char::is_numeric)
+                    || b.normalized.chars().any(char::is_numeric))
+        }) {
+            continue;
+        }
 
         if existing_tail
             .iter()
@@ -7556,6 +7570,27 @@ mod local_preview_text_tests {
             append_preview_text_with_overlap(existing, incoming, false),
             "государство берет эти деньги и тратит. Это максимально неэффективно."
         );
+    }
+
+    #[test]
+    fn preview_overlap_keeps_changed_numbers_even_in_near_identical_phrases() {
+        for shares_audio in [false, true] {
+            for (old, new) in [
+                ("12345", "12346"), ("1.5", "15"), ("1,5", "15"),
+                ("-15", "15"), ("+15", "-15"), ("10%", "10"), ("A12345", "A12346"),
+            ] {
+                let existing = format!("order number {old}");
+                let incoming = format!("order number {new} arrived");
+                assert_eq!(
+                    append_preview_text_with_overlap(&existing, &incoming, shares_audio),
+                    format!("{existing} {incoming}"),
+                );
+            }
+            assert_eq!(
+                append_preview_text_with_overlap("order number 12345", "order number 12345, arrived", shares_audio),
+                "order number 12345 arrived",
+            );
+        }
     }
 
     #[test]
