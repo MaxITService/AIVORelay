@@ -645,6 +645,10 @@ fn detect_canonical_code(
         return OverlayCanonicalErrorCode::EMicUnavailable;
     }
     if err_lower.contains("invalid api key")
+        || err_lower.contains("api key expired")
+        || err_lower.contains("api key has expired")
+        || err_lower.contains("expired api key")
+        || err_lower.contains("api_key_expired")
         || err_lower.contains("no api key")
         || err_lower.contains("missing api key")
         || err_lower.contains("api key is missing")
@@ -681,7 +685,7 @@ fn detect_canonical_code(
     if err_lower.contains("certificate")
         || err_lower.contains("unknownissuer")
         || err_lower.contains("certnotvalidforname")
-        || err_lower.contains("expired")
+        || err_lower.contains("certexpired")
     {
         return OverlayCanonicalErrorCode::ENetwork;
     }
@@ -757,7 +761,7 @@ fn detect_specific_category(
     if err_lower.contains("certificate")
         || err_lower.contains("unknownissuer")
         || err_lower.contains("certnotvalidforname")
-        || err_lower.contains("expired")
+        || err_lower.contains("certexpired")
     {
         return OverlayErrorCategory::TlsCertificate;
     }
@@ -1261,6 +1265,18 @@ mod tests {
             categorize_error("ElevenLabs HTTP 403: invalid API key"),
             OverlayErrorCategory::Auth
         ));
+    }
+
+    #[test]
+    fn expired_api_keys_are_auth_errors_even_without_a_status() {
+        for message in [
+            "API key expired. Please renew the API key.",
+            "HTTP 401: API key has expired",
+            "api_key_expired",
+            "Expired API key",
+        ] {
+            assert!(matches!(categorize_error(message), OverlayErrorCategory::Auth));
+        }
     }
 
     #[test]
