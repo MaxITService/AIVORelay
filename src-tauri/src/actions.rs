@@ -3518,6 +3518,7 @@ pub(crate) async fn perform_transcription_for_profile(
         false,
         true,
         None,
+        None,
     ))
     .await
 }
@@ -3539,6 +3540,7 @@ pub(crate) async fn perform_transcription_for_profile_without_overlay(
         false,
         false,
         None,
+        None,
     ))
     .await
 }
@@ -3552,7 +3554,11 @@ async fn perform_transcription_for_profile_with_retry_action(
     include_retry_action: bool,
     show_remote_error: bool,
     audio_cancel_generation: Option<u64>,
+    note_cancel: Option<&tokio_util::sync::CancellationToken>,
 ) -> TranscriptionOutcome {
+    // Check after allocating each remote ID. Cancellation before allocation
+    // cannot be seen by the provider's own operation counter.
+    let note_cancelled = || note_cancel.is_some_and(|token| token.is_cancelled());
     // Use the captured profile ID from recording start, not the current active_profile_id.
     // This ensures that if the user switches profiles mid-recording, we still use
     // the profile that was active when recording started.
@@ -3602,6 +3608,9 @@ async fn perform_transcription_for_profile_with_retry_action(
         }
         let remote_manager = app.state::<Arc<RemoteSttManager>>();
         let operation_id = remote_manager.start_operation();
+        if note_cancelled() {
+            return TranscriptionOutcome::Cancelled;
+        }
 
         // A recording carries the LLM STT prompt its warm session was prepared with.
         let prompt = settings
@@ -3708,6 +3717,9 @@ async fn perform_transcription_for_profile_with_retry_action(
 
         let soniox_manager = app.state::<Arc<SonioxSttManager>>();
         let operation_id = soniox_manager.start_operation();
+        if note_cancelled() {
+            return TranscriptionOutcome::Cancelled;
+        }
         let is_soniox_realtime_model =
             SonioxRealtimeManager::is_realtime_model(&settings.soniox_model);
         let soniox_context = crate::settings::resolve_soniox_context(profile, &settings);
@@ -3997,6 +4009,9 @@ async fn perform_transcription_for_profile_with_retry_action(
 
         let deepgram_manager = app.state::<Arc<DeepgramSttManager>>();
         let operation_id = deepgram_manager.start_operation();
+        if note_cancelled() {
+            return TranscriptionOutcome::Cancelled;
+        }
         let deepgram_options = DeepgramTranscriptionOptions {
             interim_results: Some(settings.deepgram_interim_results),
             smart_format: Some(settings.deepgram_smart_format),
@@ -4061,7 +4076,7 @@ async fn perform_transcription_for_profile_with_retry_action(
         // callers should observe that session's cancellation generation.
         let cancel_generation = audio_cancel_generation
             .or_else(|| binding_id.map(|_| audio_manager.cancel_generation()));
-        let is_cancelled = || cancel_generation
+        let is_cancelled = || note_cancelled() || cancel_generation
             .is_some_and(|generation| audio_manager.was_cancelled_since(generation));
         let check_cancelled = || {
             if is_cancelled() {
@@ -4665,6 +4680,7 @@ async fn get_transcription_or_cleanup_detailed(
                 false,
                 true,
                 Some(audio_cancel_generation),
+                None,
             )),
         )
         .await
@@ -4940,6 +4956,7 @@ async fn transcribe_stopped_recording_for_transcribe_action(
         false,
         !remote_retry_enabled,
         Some(audio_cancel_generation),
+        None,
     ))
     .await
     {
@@ -5028,6 +5045,7 @@ pub async fn retry_last_remote_transcription(app: AppHandle) -> Result<(), Strin
             &request.recording_settings,
             false,
             false,
+            None,
             None,
         ))
         .await;
@@ -6460,6 +6478,7 @@ async fn run_local_preview_flush(
         match Box::pin(perform_transcription_for_profile_with_retry_action(
             &app, samples, None, captured_profile_id.clone(), &recording_settings,
             false, false, Some(cancel_generation),
+            None,
         )).await {
             TranscriptionOutcome::Success(text, _) => Ok(Some(text)),
             TranscriptionOutcome::Cancelled => Ok(None),
@@ -13269,6 +13288,7 @@ impl ShortcutAction for TranscribeAction {
                                 false,
                                 false,
                                 Some(operation_stamp.audio_cancel_generation),
+                                None,
                             ))
                             .await
                             {
@@ -17568,7 +17588,8 @@ pub(crate) fn stop_and_transcribe_note_recording(app: &AppHandle) -> Result<(), 
     } = stop_context;
 
     let notes_manager = Arc::clone(&app.state::<Arc<crate::managers::notes::NotesManager>>());
-    notes_manager.mark_stopping(operation_id);
+    let cancel_token = tokio_util::sync::CancellationToken::new();
+    notes_manager.mark_stopping(operation_id, cancel_token.clone());
     crate::tray::refresh_tray_menu(app, None);
 
     let ah = app.clone();
@@ -17632,8 +17653,10 @@ pub(crate) fn stop_and_transcribe_note_recording(app: &AppHandle) -> Result<(), 
             return;
         }
 
-        let cancel_token = tokio_util::sync::CancellationToken::new();
-        notes_manager.mark_transcribing(operation_id, Some(cancel_token.clone()));
+        if !finish_guard.is_current() || !notes_manager.mark_transcribing(operation_id) {
+            finish_guard.finish();
+            return;
+        }
 
         let transcription_result: Result<String, Option<String>> =
             if should_use_live_streaming(&recording_settings) {
@@ -17657,12 +17680,17 @@ pub(crate) fn stop_and_transcribe_note_recording(app: &AppHandle) -> Result<(), 
                     }
                 }
             } else {
-                match perform_transcription_for_profile_without_overlay(
+                match Box::pin(perform_transcription_for_profile_with_retry_action(
                     &ah,
                     samples,
+                    None,
                     captured_profile_id,
                     &recording_settings,
-                )
+                    false,
+                    false,
+                    None,
+                    Some(&cancel_token),
+                ))
                 .await
                 {
                     TranscriptionOutcome::Success(text, _) => Ok(text),
@@ -17684,7 +17712,7 @@ pub(crate) fn stop_and_transcribe_note_recording(app: &AppHandle) -> Result<(), 
                 notes_manager.finish_with_error(Some(operation_id), message);
             }
             Err(None) => {
-                notes_manager.cancel_active();
+                notes_manager.cancel_operation(Some(operation_id));
             }
         }
 
