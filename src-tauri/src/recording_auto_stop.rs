@@ -100,7 +100,13 @@ pub fn start_auto_stop_timer(app: &AppHandle, binding_id: &str, operation_id: u6
 
         if paste {
             debug!("Auto-stop: stopping action for binding_id {}", binding_id);
-            if let Some(action) = transcribe_action_for_binding(&binding_id) {
+            if binding_id == crate::settings::NOTE_RECORD_BINDING_ID {
+                // The note shortcut toggles on press. Its release handler is
+                // intentionally empty, so use the same stop path as the editor.
+                if let Err(error) = crate::actions::stop_and_transcribe_note_recording(&app_clone) {
+                    log::warn!("Auto-stop could not finish the note: {}", error);
+                }
+            } else if let Some(action) = transcribe_action_for_binding(&binding_id) {
                 action.stop(&app_clone, &binding_id, "auto_stop");
                 reset_toggle_state(&app_clone, &binding_id);
             } else {
