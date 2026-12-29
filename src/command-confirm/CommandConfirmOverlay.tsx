@@ -4,6 +4,7 @@ import { listen, emit } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { LogicalSize } from "@tauri-apps/api/dpi";
 import { commands } from "@/bindings";
+import { CommandGuard, isCommandControl } from "./commandGuard";
 
 // Default window dimensions (must match overlay.rs constants)
 const DEFAULT_WIDTH = 520;
@@ -66,8 +67,7 @@ export default function CommandConfirmOverlay() {
   const [enterPressedOnce, setEnterPressedOnce] = useState(false);
   const lastEnterAtRef = useRef<number | null>(null);
   const destroyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const payloadGenerationRef = useRef(0);
-  const executingGenerationRef = useRef<number | null>(null);
+  const [guard] = useState(() => new CommandGuard());
   const lastRequestIdRef = useRef(0);
 
   // Whether auto-run is active for current payload
@@ -86,8 +86,7 @@ export default function CommandConfirmOverlay() {
         if (disposed || event.payload.request_id <= lastRequestIdRef.current) return;
         lastRequestIdRef.current = event.payload.request_id;
         const incoming = event.payload.payload;
-        payloadGenerationRef.current += 1;
-        executingGenerationRef.current = null;
+        guard.reset(incoming);
         if (destroyTimeoutRef.current) {
           clearTimeout(destroyTimeoutRef.current);
           destroyTimeoutRef.current = null;
@@ -120,14 +119,14 @@ export default function CommandConfirmOverlay() {
 
     return () => {
       disposed = true;
-      payloadGenerationRef.current += 1;
+      guard.reset(null);
       if (destroyTimeoutRef.current) {
         clearTimeout(destroyTimeoutRef.current);
         destroyTimeoutRef.current = null;
       }
       unlisten.then((fn) => fn());
     };
-  }, []);
+  }, [guard]);
 
   // Resize window when error status is displayed
   useEffect(() => {
@@ -187,10 +186,9 @@ export default function CommandConfirmOverlay() {
   }, [countdownMs]);
 
   const handleRun = async () => {
-    const generation = payloadGenerationRef.current;
-    if (!payload || executingGenerationRef.current === generation) return;
-    executingGenerationRef.current = generation;
-    const isCurrent = () => payloadGenerationRef.current === generation;
+    if (!payload || !guard.claim(payload)) return;
+    const isCurrent = () => guard.isCurrent(payload);
+    let launched = false;
 
     setIsExecuting(true);
     const commandToRun = isEditing ? editedCommand : payload.command;
@@ -210,6 +208,7 @@ export default function CommandConfirmOverlay() {
       );
 
       if (result.status === "ok") {
+        launched = true;
         const output = result.data;
         if (isCurrent()) setStatus({
           type: "success",
@@ -226,7 +225,7 @@ export default function CommandConfirmOverlay() {
           output: output,
           isError: false,
           wasOpenedInWindow: openedInWindow,
-        } as VoiceCommandResultPayload);
+        } as VoiceCommandResultPayload).catch(console.error);
 
         // Release the renderer after success.
         if (isCurrent()) {
@@ -267,7 +266,7 @@ export default function CommandConfirmOverlay() {
       } as VoiceCommandResultPayload);
     } finally {
       if (isCurrent()) {
-        executingGenerationRef.current = null;
+        if (!launched) guard.allowRetry(payload);
         setIsExecuting(false);
       }
     }
@@ -301,10 +300,11 @@ export default function CommandConfirmOverlay() {
   };
 
   const handleCancel = useCallback(() => {
+    guard.reset(null);
     setIsPaused(true);
     setPayload(null);
     destroyWindow();
-  }, []);
+  }, [guard]);
 
   const handleCopyOutput = async () => {
     if (status?.message) {
@@ -347,7 +347,11 @@ export default function CommandConfirmOverlay() {
 
     const handleKeyDown = (e: KeyboardEvent) => {
       // Skip if in editing mode (textarea needs Enter)
-      if (isEditing) return;
+      if (isEditing || e.isComposing || e.defaultPrevented) return;
+      if (e.key === "Enter" && e.target instanceof Element && isCommandControl(e.target)) {
+        resetEnter();
+        return;
+      }
 
       if (e.key === "Enter" && !e.repeat && !isExecuting) {
         e.preventDefault();
@@ -483,7 +487,7 @@ export default function CommandConfirmOverlay() {
           <button
             className="command-confirm-btn edit"
             onClick={handleEdit}
-            disabled={isExecuting}
+            disabled={isExecuting || status?.type === "success"}
           >
             <svg
               viewBox="0 0 24 24"
@@ -504,7 +508,7 @@ export default function CommandConfirmOverlay() {
         <button
           className={`command-confirm-btn run ${enterPressedOnce ? "enter-primed" : ""}`}
           onClick={handleRun}
-          disabled={isExecuting}
+          disabled={isExecuting || status?.type === "success"}
           title={uiText("uiText.Tip_Press_Enter_twice_quickly_3cf0237")}
         >
           <svg viewBox="0 0 24 24" fill="currentColor">
