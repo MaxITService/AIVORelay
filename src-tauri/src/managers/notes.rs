@@ -1306,11 +1306,37 @@ struct NotesRuntime {
     phase: NoteRecordingPhase,
     recording_started_at_ms: Option<i64>,
     active_operation_id: Option<u64>,
-    replay_cancel: Option<CancellationToken>,
+    transcription_cancel: Option<CancellationToken>,
     error_message: Option<String>,
     last_status_message: Option<String>,
     /// In-memory fallback draft if persistence fails so transcribed text is never silently dropped.
     unsaved_memory_draft: Option<String>,
+}
+
+impl NotesRuntime {
+    fn mark_transcribing(&mut self, operation_id: u64) -> bool {
+        if self.active_operation_id != Some(operation_id) || self.phase != NoteRecordingPhase::Stopping {
+            return false;
+        }
+        self.phase = NoteRecordingPhase::Transcribing;
+        self.recording_started_at_ms = None;
+        true
+    }
+
+    fn cancel(&mut self, expected: Option<u64>) -> bool {
+        if expected.is_some() && self.active_operation_id != expected {
+            return false;
+        }
+        let was_active = self.phase != NoteRecordingPhase::Ready || self.active_operation_id.is_some();
+        if let Some(token) = self.transcription_cancel.take() {
+            token.cancel();
+        }
+        self.phase = NoteRecordingPhase::Ready;
+        self.recording_started_at_ms = None;
+        self.active_operation_id = None;
+        self.error_message = None;
+        was_active
+    }
 }
 
 /// App-managed coordinator combining `NotesStore` persistence and live note-recording state.
@@ -1490,18 +1516,19 @@ impl NotesManager {
             rt.phase = NoteRecordingPhase::Listening;
             rt.recording_started_at_ms = Some(Utc::now().timestamp_millis());
             rt.active_operation_id = Some(operation_id);
-            rt.replay_cancel = None;
+            rt.transcription_cancel = None;
             rt.error_message = None;
             rt.last_status_message = None;
         }
         self.emit_state();
     }
 
-    pub fn mark_stopping(&self, operation_id: u64) {
+    pub fn mark_stopping(&self, operation_id: u64, token: CancellationToken) {
         let changed = {
             let mut rt = self.runtime.lock();
             if rt.active_operation_id == Some(operation_id) {
                 rt.phase = NoteRecordingPhase::Stopping;
+                rt.transcription_cancel = Some(token);
                 true
             } else {
                 false
@@ -1512,21 +1539,12 @@ impl NotesManager {
         }
     }
 
-    pub fn mark_transcribing(&self, operation_id: u64, cancel_token: Option<CancellationToken>) {
-        let changed = {
-            let mut rt = self.runtime.lock();
-            if rt.active_operation_id == Some(operation_id) {
-                rt.phase = NoteRecordingPhase::Transcribing;
-                rt.recording_started_at_ms = None;
-                rt.replay_cancel = cancel_token;
-                true
-            } else {
-                false
-            }
-        };
+    pub fn mark_transcribing(&self, operation_id: u64) -> bool {
+        let changed = self.runtime.lock().mark_transcribing(operation_id);
         if changed {
             self.emit_state();
         }
+        changed
     }
 
     pub fn finish_with_transcription(&self, operation_id: u64, text: &str) {
@@ -1543,7 +1561,7 @@ impl NotesManager {
             rt.phase = NoteRecordingPhase::Ready;
             rt.recording_started_at_ms = None;
             rt.active_operation_id = None;
-            rt.replay_cancel = None;
+            rt.transcription_cancel = None;
             if trimmed.is_empty() {
                 rt.error_message = Some("No speech recognized.".to_string());
                 rt.last_status_message = None;
@@ -1592,7 +1610,7 @@ impl NotesManager {
                 rt.phase = NoteRecordingPhase::Ready;
                 rt.recording_started_at_ms = None;
                 rt.active_operation_id = None;
-                rt.replay_cancel = None;
+                rt.transcription_cancel = None;
             }
             rt.error_message = Some(message);
             rt.last_status_message = None;
@@ -1601,20 +1619,12 @@ impl NotesManager {
     }
 
     pub fn cancel_active(&self) {
-        let (was_active, token) = {
-            let mut rt = self.runtime.lock();
-            let was_active = rt.phase != NoteRecordingPhase::Ready || rt.active_operation_id.is_some();
-            let token = rt.replay_cancel.take();
-            rt.phase = NoteRecordingPhase::Ready;
-            rt.recording_started_at_ms = None;
-            rt.active_operation_id = None;
-            rt.error_message = None;
-            (was_active, token)
-        };
-        if let Some(token) = token {
-            token.cancel();
-        }
-        if was_active {
+        self.cancel_operation(None);
+    }
+
+    pub fn cancel_operation(&self, expected: Option<u64>) {
+        let changed = self.runtime.lock().cancel(expected);
+        if changed {
             self.emit_state();
         }
     }
@@ -1625,6 +1635,32 @@ mod tests {
     use super::*;
     use chrono::TimeZone;
     use tempfile::TempDir;
+
+    #[test]
+    fn cancelled_stop_cannot_dispatch_or_cancel_the_next_note() {
+        let first = CancellationToken::new();
+        let mut rt = NotesRuntime {
+            active_operation_id: Some(1),
+            phase: NoteRecordingPhase::Stopping,
+            transcription_cancel: Some(first.clone()),
+            ..Default::default()
+        };
+        assert!(rt.cancel(None));
+        assert!(first.is_cancelled());
+        assert!(!rt.mark_transcribing(1));
+
+        let next = CancellationToken::new();
+        rt.active_operation_id = Some(2);
+        rt.phase = NoteRecordingPhase::Stopping;
+        rt.transcription_cancel = Some(next.clone());
+        assert!(!rt.mark_transcribing(1));
+        assert!(rt.mark_transcribing(2));
+        assert!(!rt.cancel(Some(1)));
+        assert!(!next.is_cancelled());
+        assert_eq!(rt.phase, NoteRecordingPhase::Transcribing);
+        assert!(rt.cancel(Some(2)));
+        assert!(next.is_cancelled());
+    }
 
     struct FailingCipher;
 

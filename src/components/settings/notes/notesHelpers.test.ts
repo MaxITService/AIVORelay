@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import type { SavedNoteCopy } from "@/bindings";
 import {
   canUndoClear,
+  createNotesRefresh,
   formatRecordingDuration,
   getDeleteCopyMeta,
   getRecordButtonLabelKey,
@@ -154,5 +155,43 @@ describe("notesHelpers", () => {
       mode: "removeLink",
       targetLabel: "C:\\Notes\\missing.md",
     });
+  });
+});
+
+describe("Notes refresh ordering", () => {
+  it("keeps a completed download ready when the initial check finishes late", async () => {
+    let finish!: (ready: boolean) => void;
+    const initial = new Promise<boolean>((resolve) => { finish = resolve; });
+    const applied: boolean[] = [];
+    let first = true;
+    const refresh = createNotesRefresh(
+      () => first ? initial : Promise.resolve(true),
+      (ready) => applied.push(ready),
+      (error) => { throw error; },
+    );
+    const pending = refresh();
+    first = false;
+    await refresh();
+    finish(false);
+    await pending;
+    expect(applied).toEqual([true]);
+  });
+
+  it("ignores an older list failure after a successful retry", async () => {
+    let reject!: (error: Error) => void;
+    const initial = new Promise<string[]>((_, fail) => { reject = fail; });
+    let first = true;
+    const applied: string[] = [];
+    const refresh = createNotesRefresh(
+      () => first ? initial : Promise.resolve(["saved"]),
+      (rows) => applied.push(...rows),
+      (error) => applied.push(String(error)),
+    );
+    const pending = refresh();
+    first = false;
+    await refresh();
+    reject(new Error("unavailable"));
+    await pending;
+    expect(applied).toEqual(["saved"]);
   });
 });

@@ -127,3 +127,22 @@ export function getDeleteCopyMeta(copy: SavedNoteCopy): {
     targetLabel: copy.file_path || copy.file_name || copy.title,
   };
 }
+
+// Model events and manual refreshes can overlap. Only the newest response
+// describes the state the user asked to see.
+export function createNotesRefresh<T>(
+  load: () => Promise<T>,
+  apply: (value: T) => void,
+  fail: (error: unknown) => void,
+) {
+  let latest = 0;
+  return async () => {
+    const request = ++latest;
+    try {
+      const value = await load();
+      if (request === latest) apply(value);
+    } catch (error) {
+      if (request === latest) fail(error);
+    }
+  };
+}

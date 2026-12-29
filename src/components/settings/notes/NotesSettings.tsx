@@ -1,5 +1,5 @@
 import { useWebviewBusy, trackPageWork } from "@/hooks/useWebviewBusy";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -35,6 +35,7 @@ import { MicrophoneAccessNoticeView } from "../MicrophoneAccessNotice";
 import { SavedNotesView } from "./SavedNotesView";
 import {
   canUndoClear,
+  createNotesRefresh,
   formatRecordingDuration,
   getRecordButtonLabelKey,
   getRecordingHintKey,
@@ -57,6 +58,7 @@ export const NotesSettings: React.FC = () => {
   const [draft, setDraft] = useState("");
   const [sttStatus, setSttStatus] = useState<NoteSttStatus | null>(null);
   const [copies, setCopies] = useState<SavedNoteCopy[]>([]);
+  const [listError, setListError] = useState<string | null>(null);
   const [browsingLibrary, setBrowsingLibrary] = useState(false);
   const [savingNote, setSavingNote] = useState(false);
   const [libraryBusy, setLibraryBusy] = useState(false);
@@ -100,23 +102,24 @@ export const NotesSettings: React.FC = () => {
     return false;
   }, []);
 
-  const refreshCopies = useCallback(async () => {
-    const result = await commands.listSavedNoteCopies();
-    if (result.status === "ok") {
-      setCopies(result.data);
-    } else {
-      setLibraryErrorMessage(result.error);
-    }
-  }, []);
+  const refreshCopies = useMemo(() => createNotesRefresh(
+    commands.listSavedNoteCopies,
+    (result) => {
+      if (result.status === "ok") {
+        setCopies(result.data);
+        setListError(null);
+      } else {
+        setListError(result.error);
+      }
+    },
+    (error) => setListError(String(error)),
+  ), []);
 
-  const refreshSttStatus = useCallback(async () => {
-    try {
-      const next = await commands.getNoteSttStatus();
-      setSttStatus(next);
-    } catch (error) {
-      console.error("Failed to load note STT status:", error);
-    }
-  }, []);
+  const refreshSttStatus = useMemo(() => createNotesRefresh(
+    commands.getNoteSttStatus,
+    setSttStatus,
+    (error) => console.error("Failed to load note STT status:", error),
+  ), []);
 
   const applyBackendState = useCallback((payload: NotesStatePayload) => {
     setState(payload);
@@ -203,10 +206,26 @@ export const NotesSettings: React.FC = () => {
       void trackPageWork(save).finally(() => unlistenState.then(stop => stop())).catch(console.error);
       void unlistenLibrary.then((stop) => stop()).catch(() => undefined);
     };
-  }, [applyBackendState, refreshCopies, refreshSttStatus]);
+  }, [applyBackendState, refreshCopies]);
 
   useEffect(() => {
-    void refreshSttStatus();
+    let disposed = false;
+    const refresh = () => {
+      if (!disposed) void refreshSttStatus();
+    };
+    const subscriptions = [
+      "model-download-complete",
+      "model-deleted",
+      "models-updated",
+    ].map((event) => listen(event, refresh));
+    // Subscribe before reading so completion during page load is covered.
+    void Promise.allSettled(subscriptions).then(refresh);
+    return () => {
+      disposed = true;
+      for (const subscription of subscriptions) {
+        void subscription.then((stop) => stop()).catch(console.error);
+      }
+    };
   }, [
     settings?.transcription_provider,
     settings?.selected_model,
@@ -389,7 +408,7 @@ export const NotesSettings: React.FC = () => {
           defaultFolder={state?.default_folder ?? null}
           busy={libraryBusy}
           statusMessage={libraryStatusMessage}
-          errorMessage={libraryErrorMessage}
+          errorMessage={libraryErrorMessage ?? listError}
           onBack={() => {
             setBrowsingLibrary(false);
             setLibraryStatusMessage(null);
