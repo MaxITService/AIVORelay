@@ -165,6 +165,7 @@ interface BenchmarkStoreState {
   results: BenchmarkRunResult[];
   resultsFilter: BenchmarkResultsFilter;
   lastError: string | null;
+  syncError: string | null;
 
   syncState: (afterRun?: boolean) => Promise<void>;
   selectClip: (clipId: string) => void;
@@ -303,6 +304,7 @@ export const useBenchmarkStore = create<BenchmarkStoreState>((set, get) => ({
   results: [],
   resultsFilter: "selected",
   lastError: null,
+  syncError: null,
 
   syncState: async (afterRun = false) => {
     const initial = get();
@@ -356,6 +358,7 @@ export const useBenchmarkStore = create<BenchmarkStoreState>((set, get) => ({
         const nextFilter: BenchmarkResultsFilter =
           clips.length === 0 && results.length > 0 ? "all" : prev.resultsFilter;
         return {
+          syncError: null,
           clips,
           results,
           selectedClipId: nextSelectedClipId,
@@ -365,7 +368,9 @@ export const useBenchmarkStore = create<BenchmarkStoreState>((set, get) => ({
         };
       });
     } catch (error) {
-      console.error("Failed to sync benchmark state:", error);
+      if (requestId === latestSnapshotRequest) {
+        set({ syncError: error instanceof Error ? error.message : String(error) });
+      }
     } finally {
       // Keep polling while recovering a run or a recording start owned by an
       // earlier window, so the UI reaches its final state without a click.

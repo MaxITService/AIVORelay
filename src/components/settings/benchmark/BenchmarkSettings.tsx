@@ -316,6 +316,7 @@ export const BenchmarkSettings: React.FC = () => {
     results,
     resultsFilter,
     lastError,
+    syncError,
     syncState,
     selectClip,
     startRecording,
@@ -667,6 +668,13 @@ export const BenchmarkSettings: React.FC = () => {
 
   return (
     <div className="max-w-3xl w-full mx-auto space-y-6 pb-12">
+      {syncError && (
+        <div role="alert" className="flex items-center gap-2 rounded-md border border-red-500/25 bg-red-500/10 px-3 py-2 text-sm">
+          <AlertTriangle className="w-4 h-4 shrink-0 text-red-400" />
+          <span className="min-w-0 flex-1 break-words">{syncError}</span>
+          <Button onClick={() => void syncState()}>{t("common.retry")}</Button>
+        </div>
+      )}
       <SettingsGroup
         id="settings-benchmark-recording"
         title={t("benchmark.recording.title", "1. Test Recordings")}
