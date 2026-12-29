@@ -622,6 +622,10 @@ fn tray_tooltip_with_error(last_error: Option<&str>) -> String {
         tooltip.push_str("\n⚠ ");
         tooltip.push_str(error);
     }
+    limit_tray_tooltip(tooltip)
+}
+
+fn limit_tray_tooltip(tooltip: String) -> String {
     if tooltip.encode_utf16().count() <= TRAY_TOOLTIP_MAX_UTF16 {
         return tooltip;
     }
@@ -1160,7 +1164,7 @@ fn build_tray_menu(
     menu.append(&separator()?)?;
     menu.append(&quit_i)?;
 
-    let tooltip = inputs.active_notice.as_ref().map(|(title, _)| format!("AivoRelay — {}", title))
+    let tooltip = inputs.active_notice.as_ref().map(|(title, _)| limit_tray_tooltip(format!("AivoRelay — {}", title)))
         .unwrap_or_else(|| tray_tooltip_with_error(inputs.last_error));
     Ok((menu, tooltip))
 }
@@ -2189,6 +2193,16 @@ mod tests {
         let truncated = tray_tooltip_with_error(Some(&long));
         assert!(truncated.encode_utf16().count() <= TRAY_TOOLTIP_MAX_UTF16);
         assert!(truncated.ends_with('…'));
+    }
+
+    #[test]
+    fn tray_tooltip_limits_notice_titles_without_splitting_surrogate_pairs() {
+        let exact = "a".repeat(TRAY_TOOLTIP_MAX_UTF16);
+        assert_eq!(super::limit_tray_tooltip(exact.clone()), exact);
+        let long = format!("AivoRelay — {}", "🎤".repeat(100));
+        let limited = super::limit_tray_tooltip(long.clone());
+        assert!(limited.encode_utf16().count() <= TRAY_TOOLTIP_MAX_UTF16);
+        assert!(long.starts_with(limited.strip_suffix('…').unwrap()));
     }
 
     #[test]
