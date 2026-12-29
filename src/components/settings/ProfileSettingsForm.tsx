@@ -1023,7 +1023,7 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
     }
   };
 
-  const handleLlmPromptChange = (newPrompt: string): Promise<void> => {
+  const handleLlmPromptChange = (newPrompt: string | null): Promise<void> => {
     const promptOverride = llmPromptOverrideFromInput(newPrompt);
     if (promptOverride == null) {
       setLocalLlmPrompt(defaultLlmPrompt);
@@ -1090,21 +1090,6 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
     setLocalLlmPrompt(source.prompt);
     setIsCustomOverride(true);
     void handleLlmPromptChange(source.prompt);
-  };
-
-  const handleResetToGlobal = async () => {
-    if (profile.llm_prompt_override == null) return;
-    setLocalLlmPrompt(defaultLlmPrompt);
-    setIsCustomOverride(false);
-    isEditingRef.current = false;
-    setIsUpdating(true);
-    try {
-      await onCommit({
-        llm_prompt_override: null,
-      });
-    } finally {
-      setIsUpdating(false);
-    }
   };
 
   const handleLlmModelChange = async (newModel: string | null) => {
@@ -2476,7 +2461,7 @@ const ProfileSettingsForm: React.FC<ProfileSettingsFormProps> = ({
                         {isCustomOverride && (
                           <button
                             type="button"
-                            onClick={handleResetToGlobal}
+                            onClick={() => void handleLlmPromptChange(null)}
                             disabled={isUpdating}
                             className="flex items-center gap-1.5 px-2 py-1 text-xs bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/30 rounded-md text-purple-300 transition-colors disabled:opacity-50"
                           >
