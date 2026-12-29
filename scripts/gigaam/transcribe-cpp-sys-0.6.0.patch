@@ -1,0 +1,163 @@
+--- a/src/arch/gigaam/decoder.cpp
++++ b/src/arch/gigaam/decoder.cpp
+@@ -24,6 +24,10 @@
+ #    endif
+ #endif
+
++#if defined(_M_X64) && !defined(_M_ARM64EC) && !TRANSCRIBE_HAS_BLAS
++#    include <emmintrin.h>
++#endif
++
+ #include <algorithm>
+ #include <cmath>
+ #include <cstdio>
+@@ -72,6 +76,44 @@
+ }
+
+ #if !TRANSCRIBE_HAS_BLAS
++#if defined(_M_X64) && !defined(_M_ARM64EC)
++// x64 guarantees SSE2. Map the original eight accumulators to two registers
++// per frame and retain the reference reduction tree, including scalar tails.
++template<int Frames>
++inline void score_frames(const float * weights, const float * frames, int width, float * result) {
++    __m128 low[Frames]  = {};
++    __m128 high[Frames] = {};
++    const int end = width - width % 8;
++    for (int j = 0; j < end; j += 8) {
++        const auto left  = _mm_loadu_ps(weights + j);
++        const auto right = _mm_loadu_ps(weights + j + 4);
++        for (int f = 0; f < Frames; ++f) {
++            const float * x = frames + static_cast<size_t>(f) * width + j;
++            low[f]  = _mm_add_ps(low[f], _mm_mul_ps(left, _mm_loadu_ps(x)));
++            high[f] = _mm_add_ps(high[f], _mm_mul_ps(right, _mm_loadu_ps(x + 4)));
++        }
++    }
++    for (int f = 0; f < Frames; ++f) {
++        float pairs[4];
++        _mm_storeu_ps(pairs, _mm_add_ps(low[f], high[f]));
++        float sum = (pairs[0] + pairs[1]) + (pairs[2] + pairs[3]);
++        for (int j = end; j < width; ++j) {
++            sum += weights[j] * frames[static_cast<size_t>(f) * width + j];
++        }
++        result[f] = sum;
++    }
++}
++
++inline float dot_f32(const float * a, const float * b, int n) {
++    float result;
++    score_frames<1>(a, b, n, &result);
++    return result;
++}
++
++inline void dot4_f32(const float * w, const float * x, int n, float * out) {
++    score_frames<4>(w, x, n, out);
++}
++#else
+ // Dot product for the no-BLAS build. Eight independent partial sums let the
+ // compiler vectorize without reassociating floats (a single running sum is a
+ // serial dependency it may not reorder). With GigaAM Multilingual-v2's
+@@ -124,6 +166,8 @@
+     }
+ }
+ #endif
++
++#endif  // !TRANSCRIBE_HAS_BLAS
+
+ // y = W @ x + b, where W is [out, in] row-major (numpy shape), x is
+ // [in], b is [out]. b may be nullptr to skip the add.
+--- a/src/arch/gigaam/mel.cpp
++++ b/src/arch/gigaam/mel.cpp
+@@ -29,6 +29,31 @@
+ namespace transcribe::gigaam {
+
+ namespace {
++
++// The standard transform ends in 64 five-point DFTs per frame.
++// Preserve double precision at the leaves and float butterflies elsewhere.
++struct Roots320 {
++    double leaf[5][5][2];
++    float stage[320][2];
++
++    Roots320() {
++        for (int k = 0; k < 5; ++k) {
++            for (int n = 0; n < 5; ++n) {
++                const double angle = -2.0 * M_PI * k * n / 5;
++                leaf[k][n][0] = std::cos(angle);
++                leaf[k][n][1] = std::sin(angle);
++            }
++        }
++        // Each stage owns the disjoint interval [size/2, size).
++        for (int size = 10; size <= 320; size *= 2) {
++            for (int k = 0; k < size / 2; ++k) {
++                const double angle = -2.0 * M_PI * k / size;
++                stage[size / 2 + k][0] = static_cast<float>(std::cos(angle));
++                stage[size / 2 + k][1] = static_cast<float>(std::sin(angle));
++            }
++        }
++    }
++};
+
+ // Naive O(N²) DFT leaf for the mixed-radix path. Used when N hits the
+ // odd-factor leaf (N=5 for n_fft=320).
+@@ -51,7 +76,22 @@
+ // Buffers:
+ //   in : 2N floats (first N: input, second N: even/odd scratch).
+ //   out: 8N floats (top-level result in first 2N).
+-void mixed_radix_fft(float * in, int N, float * out) {
++template<bool Standard>
++void mixed_radix_fft(float * in, int N, float * out, const Roots320 & roots) {
++    if constexpr (Standard) {
++        if (N == 5) {
++            for (int k = 0; k < 5; ++k) {
++                double re = 0.0, im = 0.0;
++                for (int n = 0; n < 5; ++n) {
++                    re += in[n] * roots.leaf[k][n][0];
++                    im += in[n] * roots.leaf[k][n][1];
++                }
++                out[2 * k] = static_cast<float>(re);
++                out[2 * k + 1] = static_cast<float>(im);
++            }
++            return;
++        }
++    }
+     if (N == 1) {
+         out[0] = in[0];
+         out[1] = 0.0f;
+@@ -67,19 +107,19 @@
+         even[i] = in[2 * i];
+     }
+     float * even_fft = out + 2 * N;
+-    mixed_radix_fft(even, half_N, even_fft);
++    mixed_radix_fft<Standard>(even, half_N, even_fft, roots);
+
+     float * odd = even;
+     for (int i = 0; i < half_N; ++i) {
+         odd[i] = in[2 * i + 1];
+     }
+     float * odd_fft = even_fft + N;
+-    mixed_radix_fft(odd, half_N, odd_fft);
++    mixed_radix_fft<Standard>(odd, half_N, odd_fft, roots);
+
+     for (int k = 0; k < half_N; ++k) {
+         const double theta        = -2.0 * M_PI * k / N;
+-        const float  w_re         = static_cast<float>(std::cos(theta));
+-        const float  w_im         = static_cast<float>(std::sin(theta));
++        const float  w_re         = Standard ? roots.stage[half_N + k][0] : static_cast<float>(std::cos(theta));
++        const float  w_im         = Standard ? roots.stage[half_N + k][1] : static_cast<float>(std::sin(theta));
+         const float  re_odd       = odd_fft[2 * k];
+         const float  im_odd       = odd_fft[2 * k + 1];
+         out[2 * k]                = even_fft[2 * k] + w_re * re_odd - w_im * im_odd;
+@@ -156,7 +196,12 @@
+             for (int k = 0; k < win_length; ++k) {
+                 fft_in[k] = pcm[start + k] * hann[k];
+             }
+-            mixed_radix_fft(fft_in.data(), n_fft, fft_out.data());
++            static const Roots320 roots;
++            if (n_fft == 320) {
++                mixed_radix_fft<true>(fft_in.data(), 320, fft_out.data(), roots);
++            } else {
++                mixed_radix_fft<false>(fft_in.data(), n_fft, fft_out.data(), roots);
++            }
+
+             // power[t, k] = |X_t[k]|^2 (power=2).
+             float * power_row = power.data() + static_cast<size_t>(t) * n_freq;
