@@ -1,8 +1,13 @@
+#if !defined(_M_X64) || defined(_M_ARM64EC)
+#error This test requires an x64 MSVC target to exercise the SSE2 implementation.
+#endif
+
 #define _USE_MATH_DEFINES
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <emmintrin.h>
+#include <limits>
 #include <random>
 #include <vector>
 
@@ -31,9 +36,14 @@ int main() {
 
     const optimized::Roots320 roots;
     for (int n : {1, 5, 16, 80, 319, 320, 512}) {
-        for (int trial = 0; trial < 100; ++trial) {
+        for (int trial = 0; trial < 103; ++trial) {
             std::vector<float> a(2 * n), expected(8 * n), actual(8 * n);
-            for (auto & x : a) x = sample(rng);
+            // Trial zero is silence. Exercise both ends of the input before random data.
+            if (trial == 1) a[0] = 1.0f;
+            if (trial == 2) a[n - 1] = std::numeric_limits<float>::denorm_min();
+            if (trial >= 3) {
+                for (auto & x : a) x = sample(rng);
+            }
             auto b = a;
             reference::mixed_radix_fft(a.data(), n, expected.data());
             if (n == 320) {
@@ -47,5 +57,5 @@ int main() {
             }
         }
     }
-    std::puts("Bitwise match for 2048 vector widths and 700 FFTs");
+    std::puts("Bitwise match for 2048 vector widths, 103 optimized FFTs and 618 fallback FFTs");
 }
