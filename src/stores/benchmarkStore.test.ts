@@ -184,6 +184,20 @@ describe("benchmarkStore constants", () => {
 });
 
 describe("benchmarkStore state sync and clip management", () => {
+  test("a failed read preserves visible clips and retry clears only the sync error", async () => {
+    const clip = makeClip("clip-1", "Original");
+    useBenchmarkStore.setState({ clips: [clip], lastError: "Run failed" });
+    backend = async () => { throw new Error("Library unavailable"); };
+    await useBenchmarkStore.getState().syncState();
+    expect(useBenchmarkStore.getState().syncError).toBe("Library unavailable");
+    expect(useBenchmarkStore.getState().clips).toEqual([clip]);
+
+    backend = async () => ({ clips: [clip], results: [] });
+    await useBenchmarkStore.getState().syncState();
+    expect(useBenchmarkStore.getState().syncError).toBeNull();
+    expect(useBenchmarkStore.getState().lastError).toBe("Run failed");
+  });
+
   test("syncState loads clips and results, auto-selects newest clip, preserves existing selection, and switches filter when clips are empty", async () => {
     const clipNewest = makeClip("clip-2", "Clip #2", 2000);
     const clipOlder = makeClip("clip-1", "Clip #1", 1000);

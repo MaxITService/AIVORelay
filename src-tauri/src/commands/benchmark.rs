@@ -273,23 +273,39 @@ fn clip_wav_path(dir: &Path, clip_id: &str) -> Result<PathBuf, String> {
     Ok(dir.join(format!("{clip_id}.wav")))
 }
 
-fn load_state_from_disk(dir: &Path) -> PersistedBenchmarkState {
+fn load_state_from_disk(dir: &Path) -> Result<PersistedBenchmarkState, String> {
     let path = dir.join(BENCHMARK_STATE_FILE);
-    let Ok(raw) = fs::read_to_string(&path) else {
-        return PersistedBenchmarkState {
-            next_clip_number: 1,
-            clips: Vec::new(),
-            results: Vec::new(),
-        };
-    };
-    let mut state: PersistedBenchmarkState = serde_json::from_str(&raw).unwrap_or_else(|err| {
-        log::warn!("Failed to parse benchmark state file, starting fresh: {err}");
-        PersistedBenchmarkState {
-            next_clip_number: 1,
-            clips: Vec::new(),
-            results: Vec::new(),
+    let raw = match fs::read_to_string(&path) {
+        Ok(raw) => raw,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(PersistedBenchmarkState {
+                next_clip_number: 1,
+                ..Default::default()
+            });
         }
-    });
+        Err(err) => return Err(format!("Could not read the benchmark library: {err}")),
+    };
+    let mut state: PersistedBenchmarkState = match serde_json::from_str(&raw) {
+        Ok(state) => state,
+        Err(err) if err.is_syntax() || err.is_eof() => {
+            // Keep the existing fresh-start behavior for broken JSON, but never
+            // let the next save overwrite the only copy of the old library.
+            use std::io::Write as _;
+            let backup = dir.join(format!("state-{}.corrupt.json", now_unix_ms()));
+            fs::File::create_new(&backup)
+                .and_then(|mut file| {
+                    file.write_all(raw.as_bytes())?;
+                    file.sync_all()
+                })
+                .map_err(|error| format!("Could not preserve the damaged benchmark library: {error}"))?;
+            log::warn!("Failed to parse benchmark state: {err}. Preserved at {}", backup.display());
+            return Ok(PersistedBenchmarkState {
+                next_clip_number: 1,
+                ..Default::default()
+            });
+        }
+        Err(err) => return Err(format!("Could not decode the benchmark library: {err}")),
+    };
     // Drop clips whose WAV file was deleted externally on disk.
     state.clips.retain(|clip| {
         clip_wav_path(dir, &clip.id)
@@ -299,7 +315,7 @@ fn load_state_from_disk(dir: &Path) -> PersistedBenchmarkState {
     if state.next_clip_number == 0 {
         state.next_clip_number = (state.clips.len() as u32).saturating_add(1);
     }
-    state
+    Ok(state)
 }
 
 fn save_state_to_disk(dir: &Path, state: &PersistedBenchmarkState) -> Result<(), String> {
@@ -328,7 +344,7 @@ fn with_state_mut<T>(
         .lock()
         .map_err(|_| "Benchmark state lock poisoned".to_string())?;
     if guard.is_none() {
-        *guard = Some(load_state_from_disk(&dir));
+        *guard = Some(load_state_from_disk(&dir)?);
     }
     let state = guard.as_mut().expect("benchmark state initialized");
     if !persist {
@@ -791,6 +807,8 @@ fn ensure_dictation_idle(app: &AppHandle) -> Result<(), String> {
 #[specta::specta]
 pub async fn benchmark_start_recording(app: AppHandle) -> Result<(), String> {
     ensure_dictation_idle(&app)?;
+    // Detect an unreadable index before capturing audio we cannot register.
+    with_state_mut(&app, false, |_, _| Ok(()))?;
     // Reserve first, then check the run flag: `benchmark_run_single` does the
     // mirror order, so a concurrent start and run cannot both proceed.
     let _start_guard = RecordingStartGuard::acquire()?;
@@ -1948,7 +1966,7 @@ mod tests {
         };
         save_state_to_disk(temp_dir.path(), &state).expect("persist benchmark state");
 
-        let reloaded = load_state_from_disk(temp_dir.path());
+        let reloaded = load_state_from_disk(temp_dir.path()).unwrap();
         assert_eq!(reloaded.next_clip_number, 7);
         assert_eq!(reloaded.clips.len(), 1);
         assert_eq!(reloaded.clips[0].id, "clip-keep");
@@ -1959,18 +1977,35 @@ mod tests {
     }
 
     #[test]
-    fn corrupt_state_json_starts_fresh() {
-        let temp_dir = TempTestDir::new("bench-corrupt");
-        fs::write(
-            temp_dir.path().join(BENCHMARK_STATE_FILE),
-            "{not-valid-json",
-        )
-        .expect("write corrupt state.json");
+    fn unreadable_index_cannot_be_mistaken_for_a_new_library() {
+        let dir = TempTestDir::new("bench-read-retry");
+        let path = dir.path().join(BENCHMARK_STATE_FILE);
+        assert_eq!(load_state_from_disk(dir.path()).unwrap().next_clip_number, 1);
 
-        let reloaded = load_state_from_disk(temp_dir.path());
-        assert!(reloaded.clips.is_empty());
-        assert!(reloaded.results.is_empty());
-        assert_eq!(reloaded.next_clip_number, 1);
+        fs::create_dir(&path).unwrap();
+        assert!(load_state_from_disk(dir.path()).is_err());
+        fs::remove_dir(&path).unwrap();
+        fs::write(&path, r#"{"clips":"unexpected"}"#).unwrap();
+        assert!(load_state_from_disk(dir.path()).is_err());
+
+        let mut original = PersistedBenchmarkState::default();
+        original.results.push(sample_result("kept", "clip", "Original"));
+        save_state_to_disk(dir.path(), &original).unwrap();
+        assert_eq!(load_state_from_disk(dir.path()).unwrap().results[0].id, "kept");
+    }
+
+    #[test]
+    fn corrupt_state_json_starts_fresh_only_after_preserving_the_original() {
+        let dir = TempTestDir::new("bench-corrupt");
+        fs::write(dir.path().join(BENCHMARK_STATE_FILE), "{not-valid-json").unwrap();
+        let fresh = load_state_from_disk(dir.path()).unwrap();
+        assert!(fresh.clips.is_empty() && fresh.results.is_empty());
+        assert_eq!(fresh.next_clip_number, 1);
+        save_state_to_disk(dir.path(), &fresh).unwrap();
+        let backup = fs::read_dir(dir.path()).unwrap()
+            .map(|entry| entry.unwrap().path())
+            .find(|path| path.to_string_lossy().ends_with(".corrupt.json")).unwrap();
+        assert_eq!(fs::read_to_string(backup).unwrap(), "{not-valid-json");
     }
 
     #[test]
@@ -2003,7 +2038,7 @@ mod tests {
         fs::remove_file(&src_wav).expect("remove source wav");
         let copy = clip_wav_path(bench_dir.path(), &clip.id).expect("valid clip id");
         assert_eq!(read_wav_samples(&copy).expect("read copy").len(), 8_000);
-        let reloaded = load_state_from_disk(bench_dir.path());
+        let reloaded = load_state_from_disk(bench_dir.path()).unwrap();
         assert_eq!(reloaded.next_clip_number, 4);
         assert_eq!(reloaded.clips.len(), 1, "only clips with a WAV on disk survive reload");
         assert_eq!(reloaded.clips[0].id, clip.id);
