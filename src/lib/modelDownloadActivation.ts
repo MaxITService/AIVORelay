@@ -51,6 +51,8 @@ export const beginModelDownloadActivationIntent = async (
   modelId: string,
 ): Promise<void> => {
   const generation = ++latestGeneration;
+  // A late cancellation of the previous download must not invalidate this capture.
+  pendingIntent = null;
   capturingGeneration = generation;
   const snapshot = await captureModelSelection().finally(() => {
     if (capturingGeneration === generation) capturingGeneration = null;

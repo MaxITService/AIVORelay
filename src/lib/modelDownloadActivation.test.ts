@@ -104,6 +104,17 @@ it("rejects preparation for a different download ID while preserving the active 
   expect(consumeModelDownloadAutoActivation("target-model", validToken!)).toBe(true);
 });
 
+it("keeps the new selection capture when the previous download is cancelled", async () => {
+  await beginModelDownloadActivationIntent("previous");
+  const capture = beginModelDownloadActivationIntent("next");
+  cancelModelDownloadActivationIntent("previous");
+  await capture;
+
+  const token = await prepareModelDownloadAutoActivation("next");
+  expect(token).not.toBeNull();
+  expect(consumeModelDownloadAutoActivation("next", token!)).toBe(true);
+});
+
 it("isolates cancellation so unrelated model cancellations do not invalidate active intent", async () => {
   await beginModelDownloadActivationIntent("active-model");
 
