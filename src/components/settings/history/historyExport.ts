@@ -33,6 +33,8 @@ export const buildHistoryExport = (
   now: Date = new Date(),
 ): HistoryExport => {
   const exported = entries
+    // History can display the spoken instruction on failure, but it is not an answer.
+    .filter((entry) => entry.action_type !== "ai_replace" || entry.ai_response != null)
     .map((entry): HistoryExportEntry => ({
       id: entry.id,
       date: new Date(entry.timestamp * 1000).toISOString(),

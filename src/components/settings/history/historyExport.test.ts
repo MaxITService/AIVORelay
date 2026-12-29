@@ -31,6 +31,7 @@ const entry = (id: number, overrides: Partial<HistoryEntry> = {}): HistoryEntry 
 test("export keeps only final text and drops failed entries", () => {
   const now = new Date("2026-11-23T10:00:00Z");
   const result = buildHistoryExport([
+    entry(6, { action_type: "ai_replace", transcription_text: "private instruction", ai_response: null }),
     entry(5, { action_type: "cancelled_recording", transcription_text: "" }),
     entry(4, { post_processed_text: "processed 4" }),
     entry(3, { action_type: "ai_replace", ai_response: "answer 3", saved: true }),
