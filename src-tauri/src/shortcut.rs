@@ -280,31 +280,38 @@ fn refresh_soniox_live_preview_window(app: &AppHandle) {
     crate::overlay::update_soniox_live_preview_window(app);
 }
 
-fn synchronize_active_profile_preview(settings: &mut settings::AppSettings) {
-    let (preview_enabled, model_override) = if settings.active_profile_id == "default" {
-        (settings.preview_output_only_enabled, None)
-    } else {
-        settings
-            .transcription_profile(&settings.active_profile_id)
-            .map(|profile| {
-                (
-                    profile.preview_output_only_enabled,
-                    profile.stt_model_selection_override.clone(),
-                )
-            })
-            .unwrap_or((false, None))
-    };
-    // Native direct output wins over Preview: turn it off for the model the profile records with.
-    let (provider, model_id) = match model_override {
-        Some(selection) => (selection.provider, selection.model_id.trim().to_string()),
-        None => (settings.transcription_provider, settings.selected_model.clone()),
-    };
+fn active_local_output_model(settings: &settings::AppSettings) -> Option<&str> {
+    if settings.active_profile_id != "default" {
+        if let Some(selection) = settings.transcription_profile(&settings.active_profile_id)
+            .and_then(|profile| profile.stt_model_selection_override.as_ref())
+        {
+            return (selection.provider == settings::TranscriptionProvider::Local)
+                .then(|| selection.model_id.trim());
+        }
+    }
+    (settings.transcription_provider == settings::TranscriptionProvider::Local)
+        .then_some(settings.selected_model.as_str())
+}
 
+fn synchronize_active_profile_preview(settings: &mut settings::AppSettings) {
+    let preview_enabled = if settings.active_profile_id == "default" {
+        settings.preview_output_only_enabled
+    } else {
+        settings.transcription_profile(&settings.active_profile_id)
+            .is_some_and(|profile| profile.preview_output_only_enabled)
+    };
     settings.soniox_live_preview_enabled = preview_enabled;
-    if preview_enabled && provider == settings::TranscriptionProvider::Local {
-        settings
-            .native_streaming_live_output_models
-            .retain(|id| id != &model_id);
+    if preview_enabled {
+        if let Some(model_id) = active_local_output_model(settings).map(str::to_owned) {
+            settings.native_streaming_live_output_models.retain(|id| id != &model_id);
+        }
+    }
+}
+
+fn set_default_preview(settings: &mut settings::AppSettings, enabled: bool) {
+    settings.preview_output_only_enabled = enabled;
+    if settings.active_profile_id == "default" {
+        synchronize_active_profile_preview(settings);
     }
 }
 
@@ -1443,9 +1450,10 @@ pub fn change_preview_output_only_enabled_setting(
     enabled: bool,
 ) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
-    settings.preview_output_only_enabled = enabled;
-    settings::write_settings(&app, settings);
-    if !enabled && crate::managers::preview_output_mode::is_active() {
+    let default_active = settings.active_profile_id == "default";
+    set_default_preview(&mut settings, enabled);
+    settings::write_settings_checked(&app, settings)?;
+    if default_active && !enabled && crate::managers::preview_output_mode::is_active() {
         crate::managers::preview_output_mode::deactivate_session(&app);
         crate::overlay::end_soniox_live_preview_session();
         crate::overlay::reset_soniox_live_preview(&app);
@@ -2568,16 +2576,23 @@ pub fn change_native_streaming_live_output_model_setting(
     }
 
     let mut settings = settings::get_settings(&app);
+    let preview_was_disabled = set_native_live_output(&mut settings, model_id, enabled);
+    settings::write_settings_checked(&app, settings)?;
+    if preview_was_disabled {
+        refresh_soniox_live_preview_window(&app);
+    }
+    crate::tray::refresh_tray_menu(&app, None);
+    Ok(preview_was_disabled)
+}
+
+fn set_native_live_output(settings: &mut settings::AppSettings, model_id: &str, enabled: bool) -> bool {
     let mut preview_was_disabled = false;
     let active_profile_id = settings.active_profile_id.clone();
 
     // Direct final-chunk insertion and Output to Preview are mutually
     // exclusive for the active model. Disable the active profile's preview
     // route atomically with enabling direct output so the UI and runtime agree.
-    if enabled
-        && settings.transcription_provider == settings::TranscriptionProvider::Local
-        && settings.selected_model == model_id
-    {
+    if enabled && active_local_output_model(settings) == Some(model_id) {
         preview_was_disabled = settings.soniox_live_preview_enabled
             || if active_profile_id == "default" {
                 settings.preview_output_only_enabled
@@ -2606,12 +2621,7 @@ pub fn change_native_streaming_live_output_model_setting(
             .native_streaming_live_output_models
             .push(model_id.to_string());
     }
-    settings::write_settings(&app, settings);
-    if preview_was_disabled {
-        refresh_soniox_live_preview_window(&app);
-    }
-    crate::tray::refresh_tray_menu(&app, None);
-    Ok(preview_was_disabled)
+    preview_was_disabled
 }
 
 #[tauri::command]
@@ -6930,6 +6940,7 @@ fn apply_active_profile_stt_model_selection_override(
         .find(|profile| profile.id == active_profile_id)
         .ok_or_else(|| format!("Profile with id '{}' not found", active_profile_id))?;
     profile.stt_model_selection_override = Some(selection);
+    synchronize_active_profile_preview(settings);
     Ok(())
 }
 
@@ -7047,6 +7058,39 @@ mod stt_profile_model_tests {
             settings.transcription_profiles[0].stt_model_selection_override,
             Some(selection)
         );
+    }
+
+    #[test]
+    fn switching_models_and_enabling_live_output_respect_the_active_profile() {
+        let mut settings = get_default_settings();
+        settings.transcription_provider = TranscriptionProvider::Local;
+        settings.selected_model = "global".into();
+        settings.active_profile_id = "default".into();
+        settings.native_streaming_live_output_models = vec!["global".into(), "custom".into()];
+        super::set_default_preview(&mut settings, true);
+        assert!(settings.soniox_live_preview_enabled);
+        assert_eq!(settings.native_streaming_live_output_models, ["custom"]);
+
+        let mut profile: TranscriptionProfile = serde_json::from_value(serde_json::json!({
+            "id": "p", "name": "P", "language": "auto", "translate_to_english": false
+        })).unwrap();
+        profile.preview_output_only_enabled = true;
+        settings.transcription_profiles.push(profile);
+        settings.active_profile_id = "p".into();
+        let selection = SttModelSelection {
+            provider: TranscriptionProvider::Local,
+            model_id: "custom".into(),
+            provider_preset: String::new(),
+        };
+        apply_active_profile_stt_model_selection_override(&mut settings, selection).unwrap();
+        assert!(settings.native_streaming_live_output_models.is_empty());
+        assert!(!super::set_native_live_output(&mut settings, "global", true));
+        assert!(settings.transcription_profile("p").unwrap().preview_output_only_enabled);
+        assert!(settings.soniox_live_preview_enabled);
+        assert!(super::set_native_live_output(&mut settings, "custom", true));
+        assert!(!settings.transcription_profile("p").unwrap().preview_output_only_enabled);
+        assert!(settings.preview_output_only_enabled);
+        assert_eq!(settings.native_streaming_live_output_models, ["global", "custom"]);
     }
 
     #[test]
