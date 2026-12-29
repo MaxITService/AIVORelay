@@ -1410,59 +1410,41 @@ impl HistoryManager {
                 .map_err(|error| HistoryDeleteError::database(error, 0))?
         };
 
-        let requested_count = ids.len();
-        let mut deleted_count = 0;
-        let mut failures = Vec::new();
+        Self::delete_snapshot(ids, |id| self.delete_entry(id))
+    }
 
-        for id in ids {
-            match self.delete_entry(id) {
+    fn delete_snapshot(
+        ids: Vec<i64>,
+        mut delete: impl FnMut(i64) -> std::result::Result<bool, HistoryDeleteError>,
+    ) -> std::result::Result<usize, HistoryDeleteError> {
+        // Count only the original rows. New recordings are outside this request,
+        // and a row removed concurrently no longer needs a retry.
+        let mut pending = ids.into_iter();
+        let mut deleted_count = 0;
+        let mut remaining_count = 0;
+        let mut failures = Vec::new();
+        while let Some(id) = pending.next() {
+            match delete(id) {
                 Ok(true) => deleted_count += 1,
                 Ok(false) => {}
                 Err(error) => {
                     deleted_count += error.deleted_count;
-                    let database_failed = error
-                        .failures
-                        .iter()
+                    remaining_count += error.remaining_count;
+                    let database_failed = error.failures.iter()
                         .any(|failure| failure.reason == HistoryDeleteFailureReason::DatabaseError);
                     failures.extend(error.failures);
                     if database_failed {
+                        remaining_count += pending.len();
                         break;
                     }
                 }
             }
         }
 
-        let remaining_count = self
-            .get_connection()
-            .and_then(|conn| {
-                conn.query_row("SELECT COUNT(*) FROM transcription_history", [], |row| {
-                    row.get::<_, i64>(0)
-                })
-                .map_err(Into::into)
-            })
-            .map(|count| count.max(0) as usize)
-            .unwrap_or_else(|_| requested_count.saturating_sub(deleted_count));
-
-        if failures.is_empty() && remaining_count == 0 {
-            debug!("Deleted all history entries: {}", deleted_count);
-            // Individual committed deletions already emitted their IDs. A
-            // blanket clear could hide a new row inserted after the count.
+        if failures.is_empty() {
             Ok(deleted_count)
         } else {
-            if failures.is_empty() {
-                failures.push(HistoryDeleteFailure {
-                    reason: HistoryDeleteFailureReason::DatabaseError,
-                    file_name: None,
-                    processes: Vec::new(),
-                    os_error: None,
-                    details: "History changed while Delete all was running".to_string(),
-                });
-            }
-            Err(HistoryDeleteError {
-                failures,
-                deleted_count,
-                remaining_count,
-            })
+            Err(HistoryDeleteError { failures, deleted_count, remaining_count })
         }
     }
 
@@ -2165,6 +2147,35 @@ mod tests {
             "nested{}recording.wav",
             std::path::MAIN_SEPARATOR
         )));
+    }
+
+    #[test]
+    fn delete_snapshot_excludes_new_arrivals_and_already_removed_rows() {
+        let mut rows = vec![1, 2];
+        let snapshot = rows.clone();
+        let deleted = HistoryManager::delete_snapshot(snapshot, |id| {
+            if id == 1 {
+                rows.retain(|row| *row != 2);
+                rows.push(3);
+            }
+            let before = rows.len();
+            rows.retain(|row| *row != id);
+            Ok(rows.len() != before)
+        }).unwrap();
+        assert_eq!(deleted, 1);
+        assert_eq!(rows, [3]);
+    }
+
+    #[test]
+    fn delete_snapshot_counts_only_failed_and_unattempted_rows() {
+        let error = HistoryManager::delete_snapshot(vec![1, 2, 3, 4], |id| match id {
+            1 => Ok(false),
+            2 => Ok(true),
+            3 => Err(HistoryDeleteError::database("busy", 1)),
+            _ => panic!("must stop on database failure"),
+        }).unwrap_err();
+        assert_eq!(error.deleted_count, 1);
+        assert_eq!(error.remaining_count, 2);
     }
 
     #[test]
