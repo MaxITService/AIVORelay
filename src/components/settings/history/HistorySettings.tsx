@@ -1281,7 +1281,8 @@ export const HistorySettings: React.FC = () => {
       console.error("Failed to delete all history entries:", error);
       await loadHistoryEntries();
       showHistoryDeleteFailure(t, error, () => {
-        void deleteAllHistoryEntries();
+        // A retry takes a new snapshot, potentially including newer recordings.
+        setShowDeleteAllConfirm(true);
       });
     } finally {
       setIsDeletingAll(false);
