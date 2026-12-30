@@ -5262,18 +5262,24 @@
       },
       "historyLimit": {
         "title": "Historisches Limit",
-        "description": "Maximale Anzahl der zu haltenden Einträge im Verlauf",
+        "description": "Maximale Anzahl nicht gespeicherter Verlaufseinträge, wenn die Aufbewahrung dem Verlaufslimit folgt. Ältere nicht gespeicherte Einträge werden samt Text gelöscht. Gespeicherte Einträge bleiben immer erhalten.",
         "entries": "Einträge"
       },
       "recordingRetention": {
         "title": "Aufzeichnungsvorbehalt",
-        "description": "Wie lange, um Audio-Aufnahme-Dateien vor der automatischen Reinigung zu halten. Gespeicherte Transkriptionen sind immer erhalten.",
-        "never": "Aufzeichnungen niemals löschen",
+        "description": "Wie lange nicht gespeicherte Verlaufseinträge aufbewahrt werden. Die automatische Bereinigung löscht den ganzen Eintrag: Text und Audioaufnahme. Gespeicherte Einträge bleiben immer erhalten.",
+        "never": "Einträge niemals löschen",
         "preserveLimit": "Mit History Limit halten ({{count}} Einträge)",
         "days3": "Nach 3 Tagen streichen",
         "weeks2": "Nach 2 Wochen streichen",
         "months3": "Nach 3 Monaten streichen",
         "placeholder": "Haltedauer auswählen..."
+      },
+      "retentionConfirm": {
+        "title": "Alte Verlaufseinträge löschen?",
+        "message": "Nicht gespeicherte Verlaufseinträge, die jetzt gelöscht werden: {{count}}. Ihre Texte und Audioaufnahmen werden dauerhaft gelöscht. Gespeicherte Einträge bleiben erhalten. Dies kann nicht rückgängig gemacht werden.",
+        "confirm": "Löschen und übernehmen",
+        "checkError": "Es konnte nicht geprüft werden, welche Verlaufseinträge gelöscht würden. Die Einstellung wurde nicht geändert."
       },
       "dictationStats": {
         "title": "Diktatstatistiken",

@@ -896,6 +896,39 @@ impl HistoryManager {
         }
     }
 
+    /// Number of entries `cleanup_old_entries` would delete right now under the
+    /// given policy, so the UI can ask before a stricter one is applied.
+    pub fn count_entries_removed_by_retention(
+        &self,
+        retention_period: crate::settings::RecordingRetentionPeriod,
+        limit: usize,
+    ) -> Result<usize> {
+        let conn = self.get_connection()?;
+        Self::count_removed_by_retention_with_conn(
+            &conn,
+            retention_period,
+            limit,
+            Utc::now().timestamp(),
+        )
+    }
+
+    fn count_removed_by_retention_with_conn(
+        conn: &Connection,
+        retention_period: crate::settings::RecordingRetentionPeriod,
+        limit: usize,
+        now: i64,
+    ) -> Result<usize> {
+        use crate::settings::RecordingRetentionPeriod;
+
+        Ok(match retention_period {
+            RecordingRetentionPeriod::Never => 0,
+            RecordingRetentionPeriod::PreserveLimit => {
+                Self::unsaved_entries_beyond_limit(conn, limit)?.len()
+            }
+            _ => Self::unsaved_entries_past_retention(conn, retention_period, now)?.len(),
+        })
+    }
+
     /// Saving an entry is not the only retention trigger: entries must also
     /// expire while nothing new is saved, e.g. after days without dictation.
     /// Runs once at startup and then hourly on a background thread.
@@ -936,9 +969,7 @@ impl HistoryManager {
         Ok(deleted_count)
     }
 
-    fn cleanup_by_count(&self, limit: usize) -> Result<()> {
-        let conn = self.get_connection()?;
-
+    fn unsaved_entries_beyond_limit(conn: &Connection, limit: usize) -> Result<Vec<(i64, String)>> {
         // Get all entries that are not saved, ordered by timestamp desc
         let mut stmt = conn.prepare(
             "SELECT id, file_name FROM transcription_history WHERE saved = 0 ORDER BY timestamp DESC, id DESC"
@@ -952,29 +983,30 @@ impl HistoryManager {
         for row in rows {
             entries.push(row?);
         }
-        drop(stmt);
+
+        Ok(entries.into_iter().skip(limit).collect())
+    }
+
+    fn cleanup_by_count(&self, limit: usize) -> Result<()> {
+        let conn = self.get_connection()?;
+        let entries_to_delete = Self::unsaved_entries_beyond_limit(&conn, limit)?;
         drop(conn);
 
-        if entries.len() > limit {
-            let entries_to_delete = &entries[limit..];
-            let deleted_count = self.delete_entries_and_files(entries_to_delete)?;
+        let deleted_count = self.delete_entries_and_files(&entries_to_delete)?;
 
-            if deleted_count > 0 {
-                debug!("Cleaned up {} old history entries by count", deleted_count);
-            }
+        if deleted_count > 0 {
+            debug!("Cleaned up {} old history entries by count", deleted_count);
         }
 
         Ok(())
     }
 
-    fn cleanup_by_time(
-        &self,
+    fn unsaved_entries_past_retention(
+        conn: &Connection,
         retention_period: crate::settings::RecordingRetentionPeriod,
-    ) -> Result<()> {
-        let conn = self.get_connection()?;
-
+        now: i64,
+    ) -> Result<Vec<(i64, String)>> {
         // Calculate cutoff timestamp (current time minus retention period)
-        let now = Utc::now().timestamp();
         let cutoff_timestamp = match retention_period {
             crate::settings::RecordingRetentionPeriod::Days3 => now - (3 * 24 * 60 * 60), // 3 days in seconds
             crate::settings::RecordingRetentionPeriod::Weeks2 => now - (2 * 7 * 24 * 60 * 60), // 2 weeks in seconds
@@ -995,7 +1027,20 @@ impl HistoryManager {
         for row in rows {
             entries_to_delete.push(row?);
         }
-        drop(stmt);
+
+        Ok(entries_to_delete)
+    }
+
+    fn cleanup_by_time(
+        &self,
+        retention_period: crate::settings::RecordingRetentionPeriod,
+    ) -> Result<()> {
+        let conn = self.get_connection()?;
+        let entries_to_delete = Self::unsaved_entries_past_retention(
+            &conn,
+            retention_period,
+            Utc::now().timestamp(),
+        )?;
         drop(conn);
 
         let deleted_count = self.delete_entries_and_files(&entries_to_delete)?;
@@ -1972,6 +2017,40 @@ mod tests {
             ],
         )
         .expect("insert ai_replace entry");
+    }
+
+    #[test]
+    fn retention_preview_counts_only_unsaved_entries_the_policy_removes() {
+        use crate::settings::RecordingRetentionPeriod::*;
+
+        const DAY: i64 = 24 * 60 * 60;
+        let now = 1_000 * DAY;
+        let conn = setup_conn();
+        for age_days in [1, 5, 20, 100] {
+            insert_entry(&conn, now - age_days * DAY, "text", None);
+        }
+        let saved_id = insert_entry_with_file(&conn, "saved.wav", now - 200 * DAY, "saved");
+        conn.execute(
+            "UPDATE transcription_history SET saved = 1 WHERE id = ?1",
+            params![saved_id],
+        )
+        .expect("mark entry saved");
+        let count = |period, limit| {
+            HistoryManager::count_removed_by_retention_with_conn(&conn, period, limit, now)
+                .expect("count entries")
+        };
+
+        assert_eq!(count(Never, 0), 0);
+        assert_eq!(count(PreserveLimit, 0), 4);
+        assert_eq!(count(PreserveLimit, 3), 1);
+        assert_eq!(count(PreserveLimit, 4), 0);
+        assert_eq!(count(PreserveLimit, 1000), 0);
+        assert_eq!(count(Days3, 0), 3);
+        assert_eq!(count(Weeks2, 0), 2);
+        assert_eq!(count(Months3, 0), 1);
+
+        let oldest = HistoryManager::unsaved_entries_beyond_limit(&conn, 3).expect("select");
+        assert_eq!(oldest[0].1, format!("aivorelay-{}.wav", now - 100 * DAY));
     }
 
     #[test]

@@ -195,6 +195,45 @@ pub fn cancel_history_entry_transcription(id: i64) {
     crate::managers::history_replay::cancel(id);
 }
 
+/// The UI sends the generated binding names (`days_3`), while serde stores
+/// `days3`, so both spellings are accepted.
+fn parse_retention_period(
+    period: &str,
+) -> Result<crate::settings::RecordingRetentionPeriod, String> {
+    use crate::settings::RecordingRetentionPeriod;
+
+    match period {
+        "never" => Ok(RecordingRetentionPeriod::Never),
+        "preserve_limit" => Ok(RecordingRetentionPeriod::PreserveLimit),
+        "days_3" | "days3" => Ok(RecordingRetentionPeriod::Days3),
+        "weeks_2" | "weeks2" => Ok(RecordingRetentionPeriod::Weeks2),
+        "months_3" | "months3" => Ok(RecordingRetentionPeriod::Months3),
+        _ => Err(format!("Invalid retention period: {}", period)),
+    }
+}
+
+/// Counts the entries that changing the history limit and/or the retention
+/// period would delete immediately. Omitted values keep the current setting.
+#[tauri::command]
+#[specta::specta]
+pub async fn count_history_entries_removed_by_retention(
+    app: AppHandle,
+    history_manager: State<'_, Arc<HistoryManager>>,
+    limit: Option<usize>,
+    period: Option<String>,
+) -> Result<usize, String> {
+    let settings = crate::settings::get_settings(&app);
+    let period = period.as_deref().map(parse_retention_period).transpose()?;
+    history_manager
+        .count_entries_removed_by_retention(
+            period.unwrap_or(settings.recording_retention_period),
+            limit
+                .unwrap_or(settings.history_limit)
+                .min(crate::settings::MAX_HISTORY_LIMIT),
+        )
+        .map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn update_history_limit(
@@ -221,16 +260,7 @@ pub async fn update_recording_retention_period(
     history_manager: State<'_, Arc<HistoryManager>>,
     period: String,
 ) -> Result<(), String> {
-    use crate::settings::RecordingRetentionPeriod;
-
-    let retention_period = match period.as_str() {
-        "never" => RecordingRetentionPeriod::Never,
-        "preserve_limit" => RecordingRetentionPeriod::PreserveLimit,
-        "days_3" | "days3" => RecordingRetentionPeriod::Days3,
-        "weeks_2" | "weeks2" => RecordingRetentionPeriod::Weeks2,
-        "months_3" | "months3" => RecordingRetentionPeriod::Months3,
-        _ => return Err(format!("Invalid retention period: {}", period)),
-    };
+    let retention_period = parse_retention_period(&period)?;
 
     let mut settings = crate::settings::get_settings(&app);
     settings.recording_retention_period = retention_period;
@@ -241,4 +271,26 @@ pub async fn update_recording_retention_period(
         .map_err(|e| e.to_string())?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_retention_period;
+    use crate::settings::RecordingRetentionPeriod;
+
+    #[test]
+    fn retention_period_accepts_ui_and_stored_spellings() {
+        for (ui, period) in [
+            ("never", RecordingRetentionPeriod::Never),
+            ("preserve_limit", RecordingRetentionPeriod::PreserveLimit),
+            ("days_3", RecordingRetentionPeriod::Days3),
+            ("weeks_2", RecordingRetentionPeriod::Weeks2),
+            ("months_3", RecordingRetentionPeriod::Months3),
+        ] {
+            assert_eq!(parse_retention_period(ui), Ok(period));
+            let stored = serde_json::to_value(period).unwrap();
+            assert_eq!(parse_retention_period(stored.as_str().unwrap()), Ok(period));
+        }
+        assert!(parse_retention_period("").is_err());
+    }
 }
