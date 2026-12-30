@@ -801,21 +801,18 @@
       }
     },
     "whatsNew": {
-      "since": "Since version 1.0.67",
+      "since": "Since version 1.0.68",
       "title": "What's New",
       "description": "Highlights added since the previous release. Some are still marked Experimental or Beta in the settings.",
       "items": {
-        "unloadInterfaceOnClose": "On Windows, closing the main window to the tray can free up memory. All features stay available, though reopening the window takes a little longer.",
-        "lightweightOverlays": "Choose a standard overlay, a lightweight overlay or just the tray icon. Preview and recolor 20 lightweight designs on Windows.",
-        "handsFreeStop": "Hands-free stopping: in Toggle mode, recording can end by itself after a pause in speech, or live dictation can end when you say a stop phrase such as “over”.",
-        "annotateScreenshot": "Draw on Screen while Talking: freeze the screen, mark it up while speaking, and paste the annotated screenshot together with your text (Windows).",
-        "smartSpacing": "Smart Spacing & Capitalization: fit dictated text to what is already around the cursor, fix capitalization, and join unfinished sentences (Windows).",
-        "videoTranscription": "Transcribe File now accepts MP4, MKV, MOV, and M4V videos. No extra tools are needed.",
-        "mediaKeyShortcuts": "Use Bluetooth headset Play/Pause buttons and media keys as dictation shortcuts (Windows).",
-        "postProcessingTools": "LLM Post Processing additions: reusable Custom Prompt Variables (${name}), skipping short dictations, and a Test connection button.",
-        "saveCancelledRecordings": "Optionally save cancelled dictation recordings in History so you can listen to or transcribe them later.",
-        "interfaceLanguages": "The interface is now fully translated into Russian and Chinese, including many error messages.",
-        "reliableDictation": "More reliable dictation: your recording is kept if live dictation fails, and the app recovers by itself when the graphics card hangs."
+        "fasterGigaam": "GigaAM recognizes speech several times faster on Windows computers with modern processors. The text stays the same.",
+        "aiReplaceProtection": "AI Replace is safer: if you switch windows or change the selection while the AI is answering, the result does not overwrite the wrong text.",
+        "voiceCommandPhrase": "Voice Commands no longer run when you say only a small part of the phrase. You can choose how much of it must be spoken (Windows).",
+        "historyDeletionWarning": "History asks first when a new limit or retention period would delete saved text, and shows how many entries would go.",
+        "keepFileTranscript": "Transcribe File keeps the finished text on screen if the file cannot be saved, so you can copy it.",
+        "sharedPushToTalk": "If two profiles share a shortcut, changing Push to Talk in one offers to change the other too.",
+        "connectorPassword": "The browser connector password is now stored more securely.",
+        "reliableDictation": "More reliable dictation: a lost Deepgram connection no longer inserts cut-off text, and an empty AI answer no longer replaces your words."
       }
     },
     "aboutLinkPrefix": "Version, updates, licenses, and project information:"

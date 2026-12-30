@@ -33,16 +33,13 @@ export interface HelpSectionDefinition {
 
 // A settings search entry opens the exact setting the same way settings search does.
 export const WHATS_NEW_ITEMS: readonly HelpWhatsNewItem[] = [
-  { key: "help.whatsNew.items.unloadInterfaceOnClose", destination: "advanced", searchEntryId: "unload-webview-on-close" },
-  { key: "help.whatsNew.items.lightweightOverlays", destination: "userInterface", searchEntryId: "low-memory-overlay-design" },
-  { key: "help.whatsNew.items.handsFreeStop", destination: "advanced", searchEntryId: "recording-silence-auto-stop" },
-  { key: "help.whatsNew.items.annotateScreenshot", destination: "advanced", searchEntryId: "annotate-screenshot" },
-  { key: "help.whatsNew.items.smartSpacing", destination: "textReplacement", searchEntryId: "smart-spacing" },
-  { key: "help.whatsNew.items.videoTranscription", destination: "transcribeFile", searchEntryId: "file-transcription-input" },
-  { key: "help.whatsNew.items.mediaKeyShortcuts", destination: "general", searchEntryId: "active-profile-shortcut" },
-  { key: "help.whatsNew.items.postProcessingTools", destination: "postprocessing", searchEntryId: "custom-prompt-variables" },
-  { key: "help.whatsNew.items.saveCancelledRecordings", destination: "advanced", searchEntryId: "save-cancelled-recordings-in-history" },
-  { key: "help.whatsNew.items.interfaceLanguages", destination: "about", searchEntryId: "application-language" },
+  { key: "help.whatsNew.items.fasterGigaam", destination: "models", searchEntryId: "models" },
+  { key: "help.whatsNew.items.aiReplaceProtection", destination: "aiReplace", searchEntryId: "ai-replace" },
+  { key: "help.whatsNew.items.voiceCommandPhrase", destination: "voiceCommands", searchEntryId: "voice-commands" },
+  { key: "help.whatsNew.items.historyDeletionWarning", destination: "history", searchEntryId: "recording-retention" },
+  { key: "help.whatsNew.items.keepFileTranscript", destination: "transcribeFile", searchEntryId: "file-transcription-result" },
+  { key: "help.whatsNew.items.sharedPushToTalk", destination: "general", searchEntryId: "active-profile-shortcut" },
+  { key: "help.whatsNew.items.connectorPassword", destination: "browserConnector", searchEntryId: "connector-password" },
   { key: "help.whatsNew.items.reliableDictation", destination: "history", searchEntryId: "history" },
 ] as const;
 

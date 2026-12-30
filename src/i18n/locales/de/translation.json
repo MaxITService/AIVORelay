@@ -801,21 +801,18 @@
       }
     },
     "whatsNew": {
-      "since": "Seit Version 1.0.67",
+      "since": "Seit Version 1.0.68",
       "title": "Was ist neu?",
       "description": "Die wichtigsten Neuerungen seit der vorherigen Version. Einige sind in den Einstellungen noch als experimentell oder Beta gekennzeichnet.",
       "items": {
-        "unloadInterfaceOnClose": "„Oberfläche beim Schließen des Fensters entladen (weniger RAM)“: gibt den Arbeitsspeicher der Oberfläche frei, solange die App im Infobereich ruht — alle Funktionen bleiben verfügbar (Windows).",
-        "lightweightOverlays": "20 schlanke Aufnahme-Overlays für den Speichersparmodus. Sie lassen sich in Abstufungen einer Farbe einfärben und auch im normalen Modus verwenden (Windows).",
-        "handsFreeStop": "Freihändig beenden: Im Umschaltmodus kann die Aufnahme nach einer Sprechpause von selbst enden, ein Live-Diktat auch durch eine Stoppphrase wie „over“.",
-        "annotateScreenshot": "„Beim Sprechen auf dem Bildschirm zeichnen“: Bildschirm einfrieren, beim Sprechen markieren und Screenshot samt Text einfügen (Windows).",
-        "smartSpacing": "„Intelligente Leerzeichen und Großschreibung“: passt Leerzeichen, Großschreibung und Satzanschlüsse automatisch an den Text rund um den Cursor an (Windows).",
-        "videoTranscription": "„Datei transkribieren“ akzeptiert jetzt auch Videos im Format MP4, MKV, MOV und M4V. Zusatztools sind nicht nötig.",
-        "mediaKeyShortcuts": "Play/Pause-Tasten von Bluetooth-Headsets und Medientasten als Tastenkürzel verwenden (Windows).",
-        "postProcessingTools": "Neu in „Nachbearbeitung“: „Benutzerdefinierte Prompt-Variablen“ (${name}), Überspringen kurzer Diktate und die Schaltfläche „Verbindung testen“.",
-        "saveCancelledRecordings": "Abgebrochene Diktataufnahmen optional im „Verlauf“ speichern, um sie später abzuhören oder zu transkribieren.",
-        "interfaceLanguages": "Die Oberfläche ist jetzt vollständig auf Russisch und Chinesisch verfügbar, einschließlich vieler Fehlermeldungen.",
-        "reliableDictation": "Zuverlässigeres Diktieren: Die Aufnahme bleibt erhalten, wenn ein Live-Diktat fehlschlägt, und die App erholt sich selbst, wenn die Grafikkarte hängt."
+        "fasterGigaam": "GigaAM erkennt Sprache auf Windows-Computern mit modernem Prozessor um ein Mehrfaches schneller. Der Text bleibt gleich.",
+        "aiReplaceProtection": "KI-Ersetzung ist sicherer: Wenn Sie während der KI-Antwort das Fenster wechseln oder die Auswahl ändern, wird kein falscher Text überschrieben.",
+        "voiceCommandPhrase": "Sprachbefehle starten nicht mehr, wenn nur ein kleiner Teil der Phrase gesprochen wird. Der nötige Anteil ist einstellbar (Windows).",
+        "historyDeletionWarning": "Der Verlauf fragt nach, wenn ein neues Limit oder eine neue Aufbewahrungsdauer gespeicherten Text löschen würde, und nennt die Anzahl der Einträge.",
+        "keepFileTranscript": "„Datei transkribieren“ zeigt den fertigen Text weiter an, wenn die Datei nicht gespeichert werden kann. So lässt er sich kopieren.",
+        "sharedPushToTalk": "Teilen sich zwei Profile ein Tastenkürzel, bietet die App beim Ändern von Push-to-Talk an, auch das andere Profil umzustellen.",
+        "connectorPassword": "Das Passwort der Browser-Verbindung wird jetzt sicherer gespeichert.",
+        "reliableDictation": "Zuverlässigeres Diktieren: Bricht die Deepgram-Verbindung ab, wird kein abgeschnittener Text eingefügt, und eine leere KI-Antwort ersetzt Ihre Worte nicht mehr."
       }
     },
     "aboutLinkPrefix": "Version, Updates, Lizenzen und Projektinformationen:"
