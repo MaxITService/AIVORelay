@@ -90,6 +90,11 @@ impl LlmLiveOutputProcessor {
         } else {
             self.raw.push_str(piece);
         }
+        // Nothing is inserted before real text, so a blank answer can still fall
+        // back to the original transcription. Held whitespace leaves with the text.
+        if self.raw_done == 0 && self.raw.trim().is_empty() {
+            return String::new();
+        }
         let end = match self.replacements {
             Some(_) => stable_prefix_end(&self.raw, REPLACEMENT_TAIL_WORDS),
             None => self.raw.len(),
@@ -243,6 +248,19 @@ mod tests {
     fn leading_whitespace_is_removed_across_whitespace_only_pieces() {
         let mut p = processor(&[], OutputWhitespaceMode::RemoveIfPresent);
         assert_eq!(stream(&mut p, &["\n", "  ", " Hi", " there "]), ["", "", "Hi", " there ", ""]);
+    }
+
+    #[test]
+    fn a_blank_answer_emits_nothing_and_leading_whitespace_waits_for_text() {
+        for leading in [OutputWhitespaceMode::Preserve, OutputWhitespaceMode::AddIfMissing] {
+            let mut p = processor(&[rule("\\n", "x", false)], leading);
+            assert_eq!([p.push(" \n"), p.push("\u{200B} ")], ["", ""]);
+            assert!(!p.has_emitted_text());
+            assert_eq!(p.raw_text(), " \n ");
+
+            let mut p = processor(&[], leading);
+            assert_eq!(stream(&mut p, &["\n", " ", "Hi", " there"]), ["", "", "\n Hi", " there", ""]);
+        }
     }
 
     #[test]
