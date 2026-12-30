@@ -12,6 +12,9 @@ use log::{debug, warn};
 
 const SERVICE_NAME: &str = "fi.maxits.aivorelay";
 
+#[cfg(target_os = "windows")]
+pub(crate) mod connector;
+
 /// Key type prefix for credential storage
 #[derive(Debug, Clone, Copy)]
 pub enum KeyType {
@@ -61,12 +64,16 @@ impl KeyType {
 pub fn set_api_key(key_type: KeyType, provider_id: Option<&str>, key: &str) -> Result<()> {
     let credential_name = key_type.credential_name(provider_id);
     debug!("Storing API key in credential manager: {}", credential_name);
+    set_named_key(&credential_name, key)
+}
 
-    if plaintext::set(&credential_name, key)? {
+#[cfg(target_os = "windows")]
+fn set_named_key(credential_name: &str, key: &str) -> Result<()> {
+    if plaintext::set(credential_name, key)? {
         return Ok(());
     }
 
-    let entry = keyring::Entry::new(SERVICE_NAME, &credential_name)?;
+    let entry = keyring::Entry::new(SERVICE_NAME, credential_name)?;
 
     if key.trim().is_empty() {
         // If key is empty, delete the credential instead of storing empty string
@@ -90,12 +97,16 @@ pub fn set_api_key(key_type: KeyType, provider_id: Option<&str>, key: &str) -> R
 
 #[cfg(target_os = "windows")]
 pub fn get_api_key(key_type: KeyType, provider_id: Option<&str>) -> Result<String> {
-    let credential_name = key_type.credential_name(provider_id);
-    if let Some(key) = plaintext::get(&credential_name)? {
+    get_named_key(&key_type.credential_name(provider_id))
+}
+
+#[cfg(target_os = "windows")]
+fn get_named_key(credential_name: &str) -> Result<String> {
+    if let Some(key) = plaintext::get(credential_name)? {
         return Ok(key);
     }
 
-    let entry = keyring::Entry::new(SERVICE_NAME, &credential_name)?;
+    let entry = keyring::Entry::new(SERVICE_NAME, credential_name)?;
     match entry.get_password() {
         Ok(key) => Ok(key),
         Err(keyring::Error::NoEntry) => {
@@ -312,15 +323,49 @@ pub mod plaintext {
         })
     }
 
-    /// Switches plaintext storage on. `folder` is `None` for the Data folder.
-    /// An existing key file in the chosen folder is reused; otherwise an empty one
-    /// is created. Keys in Credential Manager are left untouched.
-    pub fn enable(folder: Option<&str>) -> Result<()> {
-        let _credentials = crate::managers::remote_stt_keys::lock_credential_mutations();
-        let _guard = lock();
+    /// Keep the browser pairing across the switch. Provider API keys are
+    /// never copied from Credential Manager into the plaintext file.
+    pub fn enable(app: &tauri::AppHandle, folder: Option<&str>) -> Result<()> {
         let data_dir = data_dir().ok_or_else(|| {
             anyhow!("Plaintext API key storage is available only in the portable Data folder mode")
         })?;
+        let account = super::connector::saved_account(app)?;
+        let _credentials = crate::managers::remote_stt_keys::lock_credential_mutations();
+        {
+            let _guard = lock();
+            enable_in(data_dir, folder, account.as_deref(), &KeyringVault)?;
+        }
+        // A disabled Windows vault may have left an existing pairing in
+        // settings. Now that the file is active we can migrate it immediately.
+        if account.is_none() {
+            let settings = crate::settings::get_settings(app);
+            if crate::managers::connector::has_connector_password(&settings) {
+                migrate_after_enable(data_dir, || {
+                    crate::settings::write_connector_settings(app, settings)
+                })?;
+            }
+        }
+        Ok(())
+    }
+
+    fn migrate_after_enable(data_dir: &Path, migrate: impl FnOnce() -> Result<(), String>) -> Result<()> {
+        if let Err(error) = migrate() {
+            // The caller holds the credential mutation lock. Restore the
+            // switch without importing or deleting an existing portable file.
+            let _guard = lock();
+            std::fs::remove_file(data_dir.join(LOCATION_FILE_NAME))
+                .with_context(|| format!("{error}. Could not undo the storage switch"))?;
+            bail!("{error}");
+        }
+        Ok(())
+    }
+
+    fn enable_in(
+        data_dir: &Path,
+        folder: Option<&str>,
+        connector: Option<&str>,
+        vault: &dyn Vault,
+    ) -> Result<()> {
         if read_location(data_dir)?.is_some() {
             bail!("Plaintext API key storage is already on");
         }
@@ -359,17 +404,36 @@ pub mod plaintext {
             }
         };
         let path = resolve_folder(data_dir, stored_folder.as_deref()).join(FILE_NAME);
-        if exists(&path)? {
-            read_map(&path)?;
+        let previous = if exists(&path)? {
+            Some(read_map(&path)?)
         } else {
-            write_json(&path, &BTreeMap::<String, String>::new())?;
+            None
+        };
+        let mut map = previous.clone().unwrap_or_default();
+        if let Some(name) = connector {
+            if !map.contains_key(name) {
+                let pair = vault.get(name)?
+                    .context("Cannot read the browser connector password")?;
+                map.insert(name.to_owned(), pair);
+            }
         }
-        write_json(
+        if previous.as_ref() != Some(&map) {
+            write_json(&path, &map)?;
+        }
+        let result = write_json(
             &data_dir.join(LOCATION_FILE_NAME),
             &Location {
                 folder: stored_folder,
             },
-        )
+        );
+        if result.is_err() && previous.as_ref() != Some(&map) {
+            if let Some(previous) = previous {
+                write_json(&path, &previous)?;
+            } else {
+                std::fs::remove_file(&path)?;
+            }
+        }
+        result
     }
 
     /// Copies every stored key into Credential Manager, then deletes the key file
@@ -382,6 +446,10 @@ pub mod plaintext {
         let Some(data_dir) = data_dir() else {
             return Ok(());
         };
+        disable_in(data_dir, &KeyringVault)
+    }
+
+    fn disable_in(data_dir: &Path, vault: &dyn Vault) -> Result<()> {
         let location_path = data_dir.join(LOCATION_FILE_NAME);
         let location = match read_location(data_dir) {
             Ok(Some(location)) => location,
@@ -400,7 +468,7 @@ pub mod plaintext {
                 .with_context(|| format!("Cannot delete {}", location_path.display()));
         }
         let map = read_map(&path)?;
-        copy_all_to_vault(&KeyringVault, &map)?;
+        copy_all_to_vault(vault, &map)?;
         std::fs::remove_file(&location_path)
             .with_context(|| format!("Cannot delete {}", location_path.display()))?;
         std::fs::remove_file(&path).with_context(|| {
@@ -560,6 +628,66 @@ pub mod plaintext {
                 .iter()
                 .map(|(name, key)| (name.to_string(), key.to_string()))
                 .collect()
+        }
+
+        #[test]
+        fn portable_switch_keeps_pairing_and_returns_rotated_password_to_vault() {
+            let directory = tempfile::tempdir().unwrap();
+            let data = directory.path();
+            let file = data.join(FILE_NAME);
+            let vault = FakeVault::default();
+            let account = "connector_password_00000000000000000000000000000001";
+            let rotated = "connector_password_00000000000000000000000000000002";
+            let pair = r#"{"current":"test-current","pending":"test-next"}"#;
+            let confirmed = r#"{"current":"test-next","pending":null}"#;
+            vault.set(account, pair).unwrap();
+            vault.set("desktop_key", "test-desktop").unwrap();
+            write_json(&file, &map(&[("portable_key", "test-portable")])).unwrap();
+
+            enable_in(data, None, Some(account), &vault).unwrap();
+            assert!(read_location(data).unwrap().is_some());
+            let mut keys = read_map(&file).unwrap();
+            assert_eq!(keys, map(&[(account, pair), ("portable_key", "test-portable")]));
+
+            keys.remove(account);
+            keys.insert(rotated.to_owned(), confirmed.to_owned());
+            write_json(&file, &keys).unwrap();
+            disable_in(data, &vault).unwrap();
+            assert_eq!(vault.get(rotated).unwrap().as_deref(), Some(confirmed));
+            assert_eq!(vault.get("portable_key").unwrap().as_deref(), Some("test-portable"));
+            assert!(read_location(data).unwrap().is_none());
+            assert!(!file.exists());
+        }
+
+        #[test]
+        fn failed_legacy_migration_restores_the_switch_without_importing_the_key_file() {
+            let directory = tempfile::tempdir().unwrap();
+            let data = directory.path();
+            let file = data.join(FILE_NAME);
+            let keys = map(&[("portable_key", "test-portable")]);
+            let vault = FakeVault::default();
+            write_json(&file, &keys).unwrap();
+            enable_in(data, None, None, &vault).unwrap();
+            let result = migrate_after_enable(data, || {
+                assert!(read_location(data).unwrap().is_some());
+                Err("settings write failed".into())
+            });
+            assert!(result.is_err());
+            assert!(read_location(data).unwrap().is_none());
+            assert_eq!(read_map(&file).unwrap(), keys);
+            assert!(vault.entries.borrow().is_empty());
+        }
+
+        #[test]
+        fn missing_pair_does_not_activate_or_modify_the_portable_file() {
+            let directory = tempfile::tempdir().unwrap();
+            let data = directory.path();
+            let file = data.join(FILE_NAME);
+            let keys = map(&[("portable_key", "test-portable")]);
+            write_json(&file, &keys).unwrap();
+            assert!(enable_in(data, None, Some("missing"), &FakeVault::default()).is_err());
+            assert!(read_location(data).unwrap().is_none());
+            assert_eq!(read_map(&file).unwrap(), keys);
         }
 
         /// Finding 10: an entry over the Credential Manager size limit stops

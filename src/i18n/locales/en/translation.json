@@ -3616,7 +3616,7 @@
         "plaintextKeys": {
           "title": "API keys in a plain file",
           "descriptionOff": "API keys are currently stored in Windows Credential Manager for this Windows account, so they do not travel with this portable folder. Advanced option: keep them in a plain file inside the Data folder instead.",
-          "descriptionOn": "API keys are stored unencrypted in this file and travel with the portable folder:",
+          "descriptionOn": "This file stores API keys and the browser connector password without encryption.",
           "enable": "Store API keys in a plain file…",
           "disable": "Move keys back to Credential Manager…",
           "enabledNotice": "Plain-file key storage is on. Keys from Credential Manager were not copied — re-enter the API keys you need.",
@@ -3625,7 +3625,7 @@
           "riskPlaintext": "No encryption at rest: keys are written as cleartext JSON without DPAPI or any OS access control. Anything that can read this folder — other accounts, backup and cloud-sync tools, a lost USB drive — gets full use of your provider accounts and their billing.",
           "riskMalware": "Commodity infostealers routinely sweep disks for credential patterns: well-known API-key prefixes, high-entropy tokens and files named like api-keys.json. If any malicious process ever runs under your account, assume this file is found and exfiltrated almost instantly.",
           "riskThreatModel": "Only acceptable on a fully trusted, hardened, single-user machine where you control everything that runs. If you are not sure your environment meets that bar, keep your keys in Credential Manager.",
-          "riskFreshStart": "A new file starts empty: keys already in Credential Manager are neither copied nor deleted, so re-enter the keys you need afterwards. Turning this off later moves the file's keys back into Credential Manager and deletes the file.",
+          "riskFreshStart": "AivoRelay copies the browser connector password into this file to keep the extension paired. Re-enter any API keys you need from Credential Manager. Turning this off moves the credentials back to Credential Manager and deletes the file.",
           "typePrompt": "To continue, type this phrase exactly:",
           "phrase": "I understand the risks",
           "hold": "Press and hold to enable",

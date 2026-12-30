@@ -160,11 +160,16 @@ pub struct PlaintextKeyStorageStatus {
 /// or off (keys moved back to Windows Credential Manager, then the file is deleted).
 #[tauri::command]
 #[specta::specta]
-pub fn set_plaintext_key_storage(enabled: bool, folder: Option<String>) -> Result<(), String> {
+pub fn set_plaintext_key_storage(
+    app: AppHandle,
+    enabled: bool,
+    folder: Option<String>,
+) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
+        let _guard = crate::settings::lock_settings_mutation("switching key storage")?;
         let result = if enabled {
-            crate::secure_keys::plaintext::enable(folder.as_deref())
+            crate::secure_keys::plaintext::enable(&app, folder.as_deref())
         } else {
             crate::secure_keys::plaintext::disable()
         };
@@ -172,7 +177,7 @@ pub fn set_plaintext_key_storage(enabled: bool, folder: Option<String>) -> Resul
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = (enabled, folder);
+        let _ = (app, enabled, folder);
         Err("Plaintext API key storage is available only in the Windows portable version".into())
     }
 }

@@ -3616,7 +3616,7 @@
         "plaintextKeys": {
           "title": "API-Schlüssel in einer einfachen Datei",
           "descriptionOff": "API-Schlüssel sind derzeit in Windows Credential Manager für dieses Windows Konto gespeichert, so dass sie nicht mit diesem tragbaren Ordner reisen. Erweiterte Option: Halten Sie sie in einer einfachen Datei im Datenordner statt.",
-          "descriptionOn": "API-Schlüssel werden unverschlüsselt in dieser Datei gespeichert und reisen mit dem tragbaren Ordner:",
+          "descriptionOn": "Diese Datei enthält API-Schlüssel und das Passwort des Browser-Konnektors im Klartext.",
           "enable": "Speichern Sie API-Schlüssel in einer einfachen Datei...",
           "disable": "Verschieben Sie die Tasten zurück in den Credential Manager...",
           "enabledNotice": "Eindeutige Datei-Schlüsselspeicher ist an. Schlüssel vom Credential Manager wurden nicht kopiert — geben Sie die API-Schlüssel, die Sie benötigen, erneut ein.",
@@ -3625,7 +3625,7 @@
           "riskPlaintext": "Keine Verschlüsselung im Ruhezustand: Schlüssel werden als Klartext JSON ohne DPAPI oder eine OS-Zugriffskontrolle geschrieben. Alles, was diesen Ordner lesen kann – andere Konten, Backup- und Cloud-sync-Tools, ein verlorenes USB-Laufwerk – erhält die volle Nutzung Ihrer Provider-Konten und deren Abrechnung.",
           "riskMalware": "Commodity infostealers routinemäßig fegen Scheiben für Anmeldemuster: bekannte API-Schlüssel-Präfixe, High-Entropy-Token und Dateien namens api-keys.json. Wenn ein bösartiger Prozess jemals unter Ihrem Konto läuft, gehen Sie davon aus, dass diese Datei fast sofort gefunden und exfiltriert wird.",
           "riskThreatModel": "Nur auf einer voll vertrauenswürdigen, gehärteten, Single-User-Maschine akzeptabel, wo Sie alles steuern, was läuft. Wenn Sie nicht sicher sind, dass Ihre Umgebung diese Bar erfüllt, halten Sie Ihre Schlüssel im Credential Manager.",
-          "riskFreshStart": "Eine neue Datei startet leer: Schlüssel, die bereits im Credential Manager enthalten sind, werden weder kopiert noch gelöscht, also geben Sie die benötigten Schlüssel erneut ein. Später ausschalten verschiebt die Tasten der Datei wieder in Credential Manager und löscht die Datei.",
+          "riskFreshStart": "AivoRelay kopiert das Passwort des Browser-Konnektors in die Datei, damit die Erweiterung gekoppelt bleibt. Geben Sie benötigte API-Schlüssel aus der Windows-Anmeldeinformationsverwaltung erneut ein. Beim Deaktivieren verschiebt AivoRelay die Zugangsdaten zurück in die Anmeldeinformationsverwaltung und löscht die Datei.",
           "typePrompt": "Um fortzufahren, geben Sie diesen Satz genau ein:",
           "phrase": "Ich verstehe die Risiken",
           "hold": "Drücken und halten, um zu ermöglichen",

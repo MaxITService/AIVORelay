@@ -8231,13 +8231,14 @@ pub fn change_connector_password_setting(
         ));
     }
 
+    let _guard = settings::lock_settings_mutation("changing the connector password")?;
     let mut settings = settings::get_settings(&app);
 
     if settings.connector_password == trimmed {
         // Going back to the current password cancels a change in progress.
         if settings.connector_pending_password.is_some() {
             settings.connector_pending_password = None.into();
-            settings::write_settings_checked(&app, settings)?;
+            settings::write_connector_settings(&app, settings)?;
             connector_manager.clear_sessions();
         }
         return Ok(());
@@ -8246,7 +8247,7 @@ pub fn change_connector_password_setting(
     log::info!("User changing connector password - using two-phase commit");
     settings.connector_pending_password = Some(trimmed.clone()).into();
     settings.connector_password_user_set = true;
-    settings::write_settings_checked(&app, settings.clone())?;
+    settings::write_connector_settings(&app, settings.clone())?;
     connector_manager.refresh_crypto_state(
         &settings.connector_password,
         settings.connector_pending_password.as_deref(),
@@ -8269,6 +8270,7 @@ pub async fn rotate_connector_password_now(
         );
     }
 
+    let guard = settings::lock_settings_mutation("rotating the connector password")?;
     let mut settings = settings::get_settings(&app);
     if settings.connector_pending_password.is_some() {
         return Err(
@@ -8285,12 +8287,13 @@ pub async fn rotate_connector_password_now(
     log::info!("Rotating connector password now for the connected browser extension");
     settings.connector_pending_password = Some(new_password.clone()).into();
     settings.connector_password_user_set = true;
-    settings::write_settings_checked(&app, settings.clone())?;
+    settings::write_connector_settings(&app, settings.clone())?;
     connector_manager.refresh_crypto_state(
         &settings.connector_password,
         settings.connector_pending_password.as_deref(),
     );
     connector_manager.clear_sessions();
+    drop(guard);
 
     let deadline = std::time::Instant::now()
         + std::time::Duration::from_millis(CONNECTOR_PASSWORD_ROTATION_WAIT_MS);

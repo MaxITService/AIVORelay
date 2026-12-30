@@ -16,7 +16,7 @@
 //! - Keep the protocol narrow: only expose the headers, methods, and payload shapes
 //!   that the extension actually needs.
 
-use crate::settings::{get_settings, write_settings_checked};
+use crate::settings::{get_settings, lock_settings_mutation, write_connector_settings};
 use axum::{
     body::Body,
     extract::{Path, Query, State},
@@ -440,9 +440,12 @@ pub struct ConnectorManager {
 
 impl ConnectorManager {
     pub fn new(app_handle: &AppHandle) -> Result<Self, String> {
-        let mut settings = get_settings(app_handle);
-        replace_missing_or_legacy_connector_password(app_handle, &settings)?;
-        settings = get_settings(app_handle);
+        let _guard = lock_settings_mutation("initializing the connector password")?;
+        let settings = get_settings(app_handle);
+        let password_error = initialize_connector_password(app_handle, &settings).err();
+        if let Some(error) = &password_error {
+            error!("Failed to initialize the connector password: {error}");
+        }
 
         let port = if settings.connector_port > 0 {
             settings.connector_port
@@ -464,7 +467,7 @@ impl ConnectorManager {
             })),
             stop_flag: Arc::new(AtomicBool::new(false)),
             message_notify: Arc::new(Notify::new()),
-            server_error: Arc::new(RwLock::new(None)),
+            server_error: Arc::new(RwLock::new(password_error)),
             last_auth_failure_emitted_at: Arc::new(AtomicI64::new(0)),
             sessions: Arc::new(Mutex::new(HashMap::new())),
             auth_failure_count: Arc::new(AtomicU32::new(0)),
@@ -481,6 +484,9 @@ impl ConnectorManager {
         if !settings.connector_enabled {
             debug!("Connector server is disabled in settings, skipping start.");
             return Ok(());
+        }
+        if !has_connector_password(&settings) {
+            return Err("The browser connector password is unavailable".into());
         }
 
         if self.server_running.load(Ordering::SeqCst) {
@@ -1324,6 +1330,9 @@ async fn handle_create_session(
     Json(request): Json<SessionCreateRequest>,
 ) -> Response {
     let settings = get_settings(&app_state.app_handle);
+    if !has_connector_password(&settings) {
+        return error_response(StatusCode::SERVICE_UNAVAILABLE, "Connector password unavailable");
+    }
     if let Err(response) = validate_protocol_header(&headers) {
         return response;
     }
@@ -1906,6 +1915,7 @@ fn pending_password_update(app: &AppHandle) -> Option<String> {
 }
 
 fn commit_pending_password(app: &AppHandle) -> Result<(), String> {
+    let _guard = lock_settings_mutation("confirming the connector password")?;
     let settings = get_settings(app);
     if let Some(pending) = settings.connector_pending_password.as_deref().map(str::to_string) {
         info!("Extension acknowledged password - committing new password");
@@ -1913,7 +1923,7 @@ fn commit_pending_password(app: &AppHandle) -> Result<(), String> {
         let mut new_settings = settings.clone();
         new_settings.connector_password = pending.clone().into();
         new_settings.connector_pending_password = None.into();
-        write_settings_checked(app, new_settings)?;
+        write_connector_settings(app, new_settings)?;
 
         let connector_manager = app.state::<Arc<ConnectorManager>>();
         connector_manager.refresh_crypto_state(&pending, None);
@@ -1924,14 +1934,21 @@ fn commit_pending_password(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-fn replace_missing_or_legacy_connector_password(
+pub(crate) fn has_connector_password(settings: &crate::settings::AppSettings) -> bool {
+    !settings.connector_password.is_empty()
+        && settings.connector_password.as_str() != LEGACY_SHARED_CONNECTOR_PASSWORD
+}
+
+fn initialize_connector_password(
     app: &AppHandle,
     settings: &crate::settings::AppSettings,
 ) -> Result<(), String> {
-    if !settings.connector_password.is_empty()
-        && settings.connector_password.as_str() != LEGACY_SHARED_CONNECTOR_PASSWORD
-    {
+    if has_connector_password(settings) {
         return Ok(());
+    }
+    #[cfg(target_os = "windows")]
+    if crate::secure_keys::connector::saved_account(app).map_err(|e| e.to_string())?.is_some() {
+        return Err("Cannot read the saved connector password. Check the key storage and restart AivoRelay.".into());
     }
 
     let new_password = generate_secure_password().ok_or_else(|| {
@@ -1943,7 +1960,7 @@ fn replace_missing_or_legacy_connector_password(
     new_settings.connector_password = new_password.into();
     new_settings.connector_password_user_set = false;
     new_settings.connector_pending_password = None.into();
-    write_settings_checked(app, new_settings)
+    write_connector_settings(app, new_settings)
 }
 
 fn derive_password_auth_key(password: &str) -> [u8; 32] {

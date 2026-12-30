@@ -3,7 +3,7 @@
 //! Commands to control and query the connector server status.
 
 use crate::managers::connector::{ConnectorManager, ConnectorStatus};
-use crate::settings::{get_settings, write_settings_checked};
+use crate::settings::{get_settings, lock_settings_mutation, write_connector_settings};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use rsa::pkcs8::EncodePublicKey;
 use rsa::rand_core::OsRng;
@@ -348,7 +348,7 @@ fn apply_exported_extension_pairing(
     settings.connector_last_export_dir = export_dir.to_string_lossy().to_string();
     settings.connector_last_export_extension_id = extension_id.to_string();
     settings.connector_last_export_manifest_key = manifest_key.to_string();
-    write_settings_checked(app, settings.clone())?;
+    write_connector_settings(app, settings.clone())?;
 
     if let Some(connector_manager) = app.try_state::<Arc<ConnectorManager>>() {
         connector_manager.reload_runtime_config_async();
@@ -467,7 +467,6 @@ fn export_bundled_extension_blocking(
         return Err("Selected destination path is not a folder".to_string());
     }
 
-    let current_settings = get_settings(&app);
     let bundled_zip_path = resolve_bundled_extension_zip(&app)?;
     log::info!(
         "Exporting bundled extension from zip: {}",
@@ -488,6 +487,8 @@ fn export_bundled_extension_blocking(
 
     unzip_to_directory(&mut archive, &staging_root)?;
 
+    let pairing = lock_settings_mutation("pairing the exported browser extension")?;
+    let current_settings = get_settings(&app);
     let export_dir = resolve_export_dir(&destination_root);
     let export_dir_string = export_dir.to_string_lossy().to_string();
 
@@ -505,6 +506,9 @@ fn export_bundled_extension_blocking(
 
     let (manifest_key, extension_id, connector_password, reused_existing_id) =
         if known_export_for_path {
+            if current_settings.connector_password.is_empty() {
+                return Err("Cannot reuse the extension pairing while its password is unavailable".into());
+            }
             let effective_password = current_settings
                 .connector_pending_password
                 .as_deref()
@@ -572,6 +576,7 @@ fn export_bundled_extension_blocking(
         return Err(err);
     }
 
+    drop(pairing);
     if let Some(backup_dir) = backup_dir.as_ref() {
         if let Err(error) = fs::remove_dir_all(backup_dir) {
             log::warn!(
