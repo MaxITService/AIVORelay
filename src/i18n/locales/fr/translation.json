@@ -759,6 +759,14 @@
         "settings": "Paramètres :"
       }
     },
+    "aiReplace": {
+      "withSelection": {
+        "protectTarget": {
+          "label": "Protéger la fenêtre et la sélection d’origine",
+          "description": "Laisse le texte d’origine en place. Il n’est remplacé que si la fenêtre d’origine est active et que le texte sélectionné correspond toujours. Un texte identique ailleurs dans cette fenêtre est aussi considéré comme correspondant. Si la vérification échoue, s’il n’y a aucune sélection ou si vous utilisez un script externe, examinez le résultat dans l’aperçu. Lorsque le collage est désactivé, le résultat est copié dans le presse-papiers."
+        }
+      }
+    },
     "about": {
       "title": "À propos",
       "version": {

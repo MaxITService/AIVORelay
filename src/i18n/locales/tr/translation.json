@@ -772,6 +772,14 @@
         "settings": "Ayarlar:"
       }
     },
+    "aiReplace": {
+      "withSelection": {
+        "protectTarget": {
+          "label": "Özgün pencereyi ve seçimi koru",
+          "description": "Özgün metin yerinde kalır. Yalnızca özgün pencere etkinse ve seçili metin hâlâ eşleşiyorsa değiştirilir. Aynı penceredeki başka bir yerde bulunan özdeş metin de eşleşme sayılır. Denetim başarısız olursa, seçim yoksa veya harici betik kullanıyorsanız sonucu Önizleme'de inceleyin. Yapıştırma devre dışıyken sonuç panoya kopyalanır."
+        }
+      }
+    },
     "about": {
       "title": "Hakkında",
       "version": {

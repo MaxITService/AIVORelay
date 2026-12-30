@@ -753,6 +753,14 @@
         "settings": "Cài đặt:"
       }
     },
+    "aiReplace": {
+      "withSelection": {
+        "protectTarget": {
+          "label": "Bảo vệ cửa sổ và vùng chọn ban đầu",
+          "description": "Giữ nguyên văn bản gốc tại chỗ. Chỉ thay thế khi cửa sổ ban đầu đang hoạt động và văn bản được chọn vẫn khớp. Văn bản giống hệt ở vị trí khác trong cửa sổ đó cũng được tính là khớp. Nếu kiểm tra không đạt, không có vùng chọn hoặc bạn dùng script bên ngoài, hãy xem lại kết quả trong bản xem trước. Khi tắt dán, kết quả sẽ được sao chép vào clipboard."
+        }
+      }
+    },
     "about": {
       "title": "Giới thiệu",
       "version": {

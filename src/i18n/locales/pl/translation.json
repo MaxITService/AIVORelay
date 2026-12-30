@@ -752,6 +752,14 @@
         "settings": "Ustawienia:"
       }
     },
+    "aiReplace": {
+      "withSelection": {
+        "protectTarget": {
+          "label": "Chroń pierwotne okno i zaznaczenie",
+          "description": "Pozostawia oryginalny tekst na miejscu. Zastępuje go tylko wtedy, gdy pierwotne okno jest aktywne, a zaznaczony tekst nadal się zgadza. Identyczny tekst w innym miejscu tego okna również jest uznawany za zgodny. Jeśli sprawdzenie się nie powiedzie, nic nie jest zaznaczone lub używasz skryptu zewnętrznego, sprawdź wynik w podglądzie. Gdy wklejanie jest wyłączone, wynik jest kopiowany do schowka."
+        }
+      }
+    },
     "about": {
       "title": "O programie",
       "version": {
