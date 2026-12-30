@@ -6116,6 +6116,18 @@ pub fn change_voice_command_word_similarity_threshold_setting(
     Ok(())
 }
 
+#[tauri::command]
+#[specta::specta]
+pub fn change_voice_command_min_phrase_completeness_setting(
+    app: AppHandle,
+    completeness: f64,
+) -> Result<(), String> {
+    let mut settings = settings::get_settings(&app);
+    settings.voice_command_min_phrase_completeness = completeness.clamp(0.0, 1.0);
+    settings::write_settings(&app, settings);
+    Ok(())
+}
+
 // ============================================================================
 // Transcription Profile Settings
 // ============================================================================

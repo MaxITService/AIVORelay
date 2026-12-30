@@ -1868,6 +1868,8 @@
     "usePwshDesc": "Verwenden Sie modernen PowerShell Kern statt Windows PowerShell 5.1",
     "executionPolicyDesc": "Steuert Skript-Ausführungsberechtigungen",
     "defaultThreshold": "Standard-Schwellenwert",
+    "minPhraseCompleteness": "Mindestvollständigkeit der Phrase",
+    "minPhraseCompletenessDesc": "Wie viel der Auslösephrase gesprochen werden muss. Bei 75 % startet „open“ nicht „open browser“. Bei 0 % genügt ein Teil der Phrase, sofern er nicht zu mehreren Befehlen gleich gut passt.",
     "executionLog": "Ausführungsprotokoll",
     "copyLog": "Protokoll in die Zwischenablage kopieren",
     "copy": "Kopieren",

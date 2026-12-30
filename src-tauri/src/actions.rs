@@ -16414,6 +16414,8 @@ pub struct FuzzyMatchConfig {
     pub phonetic_boost: f64,
     /// Word similarity threshold - minimum score for a word pair to be considered matching
     pub word_similarity_threshold: f64,
+    /// Minimum share of the trigger phrase's words that must be spoken (0.0 = any fragment)
+    pub min_phrase_completeness: f64,
 }
 
 impl Default for FuzzyMatchConfig {
@@ -16424,6 +16426,7 @@ impl Default for FuzzyMatchConfig {
             use_phonetic: true,
             phonetic_boost: 0.5,
             word_similarity_threshold: 0.7,
+            min_phrase_completeness: 0.75,
         }
     }
 }
@@ -16437,6 +16440,7 @@ impl FuzzyMatchConfig {
             use_phonetic: settings.voice_command_use_phonetic,
             phonetic_boost: settings.voice_command_phonetic_boost,
             word_similarity_threshold: settings.voice_command_word_similarity_threshold,
+            min_phrase_completeness: settings.voice_command_min_phrase_completeness,
         }
     }
 }
@@ -16542,6 +16546,77 @@ fn compute_similarity(a: &str, b: &str, config: &FuzzyMatchConfig) -> f64 {
     coverage * 0.7 + quality * coverage * 0.2 + len_ratio * 0.1
 }
 
+/// Share of the trigger phrase's words that were spoken (0.0-1.0).
+/// Each spoken word counts for at most one trigger word, so repeating a word
+/// does not stand in for the missing ones.
+fn compute_phrase_completeness(
+    transcription: &str,
+    trigger_phrase: &str,
+    config: &FuzzyMatchConfig,
+) -> f64 {
+    // Finds a spoken word for the trigger word, moving earlier pairs if needed.
+    fn assign(
+        trigger_index: usize,
+        candidates: &[Vec<usize>],
+        visited: &mut [bool],
+        assigned_trigger: &mut [Option<usize>],
+    ) -> bool {
+        for &spoken_index in &candidates[trigger_index] {
+            if visited[spoken_index] {
+                continue;
+            }
+            visited[spoken_index] = true;
+            let is_available = match assigned_trigger[spoken_index] {
+                None => true,
+                Some(other) => assign(other, candidates, visited, assigned_trigger),
+            };
+            if is_available {
+                assigned_trigger[spoken_index] = Some(trigger_index);
+                return true;
+            }
+        }
+        false
+    }
+
+    let spoken = transcription.to_lowercase();
+    let trigger = trigger_phrase.to_lowercase();
+    if spoken == trigger {
+        return 1.0;
+    }
+
+    let spoken_words: Vec<&str> = spoken.split_whitespace().collect();
+    // Standalone punctuation ("lock - computer") is never spoken.
+    let trigger_words: Vec<&str> = trigger
+        .split_whitespace()
+        .filter(|word| word.chars().any(char::is_alphanumeric))
+        .collect();
+    if trigger_words.is_empty() {
+        return 1.0;
+    }
+
+    let candidates: Vec<Vec<usize>> = trigger_words
+        .iter()
+        .map(|trigger_word| {
+            (0..spoken_words.len())
+                .filter(|&index| {
+                    compute_word_similarity(spoken_words[index], trigger_word, config)
+                        >= config.word_similarity_threshold
+                })
+                .collect()
+        })
+        .collect();
+
+    let mut assigned_trigger = vec![None; spoken_words.len()];
+    let matched_count = (0..trigger_words.len())
+        .filter(|&index| {
+            let mut visited = vec![false; spoken_words.len()];
+            assign(index, &candidates, &mut visited, &mut assigned_trigger)
+        })
+        .count();
+
+    matched_count as f64 / trigger_words.len() as f64
+}
+
 /// Format ExecutionPolicy for frontend display.
 fn format_execution_policy(policy: crate::settings::ExecutionPolicy) -> Option<String> {
     use crate::settings::ExecutionPolicy;
@@ -16555,13 +16630,15 @@ fn format_execution_policy(policy: crate::settings::ExecutionPolicy) -> Option<S
 
 /// Finds the best matching predefined command for the given transcription.
 /// Returns (command, similarity_score) if a match above threshold is found.
+/// A fragment that fits several different trigger phrases equally well matches none.
 pub fn find_matching_command(
     transcription: &str,
     commands: &[crate::settings::VoiceCommand],
     default_threshold: f64,
     config: &FuzzyMatchConfig,
 ) -> Option<(crate::settings::VoiceCommand, f64)> {
-    let mut best_match: Option<(crate::settings::VoiceCommand, f64)> = None;
+    let mut best_match: Option<(&crate::settings::VoiceCommand, f64, f64)> = None;
+    let mut is_ambiguous = false;
 
     for cmd in commands.iter().filter(|c| c.enabled) {
         let threshold = if cmd.similarity_threshold > 0.0 {
@@ -16572,20 +16649,40 @@ pub fn find_matching_command(
 
         let score = compute_similarity(transcription, &cmd.trigger_phrase, config);
 
-        if score >= threshold {
-            match &best_match {
-                Some((_, best_score)) if score > *best_score => {
-                    best_match = Some((cmd.clone(), score));
+        if score < threshold {
+            continue;
+        }
+
+        let completeness = compute_phrase_completeness(transcription, &cmd.trigger_phrase, config);
+        if completeness < config.min_phrase_completeness {
+            continue;
+        }
+
+        match best_match {
+            Some((best_cmd, best_score, best_completeness))
+                if (score, completeness) <= (best_score, best_completeness) =>
+            {
+                // Complete phrases keep the list order on a tie.
+                if (score, completeness) == (best_score, best_completeness)
+                    && completeness < 1.0
+                    && cmd.trigger_phrase.to_lowercase() != best_cmd.trigger_phrase.to_lowercase()
+                {
+                    is_ambiguous = true;
                 }
-                None => {
-                    best_match = Some((cmd.clone(), score));
-                }
-                _ => {}
+            }
+            _ => {
+                best_match = Some((cmd, score, completeness));
+                is_ambiguous = false;
             }
         }
     }
 
-    best_match
+    if is_ambiguous {
+        debug!("Voice command fragment fits several commands equally well, ignoring it");
+        return None;
+    }
+
+    best_match.map(|(cmd, score, _)| (cmd.clone(), score))
 }
 
 #[cfg(test)]
@@ -16661,6 +16758,65 @@ mod voice_command_matching_regression_tests {
         };
 
         assert!(find_matching_command("rupert", &commands, 0.75, &config).is_none());
+    }
+
+    fn matched_trigger(
+        transcription: &str,
+        triggers: &[&str],
+        min_phrase_completeness: f64,
+    ) -> Option<String> {
+        let commands: Vec<_> = triggers.iter().map(|trigger| command(trigger)).collect();
+        let config = FuzzyMatchConfig {
+            min_phrase_completeness,
+            ..FuzzyMatchConfig::default()
+        };
+        find_matching_command(transcription, &commands, 0.75, &config)
+            .map(|(matched, _)| matched.trigger_phrase)
+    }
+
+    #[test]
+    fn default_completeness_rejects_fragments_and_repeated_words() {
+        for spoken in ["open", "browser", "open open"] {
+            assert_eq!(matched_trigger(spoken, &["open browser"], 0.75), None);
+        }
+        for spoken in ["open browser", "Open browser.", "open browsr"] {
+            assert!(matched_trigger(spoken, &["open browser"], 0.75).is_some());
+        }
+    }
+
+    #[test]
+    fn default_completeness_keeps_extra_words_and_ignores_trigger_punctuation() {
+        assert!(matched_trigger("open my work mail now", &["open my work mail"], 0.75).is_some());
+        assert!(matched_trigger("lock computer", &["lock - computer"], 0.75).is_some());
+    }
+
+    #[test]
+    fn completeness_finds_the_best_word_assignment() {
+        let config = FuzzyMatchConfig {
+            use_phonetic: false,
+            ..FuzzyMatchConfig::default()
+        };
+
+        // "light" fits both trigger words, so "lights" must move to "lightsxy".
+        assert_eq!(
+            compute_phrase_completeness("light lightsxy", "lights light", &config),
+            1.0
+        );
+    }
+
+    #[test]
+    fn fragments_match_when_allowed_unless_commands_tie() {
+        assert!(matched_trigger("open", &["open browser"], 0.0).is_some());
+        assert_eq!(
+            matched_trigger("open", &["open browser", "open mail"], 0.0),
+            None
+        );
+        assert_eq!(
+            matched_trigger("open mail", &["open browser", "open mail"], 0.0),
+            Some("open mail".to_string())
+        );
+        // Duplicate triggers keep using the first entry.
+        assert!(matched_trigger("open", &["open mail", "Open mail"], 0.0).is_some());
     }
 }
 

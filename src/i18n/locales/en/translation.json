@@ -1868,6 +1868,8 @@
     "usePwshDesc": "Use modern PowerShell Core instead of Windows PowerShell 5.1",
     "executionPolicyDesc": "Controls script execution permissions",
     "defaultThreshold": "Default Match Threshold",
+    "minPhraseCompleteness": "Minimum Phrase Completeness",
+    "minPhraseCompletenessDesc": "How much of the trigger phrase you must say. At 75%, saying \"open\" does not run \"open browser\". At 0%, part of a phrase is enough, unless it fits several commands equally well.",
     "executionLog": "Execution Log",
     "copyLog": "Copy log to clipboard",
     "copy": "Copy",

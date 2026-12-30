@@ -1898,6 +1898,8 @@
     "usePwshDesc": "使用现代的 PowerShell Core 代替 Windows PowerShell 5.1",
     "executionPolicyDesc": "控制脚本执行权限",
     "defaultThreshold": "默认匹配阈值",
+    "minPhraseCompleteness": "最低短语完整度",
+    "minPhraseCompletenessDesc": "需要说出触发短语的多少内容。设为 75% 时，只说“open”不会运行“open browser”。设为 0% 时，说出部分短语即可，除非它与多个命令的匹配程度相同。",
     "executionLog": "执行日志",
     "copyLog": "将日志复制到剪贴板",
     "copy": "复制",

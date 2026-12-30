@@ -1407,6 +1407,46 @@ export default function VoiceCommandSettings() {
             />
           </div>
 
+          <div className="setting-row">
+            <div className="setting-label">
+              <span>
+                {t(
+                  "voiceCommands.minPhraseCompleteness",
+                  "Minimum Phrase Completeness",
+                )}
+              </span>
+              <span className="setting-sublabel">
+                {Math.round(
+                  ((settings as any).voice_command_min_phrase_completeness ??
+                    0.75) * 100,
+                )}
+                %
+              </span>
+              <span className="setting-sublabel">
+                {t(
+                  "voiceCommands.minPhraseCompletenessDesc",
+                  "How much of the trigger phrase you must say. At 75%, saying 'open' does not run 'open browser'. At 0%, part of a phrase is enough, unless it fits several commands equally well.",
+                )}
+              </span>
+            </div>
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.05"
+              value={
+                (settings as any).voice_command_min_phrase_completeness ?? 0.75
+              }
+              onChange={(e) =>
+                updateSetting(
+                  "voice_command_min_phrase_completeness" as any,
+                  parseFloat(e.target.value),
+                )
+              }
+              className="threshold-slider"
+            />
+          </div>
+
           {/* Fuzzy Matching Settings */}
           <div className="fuzzy-matching-section">
             <button
