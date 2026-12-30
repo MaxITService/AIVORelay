@@ -831,21 +831,18 @@
       }
     },
     "whatsNew": {
-      "since": "自 1.0.67 版本以来",
+      "since": "自 1.0.68 版本以来",
       "title": "更新亮点",
       "description": "自上一版本以来新增的主要功能。其中部分功能在设置中仍标记为实验性或测试版。",
       "items": {
-        "unloadInterfaceOnClose": "“关闭窗口时释放界面占用的内存”：窗口关闭到托盘后自动释放界面内存，同时保留全部功能可用（Windows）。",
-        "lightweightOverlays": "新增 20 种适用于低内存模式的轻量录音浮窗，可改为同一颜色的深浅色调，也可在普通模式中使用（Windows）。",
-        "handsFreeStop": "免手持结束录音：切换模式下，录音可在说话停顿后自动结束；实时听写也可通过说出“over”等停止短语来结束。",
-        "annotateScreenshot": "“边说边在屏幕上画”：冻结屏幕后边说边标注，随后将标注截图与听写文字一起粘贴（Windows）。",
-        "smartSpacing": "“智能空格与大小写”：根据光标周围的已有文本自动处理空格、大小写并衔接未完成的句子（Windows）。",
-        "videoTranscription": "“转录文件”现已支持 MP4、MKV、MOV 和 M4V 视频，无需额外工具。",
-        "mediaKeyShortcuts": "支持将蓝牙耳机播放/暂停键和媒体键设为听写快捷键（Windows）。",
-        "postProcessingTools": "“LLM 后处理”新增“自定义提示词变量”（${name}）、“短听写跳过 LLM 后处理”以及“测试连接”按钮。",
-        "saveCancelledRecordings": "可选择在“历史记录”中保存已取消的听写录音，方便之后回听或转录。",
-        "interfaceLanguages": "界面现已完整翻译为俄语和中文，包括许多错误消息。",
-        "reliableDictation": "听写更可靠：实时听写失败时会保留录音，显卡卡死后应用会自动恢复。"
+        "fasterGigaam": "在配备较新处理器的 Windows 电脑上，GigaAM 的语音识别速度提升数倍，识别文本保持不变。",
+        "aiReplaceProtection": "AI 替换更安全：如果在 AI 回答期间切换窗口或更改选区，结果不会覆盖错误的文本。",
+        "voiceCommandPhrase": "只说出短语的一小部分时，语音命令不再执行。您可以设置必须说出的比例（Windows）。",
+        "historyDeletionWarning": "当新的数量上限或保留期限会删除已保存的文本时，历史记录会先询问，并显示将删除的条目数。",
+        "keepFileTranscript": "如果文件无法保存，“转录文件”会将完成的文本保留在屏幕上，方便您复制。",
+        "sharedPushToTalk": "如果两个配置共用一个快捷键，更改其中一个的按键通话设置时，应用会询问是否同时更改另一个。",
+        "connectorPassword": "浏览器连接器的密码现在以更安全的方式存储。",
+        "reliableDictation": "听写更可靠：Deepgram 连接中断时不再插入被截断的文本，空白的 AI 回答也不再替换您的原话。"
       }
     },
     "aboutLinkPrefix": "版本、更新、许可证及项目信息："
