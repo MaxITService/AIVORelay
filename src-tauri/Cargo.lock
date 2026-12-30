@@ -177,6 +177,7 @@ dependencies = [
  "tokio-util",
  "tower-http",
  "transcribe-cpp",
+ "transcribe-cpp-sys",
  "transcribe-rs",
  "vad-rs",
  "webkit2gtk-sys",
@@ -8818,11 +8819,12 @@ dependencies = [
 [[package]]
 name = "transcribe-cpp-sys"
 version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7f20aca77f01e07a7080ee850286b03518e65514b7478348287d2c7a7c69473e"
 dependencies = [
  "cmake",
+ "flate2",
  "serde_json",
+ "sha2",
+ "tar",
 ]
 
 [[package]]

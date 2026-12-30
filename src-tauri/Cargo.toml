@@ -97,6 +97,9 @@ flate2 = "1.0"
 bzip2 = "0.5"
 transcribe-rs = { version = "0.3.8", features = ["onnx", "vad-silero"] }
 transcribe-cpp = { version = "=0.6.0", default-features = false, features = ["serde"] }
+# Direct so that a transcribe-cpp bump cannot silently drop the patched copy:
+# two versions of this `links` crate do not resolve.
+transcribe-cpp-sys = { path = "vendor/transcribe-cpp-sys", default-features = false }
 hf-hub = { git = "https://github.com/cjpais/hf-hub", rev = "fc273554a88ce5f5372c84386a9adf535ba71a1c", features = ["tokio"] }
 handy-keys = "0.3.5"
 ferrous-opencc = "0.2.3"
@@ -222,6 +225,8 @@ transcribe-cpp = { version = "=0.6.0", default-features = false, features = ["se
 [patch.crates-io]
 tao = { git = "https://github.com/cjpais/tao", rev = "0d64c7bd716b7b24e092353c7839a728118927cc" }
 tao-macros = { git = "https://github.com/cjpais/tao", rev = "0d64c7bd716b7b24e092353c7839a728118927cc" }
+# Official 0.6.0 sources with faster GigaAM decoding, same output (issue #27).
+transcribe-cpp-sys = { path = "vendor/transcribe-cpp-sys" }
 
 [dev-dependencies]
 tokio = { version = "1.43.0", features = ["test-util"] }

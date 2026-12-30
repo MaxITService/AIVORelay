@@ -171,6 +171,7 @@ Files that are added by this fork rather than upstream files that were modified.
 | `test-local.ps1` | Local backend test harness with MSVC/bindgen setup and subset filtering. |
 | `build-unsigned.js` | Unsigned build Node.js script. |
 | `src-tauri/vendor/xiph/opus-1.5.2.tar.gz` | Unmodified official Xiph libopus release archive; `build.rs` verifies its pinned SHA-256 before static compilation. |
+| `src-tauri/vendor/transcribe-cpp-sys/` | Official crates.io archive plus faster GigaAM sources in `gigaam/`, used through `[patch.crates-io]`. On a transcribe-cpp bump: replace the archive, its SHA-256, `src/` and version, re-diff `build.rs` and `gigaam/` against upstream, then run `scripts/gigaam/check.py`. |
 | `benchmark-linkers.ps1` | Benchmarks unsigned Windows builds across supported linker variants using isolated target dirs. |
 | `scripts/setup-rust-build-env.ps1` | Shared Windows Rust build/test environment bootstrap for bindgen and short target dirs. |
 | `.github/workflows/code-quality.yml` | Combined PR lint/format workflow with path filters and cancellation of stale runs. |

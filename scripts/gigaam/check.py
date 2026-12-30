@@ -1,26 +1,18 @@
-"""Check the optional GigaAM patch in an x64 MSVC developer shell.
+"""Compare the vendored GigaAM sources with the official ones.
 
-Run python scripts/gigaam/check.py PATH_TO_TRANSCRIBE_CPP_SYS_0_6_0
-The registry source remains untouched. No models or GPU are needed.
+Run python scripts/gigaam/check.py in an x64 MSVC developer shell.
+No models or GPU are needed.
 """
 
-import argparse
 from concurrent.futures import ThreadPoolExecutor
-import hashlib
 from pathlib import Path
 import subprocess
+import tarfile
 import tempfile
 
 HERE = Path(__file__).resolve().parent
-PATCH = HERE / "transcribe-cpp-sys-0.6.0.patch"
-SOURCE = Path("src/arch/gigaam")
-EXPECTED = {
-    "decoder.cpp": "42518668fefcb13cb36bbf73a6828b642977ce5a1eb58f50b2ad32104cef44f2",
-    "decoder.h": "67514e3e38c973519bbb04ed561a143187c5ee778faab651ddb83c78c92d473a",
-    "mel.cpp": "f5b67e56e8dd09a3e5f78c586aa1fdd8140d2abf7a03f3a63a784824ed52aca8",
-    "encoder.cpp": "41b38981737a47208f718b272b0c24437184be578dc5607df5f19f1d45822558",
-    "encoder.h": "a111e1fcccadb055138e66735e7c542d47d26d0ba26befcf4f714c957605d288",
-}
+VENDOR = HERE.parents[1] / "src-tauri/vendor/transcribe-cpp-sys"
+ARCHIVE = next(VENDOR.glob("*.crate"))
 
 
 def kernels(folder, namespace):
@@ -38,19 +30,19 @@ def kernels(folder, namespace):
     return f"namespace {namespace} {{\n{types}\n{dots}\n{greedy}\n{fft}\n}}\n"
 
 
-def check(crate, work):
-    original = crate / SOURCE
-    candidate = work / SOURCE
-    candidate.mkdir(parents=True)
-    for name, digest in EXPECTED.items():
-        data = (original / name).read_bytes()
-        if hashlib.sha256(data).hexdigest() != digest:
-            raise ValueError(f"Expected unmodified transcribe-cpp-sys 0.6.0 {name}")
-        (candidate / name).write_bytes(data)
+def check(work):
+    original = work / "original"
+    original.mkdir()
+    with tarfile.open(ARCHIVE) as archive:
+        for source in (VENDOR / "gigaam").iterdir():
+            member = f"{ARCHIVE.stem}/src/arch/gigaam/{source.name}"
+            (original / source.name).write_bytes(archive.extractfile(member).read())
+        for source in (VENDOR / "src").iterdir():
+            member = f"{ARCHIVE.stem}/bindings/rust/sys/src/{source.name}"
+            if archive.extractfile(member).read() != source.read_bytes():
+                raise ValueError(f"{source} differs from the official archive")
 
-    with PATCH.open("rb") as patch:
-        subprocess.run(["git", "apply", "--no-index", "-"], cwd=work, stdin=patch, check=True)
-    header = kernels(original, "reference") + kernels(candidate, "optimized")
+    header = kernels(original, "reference") + kernels(VENDOR / "gigaam", "optimized")
     (work / "kernels.h").write_text(header, encoding="utf-8")
 
     def run(name, *flags):
@@ -70,7 +62,5 @@ def check(crate, work):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("crate", type=Path)
     with tempfile.TemporaryDirectory() as directory:
-        check(parser.parse_args().crate, Path(directory))
+        check(Path(directory))

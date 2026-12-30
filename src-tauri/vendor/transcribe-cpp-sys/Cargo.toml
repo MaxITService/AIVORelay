@@ -1,0 +1,29 @@
+# Official transcribe-cpp-sys 0.6.0 plus the faster GigaAM sources in gigaam/.
+# The .crate archive is unmodified; build.rs verifies and overlays it.
+# Features mirror the original crate.
+[package]
+name = "transcribe-cpp-sys"
+version = "0.6.0"
+edition = "2021"
+rust-version = "1.82"
+license = "MIT"
+repository = "https://github.com/handy-computer/transcribe.cpp"
+links = "transcribe"
+publish = false
+
+[features]
+default = ["metal"]
+cuda = []
+dynamic-backends = ["shared"]
+metal = []
+openmp = []
+rocm = []
+shared = []
+vulkan = []
+
+[build-dependencies]
+cmake = "0.1"
+flate2 = "1.0"
+serde_json = "1"
+sha2 = "0.10.9"
+tar = "0.4.44"
