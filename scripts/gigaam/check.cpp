@@ -6,15 +6,21 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
-#include <emmintrin.h>
+#include <immintrin.h>
 #include <limits>
 #include <random>
 #include <vector>
 
 #define TRANSCRIBE_HAS_BLAS 0
+#ifdef TEST_SSE_ONLY
+#define __check_isa_support(features, version) false
+#endif
 #include "kernels.h"
 
 int main() {
+#if _MSC_VER >= 1944 && !defined(__clang__)
+    std::puts(__check_isa_support(__IA_SUPPORT_VECTOR256, 0) ? "AVX + SSE2 tails" : "SSE2 only");
+#endif
     std::mt19937 rng(832);
     std::uniform_real_distribution<float> sample(-1, 1);
     for (int n = 1; n <= 2048; ++n) {
@@ -31,6 +37,20 @@ int main() {
         if (std::memcmp(expected, actual, sizeof(actual)) || std::memcmp(expected, &single, sizeof(single))) {
             std::fprintf(stderr, "Dot product mismatch at width %d\n", n);
             return 1;
+        }
+        // Cover complete blocks and every possible row remainder with and without bias.
+        const int rows = 4 + n % 4;
+        std::vector<float> matrix(rows * n), bias(rows), ref(rows), result(rows);
+        for (auto & v : matrix) v = sample(rng);
+        for (auto & v : bias) v = sample(rng);
+        for (bool use_bias : {false, true}) {
+            const float * b = use_bias ? bias.data() : nullptr;
+            reference::matvec_add(matrix.data(), b, x, rows, n, ref.data());
+            optimized::matvec_add(matrix.data(), b, x, rows, n, result.data());
+            if (std::memcmp(ref.data(), result.data(), rows * sizeof(float))) {
+                std::fprintf(stderr, "Matrix mismatch at width %d, rows %d\n", n, rows);
+                return 1;
+            }
         }
     }
 

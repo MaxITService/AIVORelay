@@ -5,21 +5,51 @@
  #endif
 
 +#if defined(_M_X64) && !defined(_M_ARM64EC) && !TRANSCRIBE_HAS_BLAS
-+#    include <emmintrin.h>
++#    include <immintrin.h>
 +#endif
 +
  #include <algorithm>
  #include <cmath>
  #include <cstdio>
-@@ -72,6 +76,44 @@
+@@ -72,6 +76,74 @@
  }
 
  #if !TRANSCRIBE_HAS_BLAS
 +#if defined(_M_X64) && !defined(_M_ARM64EC)
++#if _MSC_VER >= 1944 && !defined(__clang__)
++// Keep AVX instructions out of the baseline code even with link-time optimization.
++#pragma warning(push)
++#pragma warning(disable: 4752)
++template<int Frames>
++__declspec(noinline) void score_wide(const float * weights, const float * frames, int width, float * result) {
++    __m256 sums[Frames] = {};
++    for (int j = 0; j < width; j += 8) {
++        const auto w = _mm256_loadu_ps(weights + j);
++        for (int f = 0; f < Frames; ++f) {
++            const auto x = _mm256_loadu_ps(frames + static_cast<size_t>(f) * width + j);
++            sums[f] = _mm256_add_ps(sums[f], _mm256_mul_ps(w, x));
++        }
++    }
++    for (int f = 0; f < Frames; ++f) {
++        float pairs[4];
++        _mm_storeu_ps(pairs, _mm_add_ps(_mm256_castps256_ps128(sums[f]), _mm256_extractf128_ps(sums[f], 1)));
++        result[f] = (pairs[0] + pairs[1]) + (pairs[2] + pairs[3]);
++    }
++    _mm256_zeroupper();
++}
++#pragma warning(pop)
++#endif
++
 +// x64 guarantees SSE2. Map the original eight accumulators to two registers
 +// per frame and retain the reference reduction tree, including scalar tails.
 +template<int Frames>
 +inline void score_frames(const float * weights, const float * frames, int width, float * result) {
++#if _MSC_VER >= 1944 && !defined(__clang__)
++    if (width % 8 == 0 && __check_isa_support(__IA_SUPPORT_VECTOR256, 0)) {
++        score_wide<Frames>(weights, frames, width, result);
++        return;
++    }
++#endif
 +    __m128 low[Frames]  = {};
 +    __m128 high[Frames] = {};
 +    const int end = width - width % 8;
@@ -56,15 +86,75 @@
  // Dot product for the no-BLAS build. Eight independent partial sums let the
  // compiler vectorize without reassociating floats (a single running sum is a
  // serial dependency it may not reorder). With GigaAM Multilingual-v2's
-@@ -124,6 +166,8 @@
-     }
+@@ -125,6 +197,8 @@
  }
  #endif
-+
-+#endif  // !TRANSCRIBE_HAS_BLAS
 
++#endif  // !TRANSCRIBE_HAS_BLAS
++
  // y = W @ x + b, where W is [out, in] row-major (numpy shape), x is
  // [in], b is [out]. b may be nullptr to skip the add.
+ void matvec_add(const float * W, const float * b, const float * x, int out, int in_dim, float * y) {
+@@ -135,6 +209,18 @@
+         std::fill(y, y + out, 0.0f);
+     }
+     cblas_sgemv(CblasRowMajor, CblasNoTrans, out, in_dim, 1.0f, W, in_dim, x, 1, 1.0f, y, 1);
++#elif defined(_M_X64) && !defined(_M_ARM64EC)
++    int i = 0;
++    for (; i <= out - 4; i += 4) {
++        dot4_f32(x, W + static_cast<size_t>(i) * in_dim, in_dim, y + i);
++        if (b) {
++            for (int k = i; k < i + 4; ++k) y[k] = b[k] + y[k];
++        }
++    }
++    for (; i < out; ++i) {
++        const float * row = W + static_cast<size_t>(i) * in_dim;
++        y[i]              = ((b != nullptr) ? b[i] : 0.0f) + dot_f32(row, x, in_dim);
++    }
+ #else
+     for (int i = 0; i < out; ++i) {
+         const float * row = W + static_cast<size_t>(i) * in_dim;
+@@ -199,6 +285,16 @@
+     std::memcpy(scratch_gates, b, static_cast<size_t>(4 * H) * sizeof(float));
+     cblas_sgemv(CblasRowMajor, CblasNoTrans, 4 * H, H, 1.0f, Wx, H, x, 1, 1.0f, scratch_gates, 1);
+     cblas_sgemv(CblasRowMajor, CblasNoTrans, 4 * H, H, 1.0f, Wh, H, h_prev, 1, 1.0f, scratch_gates, 1);
++#elif defined(_M_X64) && !defined(_M_ARM64EC)
++    for (int i = 0; i < 4 * H; i += 4) {
++        const size_t offset = static_cast<size_t>(i) * H;
++        float input[4], state[4];
++        dot4_f32(x, Wx + offset, H, input);
++        dot4_f32(h_prev, Wh + offset, H, state);
++        for (int k = 0; k < 4; ++k) {
++            scratch_gates[i + k] = b[i + k] + input[k] + state[k];
++        }
++    }
+ #else
+     for (int i = 0; i < 4 * H; ++i) {
+         const float * wx_row = Wx + static_cast<size_t>(i) * H;
+@@ -364,6 +460,23 @@
+ #if TRANSCRIBE_HAS_BLAS
+     cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans, T_enc, joint_h, enc_d, 1.0f, encoded, enc_d,
+                 host.joint_enc_w.data(), enc_d, 0.0f, enc_proj_all.data(), joint_h);
++#elif defined(_M_X64) && !defined(_M_ARM64EC)
++    int t0 = 0;
++    for (; t0 <= T_enc - 4; t0 += 4) {
++        const float * block = encoded + static_cast<size_t>(t0) * enc_d;
++        for (int j = 0; j < joint_h; ++j) {
++            float values[4];
++            dot4_f32(host.joint_enc_w.data() + static_cast<size_t>(j) * enc_d, block, enc_d, values);
++            for (int k = 0; k < 4; ++k) {
++                enc_proj_all[static_cast<size_t>(t0 + k) * joint_h + j] = values[k];
++            }
++        }
++    }
++    for (int t = t0; t < T_enc; ++t) {
++        const float * frame = encoded + static_cast<size_t>(t) * enc_d;
++        float *       proj  = enc_proj_all.data() + static_cast<size_t>(t) * joint_h;
++        matvec_add(host.joint_enc_w.data(), nullptr, frame, joint_h, enc_d, proj);
++    }
+ #else
+     for (int t = 0; t < T_enc; ++t) {
+         const float * frame = encoded + static_cast<size_t>(t) * enc_d;
 --- a/src/arch/gigaam/mel.cpp
 +++ b/src/arch/gigaam/mel.cpp
 @@ -29,6 +29,31 @@
@@ -161,3 +251,109 @@
 
              // power[t, k] = |X_t[k]|^2 (power=2).
              float * power_row = power.data() + static_cast<size_t>(t) * n_freq;
+--- a/src/arch/gigaam/encoder.cpp
++++ b/src/arch/gigaam/encoder.cpp
+@@ -413,17 +413,23 @@
+     ggml_tensor * qk_norm = zap_rms_norm(ctx, x_qk, lw.attn_in_norm_w);
+     ggml_tensor * qk      = ggml_add(ctx, ggml_mul_mat(ctx, lw.attn_qk_in_w, qk_norm), lw.attn_qk_in_b);
+
+-    // RoPE on q and k together, by the reference's F16 tables: the qk rows
+-    // hold 2H heads of qdim lanes (q heads, then k heads), and one batched
+-    // mul_mat applies rotation t (block-diagonal over adjacent lane pairs,
+-    // see fill_zapformer_rope_tables) to the 2H heads of frame t, so each
+-    // output lane is the two-product sum apply_rope computes. F32 src1
+-    // precision keeps backends that stage mul_mat operands in half (Metal)
+-    // from rounding q and k. ggml_rope_ext computes F32 tables, which moved
+-    // enc.out by ~6e-4.
+     GGML_ASSERT(B == 1);
+-    ggml_tensor * qk_rot = ggml_mul_mat(ctx, rope, ggml_reshape_3d(ctx, qk, qdim, 2 * H, T_s));
+-    ggml_prec_set_src(qk_rot, GGML_PREC_F32, 1);
++    ggml_tensor * vectors = ggml_reshape_3d(ctx, qk, qdim, 2 * H, T_s);
++    ggml_tensor * qk_rot;
++    if (rope->ne[3] == 2) {
++        // Vulkan schedules a dense F32 rotation on the host. Instead, form
++        // (x*sin, -y*sin) before exchanging adjacent lanes and adding cos.
++        ggml_tensor * diagonal = ggml_view_3d(ctx, rope, qdim, 1, T_s, rope->nb[1], rope->nb[2], 0);
++        ggml_tensor * cross = ggml_view_3d(ctx, rope, qdim, 1, T_s, rope->nb[1], rope->nb[2], rope->nb[3]);
++        ggml_tensor * terms = ggml_mul(ctx, vectors, cross);
++        ggml_tensor * pairs = ggml_reshape_2d(ctx, terms, 2, ggml_nelements(terms) / 2);
++        ggml_tensor * exchanged = ggml_roll(ctx, pairs, 1, 0, 0, 0);
++        qk_rot = ggml_add(ctx, ggml_mul(ctx, vectors, diagonal),
++                          ggml_reshape_3d(ctx, exchanged, qdim, 2 * H, T_s));
++    } else {
++        qk_rot = ggml_mul_mat(ctx, rope, vectors);
++        ggml_prec_set_src(qk_rot, GGML_PREC_F32, 1);
++    }
+
+     // q and k are strided [qdim, H, T_s, 1] views into the rotated qk.
+     ggml_tensor * q = ggml_view_4d(ctx, qk_rot, qdim, H, T_s, 1, qk_rot->nb[1], qk_rot->nb[2], qk_rot->nb[2] * T_s, 0);
+@@ -588,11 +594,17 @@
+         ggml_set_input(eb.zap_attn_mask_in);
+     }
+
+-    // RoPE rotations [qdim, qdim, T_pad], filled by fill_zapformer_rope_tables.
++    // Vulkan uses two contiguous planes of coefficients shared by all heads.
+     // Every stage rotates positions 0..T_s-1, a prefix of them; the loader
+     // requires one qdim for all stages.
+     const int64_t rope_qdim = hp.zap_stages.front().qdim;
+-    eb.zap_rope_in          = ggml_new_tensor_3d(ctx, GGML_TYPE_F32, rope_qdim, rope_qdim, T_pad);
++#if defined(_M_X64) && !defined(_M_ARM64EC)
++    const bool planar = backend_name && std::string(backend_name).find("Vulkan") == 0 && rope_qdim % 2 == 0;
++#else
++    constexpr bool planar = false;
++#endif
++    eb.zap_rope_in = planar ? ggml_new_tensor_4d(ctx, GGML_TYPE_F32, rope_qdim, 1, T_pad, 2)
++                            : ggml_new_tensor_3d(ctx, GGML_TYPE_F32, rope_qdim, rope_qdim, T_pad);
+     ggml_set_name(eb.zap_rope_in, "zap.rope");
+     ggml_set_input(eb.zap_rope_in);
+
+@@ -627,8 +639,9 @@
+             x = ggml_reshape_3d(ctx, x, d_model * ds, T_s, 1);
+         }
+
+-        ggml_tensor * rope_s      = ggml_view_3d(ctx, eb.zap_rope_in, rope_qdim, rope_qdim, T_s, eb.zap_rope_in->nb[1],
+-                                                 eb.zap_rope_in->nb[2], 0);
++        auto * table = eb.zap_rope_in;
++        ggml_tensor * rope_s = ggml_view_4d(ctx, table, rope_qdim, table->ne[1], T_s, table->ne[3],
++                                            table->nb[1], table->nb[2], table->nb[3], 0);
+         ggml_tensor * valid_s     = (ds == 1) ? eb.zap_valid_mask_in : nullptr;
+         ggml_tensor * attn_mask_s = (ds == 1) ? eb.zap_attn_mask_in : nullptr;
+         ggml_tensor * attn_f16_s  = (ds == 1) ? attn_mask_f16 : nullptr;
+@@ -884,7 +897,8 @@
+     const int64_t      half  = qdim / 2;
+     const int64_t      T     = eb.zap_rope_in->ne[2];
+     const int64_t      per_t = qdim * qdim;
+-    std::vector<float> rot(static_cast<size_t>(per_t * T), 0.0f);
++    const bool planar = eb.zap_rope_in->ne[3] == 2;
++    std::vector<float> rot(ggml_nelements(eb.zap_rope_in), 0.0f);
+     // RoPETable in modeling_gigaam.py, in F32, then rounded through F16 as the
+     // checkpoint stores it. Up to position 824 this equals the checkpoint's
+     // tables bit for bit (two later entries differ by one F16 ulp); a window
+@@ -896,6 +910,13 @@
+             const float angle                 = static_cast<float>(t) * inv_freq;
+             const float c                     = ggml_fp16_to_fp32(ggml_fp32_to_fp16(std::cos(angle)));
+             const float s                     = ggml_fp16_to_fp32(ggml_fp32_to_fp16(std::sin(angle)));
++            if (planar) {
++                const int64_t index = t * qdim + 2 * i;
++                rot[index] = rot[index + 1] = c;
++                rot[index + T * qdim] = s;
++                rot[index + T * qdim + 1] = -s;
++                continue;
++            }
+             // Element (k, j) of rotation t, at k + qdim * j, weighs input lane
+             // k in output lane j: y[2i] = x[2i] c - x[2i+1] s and
+             // y[2i+1] = x[2i] s + x[2i+1] c, as apply_rope computes them.
+--- a/src/arch/gigaam/encoder.h
++++ b/src/arch/gigaam/encoder.h
+@@ -75,9 +75,8 @@
+     ggml_tensor * zap_attn_mask_in  = nullptr;  // [T_pad, 1, 1, 1] f32: 0 real / -INF pad
+     ggml_tensor * zap_language_in   = nullptr;  // [1] i32: row in the language embedding table
+     int           zap_T_orig        = 0;
+-    // Zapformer RoPE as one block-diagonal rotation per position, ne=[qdim,
+-    // qdim, T_pad] f32 (a ggml_mul_mat src0); filled host-side by
+-    // fill_zapformer_rope_tables after the compute buffer is allocated.
++    // Dense rotations [qdim, qdim, T_pad] or Vulkan coefficient planes
++    // [qdim, 1, T_pad, 2], populated by fill_zapformer_rope_tables.
+     ggml_tensor * zap_rope_in       = nullptr;
+
+     EncoderDumps  dumps{};

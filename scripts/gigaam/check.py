@@ -16,6 +16,8 @@ SOURCE = Path("src/arch/gigaam")
 EXPECTED = {
     "decoder.cpp": "42518668fefcb13cb36bbf73a6828b642977ce5a1eb58f50b2ad32104cef44f2",
     "mel.cpp": "f5b67e56e8dd09a3e5f78c586aa1fdd8140d2abf7a03f3a63a784824ed52aca8",
+    "encoder.cpp": "41b38981737a47208f718b272b0c24437184be578dc5607df5f19f1d45822558",
+    "encoder.h": "a111e1fcccadb055138e66735e7c542d47d26d0ba26befcf4f714c957605d288",
 }
 
 
@@ -24,7 +26,7 @@ def kernels(folder, namespace):
     decoder = (folder / "decoder.cpp").read_text(encoding="utf-8")
     mel = (folder / "mel.cpp").read_text(encoding="utf-8")
     start = decoder.index("#if !TRANSCRIBE_HAS_BLAS", decoder.index("namespace {"))
-    dots = decoder[start:decoder.index("// y = W @ x", start)]
+    dots = decoder[start:decoder.index("}  // namespace", start)]
     fft = mel.split("namespace {", 1)[1].split("}  // namespace", 1)[0]
     return f"namespace {namespace} {{\n{dots}\n{fft}\n}}\n"
 
@@ -43,12 +45,13 @@ def check(crate, work):
         subprocess.run(["git", "apply", "--no-index", "-"], cwd=work, stdin=patch, check=True)
     header = kernels(original, "reference") + kernels(candidate, "optimized")
     (work / "kernels.h").write_text(header, encoding="utf-8")
-    subprocess.run(
-        ["cl", "/nologo", "/utf-8", "/EHsc", "/std:c++17", "/O2", "/fp:precise",
-         "/I.", HERE / "check.cpp"],
-        cwd=work, check=True,
-    )
-    subprocess.run([work / "check.exe"], cwd=work, check=True)
+    for flags in ([], ["/DTEST_SSE_ONLY"]):
+        subprocess.run(
+            ["cl", "/nologo", "/utf-8", "/EHsc", "/std:c++17", "/O2", "/fp:precise",
+             *flags, "/I.", HERE / "check.cpp"],
+            cwd=work, check=True,
+        )
+        subprocess.run([work / "check.exe"], cwd=work, check=True)
 
 
 if __name__ == "__main__":
