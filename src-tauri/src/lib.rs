@@ -1648,6 +1648,7 @@ pub fn run(cli_args: CliArgs) {
         shortcut::change_voice_command_use_phonetic_setting,
         shortcut::change_voice_command_phonetic_boost_setting,
         shortcut::change_voice_command_word_similarity_threshold_setting,
+        shortcut::change_voice_command_min_phrase_completeness_setting,
         shortcut::change_post_process_base_url_setting,
         shortcut::change_post_process_custom_http_override_setting,
         shortcut::change_post_process_api_key_setting,

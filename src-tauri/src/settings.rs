@@ -5380,6 +5380,9 @@ pub struct AppSettings {
     /// Word similarity threshold - minimum score for a word pair to be considered matching
     #[serde(default = "default_voice_command_word_similarity_threshold")]
     pub voice_command_word_similarity_threshold: f64,
+    /// Minimum share of a trigger phrase's words that must be spoken (0.0 = any fragment)
+    #[serde(default = "default_voice_command_min_phrase_completeness")]
+    pub voice_command_min_phrase_completeness: f64,
     // ==================== Beta Feature Flags ====================
     /// Whether Voice Commands beta feature is enabled in the UI (Debug menu toggle)
     #[serde(default = "default_true")]
@@ -6876,6 +6879,10 @@ fn default_voice_command_word_similarity_threshold() -> f64 {
     0.7 // Words must be 70% similar to match
 }
 
+fn default_voice_command_min_phrase_completeness() -> f64 {
+    0.75 // "open" must not match "open browser"
+}
+
 fn default_voice_command_system_prompt() -> String {
     r#"You are a Windows command generator. The user will describe what they want to do, and you must generate a SINGLE PowerShell one-liner command that accomplishes it.
 
@@ -8129,6 +8136,7 @@ pub fn get_default_settings() -> AppSettings {
         voice_command_use_phonetic: true,
         voice_command_phonetic_boost: default_voice_command_phonetic_boost(),
         voice_command_word_similarity_threshold: default_voice_command_word_similarity_threshold(),
+        voice_command_min_phrase_completeness: default_voice_command_min_phrase_completeness(),
         // Beta Feature Flags
         beta_voice_commands_enabled: false,
         beta_notes_enabled: false,

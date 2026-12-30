@@ -1208,6 +1208,10 @@ settingUpdaters.error_overlay_auto_hide_ms = (value) =>
   invoke("change_voice_command_word_similarity_threshold_setting", {
     threshold: value,
   });
+(settingUpdaters as any).voice_command_min_phrase_completeness = (value: any) =>
+  invoke("change_voice_command_min_phrase_completeness_setting", {
+    completeness: value,
+  });
 (settingUpdaters as any).voice_command_defaults = (value: any) =>
   commands.changeVoiceCommandDefaultsSetting(value);
 (settingUpdaters as any).voice_commands = (value: any) =>
