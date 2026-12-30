@@ -63,7 +63,7 @@ export const LanguageDetectionSettings: React.FC<{
         <label className="flex flex-col gap-1">
           {t("settings.spokenLanguage.window", "Maximum speech used for detection")}
           <select className="rounded border border-white/20 bg-mid-gray p-2" disabled={controlsDisabled || !supportsSelection} value={config.window_secs} onChange={(event) => void save({ ...config, window_secs: Number(event.target.value) })}>
-            {Array.from({ length: 29 }, (_, index) => index + 2).map((seconds) => <option key={seconds} value={seconds}>{seconds} s</option>)}
+            {Array.from({ length: 29 }, (_, index) => index + 2).map((seconds) => <option key={seconds} value={seconds}>{new Intl.NumberFormat(i18n.language, { style: "unit", unit: "second", unitDisplay: "short" }).format(seconds)}</option>)}
           </select>
         </label>
         <LanguageDetectorDownload disabled={disabled} />

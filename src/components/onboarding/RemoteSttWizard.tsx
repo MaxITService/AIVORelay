@@ -537,7 +537,7 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 text-purple-400 hover:text-purple-300 font-medium transition-colors"
                 >
-                  soniox.com
+                  {"soniox.com"}
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               </div>
@@ -557,7 +557,7 @@ export const RemoteSttWizard: React.FC<RemoteSttWizardProps> = ({
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 text-purple-400 hover:text-purple-300 font-medium transition-colors"
                 >
-                  console.deepgram.com
+                  {"console.deepgram.com"}
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
                 <p className="text-text/60 text-xs">
