@@ -302,10 +302,24 @@ pub fn apply_provider_synthesis_config(
         ProviderSynthesisConfigSnapshot::OpenAiCompatible {
             version,
             openai_compatible_base_url,
-            openai_compatible_allow_insecure_http,
+            ..
         } if settings.provider == TtsProvider::OpenAiCompatible && version == 1 => {
-            settings.openai_compatible_base_url = openai_compatible_base_url;
-            settings.openai_compatible_allow_insecure_http = openai_compatible_allow_insecure_http;
+            // History can identify the original endpoint, but must never choose
+            // where the current API key is sent or relax the current HTTP policy.
+            let normalize = |url: &str| {
+                crate::url_security::validate_openai_compatible_tts_base_url(
+                    url,
+                    settings.openai_compatible_allow_insecure_http,
+                )
+            };
+            let current = normalize(&settings.openai_compatible_base_url)
+                .map_err(anyhow::Error::msg)?;
+            if normalize(&openai_compatible_base_url) != Ok(current) {
+                return Err(anyhow!(
+                    "The saved OpenAI-compatible TTS server does not match the current settings. \
+                     To use the current server, repeat with --provider openai-compatible."
+                ));
+            }
         }
         _ => {
             return Err(anyhow!(
@@ -1759,18 +1773,49 @@ mod tests {
         let mut settings = TtsSettings::default();
         settings.provider = TtsProvider::OpenAiCompatible;
         settings.openai_compatible_base_url = "http://localhost:11434/v1".to_string();
+        settings.openai_compatible_allow_insecure_http = true;
 
         let serialized = provider_synthesis_config_from_settings(&settings)
             .expect("openai_compatible snapshot");
         assert!(serialized.contains("http://localhost:11434/v1"));
 
-        let mut restored_settings = TtsSettings::default();
-        restored_settings.provider = TtsProvider::OpenAiCompatible;
-        apply_provider_synthesis_config(&mut restored_settings, &serialized)
-            .expect("apply config snapshot");
-        assert_eq!(
-            restored_settings.openai_compatible_base_url,
-            "http://localhost:11434/v1"
-        );
+        settings.openai_compatible_base_url = "localhost:11434/v1/".to_string();
+        settings.openai_compatible_allow_insecure_http = false;
+        apply_provider_synthesis_config(&mut settings, &serialized)
+            .expect("equivalent loopback URL");
+        assert_eq!(settings.openai_compatible_base_url, "localhost:11434/v1/");
+        assert!(!settings.openai_compatible_allow_insecure_http);
+    }
+
+    #[test]
+    fn openai_compatible_history_rejects_changed_endpoints() {
+        let mut settings = TtsSettings::default();
+        settings.provider = TtsProvider::OpenAiCompatible;
+        settings.openai_compatible_base_url = "https://old.example/v1".to_string();
+        let snapshot = provider_synthesis_config_from_settings(&settings).unwrap();
+        for current in [
+            "https://new.example/v1",
+            "https://old.example/other",
+            "https://old.example:8443/v1",
+            "http://old.example/v1",
+        ] {
+            settings.openai_compatible_base_url = current.to_string();
+            settings.openai_compatible_allow_insecure_http = true;
+            let error = apply_provider_synthesis_config(&mut settings, &snapshot).unwrap_err();
+            assert!(error.to_string().contains("--provider openai-compatible"));
+            assert_eq!(settings.openai_compatible_base_url, current);
+        }
+    }
+
+    #[test]
+    fn openai_compatible_history_cannot_restore_insecure_http() {
+        let mut settings = TtsSettings::default();
+        settings.provider = TtsProvider::OpenAiCompatible;
+        settings.openai_compatible_base_url = "http://tts.example/v1".to_string();
+        settings.openai_compatible_allow_insecure_http = true;
+        let snapshot = provider_synthesis_config_from_settings(&settings).unwrap();
+        settings.openai_compatible_allow_insecure_http = false;
+        assert!(apply_provider_synthesis_config(&mut settings, &snapshot).is_err());
+        assert!(!settings.openai_compatible_allow_insecure_http);
     }
 }

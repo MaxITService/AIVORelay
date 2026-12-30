@@ -472,6 +472,11 @@ Speech settings. `local-qwen` and `local-kokoro` require a completed explicit
 use credits, but `--yes` is still required when AI cleanup is enabled because
 the cleanup provider may make a paid API request.
 
+For OpenAI-compatible TTS, regeneration stops if the server URL recorded in
+History differs from the current one. To use the current server and its
+settings explicitly, add `--provider openai-compatible`. History cannot
+re-enable insecure HTTP.
+
 Interactive and File History have independent opt-in, maximum-result, and
 managed-audio limits. Manual file conversion, ordinary CLI conversion, and
 folder automation enter File History; clipboard, selected-text, and overlay
