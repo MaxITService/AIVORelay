@@ -1,6 +1,6 @@
 --- a/src/arch/gigaam/decoder.cpp
 +++ b/src/arch/gigaam/decoder.cpp
-@@ -24,6 +24,10 @@
+@@ -24,10 +24,17 @@
  #    endif
  #endif
 
@@ -11,7 +11,14 @@
  #include <algorithm>
  #include <cmath>
  #include <cstdio>
-@@ -72,6 +76,74 @@
+ #include <cstring>
++#include <limits>
++#include <unordered_map>
++#include <utility>
+ #include <vector>
+
+ namespace transcribe::gigaam {
+@@ -72,6 +79,192 @@
  }
 
  #if !TRANSCRIBE_HAS_BLAS
@@ -20,20 +27,138 @@
 +// Keep AVX instructions out of the baseline code even with link-time optimization.
 +#pragma warning(push)
 +#pragma warning(disable: 4752)
++inline __m128 fold_halves(__m256 v) {
++    return _mm_add_ps(_mm256_castps256_ps128(v), _mm256_extractf128_ps(v, 1));
++}
++
 +template<int Frames>
 +__declspec(noinline) void score_wide(const float * weights, const float * frames, int width, float * result) {
-+    __m256 sums[Frames] = {};
++    static_assert(Frames == 1 || Frames == 4);
++    const auto product = [&](int f, int j) {
++        return _mm256_mul_ps(_mm256_loadu_ps(weights + j),
++                             _mm256_loadu_ps(frames + static_cast<size_t>(f) * width + j));
++    };
++    auto s0 = _mm256_setzero_ps();
++    if constexpr (Frames == 1) {
++        for (int j = 0; j < width; j += 8) {
++            s0 = _mm256_add_ps(s0, product(0, j));
++        }
++        const auto pairs = _mm_hadd_ps(fold_halves(s0), _mm_setzero_ps());
++        _mm_store_ss(result, _mm_hadd_ps(pairs, pairs));
++    } else {
++        auto s1 = s0, s2 = s0, s3 = s0;
++        for (int j = 0; j < width; j += 8) {
++            s0 = _mm256_add_ps(s0, product(0, j));
++            s1 = _mm256_add_ps(s1, product(1, j));
++            s2 = _mm256_add_ps(s2, product(2, j));
++            s3 = _mm256_add_ps(s3, product(3, j));
++        }
++        // Each horizontal add keeps the reference order (0 + 1) + (2 + 3).
++        _mm_storeu_ps(result, _mm_hadd_ps(_mm_hadd_ps(fold_halves(s0), fold_halves(s1)),
++                                          _mm_hadd_ps(fold_halves(s2), fold_halves(s3))));
++    }
++    _mm256_zeroupper();
++}
++
++struct ScreenFrame {
++    float scale;  // zero when the frame cannot be screened
++    float norm;   // upper bound on |quantized frame|
++    float error;  // upper bound on |frame - quantized frame|, plus rounding
++};
++
++// Quantize one non-negative joint vector to 0..127. Seven bits keep the sums
++// of adjacent int8 products inside int16.
++__declspec(noinline) ScreenFrame quantize_frame(const float * x, int width, uint8_t * out) {
++    __m256 peaks = _mm256_setzero_ps();
 +    for (int j = 0; j < width; j += 8) {
-+        const auto w = _mm256_loadu_ps(weights + j);
++        peaks = _mm256_max_ps(peaks, _mm256_loadu_ps(x + j));
++    }
++    float lanes[8];
++    _mm256_storeu_ps(lanes, peaks);
++    const float peak = *std::max_element(lanes, lanes + 8);
++    ScreenFrame result = {};
++    // Outside this range the arithmetic below could overflow or underflow.
++    if (peak >= 1.0e-10f && peak <= 1.0e10f) {
++        result.scale       = peak / 127.0f;
++        const auto scale   = _mm256_set1_ps(result.scale);
++        const auto inverse = _mm256_set1_ps(127.0f / peak);
++        auto       norm    = _mm256_setzero_ps();
++        auto       error   = _mm256_setzero_ps();
++        for (int j = 0; j < width; j += 32) {
++            __m256i q[4];
++            for (int k = 0; k < 4; ++k) {
++                const auto value  = _mm256_loadu_ps(x + j + 8 * k);
++                q[k]              = _mm256_cvtps_epi32(_mm256_mul_ps(value, inverse));
++                const auto approx = _mm256_mul_ps(_mm256_cvtepi32_ps(q[k]), scale);
++                const auto delta  = _mm256_sub_ps(value, approx);
++                norm              = _mm256_add_ps(norm, _mm256_mul_ps(approx, approx));
++                error             = _mm256_add_ps(error, _mm256_mul_ps(delta, delta));
++            }
++            const auto bytes = _mm256_packus_epi16(_mm256_packs_epi32(q[0], q[1]), _mm256_packs_epi32(q[2], q[3]));
++            const auto order = _mm256_setr_epi32(0, 4, 1, 5, 2, 6, 3, 7);
++            _mm256_storeu_si256(reinterpret_cast<__m256i *>(out + j), _mm256_permutevar8x32_epi32(bytes, order));
++        }
++        float norms[8], errors[8], norm2 = 0.0f, error2 = 0.0f;
++        _mm256_storeu_ps(norms, norm);
++        _mm256_storeu_ps(errors, error);
++        for (int k = 0; k < 8; ++k) {
++            norm2 += norms[k];
++            error2 += errors[k];
++        }
++        // 1e-4 * norm covers rounding in the reference dot product (about 45
++        // operations deep) and in the approximate score, with a wide margin.
++        result.norm  = std::sqrt(norm2) * 1.001f;
++        result.error = std::sqrt(error2) * 1.001f + result.norm * 1.0e-4f;
++    }
++    _mm256_zeroupper();
++    return result;
++}
++
++// By Cauchy-Schwarz, |w.x - w'.x'| <= |w| |x - x'| + |w - w'| |x'|. Write the
++// upper bound of every class and store the best lower bound of each frame.
++template<int Frames>
++__declspec(noinline) void screen_classes(const JointScreen & screen, const uint8_t * quantized,
++                                         const ScreenFrame * frames, int width, float * upper, float * best) {
++    const int  classes = static_cast<int>(screen.scale.size());
++    const auto ones    = _mm256_set1_epi16(1);
++    __m128     floors[Frames];
++    for (auto & v : floors) v = _mm_set1_ps(-std::numeric_limits<float>::infinity());
++    for (int c = 0; c < classes; c += 4) {
++        const int8_t * rows = screen.weights.data() + static_cast<size_t>(c) * width;
++        const auto scale    = _mm_loadu_ps(screen.scale.data() + c);
++        const auto norm     = _mm_loadu_ps(screen.norm.data() + c);
++        const auto residual = _mm_loadu_ps(screen.residual.data() + c);
++        const auto bias     = _mm_loadu_ps(screen.bias.data() + c);
++        const auto slack    = _mm_loadu_ps(screen.slack.data() + c);
 +        for (int f = 0; f < Frames; ++f) {
-+            const auto x = _mm256_loadu_ps(frames + static_cast<size_t>(f) * width + j);
-+            sums[f] = _mm256_add_ps(sums[f], _mm256_mul_ps(w, x));
++            const uint8_t * x = quantized + static_cast<size_t>(f) * width;
++            const auto product = [&](int row, int j) {
++                const auto w = _mm256_loadu_si256(
++                    reinterpret_cast<const __m256i *>(rows + static_cast<size_t>(row) * width + j));
++                const auto value = _mm256_loadu_si256(reinterpret_cast<const __m256i *>(x + j));
++                return _mm256_madd_epi16(_mm256_maddubs_epi16(value, w), ones);
++            };
++            auto s0 = _mm256_setzero_si256(), s1 = s0, s2 = s0, s3 = s0;
++            for (int j = 0; j < width; j += 32) {
++                s0 = _mm256_add_epi32(s0, product(0, j));
++                s1 = _mm256_add_epi32(s1, product(1, j));
++                s2 = _mm256_add_epi32(s2, product(2, j));
++                s3 = _mm256_add_epi32(s3, product(3, j));
++            }
++            const auto halves = _mm256_hadd_epi32(_mm256_hadd_epi32(s0, s1), _mm256_hadd_epi32(s2, s3));
++            const auto total  = _mm_add_epi32(_mm256_castsi256_si128(halves), _mm256_extracti128_si256(halves, 1));
++            const auto score  = _mm_add_ps(
++                _mm_mul_ps(_mm_cvtepi32_ps(total), _mm_mul_ps(scale, _mm_set1_ps(frames[f].scale))), bias);
++            const auto error = _mm_add_ps(_mm_add_ps(_mm_mul_ps(norm, _mm_set1_ps(frames[f].error)),
++                                                    _mm_mul_ps(residual, _mm_set1_ps(frames[f].norm))), slack);
++            _mm_storeu_ps(upper + static_cast<size_t>(f) * classes + c, _mm_add_ps(score, error));
++            floors[f] = _mm_max_ps(floors[f], _mm_sub_ps(score, error));
 +        }
 +    }
 +    for (int f = 0; f < Frames; ++f) {
-+        float pairs[4];
-+        _mm_storeu_ps(pairs, _mm_add_ps(_mm256_castps256_ps128(sums[f]), _mm256_extractf128_ps(sums[f], 1)));
-+        result[f] = (pairs[0] + pairs[1]) + (pairs[2] + pairs[3]);
++        float lanes[4];
++        _mm_storeu_ps(lanes, floors[f]);
++        best[f] = *std::max_element(lanes, lanes + 4);
 +    }
 +    _mm256_zeroupper();
 +}
@@ -86,16 +211,137 @@
  // Dot product for the no-BLAS build. Eight independent partial sums let the
  // compiler vectorize without reassociating floats (a single running sum is a
  // serial dependency it may not reorder). With GigaAM Multilingual-v2's
-@@ -125,6 +197,8 @@
+@@ -125,6 +318,129 @@
  }
  #endif
 
++// Build the compact joint matrix, or leave it empty if this CPU or these
++// weights cannot be screened safely.
++void build_joint_screen(const std::vector<float> & weights, const std::vector<float> & bias, int width,
++                        JointScreen & out) {
++    out = {};
++#if defined(_M_X64) && !defined(_M_ARM64EC) && _MSC_VER >= 1944 && !defined(__clang__)
++    if (width <= 0 || width > 4096 || width % 32 != 0 || bias.empty() || weights.size() != bias.size() * width ||
++        !__check_isa_support(__IA_SUPPORT_VECTOR256, 0)) {
++        return;
++    }
++    const size_t classes = (bias.size() + 3) / 4 * 4;
++    JointScreen  screen;
++    screen.weights.assign(classes * width, 0);
++    screen.scale.assign(classes, 0.0f);
++    screen.norm.assign(classes, 0.0f);
++    screen.residual.assign(classes, 0.0f);
++    screen.slack.assign(classes, 0.0f);
++    screen.bias.assign(classes, -std::numeric_limits<float>::infinity());
++    for (size_t c = 0; c < bias.size(); ++c) {
++        const float * row  = weights.data() + c * width;
++        float         peak = 0.0f;
++        for (int j = 0; j < width; ++j) {
++            if (!std::isfinite(row[j])) return;
++            peak = std::max(peak, std::fabs(row[j]));
++        }
++        if (!(std::fabs(bias[c]) <= 1.0e10f) || (peak != 0.0f && !(peak >= 1.0e-10f && peak <= 1.0e10f))) return;
++        const float scale = peak / 127.0f;
++        double      norm = 0.0, residual = 0.0;
++        for (int j = 0; j < width && peak != 0.0f; ++j) {
++            const int    q     = std::clamp(static_cast<int>(std::lround(row[j] / scale)), -127, 127);
++            const double delta = static_cast<double>(row[j]) - static_cast<double>(scale) * q;
++            screen.weights[c * width + j] = static_cast<int8_t>(q);
++            norm += static_cast<double>(row[j]) * row[j];
++            residual += delta * delta;
++        }
++        screen.scale[c]    = scale;
++        screen.norm[c]     = static_cast<float>(std::sqrt(norm) * 1.001);
++        screen.residual[c] = static_cast<float>(std::sqrt(residual) * 1.001);
++        screen.bias[c]     = bias[c];
++        screen.slack[c]    = std::fabs(bias[c]) * 1.0e-6f;
++    }
++    out = std::move(screen);
++#else
++    (void) weights;
++    (void) bias;
++    (void) width;
++#endif
++}
++
++struct ScreenScratch {
++    std::vector<uint8_t> quantized;
++    std::vector<float>   upper;
++};
++
++// Find the argmax of weights @ x + bias for each frame. Classes that might win
++// are scored again with the reference dot product, in class order, so results
++// and ties match a full pass. Returns false if the caller must do that pass.
++bool screened_argmax(const JointScreen & screen, const std::vector<float> & weights, const std::vector<float> & bias,
++                     const float * x, int n_frames, int width, ScreenScratch & scratch, int * out) {
++#if defined(_M_X64) && !defined(_M_ARM64EC) && _MSC_VER >= 1944 && !defined(__clang__)
++    if (screen.scale.empty()) {
++        return false;
++    }
++    const int classes = static_cast<int>(screen.scale.size());
++    scratch.quantized.resize(static_cast<size_t>(2) * width);
++    scratch.upper.resize(static_cast<size_t>(2) * classes);
++    for (int t = 0; t < n_frames;) {
++        const int   count = std::min(2, n_frames - t);
++        ScreenFrame frames[2];
++        float       best[2];
++        for (int f = 0; f < count; ++f) {
++            frames[f] = quantize_frame(x + static_cast<size_t>(t + f) * width, width,
++                                       scratch.quantized.data() + static_cast<size_t>(f) * width);
++            if (frames[f].scale == 0.0f) {
++                return false;
++            }
++        }
++        const auto scan = count == 2 ? screen_classes<2> : screen_classes<1>;
++        scan(screen, scratch.quantized.data(), frames, width, scratch.upper.data(), best);
++        for (int f = 0; f < count; ++f) {
++            const float * upper     = scratch.upper.data() + static_cast<size_t>(f) * classes;
++            const float * frame     = x + static_cast<size_t>(t + f) * width;
++            const auto    threshold = _mm_set1_ps(best[f]);
++            int           winner    = -1;
++            float         value     = 0.0f;
++            for (int c = 0; c < classes; c += 4) {
++                const int mask = _mm_movemask_ps(_mm_cmpge_ps(_mm_loadu_ps(upper + c), threshold));
++                for (int k = 0; mask >> k; ++k) {
++                    if (mask >> k & 1) {
++                        const int   i     = c + k;
++                        const float score = dot_f32(weights.data() + static_cast<size_t>(i) * width, frame, width) + bias[i];
++                        if (winner < 0 || score > value) {
++                            winner = i;
++                            value  = score;
++                        }
++                    }
++                }
++            }
++            if (winner < 0) {
++                return false;
++            }
++            out[t + f] = winner;
++        }
++        t += count;
++    }
++    return true;
++#else
++    (void) screen;
++    (void) weights;
++    (void) bias;
++    (void) x;
++    (void) n_frames;
++    (void) width;
++    (void) scratch;
++    (void) out;
++    return false;
++#endif
++}
++
++#else
++struct ScreenScratch {};
 +#endif  // !TRANSCRIBE_HAS_BLAS
 +
  // y = W @ x + b, where W is [out, in] row-major (numpy shape), x is
  // [in], b is [out]. b may be nullptr to skip the add.
  void matvec_add(const float * W, const float * b, const float * x, int out, int in_dim, float * y) {
-@@ -135,6 +209,18 @@
+@@ -135,6 +451,18 @@
          std::fill(y, y + out, 0.0f);
      }
      cblas_sgemv(CblasRowMajor, CblasNoTrans, out, in_dim, 1.0f, W, in_dim, x, 1, 1.0f, y, 1);
@@ -114,24 +360,143 @@
  #else
      for (int i = 0; i < out; ++i) {
          const float * row = W + static_cast<size_t>(i) * in_dim;
-@@ -199,6 +285,16 @@
+@@ -172,6 +500,9 @@
+     readback_f32(w.joint.pred_b, out.joint_pred_b);
+     readback_f32(w.joint.out_w, out.joint_out_w);
+     readback_f32(w.joint.out_b, out.joint_out_b);
++#if !TRANSCRIBE_HAS_BLAS
++    build_joint_screen(out.joint_out_w, out.joint_out_b, hp.joint_hidden, out.joint_screen);
++#endif
+     return TRANSCRIBE_OK;
+ }
+
+@@ -184,6 +515,10 @@
+ //   Wh:     [4*pred_hidden, pred_hidden]
+ //   b:      [4*pred_hidden] (already collapsed bias_ih + bias_hh)
+ // Gate order is PyTorch (i, f, g, o), each block size `pred_hidden`.
++// b + Wx @ embedding depends only on the token, so one decode keeps it for
++// tokens it has already seen. Key -1 is the zero input of the first step.
++using InputTerms = std::unordered_map<int, std::vector<float>>;
++
+ static void lstm_step(const float * x,
+                       const float * h_prev,
+                       const float * c_prev,
+@@ -193,12 +528,27 @@
+                       int           H,
+                       float *       h_out,
+                       float *       c_out,
+-                      float *       scratch_gates) {
++                      float *       scratch_gates,
++                      InputTerms &  input_terms,
++                      int           token) {
+     // scratch_gates: [4*H]. Compute Wx @ x + Wh @ h_prev + b in place.
+ #if TRANSCRIBE_HAS_BLAS
      std::memcpy(scratch_gates, b, static_cast<size_t>(4 * H) * sizeof(float));
      cblas_sgemv(CblasRowMajor, CblasNoTrans, 4 * H, H, 1.0f, Wx, H, x, 1, 1.0f, scratch_gates, 1);
      cblas_sgemv(CblasRowMajor, CblasNoTrans, 4 * H, H, 1.0f, Wh, H, h_prev, 1, 1.0f, scratch_gates, 1);
 +#elif defined(_M_X64) && !defined(_M_ARM64EC)
++    auto & terms = input_terms[token];
++    if (terms.empty()) {
++        terms.resize(static_cast<size_t>(4) * H);
++        matvec_add(Wx, b, x, 4 * H, H, terms.data());
++    }
 +    for (int i = 0; i < 4 * H; i += 4) {
-+        const size_t offset = static_cast<size_t>(i) * H;
-+        float input[4], state[4];
-+        dot4_f32(x, Wx + offset, H, input);
-+        dot4_f32(h_prev, Wh + offset, H, state);
++        float state[4];
++        dot4_f32(h_prev, Wh + static_cast<size_t>(i) * H, H, state);
 +        for (int k = 0; k < 4; ++k) {
-+            scratch_gates[i + k] = b[i + k] + input[k] + state[k];
++            scratch_gates[i + k] = terms[i + k] + state[k];
 +        }
 +    }
  #else
      for (int i = 0; i < 4 * H; ++i) {
          const float * wx_row = Wx + static_cast<size_t>(i) * H;
-@@ -364,6 +460,23 @@
+@@ -223,67 +573,21 @@
+     }
+ }
+
+-// One joint forward pass for batch=1, using a precomputed encoder
+-// projection (enc_proj = enc_w @ f_t + enc_b, hoisted out of the time
+-// loop in `decode_rnnt_greedy`):
+-//   pred_proj = pred_w @ g_t + pred_b          [joint_hidden]
+-//   logits    = out_w @ relu(enc_proj + pred_proj) + out_b   [n_classes]
+-//
+-// Returns the argmax token id.
+-static int joint_argmax(const HostDecoderWeights & h,
+-                        const float *              enc_proj,  // [joint_h]
+-                        const float *              g_t,       // [pred_hidden]
+-                        int                        pred_d,
+-                        int                        joint_h,
+-                        int                        n_classes,
+-                        std::vector<float> &       scratch_join,  // size joint_h
+-                        std::vector<float> &       scratch_logits) {
+-    scratch_join.assign(joint_h, 0.0f);
+-    scratch_logits.assign(n_classes, 0.0f);
+-
+-    // pred_proj into scratch_join, then fuse `+ enc_proj` and ReLU.
+-    matvec_add(h.joint_pred_w.data(), h.joint_pred_b.data(), g_t, joint_h, pred_d, scratch_join.data());
+-    for (int i = 0; i < joint_h; ++i) {
+-        float v         = scratch_join[i] + enc_proj[i];
+-        scratch_join[i] = v > 0.0f ? v : 0.0f;
+-    }
+-    // logits = out_w @ relu + out_b. The reference applies log_softmax
+-    // but argmax is invariant under it, so we skip.
+-    matvec_add(h.joint_out_w.data(), h.joint_out_b.data(), scratch_join.data(), n_classes, joint_h,
+-               scratch_logits.data());
+-
+-    int   best_idx = 0;
+-    float best_val = scratch_logits[0];
+-    for (int i = 1; i < n_classes; ++i) {
+-        if (scratch_logits[i] > best_val) {
+-            best_val = scratch_logits[i];
+-            best_idx = i;
+-        }
+-    }
+-    return best_idx;
+-}
+-
+ // Score consecutive encoder frames while the predictor state is fixed.
+ // A blank does not update that state, so the scores stay valid through the
+-// first non-blank token. One matrix-vector operation projects the predictor,
+-// and one matrix operation projects all joint rows.
++// first non-blank token.
+ static void joint_argmax_span(const HostDecoderWeights & h,
+                               const float *              enc_proj,
+-                              const float *              g_t,
++                              const float *              pred_proj,
+                               int                        n_frames,
+-                              int                        pred_d,
+                               int                        joint_h,
+                               int                        n_classes,
+-                              std::vector<float> &       pred_proj,
+                               std::vector<float> &       join,
+                               std::vector<float> &       logits,
++                              ScreenScratch &            screen_scratch,
+                               std::vector<int> &         out_tokens) {
+-    pred_proj.assign(joint_h, 0.0f);
+     join.resize(static_cast<size_t>(n_frames) * joint_h);
+-    logits.resize(static_cast<size_t>(n_frames) * n_classes);
+     out_tokens.resize(n_frames);
+-
+-    matvec_add(h.joint_pred_w.data(), h.joint_pred_b.data(), g_t, joint_h, pred_d, pred_proj.data());
+     for (int t = 0; t < n_frames; ++t) {
+         const float * enc_row  = enc_proj + static_cast<size_t>(t) * joint_h;
+         float *       join_row = join.data() + static_cast<size_t>(t) * joint_h;
+@@ -292,6 +596,14 @@
+             join_row[j]       = value > 0.0f ? value : 0.0f;
+         }
+     }
++
++#if !TRANSCRIBE_HAS_BLAS
++    if (screened_argmax(h.joint_screen, h.joint_out_w, h.joint_out_b, join.data(), n_frames, joint_h, screen_scratch,
++                        out_tokens.data())) {
++        return;
++    }
++#endif
++    logits.resize(static_cast<size_t>(n_frames) * n_classes);
+
+ #if TRANSCRIBE_HAS_BLAS
+     cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans, n_frames, n_classes, joint_h, 1.0f, join.data(), joint_h,
+@@ -364,6 +676,23 @@
  #if TRANSCRIBE_HAS_BLAS
      cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans, T_enc, joint_h, enc_d, 1.0f, encoded, enc_d,
                  host.joint_enc_w.data(), enc_d, 0.0f, enc_proj_all.data(), joint_h);
@@ -155,9 +520,173 @@
  #else
      for (int t = 0; t < T_enc; ++t) {
          const float * frame = encoded + static_cast<size_t>(t) * enc_d;
+@@ -384,12 +713,25 @@
+     std::vector<float> c_next(H, 0.0f);
+     std::vector<float> gates(4 * H, 0.0f);
+     std::vector<float> pred_in(H, 0.0f);  // embed lookup output
+-    std::vector<float> jh(joint_h, 0.0f);
+-    std::vector<float> logits(n_class, 0.0f);
+-    std::vector<float> span_pred_proj;
++    std::vector<float> pred_proj(joint_h, 0.0f);
+     std::vector<float> span_join;
+     std::vector<float> span_logits;
+     std::vector<int>   span_tokens;
++    ScreenScratch      screen_scratch;
++    InputTerms         input_terms;
++
++    // Advance the predictor from the last emitted token and project its output.
++    // The projection stays valid until the next token.
++    const auto predict = [&](int token) {
++        if (token < 0) {
++            std::fill(pred_in.begin(), pred_in.end(), 0.0f);
++        } else {
++            std::memcpy(pred_in.data(), host.pred_embed.data() + static_cast<size_t>(token) * H, H * sizeof(float));
++        }
++        lstm_step(pred_in.data(), h_cur.data(), c_cur.data(), host.lstm_Wx[0].data(), host.lstm_Wh[0].data(),
++                  host.lstm_b[0].data(), H, h_next.data(), c_next.data(), gates.data(), input_terms, token);
++        matvec_add(host.joint_pred_w.data(), host.joint_pred_b.data(), h_next.data(), joint_h, H, pred_proj.data());
++    };
+
+     bool fresh = true;  // first step uses zero input + zero state (reference predict(None, None))
+
+@@ -402,29 +744,24 @@
+
+     // Speculate over a short span. Consume all leading blank frames, but stop
+     // at the first token because it changes the predictor state. Frames past
+-    // the first token are scored for nothing, so the span starts short after
+-    // a token and doubles over blank runs (8 -> 32): ~25% less joint work
+-    // than a fixed 32 at a token every ~8 frames, identical tokens.
+-    constexpr int lookahead_min = 8;
+-    constexpr int lookahead_max = 32;
+-    int           lookahead     = lookahead_min;
+-    int           t             = 0;
++    // the first token are scored for nothing. Full scoring gains from sharing
++    // each class row between frames, so its span doubles over blank runs.
++    // Screening makes a frame so cheap that short spans waste the least work.
++    const bool screened      = !host.joint_screen.scale.empty();
++    const int  lookahead_min = screened ? 2 : 8;
++    const int  lookahead_max = screened ? 2 : 32;
++    int        lookahead     = lookahead_min;
++    int        t             = 0;
++    int        sym_count     = 0;  // tokens already emitted at frame t
+     while (t < T_enc) {
+         if (predictor_dirty) {
+-            if (fresh) {
+-                std::fill(pred_in.begin(), pred_in.end(), 0.0f);
+-            } else {
+-                const int prev = out_tokens.back();
+-                std::memcpy(pred_in.data(), host.pred_embed.data() + static_cast<size_t>(prev) * H, H * sizeof(float));
+-            }
+-            lstm_step(pred_in.data(), h_cur.data(), c_cur.data(), host.lstm_Wx[0].data(), host.lstm_Wh[0].data(),
+-                      host.lstm_b[0].data(), H, h_next.data(), c_next.data(), gates.data());
++            predict(fresh ? -1 : out_tokens.back());
+             predictor_dirty = false;
+         }
+
+         const int span = std::min(lookahead, T_enc - t);
+-        joint_argmax_span(host, enc_proj_all.data() + static_cast<size_t>(t) * joint_h, h_next.data(), span, H, joint_h,
+-                          n_class, span_pred_proj, span_join, span_logits, span_tokens);
++        joint_argmax_span(host, enc_proj_all.data() + static_cast<size_t>(t) * joint_h, pred_proj.data(), span, joint_h, n_class,
++                          span_join, span_logits, screen_scratch, span_tokens);
+
+         int offset = 0;
+         while (offset < span && span_tokens[offset] == blank_id) {
+@@ -432,6 +769,7 @@
+         }
+         if (offset == span) {
+             t += span;
++            sym_count = 0;
+             lookahead = std::min(2 * lookahead, lookahead_max);
+             continue;
+         }
+@@ -439,39 +777,20 @@
+
+         // Commit the first token and candidate predictor state at its frame.
+         t += offset;
+-        int tok = span_tokens[offset];
+-        out_tokens.push_back(tok);
++        out_tokens.push_back(span_tokens[offset]);
+         out_frames.push_back(t);
+         h_cur           = h_next;
+         c_cur           = c_next;
+         fresh           = false;
+         predictor_dirty = true;
+
+-        // A frame may emit more than one token. Continue with scalar scoring
+-        // on this frame until blank or max_symbols_per_step advances time.
+-        int sym_count = 1;
+-        while (max_symbols_per_step <= 0 || sym_count < max_symbols_per_step) {
+-            const int prev = out_tokens.back();
+-            std::memcpy(pred_in.data(), host.pred_embed.data() + static_cast<size_t>(prev) * H, H * sizeof(float));
+-            lstm_step(pred_in.data(), h_cur.data(), c_cur.data(), host.lstm_Wx[0].data(), host.lstm_Wh[0].data(),
+-                      host.lstm_b[0].data(), H, h_next.data(), c_next.data(), gates.data());
+-            predictor_dirty     = false;
+-            const float * enc_p = enc_proj_all.data() + static_cast<size_t>(t) * joint_h;
+-            tok                 = joint_argmax(host, enc_p, h_next.data(), H, joint_h, n_class, jh, logits);
+-            if (tok == blank_id) {
+-                // A blank advances time without committing the candidate
+-                // predictor state. The next frame can reuse h_next.
+-                break;
+-            }
+-            // A token commits the candidate state and invalidates the cache.
+-            out_tokens.push_back(tok);
+-            out_frames.push_back(t);
+-            h_cur           = h_next;
+-            c_cur           = c_next;
+-            predictor_dirty = true;
+-            ++sym_count;
+-        }
+-        ++t;
++        // A frame may emit more than one token, so the next span starts on this
++        // frame again unless max_symbols_per_step advances time.
++        sym_count = offset == 0 ? sym_count + 1 : 1;
++        if (max_symbols_per_step > 0 && sym_count >= max_symbols_per_step) {
++            ++t;
++            sym_count = 0;
++        }
+     }
+
+     return TRANSCRIBE_OK;
+--- a/src/arch/gigaam/decoder.h
++++ b/src/arch/gigaam/decoder.h
+@@ -15,6 +15,18 @@
+ struct GigaamWeights;
+ struct GigaamHParams;
+
++// Compact copy of the joint output matrix. It only rules classes out, so every
++// approximate score carries a bound on its distance from the float score.
++// Classes are padded to a multiple of four. Empty when screening is unavailable.
++struct JointScreen {
++    std::vector<int8_t> weights;   // [padded classes, joint_hidden], row / scale
++    std::vector<float>  scale;     // [padded classes]
++    std::vector<float>  norm;      // upper bound on |row|
++    std::vector<float>  residual;  // upper bound on |row - scale * weights|
++    std::vector<float>  bias;      // padding rows hold -infinity
++    std::vector<float>  slack;     // rounding allowance for the bias
++};
++
+ // Host mirror of the predictor + joint (RNN-T) or CTC head (CTC). The
+ // decode loop runs on host so per-step latency is dominated by L2 cache,
+ // not backend dispatch overhead. Populated at load() time; const after
+@@ -31,6 +43,7 @@
+     std::vector<float>              joint_pred_b;
+     std::vector<float>              joint_out_w;
+     std::vector<float>              joint_out_b;
++    JointScreen                     joint_screen;
+     // CTC fields.
+     std::vector<float>              ctc_w;  // [n_classes, d_model]
+     std::vector<float>              ctc_b;
 --- a/src/arch/gigaam/mel.cpp
 +++ b/src/arch/gigaam/mel.cpp
-@@ -29,6 +29,31 @@
+@@ -22,6 +22,7 @@
+
+ #include <algorithm>
+ #include <cmath>
++#include <cstdint>
+ #include <cstdio>
+ #include <cstring>
+ #include <thread>
+@@ -29,6 +30,31 @@
  namespace transcribe::gigaam {
 
  namespace {
@@ -189,7 +718,7 @@
 
  // Naive O(N²) DFT leaf for the mixed-radix path. Used when N hits the
  // odd-factor leaf (N=5 for n_fft=320).
-@@ -51,7 +76,22 @@
+@@ -51,7 +77,22 @@
  // Buffers:
  //   in : 2N floats (first N: input, second N: even/odd scratch).
  //   out: 8N floats (top-level result in first 2N).
@@ -213,7 +742,7 @@
      if (N == 1) {
          out[0] = in[0];
          out[1] = 0.0f;
-@@ -67,19 +107,19 @@
+@@ -67,19 +108,19 @@
          even[i] = in[2 * i];
      }
      float * even_fft = out + 2 * N;
@@ -237,7 +766,7 @@
          const float  re_odd       = odd_fft[2 * k];
          const float  im_odd       = odd_fft[2 * k + 1];
          out[2 * k]                = even_fft[2 * k] + w_re * re_odd - w_im * im_odd;
-@@ -156,7 +196,12 @@
+@@ -156,7 +197,12 @@
              for (int k = 0; k < win_length; ++k) {
                  fft_in[k] = pcm[start + k] * hann[k];
              }
@@ -251,6 +780,33 @@
 
              // power[t, k] = |X_t[k]|^2 (power=2).
              float * power_row = power.data() + static_cast<size_t>(t) * n_freq;
+@@ -174,12 +220,25 @@
+     cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans, n_mels, n_frames, n_freq, 1.0f, mel_fb.data(), n_freq,
+                 power.data(), n_freq, 0.0f, out_mel.data(), n_frames);
+ #else
++    // A mel filter is zero outside a narrow band. Skipping those terms leaves
++    // the sum unchanged as long as every power value is finite.
++    uint32_t overflow = 0;
++    for (const float & value : power) {
++        uint32_t bits;
++        std::memcpy(&bits, &value, sizeof(bits));
++        overflow |= (bits & 0x7fffffffu) + 0x00800000u;
++    }
++    const bool finite = (overflow >> 31) == 0;
+     for (int m = 0; m < n_mels; ++m) {
+         const float * filter = mel_fb.data() + static_cast<size_t>(m) * n_freq;
++        int           first  = 0;
++        int           last   = n_freq;
++        while (finite && first < last && filter[first] == 0.0f) ++first;
++        while (finite && last > first && filter[last - 1] == 0.0f) --last;
+         for (int t = 0; t < n_frames; ++t) {
+             const float * power_row = power.data() + static_cast<size_t>(t) * n_freq;
+             float         acc       = 0.0f;
+-            for (int k = 0; k < n_freq; ++k) {
++            for (int k = first; k < last; ++k) {
+                 acc += filter[k] * power_row[k];
+             }
+             out_mel[static_cast<size_t>(m) * n_frames + t] = acc;
 --- a/src/arch/gigaam/encoder.cpp
 +++ b/src/arch/gigaam/encoder.cpp
 @@ -413,17 +413,23 @@
