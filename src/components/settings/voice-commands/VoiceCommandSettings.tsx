@@ -324,10 +324,10 @@ function VoiceCommandCard({
             <span className="slider"></span>
           </label>
           <button className="btn-edit" onClick={() => setIsEditing(true)}>
-            ✏️
+            {"✏️"}
           </button>
           <button className="btn-delete" onClick={onDelete}>
-            🗑️
+            {"🗑️"}
           </button>
         </div>
       </div>
@@ -936,7 +936,7 @@ export default function VoiceCommandSettings() {
                   }
                   title={t("voiceCommands.resetPrompt", "Reset to default")}
                 >
-                  ↺
+                  {"↺"}
                 </button>
               </div>
               <PromptVariableChips showManageLink={true} className="mt-2" />
@@ -1714,7 +1714,7 @@ export default function VoiceCommandSettings() {
                   disabled={executionLog.length === 0}
                   title={t("voiceCommands.clearLog", "Clear log")}
                 >
-                  🗑️ {t("voiceCommands.clear", "Clear")}
+                  {"🗑️ "}{t("voiceCommands.clear", "Clear")}
                 </button>
               </div>
             </div>

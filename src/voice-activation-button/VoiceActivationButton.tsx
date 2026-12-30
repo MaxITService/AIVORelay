@@ -388,7 +388,7 @@ export default function VoiceActivationButton() {
         >
           <span className="close-button-icons" aria-hidden="true">
             <span className="close-button-arrows">↕</span>
-            <span className="close-button-x">x</span>
+            <span className="close-button-x">{"x"}</span>
           </span>
         </button>
       </div>

@@ -52,7 +52,7 @@ export const AiReplaceSettings: React.FC<AiReplaceSettingsProps> = ({
           </p>
           <ol className="list-decimal list-inside space-y-1 ml-1 opacity-90">
             <li><strong>{uiText("uiText.Select_Text_26b6374")}</strong> {uiText("uiText.Highlight_any_text_in_any_f95ac95")}</li>
-            <li><strong>{uiText("uiText.Trigger_0e84bec")}</strong> {uiText("uiText.Press_your_AI_Replace_shortcut_46f6fae")} <code>Ctrl+Shift+Insert</code>).</li>
+            <li><strong>{uiText("uiText.Trigger_0e84bec")}</strong> {uiText("uiText.Press_your_AI_Replace_shortcut_46f6fae")} <code>{"Ctrl+Shift+Insert"}</code>).</li>
             <li><strong>{uiText("uiText.Speak_e331420")}</strong> {uiText("uiText.Tell_the_AI_what_to_8cbc08c")}
               <ul className="list-disc list-inside ml-5 mt-1 text-text/80 text-xs">
                 <li><em>{uiText("uiText.Fix_the_grammar_a8276fc")}</em></li>
@@ -66,7 +66,7 @@ export const AiReplaceSettings: React.FC<AiReplaceSettingsProps> = ({
           <div className="mt-4 p-3 bg-red-500/10 border border-red-500/20 rounded-md">
             <p className="font-semibold text-red-300 mb-1">{uiText("uiText.Configuration_Required_7d2543b")}</p>
             <p className="text-xs">
-              {uiText("uiText.This_feature_requires_an_active_b7ff593")} <strong>LLM API</strong> {uiText("uiText.connection_to_process_instructions_Local_b7446fa")}<br/><br/>
+              {uiText("uiText.This_feature_requires_an_active_b7ff593")} <strong>{"LLM API"}</strong> {uiText("uiText.connection_to_process_instructions_Local_b7446fa")}<br/><br/>
               {uiText("uiText.Please_configure_an_API_Key_05831a8")} <span className="font-bold multi:text-(--accent)">{uiText("uiText.LLM_API_Relay_824d412")}</span> {uiText("uiText.settings_4fd2f8c")}
             </p>
           </div>

@@ -3606,7 +3606,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                     )}
                   </p>
                   <p className="mt-1 text-text/65">
-                    {uiText("uiText.Uses_Reson8aposs_native_WebSocket_realtime_59fdb4c")} <code>Authorization: ApiKey</code>{uiText("uiText.Optional_language_selection_sends_the_f00eaa0")}
+                    {uiText("uiText.Uses_Reson8aposs_native_WebSocket_realtime_59fdb4c")} <code>{"Authorization: ApiKey"}</code>{uiText("uiText.Optional_language_selection_sends_the_f00eaa0")}
                   </p>
                   </SttDetails>
                 </div>
@@ -4111,7 +4111,7 @@ export const RemoteSttSettings: React.FC<RemoteSttSettingsProps> = ({
                             {uiText("uiText.AivoRelay_opens_the_Realtime_translation_25ff0a7")}
                             <span className="font-mono">
                               {" "}
-                              gpt-realtime-translate
+                              {"gpt-realtime-translate"}
                             </span>.
                           </li>
                           <li>

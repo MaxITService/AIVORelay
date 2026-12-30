@@ -342,7 +342,7 @@ export const SettingsSearch: React.FC<SettingsSearchProps> = ({
         />
         {!query && (
           <kbd className="hidden rounded border border-(--line,#3a3a3a) px-1 text-[9px] text-(--ink-4,#777777) sm:inline">
-            Ctrl F
+            {"Ctrl F"}
           </kbd>
         )}
         {query && (

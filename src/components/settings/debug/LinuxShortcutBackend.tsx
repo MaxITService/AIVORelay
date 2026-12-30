@@ -62,7 +62,7 @@ export const LinuxShortcutBackend: React.FC = () => {
           onChange={(event) => void changeBackend(event.target.value)}
           className="bg-background border border-mid-gray/30 rounded-lg px-3 py-2 text-sm disabled:opacity-50"
         >
-          <option value="tauri">Tauri</option>
+          <option value="tauri">{"Tauri"}</option>
           <option value="none">{label("none")}</option>
         </select>
       </SettingContainer>

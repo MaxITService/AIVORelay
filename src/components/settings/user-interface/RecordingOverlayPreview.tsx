@@ -491,7 +491,7 @@ export const RecordingOverlayPreview: React.FC<RecordingOverlayPreviewProps> = (
 
             {state !== "error" && (showAppChip || decapIndicatorMode !== "hidden") && (
               <div className="recording-overlay-preview-chip">
-                {showAppChip && <span className="recording-overlay-preview-app">notepad.exe</span>}
+                {showAppChip && <span className="recording-overlay-preview-app">{"notepad.exe"}</span>}
                 {showAppChip && decapIndicatorMode !== "hidden" && (
                   <span className="recording-overlay-preview-separator">•</span>
                 )}
