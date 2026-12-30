@@ -426,34 +426,6 @@ export const ModelsSettings: React.FC = () => {
       notifyDefaultProfileModelSelection(
         selectedModel ? getTranslatedModelName(selectedModel, t) : modelId,
       );
-
-      // A model can have direct final output enabled before it becomes active.
-      // Re-apply the setting after selection so enabling that model cannot
-      // leave the persisted Preview toggle in a conflicting state.
-      const directOutputModels = (getSetting(
-        "native_streaming_live_output_models",
-      ) || []) as string[];
-      if (
-        directOutputModels.includes(modelId) &&
-        selectedModel?.engine_type === "TranscribeCpp" &&
-        selectedModel.supports_streaming
-      ) {
-        const result =
-          await commands.changeNativeStreamingLiveOutputModelSetting(
-            modelId,
-            true,
-          );
-        if (result.status === "error") throw new Error(result.error);
-        if (result.status === "ok" && result.data) {
-          await refreshSettings();
-          toast.info(t("modelSelector.nativeLiveOutput.previewDisabledTitle"), {
-            description: t(
-              "modelSelector.nativeLiveOutput.previewDisabledDescription",
-              { model: selectedModel.name || modelId },
-            ),
-          });
-        }
-      }
     } catch (error) {
       toast.error(String(error));
     } finally {

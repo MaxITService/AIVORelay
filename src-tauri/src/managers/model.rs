@@ -2010,6 +2010,9 @@ impl ModelManager {
                 let mut updated_settings = settings.clone();
                 updated_settings.selected_model = available_id.clone();
                 push_recent_model(&mut updated_settings.recent_local_models, &available_id);
+                if let Some(model) = self.get_model_info(&available_id) {
+                    crate::shortcut::disable_preview_for_direct_output(&mut updated_settings, &model);
+                }
                 replacement_name = Some(available_name);
                 write_settings(&self.app_handle, updated_settings);
 

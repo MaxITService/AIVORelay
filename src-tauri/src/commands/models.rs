@@ -839,6 +839,10 @@ pub fn switch_active_model(app: &AppHandle, model_id: &str) -> Result<(), String
         updated_settings.selected_language = "auto".to_string();
     }
 
+    let disabled_preview =
+        crate::shortcut::disable_preview_for_direct_output(&mut updated_settings, &model_info);
+    let preview_was_disabled = disabled_preview.is_some();
+
     if !model_info.is_downloaded {
         write_settings_checked(app, updated_settings)?;
         let _ = app.emit(
@@ -850,6 +854,9 @@ pub fn switch_active_model(app: &AppHandle, model_id: &str) -> Result<(), String
                 error: None,
             },
         );
+        if preview_was_disabled {
+            crate::shortcut::announce_preview_disabled(app, &model_info.name);
+        }
         tray::refresh_tray_menu(app, None);
         return Ok(());
     }
@@ -872,6 +879,9 @@ pub fn switch_active_model(app: &AppHandle, model_id: &str) -> Result<(), String
                 error: None,
             },
         );
+        if preview_was_disabled {
+            crate::shortcut::announce_preview_disabled(app, &model_info.name);
+        }
         tray::refresh_tray_menu(app, None);
         return Ok(());
     }
@@ -894,6 +904,9 @@ pub fn switch_active_model(app: &AppHandle, model_id: &str) -> Result<(), String
             reverted_settings.transcription_provider = previous_provider;
             reverted_settings.selected_language = previous_language;
             reverted_settings.recent_local_models = previous_recent_models;
+            if let Some(preview) = disabled_preview {
+                preview.restore(&mut reverted_settings);
+            }
             write_settings_checked(app, reverted_settings)?;
             Ok(true)
         })();
@@ -916,6 +929,9 @@ pub fn switch_active_model(app: &AppHandle, model_id: &str) -> Result<(), String
         };
     }
 
+    if preview_was_disabled {
+        crate::shortcut::announce_preview_disabled(app, &model_info.name);
+    }
     tray::refresh_tray_menu(app, None);
     Ok(())
 }
