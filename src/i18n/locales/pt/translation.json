@@ -752,6 +752,14 @@
         "settings": "Configurações:"
       }
     },
+    "aiReplace": {
+      "withSelection": {
+        "protectTarget": {
+          "label": "Proteger a janela e a seleção originais",
+          "description": "Mantém o texto original no lugar. Ele só é substituído se a janela original estiver ativa e o texto selecionado ainda corresponder. Um texto idêntico em outra parte dessa janela também conta como correspondência. Se a verificação falhar, não houver seleção ou você usar um script externo, revise o resultado na prévia. Com a colagem desativada, o resultado é copiado para a área de transferência."
+        }
+      }
+    },
     "about": {
       "title": "Sobre",
       "version": {

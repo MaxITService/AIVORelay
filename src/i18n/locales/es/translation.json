@@ -752,6 +752,14 @@
         "settings": "Configuración:"
       }
     },
+    "aiReplace": {
+      "withSelection": {
+        "protectTarget": {
+          "label": "Proteger la ventana y la selección originales",
+          "description": "Mantiene el texto original en su sitio. Solo lo reemplaza si la ventana original está activa y el texto seleccionado sigue coincidiendo. Un texto idéntico en otra parte de esa ventana también cuenta como coincidencia. Si la comprobación falla, no hay ninguna selección o usas un script externo, revisa el resultado en la vista previa. Con el pegado desactivado, el resultado se copia al portapapeles."
+        }
+      }
+    },
     "about": {
       "title": "Acerca de",
       "version": {

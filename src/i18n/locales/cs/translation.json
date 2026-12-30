@@ -752,6 +752,14 @@
         "settings": "Nastavení:"
       }
     },
+    "aiReplace": {
+      "withSelection": {
+        "protectTarget": {
+          "label": "Chránit původní okno a výběr",
+          "description": "Ponechá původní text na místě. Nahradí ho, jen když je aktivní původní okno a vybraný text stále odpovídá. Shodný text na jiném místě v tomto okně se také považuje za shodu. Pokud kontrola selže, nic není vybráno nebo používáte externí skript, zkontrolujte výsledek v náhledu. Při vypnutém vkládání se výsledek zkopíruje do schránky."
+        }
+      }
+    },
     "about": {
       "title": "O aplikaci",
       "version": {

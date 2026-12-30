@@ -752,6 +752,14 @@
         "settings": "Impostazioni:"
       }
     },
+    "aiReplace": {
+      "withSelection": {
+        "protectTarget": {
+          "label": "Proteggi la finestra e la selezione originali",
+          "description": "Mantiene il testo originale al suo posto. Lo sostituisce solo se la finestra originale è attiva e il testo selezionato corrisponde ancora. Un testo identico in un altro punto di quella finestra conta come corrispondenza. Se il controllo non riesce, non c’è alcuna selezione o usi uno script esterno, controlla il risultato nell’anteprima. Con l’operazione Incolla disattivata, il risultato viene copiato negli appunti."
+        }
+      }
+    },
     "about": {
       "title": "Informazioni",
       "version": {
