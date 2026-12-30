@@ -141,7 +141,7 @@ export const useVoiceCommandProviderState = (): VoiceCommandProviderState => {
       try {
         await setVoiceCommandProvider(newProviderId);
       } catch (error) {
-        console.error("Failed to set Voice Command provider:", error);
+        toast.error(error instanceof Error ? error.message : String(error));
       }
     },
     [setVoiceCommandProvider]

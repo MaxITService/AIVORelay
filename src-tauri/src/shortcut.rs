@@ -6218,7 +6218,7 @@ pub fn change_post_process_base_url_setting(
     let normalized = canonical_llm_provider_base_url(&candidate)?;
 
     provider.base_url = normalized;
-    settings::write_settings(&app, settings);
+    settings::write_settings_checked(&app, settings)?;
     Ok(())
 }
 
@@ -7862,7 +7862,7 @@ pub fn set_ai_replace_provider(app: AppHandle, provider_id: Option<String>) -> R
         validate_provider_exists(&settings, pid)?;
     }
     settings.ai_replace_provider_id = provider_id;
-    settings::write_settings(&app, settings);
+    settings::write_settings_checked(&app, settings)?;
     crate::commands::api_keys::notify(&app);
     Ok(())
 }
@@ -7909,7 +7909,7 @@ pub fn set_voice_command_provider(
         validate_provider_exists(&settings, pid)?;
     }
     settings.voice_command_provider_id = provider_id;
-    settings::write_settings(&app, settings);
+    settings::write_settings_checked(&app, settings)?;
     crate::commands::api_keys::notify(&app);
     Ok(())
 }
