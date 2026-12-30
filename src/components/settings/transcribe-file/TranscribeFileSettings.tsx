@@ -321,6 +321,7 @@ export const TranscribeFileSettings: React.FC = () => {
     transcriptionResult,
     transcriptionRunId,
     savedFilePath,
+    saveError,
     transcriptionPhase,
     transcriptionRequest,
     isTranscriptionCommandPending,
@@ -2327,7 +2328,7 @@ export const TranscribeFileSettings: React.FC = () => {
           title={t("transcribeFile.stages.result", "Result")}
         />
 
-        {!transcriptionResult && !error && (
+        {!transcriptionResult && !error && !saveError && (
           <div className="flex flex-wrap items-center justify-between gap-3 px-4 pb-4">
             <p className="text-sm text-(--ink-4,#707070)">
               {t(
@@ -2370,6 +2371,20 @@ export const TranscribeFileSettings: React.FC = () => {
                   {t("common.retry", "Retry")}
                 </Button>
               )}
+            </div>
+          </div>
+        )}
+
+        {saveError && (
+          <div className="px-4 pb-4">
+            <div
+              role="alert"
+              className="p-3 bg-red-500/10 border border-red-500/30 rounded-lg"
+            >
+              <p className="text-sm text-red-400">
+                {t("transcribeFile.saveFailed", "Transcription finished, but the file could not be saved. Copy the text to keep it.")}
+              </p>
+              <p className="mt-1 break-words text-xs text-red-400">{saveError}</p>
             </div>
           </div>
         )}

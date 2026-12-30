@@ -5,6 +5,7 @@ import type {
   DeepgramFileTranscriptionOptions,
   DiarizedTranscriptProvider,
   FileTranscriptionChunkTraceEntry,
+  FileTranscriptionResult,
   FileTranscriptionSpeakerSession,
   SonioxFileTranscriptionOptions,
 } from "@/bindings";
@@ -32,6 +33,10 @@ export interface FileTranscriptionRequest {
   deepgramOptionsOverride: DeepgramFileTranscriptionOptions | null;
   retryableRemoteApi: boolean;
 }
+
+/** Set when the text is complete but the requested file could not be written. */
+export const transcriptSaveError = (result: FileTranscriptionResult): string | null =>
+  (result as FileTranscriptionResult & { save_error?: string | null }).save_error ?? null;
 
 type RawChunkingTraceEntry = Partial<FileTranscriptionChunkTraceEntry> & {
   chunk_index?: number;
@@ -68,6 +73,7 @@ interface TranscribeFileState {
   customWordsEnabledOverride: boolean;
   transcriptionResult: string;
   savedFilePath: string | null;
+  saveError: string | null;
   error: string | null;
   transcriptionRunId: number;
   transcriptionPhase: FileTranscriptionPhase;
@@ -128,6 +134,7 @@ const speakerSessionState = (
 const emptyTranscriptionOutput = () => ({
   transcriptionResult: "",
   savedFilePath: null as string | null,
+  saveError: null as string | null,
   error: null as string | null,
   infoMessage: null as string | null,
   infoMessageKey: null as "transcribeFile.cancelled" | null,
@@ -324,6 +331,7 @@ export const useTranscribeFileStore = create<TranscribeFileState>()(
           transcriptionPhase: "completed",
           transcriptionResult: result.data.text,
           savedFilePath: result.data.saved_file_path ?? null,
+          saveError: transcriptSaveError(result.data),
           infoMessage: result.data.info_message ?? null,
           chunkingTrace: normalizeChunkingTrace(result.data.chunking_trace),
           ...speakerSessionState(result.data.speaker_session ?? null),

@@ -12,6 +12,7 @@ import {
 } from "@/lib/batchQueueUtils";
 import { safeLocalStorage } from "@/lib/safeStorage";
 import {
+  transcriptSaveError,
   useTranscribeFileStore,
   type FileTranscriptionRequest,
 } from "./transcribeFileStore";
@@ -32,6 +33,10 @@ export interface TranscribeBatchItem {
   status: TranscribeBatchStatus;
   error: string | null;
   savedFilePath: string | null;
+  /** The transcript is complete, but its file could not be written. */
+  saveError?: string | null;
+  /** Transcript kept here because no file holds it. */
+  unsavedText?: string | null;
   historyError?: string | null;
   savedToHistory?: boolean;
   request: FileTranscriptionRequest;
@@ -53,6 +58,10 @@ interface TranscribeBatchState {
   start: () => Promise<void>;
   stop: () => Promise<void>;
 }
+
+/** True while the queue holds the only copy of a finished transcript. */
+export const hasOnlyCopy = (item: TranscribeBatchItem): boolean =>
+  !!item.unsavedText && !item.savedToHistory;
 
 const waitForTick = () => new Promise<void>((resolve) => setTimeout(resolve, 1_000));
 let pendingCancellation: Promise<void> | null = null;
@@ -115,7 +124,7 @@ export const useTranscribeBatchStore = create<TranscribeBatchState>()(
           items: state.items.filter((item) => item.id !== id || item.status === "processing"),
         })),
         clearFinished: () => set((state) => ({
-          items: state.items.filter((item) => item.status === "queued" || item.status === "processing"),
+          items: state.items.filter((item) => item.status === "queued" || item.status === "processing" || hasOnlyCopy(item)),
         })),
         retryFailed: () => {
           const knownPaths = new Set(
@@ -171,7 +180,13 @@ export const useTranscribeBatchStore = create<TranscribeBatchState>()(
                   request.deepgramOptionsOverride,
                 );
                 if (result.status === "error") throw result.error;
-                updateItem(next.id, { status: "completed", savedFilePath: result.data.saved_file_path ?? null });
+                const saveError = transcriptSaveError(result.data);
+                updateItem(next.id, {
+                  status: "completed",
+                  savedFilePath: result.data.saved_file_path ?? null,
+                  saveError,
+                  unsavedText: saveError ? result.data.text : null,
+                });
                 // Transcription has finished: a History failure must not requeue
                 // it or cause another paid provider request on retry.
                 set({ activeItemId: null });

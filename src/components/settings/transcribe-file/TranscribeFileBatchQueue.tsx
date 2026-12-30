@@ -3,6 +3,8 @@ import React, { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
+  Check,
+  Copy,
   FileAudio,
   Files,
   Loader2,
@@ -14,6 +16,7 @@ import {
 import { Button } from "@/components/ui/Button";
 import { SettingsGroup } from "@/components/ui/SettingsGroup";
 import {
+  hasOnlyCopy,
   TRANSCRIBE_BATCH_INTERRUPTED_ERROR,
   useTranscribeBatchStore,
 } from "@/stores/transcribeBatchStore";
@@ -47,11 +50,23 @@ export const TranscribeFileBatchQueue: React.FC<TranscribeFileBatchQueueProps> =
     retryFailed,
   } = useTranscribeBatchStore();
   const [dialogError, setDialogError] = useState<string | null>(null);
+  const [copiedItemId, setCopiedItemId] = useState<string | null>(null);
   const [choosing, setChoosing] = useState(false);
   useWebviewBusy(choosing);
   const waiting = items.filter((item) => item.status === "queued").length;
   const hasFailed = items.some((item) => item.status === "failed");
-  const hasFinished = hasFailed || items.some((item) => item.status === "completed");
+  const hasFinished = hasFailed || items.some((item) => item.status === "completed" && !hasOnlyCopy(item));
+
+  const copyUnsavedText = async (id: string, text: string) => {
+    setDialogError(null);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedItemId(id);
+      setTimeout(() => setCopiedItemId((current) => current === id ? null : current), 2000);
+    } catch (error) {
+      setDialogError(String(error));
+    }
+  };
 
   const chooseFiles = async () => {
     setDialogError(null);
@@ -189,14 +204,30 @@ export const TranscribeFileBatchQueue: React.FC<TranscribeFileBatchQueueProps> =
                         : item.error}
                     </p>
                   )}
+                  {item.saveError && (
+                    <p role="alert" className="mt-1 break-words text-[11px] text-red-300">
+                      {t("transcribeFile.saveFailed", "Transcription finished, but the file could not be saved. Copy the text to keep it.")} {item.saveError}
+                    </p>
+                  )}
+                  {item.unsavedText && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      className="mt-1 flex items-center gap-1"
+                      onClick={() => void copyUnsavedText(item.id, item.unsavedText!)}
+                    >
+                      {copiedItemId === item.id ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                      {t(copiedItemId === item.id ? "transcribeFile.copied" : "transcribeFile.copy")}
+                    </Button>
+                  )}
                   {item.savedToHistory && <p className="mt-1 text-[11px] text-green-300">{t("transcribeFile.history.batchSaved", "Saved to History")}</p>}
-                  {item.historyError && <p role="alert" className="mt-1 break-words text-[11px] text-red-300">{t("transcribeFile.history.batchFailed", "Transcript saved, but History copy failed")}: {item.historyError}</p>}
+                  {item.historyError && <p role="alert" className="mt-1 break-words text-[11px] text-red-300">{!item.saveError && `${t("transcribeFile.history.batchFailed", "Transcript saved, but History copy failed")}: `}{item.historyError}</p>}
                 </div>
-                <span className={`flex items-center gap-1 text-[11px] ${item.status === "failed" ? "text-red-300" : item.status === "completed" ? "text-green-300" : "text-(--ink-3,#b8b8b8)"}`}>
+                <span className={`flex items-center gap-1 text-[11px] ${item.status === "failed" || item.saveError ? "text-red-300" : item.status === "completed" ? "text-green-300" : "text-(--ink-3,#b8b8b8)"}`}>
                   {item.status === "processing" && (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   )}
-                  {t(`transcribeFile.batch.status.${item.status}`)}
+                  {t(`transcribeFile.batch.status.${item.saveError ? "unsaved" : item.status}`)}
                 </span>
                 <Button
                   variant="ghost"

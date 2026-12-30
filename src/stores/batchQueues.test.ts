@@ -601,6 +601,44 @@ describe("file transcription batch queue", () => {
     expect(saved("aivorelay-transcribe-file-batch-v1")).not.toHaveProperty("saveCompletedToHistory");
   });
 
+  test("a failed file save keeps the text, still copies it to History, and is never transcribed again", async () => {
+    let historyFails = false;
+    backend = async (command, args) => {
+      if (command === "get_file_transcription_recording_state") return { blocksFileTranscription: false };
+      if (command === "transcribe_audio_file") return { text: `text for ${args.filePath}`, saved_file_path: null, save_error: "Access denied" };
+      if (command === "save_file_transcription_to_history" && historyFails) throw "Disk full";
+    };
+    stt.getState().setSaveCompletedToHistory(true);
+    stt.getState().addFiles([request("one.wav")]);
+    await stt.getState().start();
+    historyFails = true;
+    stt.getState().addFiles([request("two.wav")]);
+    await stt.getState().start();
+    const [one, two] = stt.getState().items;
+    expect(one).toMatchObject({ status: "completed", error: null, savedFilePath: null, saveError: "Access denied", unsavedText: "text for one.wav", savedToHistory: true });
+    expect(two).toMatchObject({ saveError: "Access denied", unsavedText: "text for two.wav", savedToHistory: false, historyError: "Disk full" });
+    expect(saved("aivorelay-transcribe-file-batch-v1").items[1].unsavedText).toBe("text for two.wav");
+    stt.getState().retryFailed();
+    await stt.getState().start();
+    expect(calls.filter((call) => call.command === "transcribe_audio_file")).toHaveLength(2);
+    // The only remaining copy survives a bulk clear; it can still be removed on its own.
+    stt.getState().clearFinished();
+    expect(stt.getState().items.map((item) => item.path)).toEqual(["two.wav"]);
+    stt.getState().removeItem(two.id);
+    expect(stt.getState().items).toHaveLength(0);
+  });
+
+  test("a single file that cannot be saved completes with its text and a separate save error", async () => {
+    backend = async () => ({ text: "paid text", saved_file_path: null, save_error: "Access denied" });
+    await single.getState().startTranscription({ ...request("one.wav"), saveToFile: true, retryableRemoteApi: true });
+    expect(single.getState()).toMatchObject({
+      transcriptionPhase: "completed", transcriptionResult: "paid text", savedFilePath: null,
+      saveError: "Access denied", error: null, fileRetryRequest: null,
+    });
+    single.getState().setSelectedFile(null);
+    expect(single.getState().saveError).toBeNull();
+  });
+
   test("a failed file does not block later files, and retry only requeues failures", async () => {
     let fail = true;
     backend = async (command, args) => {
