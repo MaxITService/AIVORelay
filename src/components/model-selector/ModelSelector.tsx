@@ -293,6 +293,8 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
           case "loading_started":
             setModelStatus("loading");
             setModelError(null);
+            // The backend has already saved the new model and provider.
+            void refreshSettings();
             break;
           case "selection_changed":
             setModelStatus("unloaded");
@@ -597,10 +599,6 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
         model_id: modelId,
         provider_preset: "",
       })) return;
-      // If we're in remote mode and selecting a local model, switch to local provider first
-      if (isRemoteProvider) {
-        await setTranscriptionProvider("local");
-      }
       setCurrentModelId(modelId); // Set optimistically so loading text shows correct model
       setModelError(null);
       setShowModelDropdown(false);

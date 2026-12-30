@@ -603,12 +603,25 @@ function App() {
     const unlistenModelLoadSettingsRestored = listen<string>(
       "model-load-failed-settings-restored",
       ({ payload }) => {
+        void refreshSettings();
         toast.warning(t("errors.modelLoadFailedSettingsRestored"), {
           id: "model-load-failure",
           duration: ERROR_TOAST_DURATION_MS,
           description: payload,
           retainActive: false,
           recordHistory: false,
+        });
+      },
+    );
+    const unlistenPreviewDisabled = listen<string>(
+      "preview-disabled-by-direct-output",
+      ({ payload }) => {
+        void refreshSettings();
+        toast.info(t("modelSelector.nativeLiveOutput.previewDisabledTitle"), {
+          description: t(
+            "modelSelector.nativeLiveOutput.previewDisabledDescription",
+            { model: payload },
+          ),
         });
       },
     );
