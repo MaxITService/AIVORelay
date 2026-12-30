@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import type { AppSettings } from "@/bindings";
+import { sessionToast } from "@/lib/sessionToast";
 import { LOW_MEMORY_OVERLAY_DESIGNS, useSettingsStore } from "./settingsStore";
 import {
   DEFAULT_RECORDING_OVERLAY_STYLE_CONFIG,
@@ -457,4 +458,29 @@ test("rejected shared shortcut edits restore confirmed settings and propagate on
   }
   await expect(store.resetBinding("transcribe_default")).rejects.toThrow("shared_shortcut_conflict");
   expect(calls).toBe(4);
+});
+
+test("failed saves of sensitive settings show the error and restore the value still in use", async () => {
+  const toastError = spyOn(sessionToast, "error").mockImplementation(() => "toast");
+  try {
+    const store = useSettingsStore.getState();
+    store.setSettings({
+      ...settings(), voice_command_auto_run: true, elevenlabs_stt_zero_retention: false, history_limit: 50,
+    });
+    invokeBackend = async () => { throw "disk full"; };
+    await store.updateSetting("voice_command_auto_run", false);
+    await store.updateSetting("elevenlabs_stt_zero_retention", true);
+    await store.updateSetting("history_limit", 5);
+    const current = useSettingsStore.getState().settings;
+    expect(current?.voice_command_auto_run).toBe(true);
+    expect(current?.elevenlabs_stt_zero_retention).toBe(false);
+    expect(current?.history_limit).toBe(50);
+    expect(toastError.mock.calls).toEqual([["disk full"], ["disk full"], ["disk full"]]);
+
+    // Callers that ask for the error display it themselves.
+    await expect(store.updateSetting("history_limit", 5, { throwOnError: true })).rejects.toBeDefined();
+    expect(toastError).toHaveBeenCalledTimes(3);
+  } finally {
+    toastError.mockRestore();
+  }
 });
