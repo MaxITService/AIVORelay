@@ -158,7 +158,7 @@ pub fn update_send_selected_text_options(
     let result = settings.send_selected_text.clone();
     write_settings_checked(&app, settings)?;
     history
-        .enforce_limit(result.history_limit)
+        .enforce_limit()
         .map_err(|error| format!("Failed to apply history limit: {error}"))?;
     Ok(result)
 }

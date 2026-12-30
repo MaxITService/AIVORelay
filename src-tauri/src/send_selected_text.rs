@@ -312,7 +312,6 @@ fn run_preset_blocking(
                 command_output_truncated: false,
                 error: None,
             },
-            feature_settings.history_limit,
         ) {
             Ok(entry) => entry,
             Err(error) => {
@@ -366,7 +365,6 @@ fn run_preset_blocking(
                 None,
                 false,
                 Some(error.clone()),
-                feature_settings.history_limit,
             );
             show_workflow_error(app, &feature_settings, &error);
             return Err(error);
@@ -396,7 +394,6 @@ fn run_preset_blocking(
                     Some(stored_output.clone()),
                     truncated,
                     None,
-                    feature_settings.history_limit,
                 );
                 let result = SendSelectedTextOperationResult {
                     history_id: history_entry.id,
@@ -454,7 +451,6 @@ fn run_preset_blocking(
             Some(stored_output),
             output_truncated,
             Some(detail.clone()),
-            feature_settings.history_limit,
         );
         show_workflow_error(app, &feature_settings, &detail);
         return Err(detail);
@@ -466,7 +462,6 @@ fn run_preset_blocking(
         (!stored_output.is_empty()).then_some(stored_output.clone()),
         output_truncated,
         None,
-        feature_settings.history_limit,
     ) {
         Ok(Some(_)) => {}
         Ok(None) => log::warn!(
@@ -1146,7 +1141,6 @@ fn record_and_report_failure(
             command_output_truncated: false,
             error: Some(error.clone()),
         },
-        settings.history_limit,
     );
     show_workflow_error(app, settings, &error);
     Err(error)
@@ -1166,7 +1160,6 @@ fn finish_command_failure(
         None,
         false,
         Some(error.clone()),
-        settings.history_limit,
     );
     show_workflow_error(app, settings, &error);
     Err(error)
