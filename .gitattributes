@@ -109,6 +109,7 @@ Dockerfile text eol=lf
 *.gz binary
 *.7z binary
 *.rar binary
+*.crate binary
 
 # Executables and libraries
 *.exe binary

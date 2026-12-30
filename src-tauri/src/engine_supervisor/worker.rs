@@ -37,6 +37,8 @@ pub fn run() -> i32 {
     ignore_app_signals();
     #[cfg(target_os = "linux")]
     set_process_name();
+    #[cfg(windows)]
+    keep_full_speed();
     // Take the real stdout for the protocol before any native code runs, and
     // point fd 1 at stderr: ggml writes to stdout in places, and any stray
     // byte there would corrupt the protocol stream.
@@ -164,6 +166,33 @@ pub fn run() -> i32 {
     }
     // Unreachable in practice: the reader exits the process on EOF.
     0
+}
+
+/// Windows may run a background process without a window in efficiency mode
+/// (low clocks, efficiency cores), which slows recognition down. The worker
+/// is idle between requests, so opting out costs nothing then.
+#[cfg(windows)]
+fn keep_full_speed() {
+    use windows::Win32::System::Threading::{
+        GetCurrentProcess, ProcessPowerThrottling, SetProcessInformation,
+        PROCESS_POWER_THROTTLING_CURRENT_VERSION, PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
+        PROCESS_POWER_THROTTLING_STATE,
+    };
+    let state = PROCESS_POWER_THROTTLING_STATE {
+        Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+        ControlMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
+        StateMask: 0,
+    };
+    // SAFETY: `state` is the structure this information class expects. A
+    // failure (older Windows) only leaves the default behaviour.
+    let _ = unsafe {
+        SetProcessInformation(
+            GetCurrentProcess(),
+            ProcessPowerThrottling,
+            std::ptr::from_ref(&state).cast(),
+            std::mem::size_of_val(&state) as u32,
+        )
+    };
 }
 
 /// The stdin reader. Forwards requests to the main loop, and ends the
