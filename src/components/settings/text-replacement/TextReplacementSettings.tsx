@@ -1896,11 +1896,11 @@ export const TextReplacementSettings: React.FC = () => {
                   <span>→ {t("audioProcessing.regexTagBlock", "Removes XML-style tag blocks (model hallucinations)")}</span>
                 </li>
                 <li className="flex items-start gap-2">
-                  <code className="px-2 py-0.5 bg-(--raised,#252525) rounded text-(--accent,#9b5de5) text-xs whitespace-nowrap shrink-0">{'[...]  (...)  {"...}'}</code>
+                  <code className="px-2 py-0.5 bg-(--raised,#252525) rounded text-(--accent,#9b5de5) text-xs whitespace-nowrap shrink-0">{"[...]  (...)  {...}"}</code>
                   <span>→ {t("audioProcessing.regexBrackets", "Removes bracketed content like [AUDIO], (pause), {noise}")}</span>
                 </li>
                 <li className="flex items-start gap-2">
-                  <code className="px-2 py-0.5 bg-(--raised,#252525) rounded text-(--accent,#9b5de5) text-xs whitespace-nowrap shrink-0">{"\\\\b(uh|um|...)\\\\b"}</code>
+                  <code className="px-2 py-0.5 bg-(--raised,#252525) rounded text-(--accent,#9b5de5) text-xs whitespace-nowrap shrink-0">{"\\b(uh|um|...)\\b"}</code>
                   <span>→ {t("audioProcessing.regexFillers", "Removes filler words with word boundaries")}</span>
                 </li>
                 <li className="flex items-start gap-2">
