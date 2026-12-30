@@ -6193,6 +6193,10 @@
           "description": "Begrenzen Sie die Auswahlgröße, um hohe API Kosten zu vermeiden.",
           "suffix": "Zeichen"
         },
+        "protectTarget": {
+          "label": "Ursprüngliches Fenster und Auswahl schützen",
+          "description": "Der Originaltext bleibt an seinem Platz. Er wird nur ersetzt, wenn das ursprüngliche Fenster aktiv ist und der ausgewählte Text noch übereinstimmt. Identischer Text an anderer Stelle in diesem Fenster gilt ebenfalls als Übereinstimmung. Wenn die Prüfung fehlschlägt, keine Auswahl vorhanden ist oder Sie ein externes Skript verwenden, prüfen Sie das Ergebnis in der Vorschau. Bei deaktiviertem Einfügen wird das Ergebnis in die Zwischenablage kopiert."
+        },
         "restoreOnError": {
           "label": "Versuch Wiederherstellen auf Fehler",
           "description": "Best-effort: Wenn KI Ersetzen fehlschlägt oder nach dem Schneiden der Auswahl abgebrochen wird, versuchen Sie, den Originaltext wieder einzufügen."
