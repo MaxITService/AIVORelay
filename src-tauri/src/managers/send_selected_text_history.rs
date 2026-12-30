@@ -176,7 +176,6 @@ impl SendSelectedTextHistoryManager {
     pub fn insert(
         &self,
         entry: NewSendSelectedTextHistoryEntry,
-        history_limit: u32,
     ) -> Result<SendSelectedTextHistoryEntry> {
         let _guard = self
             .mutation_lock
@@ -217,7 +216,7 @@ impl SendSelectedTextHistoryManager {
                 params![entry.preset_id, entry.output_format, output_path],
             )?;
         }
-        self.enforce_limit_with_connection(&transaction, history_limit)?;
+        self.enforce_limit_with_connection(&transaction)?;
         let inserted = self
             .get_with_connection(&transaction, id)?
             .context("New Send Selected Text history entry disappeared")?;
@@ -233,7 +232,6 @@ impl SendSelectedTextHistoryManager {
         output: Option<String>,
         output_truncated: bool,
         error: Option<String>,
-        history_limit: u32,
     ) -> Result<Option<SendSelectedTextHistoryEntry>> {
         let _guard = self
             .mutation_lock
@@ -249,7 +247,7 @@ impl SendSelectedTextHistoryManager {
         if changed == 0 {
             return Ok(None);
         }
-        self.enforce_limit_with_connection(&connection, history_limit)?;
+        self.enforce_limit_with_connection(&connection)?;
         let updated = self.get_with_connection(&connection, id)?;
         if updated.is_some() {
             self.notify_updated();
@@ -339,23 +337,24 @@ impl SendSelectedTextHistoryManager {
             .map_err(Into::into)
     }
 
-    pub fn enforce_limit(&self, history_limit: u32) -> Result<()> {
+    pub fn enforce_limit(&self) -> Result<()> {
         let _guard = self
             .mutation_lock
             .lock()
             .map_err(|_| anyhow::anyhow!("Send Selected Text history lock is unavailable"))?;
         let connection = self.connection()?;
-        self.enforce_limit_with_connection(&connection, history_limit)?;
+        self.enforce_limit_with_connection(&connection)?;
         self.notify_updated();
         Ok(())
     }
 
-    fn enforce_limit_with_connection(
-        &self,
-        connection: &Connection,
-        history_limit: u32,
-    ) -> Result<()> {
-        let keep = history_limit.clamp(1, 5_000);
+    /// Must be called with `mutation_lock` held. The limit is read here, not taken
+    /// from the caller: a slow command may finish after the user changed it.
+    fn enforce_limit_with_connection(&self, connection: &Connection) -> Result<()> {
+        let keep = crate::settings::get_settings(&self.app_handle)
+            .send_selected_text
+            .history_limit
+            .clamp(1, 5_000);
         connection.execute(
             "DELETE FROM send_selected_text_history
              WHERE status <> 'saved'
