@@ -11,7 +11,7 @@ Use **Log Directory** to locate diagnostic files. Keep secret redaction enabled 
 ## Two profiles on one shortcut
 
 1. Stop recording and enable **Allow different profiles for tap and hold**.
-2. In [Speech / Mic](speech.md#profiles), turn off **Auto** for both profiles. Enable **Push to Talk** on just one.
+2. In [Speech / Mic](speech.md#profiles), turn off **Auto** for both profiles. Enable **Push to Talk** on just one; once they share a shortcut, changing it on one offers to switch both.
 3. Assign the exact same direct shortcut to both. Tap to toggle recording on the profile with Push to Talk off. Hold past **Hold threshold** to use the other profile.
 
 Enable **Show the profile on the recording overlay** to check which gesture AivoRelay detected. These shortcuts bypass [application rules](../features/app-profiles.md). Reassign one shortcut before disabling sharing.

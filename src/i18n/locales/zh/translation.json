@@ -28,6 +28,10 @@
     "description": "在自动模式下或两个配置共用快捷键时，按住按键达到此时长即视为长按。范围为 50–1000 毫秒，默认 300 毫秒。"
   },
   "sharedShortcut": {
+    "swapTitle": "更改两个配置？",
+    "swapOn": "“{{profile}}”和“{{other}}”使用同一快捷键：一个点按启动，另一个长按启动。如果为“{{profile}}”开启按住说话，“{{other}}”的按住说话将会关闭。",
+    "swapOff": "“{{profile}}”和“{{other}}”使用同一快捷键：一个点按启动，另一个长按启动。如果为“{{profile}}”关闭按住说话，“{{other}}”的按住说话将会开启。",
+    "swapConfirm": "同时更改",
     "showProfile": "在录音悬浮窗中显示配置名称",
     "showProfileHelp": "仅适用于共享快捷键。识别出点按或长按后显示所用配置。",
     "sharingOff": "请在调试设置中启用快捷键共享。",

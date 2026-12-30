@@ -1395,6 +1395,8 @@ pub fn run(cli_args: CliArgs) {
         shortcut::change_allow_shared_profile_shortcuts,
         shortcut::change_shared_shortcut_show_profile,
         shortcut::draft_profile_shortcut_conflict,
+        shortcut::shared_shortcut_profile,
+        shortcut::swap_shared_push_to_talk,
         shortcut::change_shortcut_hold_threshold_ms,
         shortcut::change_ptt_setting,
         shortcut::change_auto_shortcut_activation_setting,

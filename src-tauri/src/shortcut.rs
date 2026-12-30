@@ -9210,6 +9210,49 @@ pub fn draft_profile_shortcut_conflict(
     Some((other.id.clone(), other.name.clone(), reason.into()))
 }
 
+/// Swap tap and hold between two profiles that share a shortcut.
+fn swap_push_to_talk(s: &mut settings::AppSettings, id: &str, other: &str, enabled: bool) -> Result<(), String> {
+    if partner(s, id) != Some(other) {
+        return Err("shared_shortcut_conflict".into());
+    }
+    for (binding, value) in [(id, enabled), (other, !enabled)] {
+        if binding == "transcribe_default" {
+            s.push_to_talk = value;
+        } else if let Some(p) = s.transcription_profiles.iter_mut()
+            .find(|p| binding.strip_prefix("transcribe_") == Some(p.id.as_str())) {
+            p.push_to_talk = value;
+        }
+    }
+    Ok(())
+}
+
+/// The ID of the profile that shares this profile's direct shortcut.
+#[tauri::command]
+#[specta::specta]
+pub fn shared_shortcut_profile(app: AppHandle, id: String) -> Option<String> {
+    let s = settings::get_settings(&app);
+    partner(&s, &format!("transcribe_{id}"))?.strip_prefix("transcribe_").map(str::to_owned)
+}
+
+/// Set Push to Talk on one profile and the opposite on its shortcut partner in one save.
+#[tauri::command]
+#[specta::specta]
+pub fn swap_shared_push_to_talk(app: AppHandle, id: String, other_id: String, enabled: bool) -> Result<(), String> {
+    {
+        let _guard = settings::lock_settings_mutation("shared profile activation")?;
+        let before = settings::get_settings(&app);
+        let mut next = before.clone();
+        let binding = format!("transcribe_{id}");
+        swap_push_to_talk(&mut next, &binding, &format!("transcribe_{other_id}"), enabled)?;
+        // The hold profile owns the physical registration, so it moves too.
+        commit_bindings(&app, &before, next, &binding)?;
+    }
+    for setting in ["push_to_talk", "transcription_profiles"] {
+        let _ = app.emit("settings-changed", serde_json::json!({ "setting": setting }));
+    }
+    Ok(())
+}
+
 pub(crate) fn is_shared_profile_binding(s: &settings::AppSettings, id: &str) -> bool {
     partner(s, id).is_some()
 }
@@ -10255,6 +10298,16 @@ mod shortcut_conflict_tests {
             if valid {
                 assert_eq!(super::physical(&s, &s.bindings[a]), s.push_to_talk);
                 assert_eq!(super::physical(&s, &s.bindings[b]), !s.push_to_talk);
+                for (id, other) in [(a, b), (b, a)] {
+                    let enabled = super::profile_mode(&s, id) == Some(false);
+                    let mut swapped = s.clone();
+                    super::swap_push_to_talk(&mut swapped, id, other, enabled).unwrap();
+                    assert_eq!(super::profile_mode(&swapped, id), Some(enabled));
+                    assert_eq!(super::profile_mode(&swapped, other), Some(!enabled));
+                    assert!(super::validate_assignment(&swapped, id).is_ok());
+                }
+            } else {
+                assert!(super::swap_push_to_talk(&mut s.clone(), a, b, true).is_err());
             }
         }
         s.auto_shortcut_activation = false;
