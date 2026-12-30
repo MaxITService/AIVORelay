@@ -4,6 +4,7 @@ import type {
   AppSettings as GeneratedSettings,
   AudioDevice,
   ModelUnloadTimeout,
+  RecordingRetentionPeriod,
   VadBackend,
 } from "@/bindings";
 import { commands } from "@/bindings";
@@ -202,6 +203,22 @@ const normalizeModelUnloadTimeout = (
       return "sec_5";
     default:
       return value as ModelUnloadTimeout | undefined;
+  }
+};
+
+// The backend stores and returns `days3`, while the generated type says `days_3`.
+const normalizeRecordingRetentionPeriod = (
+  value: string | null | undefined,
+): RecordingRetentionPeriod | undefined => {
+  switch (value) {
+    case "days3":
+      return "days_3";
+    case "weeks2":
+      return "weeks_2";
+    case "months3":
+      return "months_3";
+    default:
+      return value as RecordingRetentionPeriod | undefined;
   }
 };
 
@@ -1381,6 +1398,9 @@ export const useSettingsStore = create<SettingsStore>()(
               settings.selected_output_device ?? "Default",
             model_unload_timeout: normalizeModelUnloadTimeout(
               settings.model_unload_timeout as string | undefined,
+            ),
+            recording_retention_period: normalizeRecordingRetentionPeriod(
+              settings.recording_retention_period as string | undefined,
             ),
           };
           set({ settings: normalizedSettings, isLoading: false });

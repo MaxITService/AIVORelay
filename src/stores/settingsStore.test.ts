@@ -323,6 +323,20 @@ test("refresh started before an edit cannot undo the saved value", async () => {
   expect(useSettingsStore.getState().settings?.sidebar_width).toBe(300);
 });
 
+test("stored retention periods load as the values the UI uses", async () => {
+  for (const [stored, ui] of [
+    ["days3", "days_3"],
+    ["weeks2", "weeks_2"],
+    ["months3", "months_3"],
+    ["never", "never"],
+    ["preserve_limit", "preserve_limit"],
+  ]) {
+    invokeBackend = async () => ({ ...settings(), recording_retention_period: stored });
+    await useSettingsStore.getState().refreshSettings();
+    expect(useSettingsStore.getState().settings?.recording_retention_period as string).toBe(ui);
+  }
+});
+
 test("late refresh cannot replace a newer profile selection", async () => {
   const started = deferred();
   const oldSnapshot = deferred();
