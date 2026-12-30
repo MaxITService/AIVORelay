@@ -125,6 +125,8 @@ export default function AnnotateOverlay({ data }: { data: AnnotateData }) {
   const imageRef = useRef<HTMLImageElement>(null);
   const draftRef = useRef<Draft | null>(null);
   const sentRef = useRef(false);
+  // A clicked toolbar button keeps focus, but only Tab makes it an Enter target.
+  const tabFocusRef = useRef(false);
 
   // Screenshot pixels per CSS pixel; the window covers the whole virtual desktop.
   const scaleX = screen.total_width / (size.width || 1);
@@ -245,7 +247,13 @@ export default function AnnotateOverlay({ data }: { data: AnnotateData }) {
       if (e.key === "Escape") {
         e.preventDefault();
         cancel();
+      } else if (e.key === "Tab") {
+        if (!e.altKey && !e.ctrlKey && !e.metaKey) tabFocusRef.current = true;
       } else if (e.key === "Enter") {
+        const onToolbarButton =
+          tabFocusRef.current && document.activeElement?.closest("button");
+        // Let the browser press the focused button, but not on key repeat.
+        if (onToolbarButton && !e.repeat) return;
         e.preventDefault();
         if (!e.repeat) void confirm();
       } else if ((e.ctrlKey || e.metaKey) && e.code === "KeyZ") {
@@ -319,6 +327,9 @@ export default function AnnotateOverlay({ data }: { data: AnnotateData }) {
   return (
     <div
       className="region-capture-container"
+      onPointerDownCapture={() => {
+        tabFocusRef.current = false;
+      }}
       onContextMenu={(e) => e.preventDefault()}
     >
       {data.screenshot && (
