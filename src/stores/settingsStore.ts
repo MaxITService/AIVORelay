@@ -2060,14 +2060,16 @@ export const useSettingsStore = create<SettingsStore>()(
       const { setUpdating, refreshSettings } = get();
       const updateKey = `ai_replace_api_key:${providerId}`;
 
-      get().setPostProcessModelOptions(providerId, null);
       setUpdating(updateKey, true);
 
       try {
-        await commands.changeAiReplaceApiKeySetting(providerId, apiKey);
+        const result = await commands.changeAiReplaceApiKeySetting(providerId, apiKey);
+        if (result.status === "error") throw new Error(result.error);
+        get().setPostProcessModelOptions(providerId, null);
         await refreshSettings();
       } catch (error) {
         console.error("Failed to update AI Replace API key:", error);
+        throw error;
       } finally {
         setUpdating(updateKey, false);
       }
@@ -2080,10 +2082,12 @@ export const useSettingsStore = create<SettingsStore>()(
       setUpdating(updateKey, true);
 
       try {
-        await commands.changeAiReplaceModelSetting(providerId, model);
+        const result = await commands.changeAiReplaceModelSetting(providerId, model);
+        if (result.status === "error") throw new Error(result.error);
         await refreshSettings();
       } catch (error) {
         console.error("Failed to update AI Replace model:", error);
+        throw error;
       } finally {
         setUpdating(updateKey, false);
       }
@@ -2125,14 +2129,16 @@ export const useSettingsStore = create<SettingsStore>()(
       const { setUpdating, refreshSettings } = get();
       const updateKey = `voice_command_api_key:${providerId}`;
 
-      get().setPostProcessModelOptions(providerId, null);
       setUpdating(updateKey, true);
 
       try {
-        await commands.changeVoiceCommandApiKeySetting(providerId, apiKey);
+        const result = await commands.changeVoiceCommandApiKeySetting(providerId, apiKey);
+        if (result.status === "error") throw new Error(result.error);
+        get().setPostProcessModelOptions(providerId, null);
         await refreshSettings();
       } catch (error) {
         console.error("Failed to update Voice Command API key:", error);
+        throw error;
       } finally {
         setUpdating(updateKey, false);
       }
@@ -2145,10 +2151,12 @@ export const useSettingsStore = create<SettingsStore>()(
       setUpdating(updateKey, true);
 
       try {
-        await commands.changeVoiceCommandModelSetting(providerId, model);
+        const result = await commands.changeVoiceCommandModelSetting(providerId, model);
+        if (result.status === "error") throw new Error(result.error);
         await refreshSettings();
       } catch (error) {
         console.error("Failed to update Voice Command model:", error);
+        throw error;
       } finally {
         setUpdating(updateKey, false);
       }

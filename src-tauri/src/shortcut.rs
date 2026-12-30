@@ -7891,8 +7891,7 @@ pub fn change_ai_replace_model_setting(
     let mut settings = settings::get_settings(&app);
     validate_provider_exists(&settings, &provider_id)?;
     settings.ai_replace_models.insert(provider_id, model);
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 // ============================================================================
@@ -7939,8 +7938,7 @@ pub fn change_voice_command_model_setting(
     let mut settings = settings::get_settings(&app);
     validate_provider_exists(&settings, &provider_id)?;
     settings.voice_command_models.insert(provider_id, model);
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 #[tauri::command]

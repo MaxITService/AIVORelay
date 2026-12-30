@@ -28,7 +28,8 @@ type VoiceCommandProviderState = {
   baseUrl: string;
   handleBaseUrlChange: (value: string) => Promise<void>;
   isBaseUrlUpdating: boolean;
-  handleApiKeyChange: (value: string) => void;
+  /** Shows the error and rejects when the key was not saved. */
+  handleApiKeyChange: (value: string) => Promise<void>;
   isApiKeyUpdating: boolean;
   model: string;
   handleModelChange: (value: string) => void;
@@ -152,7 +153,9 @@ export const useVoiceCommandProviderState = (): VoiceCommandProviderState => {
       try {
         await updateVoiceCommandApiKey(effectiveProviderId, trimmed);
       } catch (error) {
-        console.error("Failed to update Voice Command API key:", error);
+        toast.error(error instanceof Error ? error.message : String(error));
+        // Lets the key field keep the draft.
+        throw error;
       }
     },
     [effectiveProviderId, updateVoiceCommandApiKey]
@@ -164,7 +167,7 @@ export const useVoiceCommandProviderState = (): VoiceCommandProviderState => {
       try {
         await updateVoiceCommandModel(effectiveProviderId, trimmed);
       } catch (error) {
-        console.error("Failed to update Voice Command model:", error);
+        toast.error(error instanceof Error ? error.message : String(error));
       }
     },
     [effectiveProviderId, updateVoiceCommandModel]
