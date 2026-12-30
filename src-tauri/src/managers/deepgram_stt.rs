@@ -987,15 +987,22 @@ impl DeepgramSttManager {
                     }
                 }
                 Message::Ping(_) | Message::Pong(_) | Message::Binary(_) => {}
-                Message::Close(_) => {
-                    finished = true;
-                    break;
+                // Deepgram sends Metadata before it closes, so text received so far may be cut off.
+                Message::Close(frame) => {
+                    if let Some(frame) = frame {
+                        return Err(anyhow!(
+                            "Deepgram WebSocket closed before completion (code: {}, reason: {})",
+                            frame.code,
+                            frame.reason
+                        ));
+                    }
+                    return Err(anyhow!("Deepgram WebSocket closed before completion"));
                 }
                 _ => {}
             }
         }
 
-        if !finished && final_segments.is_empty() {
+        if !finished {
             return Err(anyhow!(
                 "Deepgram WebSocket transcription did not report completion"
             ));
