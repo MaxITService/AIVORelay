@@ -638,7 +638,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <>
           <div className="section-divider w-full mt-4 shrink-0" />
           <div className="w-full py-3 px-2 text-center shrink-0">
-            <span className="text-xs text-[#707070]">AivoRelay</span>
+            <span className="text-xs text-[#707070]">{"AivoRelay"}</span>
           </div>
         </>
       )}
