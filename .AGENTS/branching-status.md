@@ -6,8 +6,9 @@ Before starting a new `main` -> branch sync, verify the target branch directly w
 
 ## release/microsoft-store
 
-Last synced commit from `main` is `92a4d167b` — test(benchmark): cover durations shown with the selected language's seconds unit.
+Last synced commit from `main` is `d60f690b2` — chore: bump version to 1.0.69.
 
+Current alignment (2026-12-30): main d60f690b2 maps to Store 0a36feba9 (version 1.0.69, faster GigaAM and fixes since 92a4d167b). Main-only docs, .github and scripts/gigaam excluded; Cargo.lock resolved in Store. Shared sources match. Store cargo check, lint and TypeScript passed; 625/626 frontend tests (`bindings.ts` lacks two new commands until a dev run).
 Current alignment (2026-12-30): main 92a4d167b maps to Store 55241588a (fixes, tests, lint and translations since 1.0.68). Main-only docs and optional scripts/gigaam patch (8f75aa50c, a0c65f7ee, 72ba13a7e) excluded. Shared sources match. Store lint, TypeScript, 619 frontend and 2102 Rust library tests passed.
 Current alignment (2026-12-26): main 308cd4b9e maps to Store 1cdeb8de8 (Codex lifecycle and memory settings). Main-only dev launcher e13d30845 excluded. Shared sources match. No Store build or tests.
 Current alignment (2026-12-26): main c05ba9060 maps to Store 87f6ccbaa (overlay preview controls, bindings, translations and experimental warning spacing). Shared sources match. No build or tests run.
