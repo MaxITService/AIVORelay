@@ -518,3 +518,33 @@ test("failed AI Replace and Voice Command key and model saves reject and keep ca
   expect(Object.values(useSettingsStore.getState().isUpdating)).not.toContain(true);
   expect(JSON.stringify(errorLog.mock.calls.map((call: unknown[]) => call.map(String)))).not.toContain("draft-value");
 });
+
+test("failed post-processing key and model saves reject and keep cached models", async () => {
+  const store = useSettingsStore.getState();
+  store.setPostProcessModelOptions("custom", ["model-a"]);
+  const commands: string[] = [];
+  invokeBackend = async (command) => { commands.push(command); throw "disk full"; };
+  for (const save of [store.updatePostProcessApiKey, store.updatePostProcessModel]) {
+    await expect(save("custom", "draft-value")).rejects.toThrow("disk full");
+  }
+  expect(commands).toEqual(["change_post_process_api_key_setting", "change_post_process_model_setting"]);
+  expect(useSettingsStore.getState().postProcessModelOptions.custom).toEqual(["model-a"]);
+  expect(Object.values(useSettingsStore.getState().isUpdating)).not.toContain(true);
+  expect(JSON.stringify(errorLog.mock.calls.map((call: unknown[]) => call.map(String)))).not.toContain("draft-value");
+});
+
+test("failed LLM provider switches reject and restore the saved provider", async () => {
+  const store = useSettingsStore.getState();
+  const saved = {
+    post_process_provider_id: "openai", ai_replace_provider_id: null, voice_command_provider_id: "groq",
+  };
+  store.setSettings({ ...settings(), ...saved });
+  invokeBackend = async () => { throw "disk full"; };
+  for (const select of [
+    store.setPostProcessProvider, store.setAiReplaceProvider, store.setVoiceCommandProvider,
+  ]) {
+    await expect(select("custom")).rejects.toThrow("disk full");
+  }
+  expect(useSettingsStore.getState().settings).toMatchObject(saved);
+  expect(Object.values(useSettingsStore.getState().isUpdating)).not.toContain(true);
+});

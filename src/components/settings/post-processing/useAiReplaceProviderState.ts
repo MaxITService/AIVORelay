@@ -150,7 +150,7 @@ export const useAiReplaceProviderState = (): AiReplaceProviderState => {
       try {
         await setAiReplaceProvider(newProviderId);
       } catch (error) {
-        console.error("Failed to set AI Replace provider:", error);
+        toast.error(error instanceof Error ? error.message : String(error));
       }
     },
     [setAiReplaceProvider]

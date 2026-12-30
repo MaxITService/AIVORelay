@@ -1874,6 +1874,7 @@ export const useSettingsStore = create<SettingsStore>()(
               : null,
           }));
         }
+        throw error;
       } finally {
         setUpdating(updateKey, false);
       }
@@ -1902,19 +1903,24 @@ export const useSettingsStore = create<SettingsStore>()(
       setUpdating(updateKey, true);
 
       try {
+        let result;
         if (settingType === "base_url") {
-          await commands.changePostProcessBaseUrlSetting(providerId, value);
+          result = await commands.changePostProcessBaseUrlSetting(providerId, value);
         } else if (settingType === "api_key") {
-          await commands.changePostProcessApiKeySetting(providerId, value);
-        } else if (settingType === "model") {
-          await commands.changePostProcessModelSetting(providerId, value);
+          result = await commands.changePostProcessApiKeySetting(providerId, value);
+        } else {
+          result = await commands.changePostProcessModelSetting(providerId, value);
         }
+        if (result.status === "error") throw new Error(result.error);
+        // Clear cached models when API key changes - user should click refresh after
+        if (settingType === "api_key") get().setPostProcessModelOptions(providerId, null);
         await refreshSettings();
       } catch (error) {
         console.error(
           `Failed to update post-process ${settingType.replace("_", " ")}:`,
           error,
         );
+        throw error;
       } finally {
         setUpdating(updateKey, false);
       }
@@ -1963,8 +1969,6 @@ export const useSettingsStore = create<SettingsStore>()(
     },
 
     updatePostProcessApiKey: async (providerId, apiKey) => {
-      // Clear cached models when API key changes - user should click refresh after
-      get().setPostProcessModelOptions(providerId, null);
       return get().updatePostProcessSetting("api_key", providerId, apiKey);
     },
 
@@ -2060,7 +2064,8 @@ export const useSettingsStore = create<SettingsStore>()(
       }
 
       try {
-        await commands.setAiReplaceProvider(providerId);
+        const result = await commands.setAiReplaceProvider(providerId);
+        if (result.status === "error") throw new Error(result.error);
         await refreshSettings();
       } catch (error) {
         console.error("Failed to set AI Replace provider:", error);
@@ -2071,6 +2076,7 @@ export const useSettingsStore = create<SettingsStore>()(
               : null,
           }));
         }
+        throw error;
       } finally {
         setUpdating(updateKey, false);
       }
@@ -2129,7 +2135,8 @@ export const useSettingsStore = create<SettingsStore>()(
       }
 
       try {
-        await commands.setVoiceCommandProvider(providerId);
+        const result = await commands.setVoiceCommandProvider(providerId);
+        if (result.status === "error") throw new Error(result.error);
         await refreshSettings();
       } catch (error) {
         console.error("Failed to set Voice Command provider:", error);
@@ -2140,6 +2147,7 @@ export const useSettingsStore = create<SettingsStore>()(
               : null,
           }));
         }
+        throw error;
       } finally {
         setUpdating(updateKey, false);
       }

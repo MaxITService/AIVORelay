@@ -19,7 +19,8 @@ type PostProcessProviderState = {
   baseUrl: string;
   handleBaseUrlChange: (value: string) => Promise<void>;
   isBaseUrlUpdating: boolean;
-  handleApiKeyChange: (value: string) => void;
+  /** Shows the error and rejects when the key was not saved. */
+  handleApiKeyChange: (value: string) => Promise<void>;
   isApiKeyUpdating: boolean;
   model: string;
   handleModelChange: (value: string) => void;
@@ -95,7 +96,13 @@ export const usePostProcessProviderState = (): PostProcessProviderState => {
         }
       }
 
-      await setPostProcessProvider(providerId);
+      try {
+        await setPostProcessProvider(providerId);
+      } catch (error) {
+        setAppleIntelligenceUnavailable(false);
+        toast.error(error instanceof Error ? error.message : String(error));
+        return;
+      }
 
       // Auto-fetch available models for the new provider so the model dropdown
       // reflects what's actually valid. Without this, a stale model value from
@@ -148,35 +155,52 @@ export const usePostProcessProviderState = (): PostProcessProviderState => {
   );
 
   const handleApiKeyChange = useCallback(
-    (value: string) => {
+    async (value: string) => {
       const trimmed = value.trim();
-      void updatePostProcessApiKey(selectedProviderId, trimmed);
+      try {
+        await updatePostProcessApiKey(selectedProviderId, trimmed);
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : String(error));
+        // Lets the key field keep the draft.
+        throw error;
+      }
     },
     [selectedProviderId, updatePostProcessApiKey],
+  );
+
+  const saveModel = useCallback(
+    async (value: string) => {
+      try {
+        await updatePostProcessModel(selectedProviderId, value);
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : String(error));
+      }
+    },
+    [selectedProviderId, updatePostProcessModel],
   );
 
   const handleModelChange = useCallback(
     (value: string) => {
       const trimmed = value.trim();
       if (trimmed !== model) {
-        void updatePostProcessModel(selectedProviderId, trimmed);
+        void saveModel(trimmed);
       }
     },
-    [model, selectedProviderId, updatePostProcessModel],
+    [model, saveModel],
   );
 
   const handleModelSelect = useCallback(
     (value: string) => {
-      void updatePostProcessModel(selectedProviderId, value.trim());
+      void saveModel(value.trim());
     },
-    [selectedProviderId, updatePostProcessModel],
+    [saveModel],
   );
 
   const handleModelCreate = useCallback(
     (value: string) => {
-      void updatePostProcessModel(selectedProviderId, value);
+      void saveModel(value);
     },
-    [selectedProviderId, updatePostProcessModel],
+    [saveModel],
   );
 
   const handleRefreshModels = useCallback(() => {
