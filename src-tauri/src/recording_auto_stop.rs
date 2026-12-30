@@ -1,4 +1,4 @@
-use crate::actions::{reset_toggle_state, transcribe_action_for_binding};
+use crate::actions::{reset_toggle_state, transcribe_action_for_binding, ShortcutAction};
 use crate::utils::cancel_current_operation_guarded;
 use log::{debug, info};
 use std::sync::{Arc, Mutex};
@@ -13,6 +13,28 @@ pub type ManagedAutoStopToken = Mutex<Option<Arc<AutoStopToken>>>;
 
 pub fn new_managed_state() -> ManagedAutoStopToken {
     Mutex::new(None)
+}
+
+/// What an expired recording time limit does with the recording.
+enum ExpiredRecording {
+    FinishNote,
+    StopAction(Arc<dyn ShortcutAction>),
+    Discard,
+    UnknownBinding,
+}
+
+fn expired_recording(binding_id: &str, paste: bool) -> ExpiredRecording {
+    if !paste {
+        ExpiredRecording::Discard
+    } else if binding_id == crate::settings::NOTE_RECORD_BINDING_ID {
+        // The note shortcut toggles on press. Its release handler is
+        // intentionally empty, so use the same stop path as the editor.
+        ExpiredRecording::FinishNote
+    } else if let Some(action) = transcribe_action_for_binding(binding_id) {
+        ExpiredRecording::StopAction(action)
+    } else {
+        ExpiredRecording::UnknownBinding
+    }
 }
 
 pub fn start_auto_stop_timer(app: &AppHandle, binding_id: &str, operation_id: u64) {
@@ -98,24 +120,26 @@ pub fn start_auto_stop_timer(app: &AppHandle, binding_id: &str, operation_id: u6
             timeout_secs
         );
 
-        if paste {
-            debug!("Auto-stop: stopping action for binding_id {}", binding_id);
-            if binding_id == crate::settings::NOTE_RECORD_BINDING_ID {
-                // The note shortcut toggles on press. Its release handler is
-                // intentionally empty, so use the same stop path as the editor.
+        match expired_recording(&binding_id, paste) {
+            ExpiredRecording::FinishNote => {
+                debug!("Auto-stop: finishing the note recording");
                 if let Err(error) = crate::actions::stop_and_transcribe_note_recording(&app_clone) {
                     log::warn!("Auto-stop could not finish the note: {}", error);
                 }
-            } else if let Some(action) = transcribe_action_for_binding(&binding_id) {
+            }
+            ExpiredRecording::StopAction(action) => {
+                debug!("Auto-stop: stopping action for binding_id {}", binding_id);
                 action.stop(&app_clone, &binding_id, "auto_stop");
                 reset_toggle_state(&app_clone, &binding_id);
-            } else {
+            }
+            ExpiredRecording::UnknownBinding => {
                 log::error!("Auto-stop: no action found for binding_id {}", binding_id);
                 cancel_current_operation_guarded(&app_clone, &control_guard);
             }
-        } else {
-            debug!("Auto-stop: cancelling current operation");
-            cancel_current_operation_guarded(&app_clone, &control_guard);
+            ExpiredRecording::Discard => {
+                debug!("Auto-stop: cancelling current operation");
+                cancel_current_operation_guarded(&app_clone, &control_guard);
+            }
         }
     });
 }
@@ -128,5 +152,46 @@ pub fn cancel_auto_stop_timer(app: &AppHandle) {
         }
     } else {
         log::error!("Failed to lock ManagedAutoStopToken for cancel");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::NOTE_RECORD_BINDING_ID;
+
+    #[test]
+    fn expired_note_recording_is_finished_instead_of_released_like_a_dictation() {
+        // The note binding has an action too, but stopping it does nothing and
+        // would leave the recording running.
+        assert!(transcribe_action_for_binding(NOTE_RECORD_BINDING_ID).is_some());
+        assert!(matches!(
+            expired_recording(NOTE_RECORD_BINDING_ID, true),
+            ExpiredRecording::FinishNote
+        ));
+    }
+
+    #[test]
+    fn expired_dictation_stops_its_action_and_an_unknown_binding_does_not() {
+        for binding_id in ["transcribe", "transcribe_profile_custom"] {
+            assert!(
+                matches!(expired_recording(binding_id, true), ExpiredRecording::StopAction(_)),
+                "{binding_id}"
+            );
+        }
+        assert!(matches!(
+            expired_recording("no_such_binding", true),
+            ExpiredRecording::UnknownBinding
+        ));
+    }
+
+    #[test]
+    fn expired_recording_is_discarded_when_the_limit_must_not_paste() {
+        for binding_id in [NOTE_RECORD_BINDING_ID, "transcribe", "no_such_binding"] {
+            assert!(
+                matches!(expired_recording(binding_id, false), ExpiredRecording::Discard),
+                "{binding_id}"
+            );
+        }
     }
 }
