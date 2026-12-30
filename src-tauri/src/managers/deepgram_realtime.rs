@@ -767,7 +767,20 @@ impl DeepgramRealtimeManager {
                             }
                         }
                         Message::Ping(_) | Message::Pong(_) | Message::Binary(_) => {}
-                        Message::Close(_) if close_stream_sent => break,
+                        Message::Close(frame) if close_stream_sent => {
+                            // Deepgram sends Metadata before it closes, so this text may be cut off.
+                            // Without any text, callers already report an empty transcription.
+                            if final_text.lock().is_empty() {
+                                break;
+                            }
+                            let details = frame
+                                .map(|frame| format!(" (code: {})", frame.code))
+                                .unwrap_or_default();
+                            return Err(anyhow!(
+                                "Deepgram WebSocket closed before completion; the end of the text may be missing{}",
+                                details
+                            ));
+                        }
                         Message::Close(_) => {
                             return Err(anyhow!("Deepgram WebSocket closed before the recording ended"));
                         }
@@ -1047,8 +1060,8 @@ mod tests {
     }
 
     /// Runs a session whose server closes the connection, before or after the
-    /// app has asked for the end of the stream.
-    async fn session_closed_by_server(after_finish: bool) -> Result<()> {
+    /// app has asked for the end of the stream, after sending `payloads`.
+    async fn session_closed_by_server(after_finish: bool, payloads: &[&str]) -> Result<()> {
         use tokio_tungstenite::tungstenite::Error;
         let (sent_tx, mut sent) = futures::channel::mpsc::unbounded::<Message>();
         let mut write = Box::pin(sent_tx.sink_map_err(|_| Error::ConnectionClosed));
@@ -1059,7 +1072,7 @@ mod tests {
             &mut write, &mut read, audio_rx, control_rx, Arc::new(Mutex::new(String::new())), 5,
             crate::test_app_handle().clone(),
             crate::managers::history_replay::HISTORY_REPLAY_BINDING.to_string(),
-            None, false, "", None, None,
+            None, false, "", Some(Arc::new(|_| {})), None,
         );
         let server = async move {
             let mut audio_tx = Some(audio_tx);
@@ -1070,6 +1083,9 @@ mod tests {
                     if matches!(&message, Message::Text(text) if text.contains("CloseStream")) { break; }
                 }
             }
+            for payload in payloads {
+                events.unbounded_send(Ok(Message::Text(payload.to_string().into()))).unwrap();
+            }
             events.unbounded_send(Ok(Message::Close(None))).unwrap();
             tokio::time::sleep(Duration::from_millis(50)).await;
             drop((audio_tx, control_tx));
@@ -1079,7 +1095,14 @@ mod tests {
 
     #[tokio::test]
     async fn a_server_close_during_dictation_is_an_error() {
-        assert!(session_closed_by_server(false).await.is_err());
-        session_closed_by_server(true).await.unwrap();
+        assert!(session_closed_by_server(false, &[]).await.is_err());
+        session_closed_by_server(true, &[]).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_close_without_metadata_after_text_is_an_error() {
+        let results = r#"{"type":"Results","is_final":true,"channel":{"alternatives":[{"transcript":"hello"}]}}"#;
+        assert!(session_closed_by_server(true, &[results]).await.is_err());
+        session_closed_by_server(true, &[results, r#"{"type":"Metadata"}"#]).await.unwrap();
     }
 }
