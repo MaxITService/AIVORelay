@@ -9562,8 +9562,7 @@ impl AppSettings {
     }
 }
 
-/// Moves LLM keys that older versions kept in the settings file to the key
-/// storage. Call once at startup, before keys are named or used.
+/// Move legacy credentials before any settings repair can copy them to a backup.
 pub fn move_api_keys_out_of_settings(app: &AppHandle) {
     let _guard = match lock_settings_mutation("moving API keys") {
         Ok(guard) => guard,
@@ -9572,7 +9571,7 @@ pub fn move_api_keys_out_of_settings(app: &AppHandle) {
             return;
         }
     };
-    let mut settings = get_settings(app);
+    let mut settings = read_settings(app, true);
     let (migrated, post_process, ai_replace, voice_command) =
         crate::secure_keys::migrate_keys_from_settings(
             &settings.post_process_api_keys,
@@ -9597,6 +9596,23 @@ pub fn move_api_keys_out_of_settings(app: &AppHandle) {
     }
 }
 
+// Also serialize writes from callers that do not take SETTINGS_MUTATION_LOCK.
+// In particular, a repair must not restore a just-replaced credential reference.
+static STORE_WRITE: Mutex<()> = Mutex::new(());
+
+fn store_value(settings: &AppSettings, previous: Option<&Value>) -> Value {
+    let value = serde_json::to_value(settings).unwrap();
+    #[cfg(target_os = "windows")]
+    if let Some(previous) = previous {
+        let mut value = value;
+        crate::secure_keys::connector::preserve(previous, &mut value);
+        return value;
+    }
+    #[cfg(not(target_os = "windows"))]
+    let _ = previous;
+    value
+}
+
 pub fn load_or_create_app_settings(app: &AppHandle) -> AppSettings {
     let settings_store_was_corrupted = settings_store_file_is_corrupted(app);
 
@@ -9615,7 +9631,8 @@ pub fn load_or_create_app_settings(app: &AppHandle) -> AppSettings {
         if updated {
             debug!("Settings updated while loading");
             backup_settings_store_before_repair(app, "load-repair");
-            store.set("settings", serde_json::to_value(&settings).unwrap());
+            let _write = STORE_WRITE.lock().unwrap_or_else(|e| e.into_inner());
+            store.set("settings", store_value(&settings, store.get("settings").as_ref()));
             if let Err(e) = save_store_privately(app, &store) {
                 warn!("Failed to flush repaired settings to disk: {}", e);
             }
@@ -9641,6 +9658,12 @@ pub fn load_or_create_app_settings(app: &AppHandle) -> AppSettings {
 }
 
 pub fn get_settings(app: &AppHandle) -> AppSettings {
+    read_settings(app, false)
+}
+
+fn read_settings(app: &AppHandle, migrate_connector: bool) -> AppSettings {
+    #[cfg(not(target_os = "windows"))]
+    let _ = migrate_connector;
     let settings_store_was_corrupted = settings_store_file_is_corrupted(app);
 
     let store = app
@@ -9649,14 +9672,34 @@ pub fn get_settings(app: &AppHandle) -> AppSettings {
 
     let settings = if let Some(settings_value) = store.get("settings") {
         let (mut settings, mut repaired) = deserialize_settings_value_with_repair(&settings_value);
+        #[cfg(target_os = "windows")]
+        if migrate_connector
+            && crate::managers::connector::has_connector_password(&settings)
+            && matches!(crate::secure_keys::connector::account(&settings_value), Ok(None))
+        {
+            let _write = STORE_WRITE.lock().unwrap_or_else(|e| e.into_inner());
+            // Keep the original document intact for the subsequent repair backup,
+            // except for the credentials that were moved.
+            if let Err(error) = crate::secure_keys::connector::save(
+                &settings_value, &settings, settings_value.clone(),
+                |value| persist_store_value(app, &store, Some(&settings_value), value),
+            ) {
+                warn!("Could not migrate the browser connector password: {error}");
+            }
+        }
         repaired |= repair_runtime_settings(&mut settings);
         repaired |= migrate_legacy_recording_overlay_coordinates(app, &mut settings);
         if repaired {
             backup_settings_store_before_repair(app, "get-repair");
-            store.set("settings", serde_json::to_value(&settings).unwrap());
+            let _write = STORE_WRITE.lock().unwrap_or_else(|e| e.into_inner());
+            store.set("settings", store_value(&settings, store.get("settings").as_ref()));
             if let Err(e) = save_store_privately(app, &store) {
                 warn!("Failed to flush repaired settings to disk: {}", e);
             }
+        }
+        #[cfg(target_os = "windows")]
+        if let Err(error) = crate::secure_keys::connector::restore(&settings_value, &mut settings) {
+            warn!("Cannot load browser connector credentials: {error}");
         }
         settings
     } else {
@@ -9675,10 +9718,44 @@ pub fn get_settings(app: &AppHandle) -> AppSettings {
     settings
 }
 
-pub fn write_settings_checked(app: &AppHandle, mut settings: AppSettings) -> Result<(), String> {
+pub fn write_settings_checked(app: &AppHandle, settings: AppSettings) -> Result<(), String> {
+    persist_settings(app, settings, false)
+}
+
+pub(crate) fn write_connector_settings(app: &AppHandle, settings: AppSettings) -> Result<(), String> {
+    if settings.connector_password.is_empty() {
+        return Err("The browser connector password is unavailable".into());
+    }
+    persist_settings(app, settings, true)
+}
+
+fn persist_store_value(
+    app: &AppHandle,
+    store: &tauri_plugin_store::Store<tauri::Wry>,
+    previous: Option<&Value>,
+    value: Value,
+) -> Result<(), String> {
+    store.set("settings", value);
+    if let Err(error) = save_store_privately(app, store) {
+        if let Some(previous) = previous {
+            store.set("settings", previous.clone());
+        } else {
+            store.delete("settings");
+        }
+        return Err(format!("Failed to save settings to disk: {error}"));
+    }
+    Ok(())
+}
+
+fn persist_settings(
+    app: &AppHandle,
+    mut settings: AppSettings,
+    update_password: bool,
+) -> Result<(), String> {
     let store = app
         .store(crate::portable::store_path(SETTINGS_STORE_PATH))
         .expect("Failed to initialize store");
+    let write = STORE_WRITE.lock().unwrap_or_else(|e| e.into_inner());
     let previous_settings = store.get("settings");
     crate::llm_dispatch::validate_fallback_changes(&settings, previous_settings.as_ref())?;
 
@@ -9686,15 +9763,19 @@ pub fn write_settings_checked(app: &AppHandle, mut settings: AppSettings) -> Res
         debug!("Settings repaired before persisting");
     }
 
-    store.set("settings", serde_json::to_value(&settings).unwrap());
-
-    // Explicitly flush to disk to prevent data loss on app restart
-    if let Err(error) = save_store_privately(app, &store) {
-        if let Some(previous_settings) = previous_settings {
-            store.set("settings", previous_settings);
-        }
-        return Err(format!("Failed to save settings to disk: {error}"));
+    let persist = |value| persist_store_value(app, &store, previous_settings.as_ref(), value);
+    if update_password {
+        let value = serde_json::to_value(&settings).unwrap();
+        #[cfg(target_os = "windows")]
+        crate::secure_keys::connector::save(
+            previous_settings.as_ref().unwrap_or(&Value::Null), &settings, value, persist,
+        )?;
+        #[cfg(not(target_os = "windows"))]
+        persist(value)?;
+    } else {
+        persist(store_value(&settings, previous_settings.as_ref()))?;
     }
+    drop(write);
     crate::managers::subscription_cli::configure(&settings);
     crate::managers::astra_stt::configure_codex_process(
         &settings,
