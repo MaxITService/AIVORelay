@@ -7856,6 +7856,10 @@
     "description": "So lange muss die Taste im Automatikmodus oder bei einem gemeinsamen Tastenkürzel für zwei Profile gedrückt bleiben, damit der Druck als lang gilt. 50–1000 ms, standardmäßig 300 ms."
   },
   "sharedShortcut": {
+    "swapTitle": "Beide Profile ändern?",
+    "swapOn": "„{{profile}}“ und „{{other}}“ nutzen dasselbe Tastenkürzel: eines startet durch kurzes Drücken, das andere durch Gedrückthalten. Wenn du Push-to-Talk für „{{profile}}“ aktivierst, wird es für „{{other}}“ deaktiviert.",
+    "swapOff": "„{{profile}}“ und „{{other}}“ nutzen dasselbe Tastenkürzel: eines startet durch kurzes Drücken, das andere durch Gedrückthalten. Wenn du Push-to-Talk für „{{profile}}“ deaktivierst, wird es für „{{other}}“ aktiviert.",
+    "swapConfirm": "Beide ändern",
     "showProfile": "Profil im Aufnahmefenster anzeigen",
     "showProfileHelp": "Nur für gemeinsame Tastenkürzel. Der Profilname erscheint, sobald AivoRelay kurzes oder langes Drücken erkennt.",
     "sharingOff": "Aktiviere gemeinsame Tastenkürzel unter Debug.",

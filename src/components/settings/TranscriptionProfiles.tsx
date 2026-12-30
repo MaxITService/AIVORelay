@@ -4,6 +4,7 @@ import { selectLlmSttPromptUpdate } from "@/lib/astraPrompt";
 import { shortcutMessage } from "@/lib/utils/shortcutEngineErrorToast";
 import { useProviderModels } from "@/lib/subscriptionCli";
 import React, { useState, useMemo, useEffect, useCallback, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Plus, Trash2, ChevronDown, ChevronUp, CircleHelp, Globe, Check, RefreshCw, Pencil } from "lucide-react";
 import { commands, type TranscriptionProfile } from "@/bindings";
@@ -13,6 +14,7 @@ import { listen } from "@tauri-apps/api/event";
 import { SettingsGroup } from "../ui/SettingsGroup";
 import { SettingContainer } from "../ui/SettingContainer";
 import { Button } from "../ui/Button";
+import { ConfirmationModal } from "../ui/ConfirmationModal";
 import { Input } from "../ui/Input";
 import { NameSortControl } from "../ui/NameSortControl";
 import { useListSortDirection } from "../../hooks/useListSortPreference";
@@ -518,6 +520,7 @@ export const TranscriptionProfiles: React.FC = () => {
   const [newFormValidationReasons, setNewFormValidationReasons] = useState<ProfileValidationReason[]>([]);
   const [newFormValues, setNewFormValues] = useWindowState<Partial<ExtendedTranscriptionProfile>>("profile-new-settings-form", {});
   const profileCommitQueues = useRef(new Map<string, Promise<void>>());
+  const [pushToTalkSwap, setPushToTalkSwap] = useState<{ id: string; otherId: string; enabled: boolean } | null>(null);
   const [newAutomaticAppRules, setNewAutomaticAppRules] = useWindowState("profile-new-app-rules", "");
   const [newProfileError, setNewProfileError] = useState<string | null>(null);
   const [newBackendNameError, setNewBackendNameError] = useState<ProfileNameError | null>(null);
@@ -957,6 +960,34 @@ export const TranscriptionProfiles: React.FC = () => {
     }
   });
 
+  /** Profiles on one shortcut need opposite Push to Talk values, so changing one asks to change both. */
+  const askBeforeSharedPushToTalk = async (
+    id: string, patch: Partial<ExtendedTranscriptionProfile>, commit: () => Promise<void>,
+  ) => {
+    if (patch.push_to_talk !== undefined) {
+      const otherId = await commands.sharedShortcutProfile(id);
+      if (otherId) {
+        setPushToTalkSwap({ id, otherId, enabled: patch.push_to_talk });
+        return;
+      }
+    }
+    await commit();
+  };
+  // Both queues: a pending edit of either profile must not write back its old value.
+  const swapPushToTalk = ({ id, otherId, enabled }: NonNullable<typeof pushToTalkSwap>) =>
+    queueProfileCommit(id, () => queueProfileCommit(otherId, async () => {
+      try {
+        const result = await commands.swapSharedPushToTalk(id, otherId, enabled);
+        if (result.status === "error") throw new Error(result.error);
+      } catch (error) {
+        toast.error(shortcutMessage(error, t));
+      }
+      await refreshSettings();
+    }));
+  const profileDisplayName = (id: string) => id === "default"
+    ? t("settings.transcriptionProfiles.defaultProfile")
+    : profiles.find(profile => profile.id === id)?.name ?? id;
+
   const handleDelete = async (id: string) => {
     try {
       const result = await commands.deleteTranscriptionProfile(id);
@@ -1256,7 +1287,7 @@ export const TranscriptionProfiles: React.FC = () => {
             allProfileNames={profiles}
             formKey={`default-${activeModelId}`}
             isExpanded={isExpanded("default")} onToggleExpand={() => toggleExpanded("default")}
-            onCommit={handleGlobalProfileCommit}
+            onCommit={patch => askBeforeSharedPushToTalk("default", patch, () => handleGlobalProfileCommit(patch))}
             onDuplicate={handleDuplicate} isCreatingProfile={isCreating}
             isActive={activeProfileId === "default"} onSetActive={handleSetActive} />
 
@@ -1265,7 +1296,7 @@ export const TranscriptionProfiles: React.FC = () => {
             <ProfileCard key={profile.id} {...sharedFormProps} profile={profile} scope="saved"
               allProfileNames={profiles}
               isExpanded={isExpanded(profile.id)} onToggleExpand={() => toggleExpanded(profile.id)}
-              onCommit={patch => handleSavedProfileCommit(profile.id, patch)}
+              onCommit={patch => askBeforeSharedPushToTalk(profile.id, patch, () => handleSavedProfileCommit(profile.id, patch))}
               onDelete={handleDelete} onDuplicate={handleDuplicate} isCreatingProfile={isCreating}
               isActive={activeProfileId === profile.id} onSetActive={handleSetActive} />
           ))}
@@ -1532,6 +1563,19 @@ export const TranscriptionProfiles: React.FC = () => {
         </div>
         </SettingContainer>
       </SettingsGroup>
+      {pushToTalkSwap && createPortal(
+        <ConfirmationModal
+          isOpen
+          title={t("sharedShortcut.swapTitle")}
+          message={t(pushToTalkSwap.enabled ? "sharedShortcut.swapOn" : "sharedShortcut.swapOff", {
+            profile: profileDisplayName(pushToTalkSwap.id), other: profileDisplayName(pushToTalkSwap.otherId),
+          })}
+          confirmText={t("sharedShortcut.swapConfirm")}
+          onClose={() => setPushToTalkSwap(null)}
+          onConfirm={() => void swapPushToTalk(pushToTalkSwap)}
+        />,
+        document.body,
+      )}
     </div>
   );
 };

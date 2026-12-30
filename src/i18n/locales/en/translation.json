@@ -7856,6 +7856,10 @@
     "description": "How long a press must last to count as a hold in Auto mode or when two profiles share a shortcut. Range 50–1000 ms, default 300 ms."
   },
   "sharedShortcut": {
+    "swapTitle": "Change both profiles?",
+    "swapOn": "“{{profile}}” and “{{other}}” use the same shortcut: one starts on a tap, the other on a hold. If you turn on Push to Talk for “{{profile}}”, it will be turned off for “{{other}}”.",
+    "swapOff": "“{{profile}}” and “{{other}}” use the same shortcut: one starts on a tap, the other on a hold. If you turn off Push to Talk for “{{profile}}”, it will be turned on for “{{other}}”.",
+    "swapConfirm": "Change both",
     "showProfile": "Show the profile on the recording overlay",
     "showProfileHelp": "Only for a shared shortcut. The profile name appears once AivoRelay recognizes a tap or hold.",
     "sharingOff": "Enable shortcut sharing in Debug.",

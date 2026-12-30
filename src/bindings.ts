@@ -40,6 +40,23 @@ async changeSharedShortcutShowProfile(enabled: boolean) : Promise<Result<null, s
 async draftProfileShortcutConflict(binding: string, pushToTalk: boolean, auto: boolean) : Promise<[string, string, string] | null> {
     return await TAURI_INVOKE("draft_profile_shortcut_conflict", { binding, pushToTalk, auto });
 },
+/**
+ * The ID of the profile that shares this profile's direct shortcut.
+ */
+async sharedShortcutProfile(id: string) : Promise<string | null> {
+    return await TAURI_INVOKE("shared_shortcut_profile", { id });
+},
+/**
+ * Set Push to Talk on one profile and the opposite on its shortcut partner in one save.
+ */
+async swapSharedPushToTalk(id: string, otherId: string, enabled: boolean) : Promise<Result<null, string>> {
+    try {
+    return { status: "ok", data: await TAURI_INVOKE("swap_shared_push_to_talk", { id, otherId, enabled }) };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { status: "error", error: e  as any };
+}
+},
 async changeShortcutHoldThresholdMs(valueMs: number) : Promise<Result<null, string>> {
     try {
     return { status: "ok", data: await TAURI_INVOKE("change_shortcut_hold_threshold_ms", { valueMs }) };
