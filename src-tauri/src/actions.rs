@@ -2057,7 +2057,7 @@ async fn stream_post_process_into_live_insert(
     }
     if let Err(error) = &result {
         report_completion_failure(&live.app, "postprocess", notice_generation, error, live.has_emitted_text());
-    } else if live.processor.raw_text().is_empty() {
+    } else if is_blank_transcription(live.processor.raw_text()) {
         crate::notices::raise(&live.app, "postprocess", Some(notice_generation), "warning", "Text processing failed",
             Some("errors.postProcessNoticeTitle"), Some(POST_PROCESS_NO_TEXT.into()), Some("speech"));
     }
@@ -2072,8 +2072,9 @@ async fn stream_post_process_into_live_insert(
             metadata: routed_metadata(route, None),
         };
     }
-    if live.processor.raw_text().is_empty() {
-        error!("LLM API response has no content");
+    // The processor holds a blank answer back, so nothing was inserted yet.
+    if is_blank_transcription(live.processor.raw_text()) {
+        error!("LLM API response has no text; using the original transcription");
         return PostProcessTranscriptionOutcome::Failed {
             prompt_template: Some(prompt_template),
             metadata: routed_metadata(route, effective_reasoning),
