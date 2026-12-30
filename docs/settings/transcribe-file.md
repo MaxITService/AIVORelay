@@ -8,7 +8,7 @@ Drop an audio file or an MP4, MKV, MOV or M4V video into **File**. AivoRelay tra
 
 Choose a provider and model. Select **Text** for reading, **SRT** for numbered subtitle cues or **VTT** for web captions. Subtitle output needs timestamps. Reson8 supports text only.
 
-For interviews, enable speaker labels with a compatible provider such as Deepgram. Choose where to save the result before starting.
+For interviews, enable speaker labels with a compatible provider such as Deepgram. Choose where to save the result before starting. If the file cannot be saved, the finished text stays in the app so you can copy it.
 
 [Command-line file conversion](../../CLI-SPEECH-TO-TEXT.md)
 

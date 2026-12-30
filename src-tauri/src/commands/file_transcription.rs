@@ -55,6 +55,8 @@ pub struct FileTranscriptionResult {
     pub text: String,
     /// Path where the file was saved (if save_to_file was true)
     pub saved_file_path: Option<String>,
+    /// Why the requested file could not be saved; `text` is still complete
+    pub save_error: Option<String>,
     /// The segments with timestamps (only populated for SRT/VTT formats)
     pub segments: Option<Vec<SubtitleSegment>>,
     /// Optional informational message for UI display
@@ -814,6 +816,10 @@ pub async fn transcribe_audio_file(
         output_format, model_override, custom_words_enabled_override, soniox_options_override,
         deepgram_options_override, &mut generation).await;
     match &result {
+        Ok(FileTranscriptionResult { save_error: Some(error), .. }) => {
+            crate::notices::raise(&app, "file", generation, "error", "Transcript file could not be saved",
+                Some("errors.fileTranscriptionSaveFailedTitle"), Some(error.clone()), Some("transcribe"));
+        }
         Ok(_) => { if let Some(generation) = generation { crate::notices::succeed(&app, "file", generation); } },
         Err(error) if !error.to_ascii_lowercase().contains("cancel")
             && !error.contains("still running or stopping")
@@ -1668,14 +1674,12 @@ async fn transcribe_audio_file_inner(
 
     // Save to file if requested
     file_operation.ensure_active()?;
-    let saved_file_path = if save_to_file {
-        let preferred_output_path = get_output_file_path(&path, format)?;
-        let output_path =
-            save_transcription_without_overwrite(&preferred_output_path, output_text.as_bytes())?;
-        info!("Saved transcription to: {}", output_path.display());
-        Some(output_path.to_string_lossy().to_string())
+    let (saved_file_path, save_error) = if save_to_file {
+        save_outcome(get_output_file_path(&path, format).and_then(|preferred_output_path| {
+            save_transcription_without_overwrite(&preferred_output_path, output_text.as_bytes())
+        }))
     } else {
-        None
+        (None, None)
     };
     let chunking_trace = local_execution_meta
         .as_ref()
@@ -1684,6 +1688,7 @@ async fn transcribe_audio_file_inner(
     Ok(FileTranscriptionResult {
         text: output_text,
         saved_file_path,
+        save_error,
         segments,
         info_message,
         chunking_trace,
@@ -2657,6 +2662,21 @@ fn get_output_file_path(audio_path: &PathBuf, format: OutputFormat) -> Result<Pa
     Ok(output_path)
 }
 
+/// Split a save attempt into `(saved_file_path, save_error)`. The transcript is
+/// already finished (and possibly paid for), so a failed save must not discard it.
+fn save_outcome(saved: Result<PathBuf, String>) -> (Option<String>, Option<String>) {
+    match saved {
+        Ok(output_path) => {
+            info!("Saved transcription to: {}", output_path.display());
+            (Some(output_path.to_string_lossy().to_string()), None)
+        }
+        Err(error) => {
+            error!("Transcription completed but was not saved: {error}");
+            (None, Some(error))
+        }
+    }
+}
+
 fn save_transcription_without_overwrite(
     preferred_path: &Path,
     contents: &[u8],
@@ -2721,7 +2741,7 @@ mod tests {
         apply_file_model_config, compatible_initial_file_selection, load_file_model_config,
         apply_transcription_post_processing, apply_transcription_post_processing_to_diarized_segments,
         initial_file_profile_snapshot, initialize_file_transcription_model_state, legacy_file_model_config_key,
-        normalize_soniox_language_hints, require_remote_segments, resample_audio, save_transcription_without_overwrite,
+        normalize_soniox_language_hints, require_remote_segments, resample_audio, save_outcome, save_transcription_without_overwrite,
         seed_file_model_config, session_blocks_local_file_transcription,
         sync_active_file_model_config, validate_audio_sample_rate,
         decode_audio_file, encode_container_audio_for_upload, upload_needs_audio_extraction,
@@ -2911,6 +2931,19 @@ mod tests {
         );
         assert_eq!(fs::read_to_string(saved).unwrap(), "new transcript");
         fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn failed_save_is_reported_without_a_saved_path() {
+        let unique = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let missing = std::env::temp_dir().join(format!("aivorelay-missing-{}-{unique}", std::process::id()));
+
+        let (path, error) =
+            save_outcome(save_transcription_without_overwrite(&missing.join("meeting.txt"), b"text"));
+
+        assert_eq!(path, None);
+        assert!(error.unwrap().contains("Failed to create transcription file"));
+        assert!(!missing.exists());
     }
 
     #[test]

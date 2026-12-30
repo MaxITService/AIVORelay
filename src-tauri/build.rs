@@ -512,6 +512,7 @@ fn generate_tray_translations() {
             ("errors.postProcessNoticeTitle", "/errors/postProcessNoticeTitle"),
             ("errors.noModelSelectedTitle", "/errors/noModelSelectedTitle"),
             ("errors.fileTranscriptionFailedTitle", "/errors/fileTranscriptionFailedTitle"),
+            ("errors.fileTranscriptionSaveFailedTitle", "/errors/fileTranscriptionSaveFailedTitle"),
             ("errors.microphoneStoppedTitle", "/errors/microphoneStoppedTitle"),
             ("errors.microphoneSilentTitle", "/errors/microphoneSilentTitle"),
             ("errors.modelLoadFailedTitle", "/errors/modelLoadFailedTitle"),

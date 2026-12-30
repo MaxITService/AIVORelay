@@ -6427,6 +6427,7 @@
   },
   "errors": {
     "fileTranscriptionFailedTitle": "File transcription failed",
+    "fileTranscriptionSaveFailedTitle": "Transcript file could not be saved",
     "modelLoadFailedTitle": "Model load failed",
     "cli": {
       "disabled": "Provider disabled",
@@ -6692,6 +6693,7 @@
         "queued": "Queued",
         "processing": "Processing",
         "completed": "Completed",
+        "unsaved": "Not saved",
         "failed": "Failed"
       }
     },
@@ -6869,6 +6871,7 @@
     "copy": "Copy",
     "copied": "Copied!",
     "savedTo": "Saved to",
+    "saveFailed": "Transcription finished, but the file could not be saved. Copy the text to keep it.",
     "unsupportedFormat": "Unsupported format: .{{format}}. Supported: {{supported}}",
     "usePicker": "Drag & drop is not supported. Please click to select a file.",
     "recordingInProgress": "Recording in progress. Please wait for it to finish.",

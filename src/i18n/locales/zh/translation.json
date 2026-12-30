@@ -6484,6 +6484,7 @@
       "fallback_used": "已使用备用 API"
     },
     "fileTranscriptionFailedTitle": "文件转录失败",
+    "fileTranscriptionSaveFailedTitle": "无法保存转录文件",
     "modelLoadFailedTitle": "模型加载失败",
     "postProcessNoticeTitle": "文本处理失败",
     "profileLanguageChangeFailed": "无法更改此配置方案的语言。",
@@ -6728,6 +6729,7 @@
         "queued": "排队中",
         "processing": "处理中",
         "completed": "已完成",
+        "unsaved": "未保存",
         "failed": "失败"
       }
     },
@@ -6900,6 +6902,7 @@
     "copy": "复制",
     "copied": "已复制！",
     "savedTo": "已保存到",
+    "saveFailed": "转录已完成，但无法保存文件。请复制文本以免丢失。",
     "unsupportedFormat": "不支持的格式：.{{format}}。支持格式：{{supported}}",
     "usePicker": "不支持拖放操作，请点击选择文件。",
     "recordingInProgress": "正在录音中，请等待录音结束。",
