@@ -8,6 +8,7 @@ import { ApiKeyEditor, StoredApiKeyDisplay } from "../ApiKeyControls";
 type LlmApiKeyFeature = "post_processing" | "ai_replace" | "voice_command";
 
 interface ApiKeyFieldProps {
+  /** Saves the key. Must report its own error; a rejection keeps the draft. */
   onBlur: (value: string) => void | Promise<void>;
   disabled: boolean;
   placeholder?: string;
@@ -68,6 +69,15 @@ export const ApiKeyField: React.FC<ApiKeyFieldProps> = React.memo(
       }
     }, [hasSecureKey, hasSecureStatusLoaded]);
 
+    const saveKey = async (value: string) => {
+      try {
+        await onBlur(value);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+
     const handleStartReplace = () => {
       setLocalValue("");
       setIsEditingSecureKey(true);
@@ -82,7 +92,7 @@ export const ApiKeyField: React.FC<ApiKeyFieldProps> = React.memo(
       const trimmed = localValue.trim();
       if (!trimmed || disabled || isCheckingSecureStatus) return;
 
-      await Promise.resolve(onBlur(trimmed));
+      if (!(await saveKey(trimmed))) return;
       setLocalValue("");
       await loadSecureStatus();
       setIsEditingSecureKey(false);
@@ -91,7 +101,7 @@ export const ApiKeyField: React.FC<ApiKeyFieldProps> = React.memo(
     const handleClearStoredKey = async () => {
       if (disabled || isCheckingSecureStatus) return;
 
-      await Promise.resolve(onBlur(""));
+      if (!(await saveKey(""))) return;
       setLocalValue("");
       setIsEditingSecureKey(false);
       await loadSecureStatus();
@@ -100,7 +110,7 @@ export const ApiKeyField: React.FC<ApiKeyFieldProps> = React.memo(
     const handleSaveLocalValue = async () => {
       if (disabled || !localValue.trim()) return;
 
-      await Promise.resolve(onBlur(localValue));
+      if (!(await saveKey(localValue))) return;
       setLocalValue("");
       await loadSecureStatus();
     };

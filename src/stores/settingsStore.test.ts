@@ -484,3 +484,23 @@ test("failed saves of sensitive settings show the error and restore the value st
     toastError.mockRestore();
   }
 });
+
+test("failed AI Replace and Voice Command key and model saves reject and keep cached models", async () => {
+  const store = useSettingsStore.getState();
+  store.setPostProcessModelOptions("custom", ["model-a"]);
+  const commands: string[] = [];
+  invokeBackend = async (command) => { commands.push(command); throw "disk full"; };
+  for (const save of [
+    store.updateAiReplaceApiKey, store.updateAiReplaceModel,
+    store.updateVoiceCommandApiKey, store.updateVoiceCommandModel,
+  ]) {
+    await expect(save("custom", "draft-value")).rejects.toThrow("disk full");
+  }
+  expect(commands).toEqual([
+    "change_ai_replace_api_key_setting", "change_ai_replace_model_setting",
+    "change_voice_command_api_key_setting", "change_voice_command_model_setting",
+  ]);
+  expect(useSettingsStore.getState().postProcessModelOptions.custom).toEqual(["model-a"]);
+  expect(Object.values(useSettingsStore.getState().isUpdating)).not.toContain(true);
+  expect(JSON.stringify(errorLog.mock.calls.map((call: unknown[]) => call.map(String)))).not.toContain("draft-value");
+});
