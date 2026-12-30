@@ -1243,7 +1243,7 @@ export const TextReplacementSettings: React.FC = () => {
               <ul className="space-y-2 text-(--ink-3,#b8b8b8)">
                 <li className="flex items-center gap-2">
                   <code className="px-2 py-0.5 bg-(--raised,#252525) rounded text-(--accent,#9b5de5)">
-                    \n
+                    {"\\n"}
                   </code>
                   <span>→</span>
                   <span>
@@ -1255,7 +1255,7 @@ export const TextReplacementSettings: React.FC = () => {
                 </li>
                 <li className="flex items-center gap-2">
                   <code className="px-2 py-0.5 bg-(--raised,#252525) rounded text-(--accent,#9b5de5)">
-                    \r\n
+                    {"\\r\\n"}
                   </code>
                   <span>→</span>
                   <span>
@@ -1267,7 +1267,7 @@ export const TextReplacementSettings: React.FC = () => {
                 </li>
                 <li className="flex items-center gap-2">
                   <code className="px-2 py-0.5 bg-(--raised,#252525) rounded text-(--accent,#9b5de5)">
-                    \r
+                    {"\\r"}
                   </code>
                   <span>→</span>
                   <span>
@@ -1279,7 +1279,7 @@ export const TextReplacementSettings: React.FC = () => {
                 </li>
                 <li className="flex items-center gap-2">
                   <code className="px-2 py-0.5 bg-(--raised,#252525) rounded text-(--accent,#9b5de5)">
-                    \t
+                    {"\\t"}
                   </code>
                   <span>→</span>
                   <span>{t("textReplacement.escapeTab", "Tab character")}</span>
@@ -1327,15 +1327,15 @@ export const TextReplacementSettings: React.FC = () => {
               </h4>
               <ul className="space-y-2 text-(--ink-3,#b8b8b8)">
                 <li>
-                  <code className="text-(--ink-4,#808080)">teh</code> →{" "}
-                  <code className="text-[#4ade80]">the</code>
+                  <code className="text-(--ink-4,#808080)">{"teh"}</code> →{" "}
+                  <code className="text-[#4ade80]">{"the"}</code>
                   <span className="text-(--ink-4,#606060) ml-2">
                     {t("textReplacement.exampleTypo", "(fix typo)")}
                   </span>
                 </li>
                 <li>
-                  <code className="text-(--ink-4,#808080)">.\n</code> →{" "}
-                  <code className="text-[#4ade80]">.\n\n</code>
+                  <code className="text-(--ink-4,#808080)">{".\\n"}</code> →{" "}
+                  <code className="text-[#4ade80]">{".\\n\\n"}</code>
                   <span className="text-(--ink-4,#606060) ml-2">
                     {t(
                       "textReplacement.exampleParagraph",
@@ -1877,7 +1877,7 @@ export const TextReplacementSettings: React.FC = () => {
               </p>
               <ul className="space-y-1 text-(--ink-3,#b8b8b8) mb-3">
                 <li>• <strong>{t("audioProcessing.fillerWords", "Filler words:")}</strong> {uiText("uiText.uh_um_uhm_umm_ah_e9cb256")}</li>
-                <li>• <strong>{t("audioProcessing.hallucinations", "Hallucinations:")}</strong> [AUDIO], (pause), {"<tag>...</tag>"}</li>
+                <li>• <strong>{t("audioProcessing.hallucinations", "Hallucinations:")}</strong>{" [AUDIO], (pause), "}{"<tag>...</tag>"}</li>
                 <li>• <strong>{t("audioProcessing.stutters", "Stutters:")}</strong> {uiText("uiText.w_wh_wh_wh_why_d77d653")}</li>
               </ul>
 
@@ -1896,11 +1896,11 @@ export const TextReplacementSettings: React.FC = () => {
                   <span>→ {t("audioProcessing.regexTagBlock", "Removes XML-style tag blocks (model hallucinations)")}</span>
                 </li>
                 <li className="flex items-start gap-2">
-                  <code className="px-2 py-0.5 bg-(--raised,#252525) rounded text-(--accent,#9b5de5) text-xs whitespace-nowrap shrink-0">[...]  (...)  {"{"}"...{"}"}</code>
+                  <code className="px-2 py-0.5 bg-(--raised,#252525) rounded text-(--accent,#9b5de5) text-xs whitespace-nowrap shrink-0">{'[...]  (...)  {"...}'}</code>
                   <span>→ {t("audioProcessing.regexBrackets", "Removes bracketed content like [AUDIO], (pause), {noise}")}</span>
                 </li>
                 <li className="flex items-start gap-2">
-                  <code className="px-2 py-0.5 bg-(--raised,#252525) rounded text-(--accent,#9b5de5) text-xs whitespace-nowrap shrink-0">\\b(uh|um|...)\\b</code>
+                  <code className="px-2 py-0.5 bg-(--raised,#252525) rounded text-(--accent,#9b5de5) text-xs whitespace-nowrap shrink-0">{"\\\\b(uh|um|...)\\\\b"}</code>
                   <span>→ {t("audioProcessing.regexFillers", "Removes filler words with word boundaries")}</span>
                 </li>
                 <li className="flex items-start gap-2">
@@ -1961,19 +1961,19 @@ export const TextReplacementSettings: React.FC = () => {
               </h4>
               <ul className="space-y-1 text-(--ink-3,#b8b8b8) mb-3">
                 <li className="flex items-start gap-2">
-                  <code className="px-2 py-0.5 bg-(--raised,#252525) rounded text-(--accent,#9b5de5) text-xs whitespace-nowrap shrink-0">U+200B</code>
+                  <code className="px-2 py-0.5 bg-(--raised,#252525) rounded text-(--accent,#9b5de5) text-xs whitespace-nowrap shrink-0">{"U+200B"}</code>
                   <span>{t("audioProcessing.zeroWidthZWS", "Zero-Width Space (U+200B)")}</span>
                 </li>
                 <li className="flex items-start gap-2">
-                  <code className="px-2 py-0.5 bg-(--raised,#252525) rounded text-(--accent,#9b5de5) text-xs whitespace-nowrap shrink-0">U+200C</code>
+                  <code className="px-2 py-0.5 bg-(--raised,#252525) rounded text-(--accent,#9b5de5) text-xs whitespace-nowrap shrink-0">{"U+200C"}</code>
                   <span>{t("audioProcessing.zeroWidthZWNJ", "Zero-Width Non-Joiner (U+200C)")}</span>
                 </li>
                 <li className="flex items-start gap-2">
-                  <code className="px-2 py-0.5 bg-(--raised,#252525) rounded text-(--accent,#9b5de5) text-xs whitespace-nowrap shrink-0">U+200D</code>
+                  <code className="px-2 py-0.5 bg-(--raised,#252525) rounded text-(--accent,#9b5de5) text-xs whitespace-nowrap shrink-0">{"U+200D"}</code>
                   <span>{t("audioProcessing.zeroWidthZWJ", "Zero-Width Joiner (U+200D)")}</span>
                 </li>
                 <li className="flex items-start gap-2">
-                  <code className="px-2 py-0.5 bg-(--raised,#252525) rounded text-(--accent,#9b5de5) text-xs whitespace-nowrap shrink-0">U+FEFF</code>
+                  <code className="px-2 py-0.5 bg-(--raised,#252525) rounded text-(--accent,#9b5de5) text-xs whitespace-nowrap shrink-0">{"U+FEFF"}</code>
                   <span>{t("audioProcessing.zeroWidthBOM", "Byte Order Mark / Zero-Width No-Break Space (U+FEFF)")}</span>
                 </li>
               </ul>

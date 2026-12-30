@@ -1621,11 +1621,11 @@ export const TranscribeFileSettings: React.FC = () => {
               {t("transcribeFile.cliHelp.settingsSource")}
             </p>
             <code className="block overflow-x-auto rounded-lg bg-black/30 p-3 text-(--ink,#e8e8e8)">
-              AivoRelay.exe --convert-file .\meeting.mp3 --output .\meeting.md
+              {"AivoRelay.exe --convert-file .\\meeting.mp3 --output .\\meeting.md"}
             </code>
             <p>
               {t("transcribeFile.cliHelp.progress")} {t("transcribeFile.cliHelp.jsonBefore")}{" "}
-              <span className="font-mono">--json</span>{" "}
+              <span className="font-mono">{"--json"}</span>{" "}
               {t("transcribeFile.cliHelp.jsonAfter")}
             </p>
           </div>
