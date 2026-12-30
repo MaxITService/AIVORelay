@@ -6,25 +6,19 @@ import { useSettings } from "../../hooks/useSettings";
 import { RecordingRetentionPeriod } from "@/bindings";
 
 interface RecordingRetentionPeriodProps {
+  onChange: (period: RecordingRetentionPeriod) => void;
   descriptionMode?: "inline" | "tooltip";
   grouped?: boolean;
 }
 
 export const RecordingRetentionPeriodSelector: React.FC<RecordingRetentionPeriodProps> =
-  React.memo(({ descriptionMode = "tooltip", grouped = false }) => {
+  React.memo(({ onChange, descriptionMode = "tooltip", grouped = false }) => {
     const { t } = useTranslation();
-    const { getSetting, updateSetting, isUpdating } = useSettings();
+    const { getSetting, isUpdating } = useSettings();
 
     const selectedRetentionPeriod =
       getSetting("recording_retention_period") || "never";
     const historyLimit = getSetting("history_limit") ?? 5;
-
-    const handleRetentionPeriodSelect = async (period: string) => {
-      await updateSetting(
-        "recording_retention_period",
-        period as RecordingRetentionPeriod,
-      );
-    };
 
     const retentionOptions = [
       { value: "never", label: t("settings.history.recordingRetention.never") },
@@ -59,7 +53,7 @@ export const RecordingRetentionPeriodSelector: React.FC<RecordingRetentionPeriod
         <Dropdown
           options={retentionOptions}
           selectedValue={selectedRetentionPeriod}
-          onSelect={handleRetentionPeriodSelect}
+          onSelect={(period) => onChange(period as RecordingRetentionPeriod)}
           placeholder={t("settings.history.recordingRetention.placeholder")}
           disabled={isUpdating("recording_retention_period")}
         />

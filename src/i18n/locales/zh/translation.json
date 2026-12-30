@@ -5298,18 +5298,24 @@
       },
       "historyLimit": {
         "title": "历史记录上限",
-        "description": "最多保留的历史记录条数",
+        "description": "保留期限跟随历史记录上限时，最多保留的未收藏历史记录条数。更早的未收藏记录会连同文本一起删除。已收藏的记录始终保留。",
         "entries": "条"
       },
       "recordingRetention": {
         "title": "录音保留期限",
-        "description": "音频录音文件在自动清理前的保留时长。已收藏保存的转录记录将始终保留。",
-        "never": "永不删除录音",
+        "description": "未收藏历史记录的保留时长。自动清理会删除整条记录，包括文本和录音。已收藏的记录始终保留。",
+        "never": "永不删除记录",
         "preserveLimit": "随历史记录上限保留（{{count}} 条）",
         "days3": "3 天后删除",
         "weeks2": "2 周后删除",
         "months3": "3 个月后删除",
         "placeholder": "选择保留期限..."
+      },
+      "retentionConfirm": {
+        "title": "删除旧的历史记录？",
+        "message": "现在将删除的未收藏历史记录：{{count}} 条。其文本和录音将被永久删除。已收藏的记录会保留。此操作无法撤销。",
+        "confirm": "删除并应用",
+        "checkError": "无法检查哪些历史记录会被删除。设置未更改。"
       },
       "dictationStats": {
         "title": "听写统计",

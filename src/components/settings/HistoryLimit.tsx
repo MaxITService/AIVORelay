@@ -5,6 +5,7 @@ import { CommittedNumberInput } from "./text-to-speech/CommittedNumberInput";
 import { SettingContainer } from "../ui/SettingContainer";
 
 interface HistoryLimitProps {
+  onChange: (limit: number) => void;
   descriptionMode?: "tooltip" | "inline";
   grouped?: boolean;
 }
@@ -13,11 +14,12 @@ const HISTORY_LIMIT_MIN = 0;
 const HISTORY_LIMIT_MAX = 1000;
 
 export const HistoryLimit: React.FC<HistoryLimitProps> = ({
+  onChange,
   descriptionMode = "inline",
   grouped = false,
 }) => {
   const { t } = useTranslation();
-  const { getSetting, updateSetting, isUpdating } = useSettings();
+  const { getSetting, isUpdating } = useSettings();
 
   const historyLimitRaw = Number(getSetting("history_limit") ?? 5);
   const historyLimit = Number.isFinite(historyLimitRaw)
@@ -41,7 +43,7 @@ export const HistoryLimit: React.FC<HistoryLimitProps> = ({
           min={HISTORY_LIMIT_MIN}
           max={HISTORY_LIMIT_MAX}
           value={historyLimit}
-          onCommit={(value) => updateSetting("history_limit", value)}
+          onCommit={onChange}
           disabled={isUpdating("history_limit")}
           aria-label={t("settings.history.historyLimit.title")}
           className="w-20"

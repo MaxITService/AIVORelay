@@ -41,7 +41,7 @@ import { listen } from "@tauri-apps/api/event";
 import { platform } from "@tauri-apps/plugin-os";
 import { readFile, stat } from "@tauri-apps/plugin-fs";
 import { sessionToast as toast } from "@/lib/sessionToast";
-import { commands, type HistoryEntry } from "@/bindings";
+import { commands, type HistoryEntry, type RecordingRetentionPeriod } from "@/bindings";
 import { formatDateTime, formatDate } from "@/utils/dateFormat";
 import { HandyShortcut } from "../HandyShortcut";
 import { HistoryLimit } from "../HistoryLimit";
@@ -331,17 +331,66 @@ const HistoryActions: React.FC<HistoryActionsProps> = ({
   );
 };
 
-const HistoryConfigurationSection: React.FC = () => {
-  const { t } = useTranslation();
+type RetentionChange =
+  | { key: "history_limit"; value: number }
+  | { key: "recording_retention_period"; value: RecordingRetentionPeriod };
 
+export const HistoryConfigurationSection: React.FC = () => {
+  const { t } = useTranslation();
+  const { getSetting, updateSetting } = useSettings();
+  const [pending, setPending] = useState<{ change: RetentionChange; count: number } | null>(null);
+  const latestRequestRef = useRef(0);
+
+  // Both settings delete entries as soon as they are applied, so ask first.
+  const requestChange = async (change: RetentionChange) => {
+    const request = ++latestRequestRef.current;
+    setPending(null);
+    if (change.value === getSetting(change.key)) return;
+    try {
+      const count = await invoke<number>("count_history_entries_removed_by_retention", {
+        limit: change.key === "history_limit" ? change.value : null,
+        period: change.key === "recording_retention_period" ? change.value : null,
+      });
+      if (request !== latestRequestRef.current) return;
+      if (count > 0) setPending({ change, count });
+      else await updateSetting(change.key, change.value);
+    } catch (error) {
+      console.error("Failed to count history entries removed by retention:", error);
+      if (request === latestRequestRef.current) {
+        toast.error(t("settings.history.retentionConfirm.checkError"));
+      }
+    }
+  };
+
+  // The dialog stays outside SettingsGroup: the card's backdrop-filter would
+  // otherwise confine the fixed overlay to the card.
   return (
-    <SettingsGroup title={t("settings.history.settings.title")}>
-      <HistoryLimit descriptionMode="tooltip" grouped={true} />
-      <RecordingRetentionPeriodSelector
-        descriptionMode="tooltip"
-        grouped={true}
+    <div>
+      <SettingsGroup title={t("settings.history.settings.title")}>
+        <HistoryLimit
+          onChange={(value) => void requestChange({ key: "history_limit", value })}
+          descriptionMode="tooltip"
+          grouped={true}
+        />
+        <RecordingRetentionPeriodSelector
+          onChange={(value) => void requestChange({ key: "recording_retention_period", value })}
+          descriptionMode="tooltip"
+          grouped={true}
+        />
+      </SettingsGroup>
+      <ConfirmationModal
+        isOpen={pending !== null}
+        onClose={() => setPending(null)}
+        onConfirm={() => {
+          if (pending) void updateSetting(pending.change.key, pending.change.value);
+        }}
+        title={t("settings.history.retentionConfirm.title")}
+        message={t("settings.history.retentionConfirm.message", { count: pending?.count ?? 0 })}
+        confirmText={t("settings.history.retentionConfirm.confirm")}
+        cancelText={t("common.cancel")}
+        variant="danger"
       />
-    </SettingsGroup>
+    </div>
   );
 };
 

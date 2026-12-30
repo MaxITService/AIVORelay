@@ -1998,6 +1998,7 @@ pub fn run(cli_args: CliArgs) {
         commands::history::delete_all_history_entries,
         commands::history::retry_history_entry_transcription,
         commands::history::cancel_history_entry_transcription,
+        commands::history::count_history_entries_removed_by_retention,
         commands::history::update_history_limit,
         commands::history::update_recording_retention_period,
         commands::benchmark::benchmark_start_recording,

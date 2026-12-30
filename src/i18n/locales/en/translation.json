@@ -5262,18 +5262,24 @@
       },
       "historyLimit": {
         "title": "History Limit",
-        "description": "Maximum number of history entries to keep",
+        "description": "Maximum number of unsaved history entries to keep when retention follows the history limit. Older unsaved entries are deleted together with their text. Saved entries are always kept.",
         "entries": "entries"
       },
       "recordingRetention": {
         "title": "Recording Retention",
-        "description": "How long to keep audio recording files before automatic cleanup. Saved transcriptions are always preserved.",
-        "never": "Never delete recordings",
+        "description": "How long to keep unsaved history entries. Automatic cleanup deletes the whole entry: both the text and the audio recording. Saved entries are always kept.",
+        "never": "Never delete entries",
         "preserveLimit": "Keep with history limit ({{count}} entries)",
         "days3": "Delete after 3 days",
         "weeks2": "Delete after 2 weeks",
         "months3": "Delete after 3 months",
         "placeholder": "Select retention period..."
+      },
+      "retentionConfirm": {
+        "title": "Delete old history entries?",
+        "message": "Unsaved history entries to be deleted now: {{count}}. Their text and audio recordings will be permanently deleted. Saved entries are kept. This cannot be undone.",
+        "confirm": "Delete and apply",
+        "checkError": "Could not check which history entries would be deleted. The setting was not changed."
       },
       "dictationStats": {
         "title": "Dictation Stats",
