@@ -295,6 +295,18 @@ const microphoneInputBoostDeviceKey = (deviceName: string) => {
   return normalized;
 };
 
+// A silent revert is not enough here: the user must know the old value still applies.
+const SETTINGS_WITH_SAVE_ERROR_TOAST = new Set<string>([
+  "voice_command_auto_run",
+  "voice_command_auto_run_seconds",
+  "voice_command_defaults",
+  "voice_commands",
+  "elevenlabs_stt_zero_retention",
+  "clipboard_history_allowed",
+  "history_limit",
+  "recording_retention_period",
+]);
+
 const settingUpdaters: {
   [K in keyof Settings]?: (value: Settings[K]) => Promise<unknown>;
 } = {
@@ -1604,6 +1616,8 @@ export const useSettingsStore = create<SettingsStore>()(
         console.error(`Failed to update setting ${String(key)}:`, error);
         if (key === "vad_backend") {
           toast.error(String(error));
+        } else if (!options?.throwOnError && SETTINGS_WITH_SAVE_ERROR_TOAST.has(updateKey)) {
+          toast.error(error instanceof Error ? error.message : String(error));
         }
         const rollback = optimisticUpdateFinished
           ? { shouldRollback: false, value: undefined }

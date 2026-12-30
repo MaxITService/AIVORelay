@@ -4360,8 +4360,7 @@ pub fn change_clipboard_history_allowed_setting(
 ) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
     settings.clipboard_history_allowed = allowed;
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 #[tauri::command]
@@ -5646,8 +5645,7 @@ pub fn change_elevenlabs_stt_tag_audio_events_setting(app: AppHandle, enabled: b
 pub fn change_elevenlabs_stt_zero_retention_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
     settings.elevenlabs_stt_zero_retention = enabled;
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 #[tauri::command]
@@ -6010,8 +6008,7 @@ pub fn change_voice_command_keep_window_open_setting(
 pub fn change_voice_command_auto_run_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
     settings.voice_command_auto_run = enabled;
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 #[tauri::command]
@@ -6022,8 +6019,7 @@ pub fn change_voice_command_auto_run_seconds_setting(
 ) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
     settings.voice_command_auto_run_seconds = seconds.clamp(1, 10);
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 #[tauri::command]
@@ -6046,8 +6042,7 @@ pub fn change_voice_command_defaults_setting(
 ) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
     settings.voice_command_defaults = defaults;
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 #[tauri::command]
@@ -6058,8 +6053,7 @@ pub fn change_voice_commands_setting(
 ) -> Result<(), String> {
     let mut settings = settings::get_settings(&app);
     settings.voice_commands = commands;
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 #[tauri::command]
@@ -8110,7 +8104,7 @@ pub fn change_connector_enabled_setting(
         return Ok(());
     }
     settings.connector_enabled = enabled;
-    settings::write_settings(&app, settings);
+    settings::write_settings_checked(&app, settings)?;
 
     if enabled {
         if let Err(err) = connector_manager.restart_server() {
@@ -8138,7 +8132,7 @@ pub fn change_connector_allow_any_cors_setting(
         return Ok(());
     }
     settings.connector_allow_any_cors = enabled;
-    settings::write_settings(&app, settings);
+    settings::write_settings_checked(&app, settings)?;
 
     if let Err(err) = connector_manager.restart_server() {
         let mut rollback_settings = settings::get_settings(&app);
@@ -8164,7 +8158,7 @@ pub fn change_connector_cors_setting(
         return Ok(());
     }
     settings.connector_cors = normalized_cors;
-    settings::write_settings(&app, settings);
+    settings::write_settings_checked(&app, settings)?;
 
     if let Err(err) = connector_manager.restart_server() {
         let mut rollback_settings = settings::get_settings(&app);
@@ -8199,7 +8193,7 @@ pub fn change_connector_port_setting(
     let previous_port = settings.connector_port;
 
     settings.connector_port = port;
-    settings::write_settings(&app, settings);
+    settings::write_settings_checked(&app, settings)?;
 
     // Restart server on new port if it was enabled (start_server checks enabled state)
     if let Err(change_err) = connector_manager.restart_on_port(port) {
@@ -9676,8 +9670,7 @@ pub fn change_text_replacements_setting(
         })?;
     }
     settings.text_replacements = replacements;
-    settings::write_settings(&app, settings);
-    Ok(())
+    settings::write_settings_checked(&app, settings)
 }
 
 #[tauri::command]
