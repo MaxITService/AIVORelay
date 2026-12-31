@@ -825,7 +825,17 @@ pub fn switch_active_model(app: &AppHandle, model_id: &str) -> Result<(), String
 
     // Reset unsupported language selections so backend engines like Canary
     // never receive stale language codes from the previously active model.
+    // "os_input" is resolved per recording. Keep it only where that is safe: transcribe.cpp
+    // models with their own detection, which use it when the OS language is unsupported.
+    let keeps_os_input = updated_settings.selected_language == "os_input"
+        && model_info.supports_language_detection
+        && matches!(
+            model_info.engine_type,
+            crate::managers::model::EngineType::TranscribeCpp
+                | crate::managers::model::EngineType::Whisper
+        );
     if updated_settings.selected_language != "auto"
+        && !keeps_os_input
         && !model_info.supported_languages.is_empty()
         && !model_info
             .supported_languages
