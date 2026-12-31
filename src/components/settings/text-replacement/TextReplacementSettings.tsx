@@ -1,4 +1,5 @@
 import { useWebviewBusy } from "@/hooks/useWebviewBusy";
+import { isComposingKeyEvent } from "@/lib/utils/keyboard";
 import { t as uiText } from "i18next";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -504,6 +505,7 @@ export const TextReplacementSettings: React.FC = () => {
   };
 
   const handleKeyPress = (e: React.KeyboardEvent) => {
+    if (isComposingKeyEvent(e.nativeEvent)) return;
     if (e.key === "Enter" && newFrom.length > 0) {
       e.preventDefault();
       handleAddRule();
@@ -511,6 +513,7 @@ export const TextReplacementSettings: React.FC = () => {
   };
 
   const handleEditKeyPress = (e: React.KeyboardEvent) => {
+    if (isComposingKeyEvent(e.nativeEvent)) return;
     if (e.key === "Enter") {
       e.preventDefault();
       saveEditing();
