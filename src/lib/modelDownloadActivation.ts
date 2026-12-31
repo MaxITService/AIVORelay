@@ -1,9 +1,10 @@
 import { commands } from "@/bindings";
-import { sttSelectionKey } from "@/lib/sttModelSelection";
+import { globalSttSelection, sttSelectionKey } from "@/lib/sttModelSelection";
 
 interface ModelSelectionSnapshot {
   modelId: string;
   provider: string;
+  defaultRemoteSelectionKey: string | null;
   profileId: string;
   profileModelSelectionKey: string | null;
 }
@@ -37,6 +38,10 @@ const captureModelSelection =
     return {
       modelId: modelResult.data,
       provider: String(settingsResult.data.transcription_provider ?? "local"),
+      defaultRemoteSelectionKey:
+        profileId === "default" && settingsResult.data.transcription_provider !== "local"
+          ? sttSelectionKey(globalSttSelection(settingsResult.data))
+          : null,
       profileId,
       profileModelSelectionKey: profileSelection ? sttSelectionKey(profileSelection) : null,
     };
@@ -121,6 +126,7 @@ export const prepareModelDownloadAutoActivation = async (
     !currentSelection ||
     currentSelection.modelId !== intent.modelId ||
     currentSelection.provider !== intent.provider ||
+    currentSelection.defaultRemoteSelectionKey !== intent.defaultRemoteSelectionKey ||
     currentSelection.profileId !== intent.profileId ||
     currentSelection.profileModelSelectionKey !== intent.profileModelSelectionKey ||
     (expectedProfileId !== undefined && currentSelection.profileId !== expectedProfileId)
