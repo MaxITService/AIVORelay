@@ -6324,7 +6324,7 @@ pub fn add_post_process_prompt(
     };
 
     settings.post_process_prompts.push(new_prompt.clone());
-    settings::write_settings(&app, settings);
+    settings::write_settings_checked(&app, settings)?;
 
     Ok(new_prompt)
 }
