@@ -741,7 +741,18 @@ fn delete_model_with_loading_claim_scoped(
             return Err("Active model changed while deletion was starting".to_string());
         }
         updated_settings.selected_model = String::new();
-        write_settings(app_handle, updated_settings);
+        if let Err(save_error) = write_settings_checked(app_handle, updated_settings) {
+            let reload = was_loaded.then(|| {
+                transcription_manager.restore_model_after_failed_deletion(&unload_id)
+            });
+            tray::refresh_tray_menu(app_handle, None);
+            if let Some(Err(reload_error)) = reload {
+                return Err(format!(
+                    "{save_error}. The model also failed to reload: {reload_error}"
+                ));
+            }
+            return Err(save_error);
+        }
     }
 
     if let Err(delete_error) = model_manager.delete_model_in_scope(model_id, selected) {
