@@ -22,6 +22,7 @@ import {
   useCliReports,
 } from "@/lib/subscriptionCli";
 import { navigateToSettingsAnchor } from "@/lib/anchorNavigation";
+import { sessionToast as toast } from "@/lib/sessionToast";
 import { useNavigationStore } from "@/stores/navigationStore";
 import { openCliSettings } from "./CliStatusPanel";
 import { CustomPromptVariablesSettings } from "./CustomPromptVariablesSettings";
@@ -632,8 +633,10 @@ const PostProcessingSettingsPromptsComponent: React.FC = () => {
         updateSetting("post_process_selected_prompt_id", result.data.id);
         return true;
       }
+      toast.error(result.error);
     } catch (error) {
       console.error("Failed to create prompt:", error);
+      toast.error(String(error));
     }
     return false;
   };
