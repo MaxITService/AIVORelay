@@ -42,6 +42,8 @@ struct StreamingPasteSession {
     #[cfg(target_os = "linux")]
     primary_backup: Option<crate::primary_selection::PrimaryBackup>,
     last_clipboard_paste_sent_at: Option<Instant>,
+    #[cfg(not(target_os = "windows"))]
+    clipboard_paste_attempted: bool,
     #[cfg(target_os = "windows")]
     last_clipboard_sequence: Option<u32>,
     #[cfg(target_os = "windows")]
@@ -1586,6 +1588,10 @@ fn restore_streaming_session(
     session: StreamingPasteSession,
     app_handle: &AppHandle,
 ) -> Result<(), String> {
+    #[cfg(not(target_os = "windows"))]
+    if !session.clipboard_paste_attempted {
+        return Ok(());
+    }
     wait_for_clipboard_consumer(session.last_clipboard_paste_sent_at);
     restore_streaming_session_backup(session, app_handle)
 }
@@ -1699,6 +1705,8 @@ pub fn begin_streaming_paste_session(
         #[cfg(target_os = "linux")]
         primary_backup: None,
         last_clipboard_paste_sent_at: None,
+        #[cfg(not(target_os = "windows"))]
+        clipboard_paste_attempted: false,
         #[cfg(target_os = "windows")]
         last_clipboard_sequence: None,
         #[cfg(target_os = "windows")]
@@ -4085,6 +4093,11 @@ fn paste_stream_chunk_with_output(
                 // history; only the final full-text write may be captured.
                 #[cfg(target_os = "windows")]
                 let sequence_before_write = win_clipboard::last_write_sequence();
+                // Cancellation or a failed shortcut can follow a successful write.
+                #[cfg(not(target_os = "windows"))]
+                if let Some(session) = stream_session_guard.as_mut() {
+                    session.clipboard_paste_attempted = true;
+                }
                 let paste_result = {
                     #[cfg(target_os = "linux")]
                     if let Some(session) = stream_session_guard.as_mut() {
