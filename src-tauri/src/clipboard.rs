@@ -257,7 +257,10 @@ fn smart_spacing_applies(settings: &ResolvedOutputSettings) -> bool {
 /// Sends the keys a fit needs before its text. Each is sent once, so a paused live
 /// paste can be retried.
 fn send_smart_spacing_keys(app: &AppHandle, fitted: &mut smart_spacing::Fitted) -> Result<(), String> {
-    if fitted.erase_before > 0 && !smart_spacing::own_text_still_before_caret() {
+    // The field read can block, so sample modifiers after it returns.
+    if fitted.erase_before > 0
+        && (!smart_spacing::own_text_still_before_caret() || input::modifiers_held())
+    {
         if let Some(without_erase) = fitted.without_erase.take() {
             *fitted = *without_erase;
         }
