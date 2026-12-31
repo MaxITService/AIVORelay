@@ -366,6 +366,7 @@ export const TranscribeFileSettings: React.FC = () => {
   const [historySavedResult, setHistorySavedResult] = useWindowState<{ path: string; text: string; runId: number } | null>("transcribe-file-history-saved", null);
   const [isDragOver, setIsDragOver] = useState(false);
   const [pendingFileReceives, setPendingFileReceives] = useState(0);
+  const [isPreparingFile, setIsPreparingFile] = useState(false);
   const [availableModels, setAvailableModels] = useState<ModelInfo[]>([]);
   const [sonioxLanguageHintsInput, setSonioxLanguageHintsInput] = useState("");
   const [sonioxEnableSpeakerDiarization, setSonioxEnableSpeakerDiarization] =
@@ -401,6 +402,8 @@ export const TranscribeFileSettings: React.FC = () => {
 
   const selectedFileRef = useRef<SelectedFile | null>(selectedFile);
   const fileSelectionGenerationRef = useRef(0);
+  // Synchronous twin of isPreparingFile for clicks that land before a render.
+  const isPreparingFileRef = useRef(false);
   const speakerReapplyGenerationRef = useRef(0);
   const fileSelection = ((settings as any)?.file_transcription_model_selection ??
     globalSttSelection(settings)) as SttModelSelection;
@@ -583,6 +586,11 @@ export const TranscribeFileSettings: React.FC = () => {
     clearSpeakerSessionStore();
   }, [clearSpeakerSessionStore, invalidateSpeakerNameReapply]);
 
+  const updatePreparingFile = useCallback((preparing: boolean) => {
+    isPreparingFileRef.current = preparing;
+    setIsPreparingFile(preparing);
+  }, []);
+
   const replaceSelectedFile = useCallback(
     async (
       nextFile: SelectedFile | null,
@@ -615,16 +623,24 @@ export const TranscribeFileSettings: React.FC = () => {
   const prepareAndReplaceSelectedFile = useCallback(
     async (path: string): Promise<boolean> => {
       const selectionGeneration = ++fileSelectionGenerationRef.current;
-      const nextFile = await buildSelectedFile(path);
+      updatePreparingFile(true);
+      try {
+        const nextFile = await buildSelectedFile(path);
 
-      if (selectionGeneration !== fileSelectionGenerationRef.current) {
-        await cleanupPreparedPreviewAsset(nextFile);
-        return false;
+        if (selectionGeneration !== fileSelectionGenerationRef.current) {
+          await cleanupPreparedPreviewAsset(nextFile);
+          return false;
+        }
+
+        return await replaceSelectedFile(nextFile, selectionGeneration);
+      } finally {
+        // A newer selection or a clear owns the flag from then on.
+        if (selectionGeneration === fileSelectionGenerationRef.current) {
+          updatePreparingFile(false);
+        }
       }
-
-      return replaceSelectedFile(nextFile, selectionGeneration);
     },
-    [replaceSelectedFile],
+    [replaceSelectedFile, updatePreparingFile],
   );
 
   // Same as prepareAndReplaceSelectedFile, but lets the drop zone show that
@@ -643,6 +659,7 @@ export const TranscribeFileSettings: React.FC = () => {
 
   const clearSelectedFileState = useCallback(async () => {
     const selectionGeneration = ++fileSelectionGenerationRef.current;
+    updatePreparingFile(false);
     const didReplace = await replaceSelectedFile(null, selectionGeneration);
     if (!didReplace) {
       return;
@@ -652,6 +669,7 @@ export const TranscribeFileSettings: React.FC = () => {
   }, [
     clearSpeakerSession,
     replaceSelectedFile,
+    updatePreparingFile,
   ]);
 
   const updateFileChunkingMode = useCallback(
@@ -1018,6 +1036,7 @@ export const TranscribeFileSettings: React.FC = () => {
       : null;
   const canTranscribe =
     !batchRunning &&
+    !isPreparingFile &&
     !isTranscribing &&
     !isTranscriptionCommandPending &&
     !isCancellationCommandPending &&
@@ -1222,7 +1241,7 @@ export const TranscribeFileSettings: React.FC = () => {
 
   // Transcribe the selected file
   const handleTranscribe = async () => {
-    if (!selectedFile || !canTranscribe) return;
+    if (!selectedFile || !canTranscribe || isPreparingFileRef.current) return;
     if (isGeminiLiveFileUnsupported) return;
     if (reson8SubtitleUnsupportedError) {
       setError(reson8SubtitleUnsupportedError);
@@ -1408,7 +1427,7 @@ export const TranscribeFileSettings: React.FC = () => {
       setError(googleInlineLimitExceededMessage);
       return;
     }
-    if (!request || !canTranscribe) {
+    if (!request || !canTranscribe || isPreparingFileRef.current) {
       return;
     }
     invalidateSpeakerNameReapply();
