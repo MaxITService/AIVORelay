@@ -17407,7 +17407,10 @@ pub async fn preview_llm_process_action(app: AppHandle) -> Result<(), String> {
         .await
         {
             PostProcessTranscriptionOutcome::Processed { text, .. } => {
-                replace_preview_text_for_output_mode(&app, &text);
+                // A dictation started meanwhile may have taken over the Preview.
+                if crate::managers::preview_output_mode::is_active_for_binding(&binding_id) {
+                    replace_preview_text_for_output_mode(&app, &text);
+                }
                 Ok(())
             }
             PostProcessTranscriptionOutcome::Skipped
