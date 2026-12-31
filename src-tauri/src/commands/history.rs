@@ -123,6 +123,8 @@ pub async fn retry_history_entry_transcription(
         None
     };
     let mut astra = None;
+    // Live replay reports no language decision, same as a new live recording.
+    let mut language_decision = None;
     let transcription = if let Some(guard) = &replay_guard {
         tokio::select! {
             biased;
@@ -136,7 +138,10 @@ pub async fn retry_history_entry_transcription(
             result
         })).await;
         match outcome {
-            TranscriptionOutcome::Success(text, _) => text,
+            TranscriptionOutcome::Success(text, language) => {
+                language_decision = language;
+                text
+            }
             TranscriptionOutcome::Cancelled => {
                 return Err("Re-transcription was cancelled".to_string());
             }
@@ -183,6 +188,7 @@ pub async fn retry_history_entry_transcription(
             processed.post_process_requested,
             processed.post_processed_text,
             processed.post_process_prompt,
+            language_decision,
             processed.post_process_metadata,
         )
         .map(|_| ())

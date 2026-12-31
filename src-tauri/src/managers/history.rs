@@ -800,6 +800,8 @@ impl HistoryManager {
         Ok(entry)
     }
 
+    /// `decision` describes this run, not the previous text: `None` clears the
+    /// stored language, as a new entry without a known language has none.
     #[allow(clippy::too_many_arguments)]
     pub fn update_transcription(
         &self,
@@ -808,8 +810,11 @@ impl HistoryManager {
         post_process_requested: bool,
         post_processed_text: Option<String>,
         post_process_prompt: Option<String>,
+        decision: Option<crate::language_detection::LanguageDecision>,
         post_process_metadata: Option<PostProcessHistoryMetadata>,
     ) -> Result<HistoryEntry> {
+        let language_source = decision.as_ref().map(|value| value.source.as_str().to_string());
+        let language = decision.and_then(|value| value.language);
         let post_process_route = post_process_metadata.as_ref().and_then(|m| m.route.clone());
         let astra_route = post_process_metadata.as_ref().and_then(|m| m.astra.clone());
         let route_json = post_process_route.as_ref().map(serde_json::to_string).transpose()?;
@@ -832,6 +837,8 @@ impl HistoryManager {
                  post_process_reasoning = ?7,
                  post_process_status = ?8,
                  post_process_route = ?10, astra_route = ?11,
+                 language = ?12,
+                 language_source = ?13,
                  action_type = CASE WHEN action_type = 'cancelled_recording' THEN 'transcribe' ELSE action_type END
              WHERE id = ?9",
             params![
@@ -843,7 +850,9 @@ impl HistoryManager {
                 post_process_model,
                 post_process_reasoning,
                 post_process_status_db,
-                id, route_json, astra_json
+                id, route_json, astra_json,
+                language,
+                language_source
             ],
         )?;
 

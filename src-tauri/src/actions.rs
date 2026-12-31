@@ -11259,6 +11259,7 @@ async fn apply_post_processing_and_history(
                 processed.post_process_requested,
                 processed.post_processed_text.clone(),
                 processed.post_process_prompt.clone(),
+                language_decision,
                 processed.post_process_metadata.clone(),
             )
         } else if let Some(file_name) = pre_saved_file_name {
