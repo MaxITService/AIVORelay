@@ -6,7 +6,7 @@ import { connectActiveNotices, noticeDetail } from "@/lib/activeNotices";
 import { useActiveNoticeStore } from "@/stores/activeNoticeStore";
 import { navigateToSettingsAnchor } from "@/lib/anchorNavigation";
 import { useNavigationStore } from "@/stores/navigationStore";
-import { useSessionToastStore } from "@/stores/sessionToastStore";
+import { openSessionToastHistory } from "@/lib/sessionHistoryNavigation";
 
 export const ActiveNoticeConnection: React.FC = () => {
   useEffect(() => {
@@ -42,9 +42,8 @@ export const SessionNoticeChip: React.FC = () => {
   }, [open, setOpen]);
   const remove = (id: number) => { void dismiss(id).catch(error => console.warn("Failed to dismiss notice:", error)); };
   const history = () => {
-    const state = useSessionToastStore.getState();
-    state.setShowErrors(true); state.setShowWarnings(true); setOpen(false);
-    navigateToSettingsAnchor({ activateSection: () => useNavigationStore.getState().setSection("debug"), targetId: "settings-session-toast-history" });
+    setOpen(false);
+    openSessionToastHistory();
   };
   const error = notices.some(notice => notice.level === "error");
   if (!notices.length && !open) return null;

@@ -1,4 +1,5 @@
 import { isValidElement, type ReactNode } from "react";
+import { withSessionHistoryLink } from "./sessionHistoryNavigation";
 import { publishUiNotice } from "./activeNotices";
 import { useActiveNoticeStore } from "@/stores/activeNoticeStore";
 import { toast as sonnerToast, type ExternalToast } from "sonner";
@@ -57,10 +58,12 @@ const showTrackedToast = (
   const { retainActive = true, recordHistory = true, ...toastOptions } = options ?? {};
   const resolvedMessage = resolveToastNode(message);
   const resolvedDescription = resolveToastNode(toastOptions.description);
-  const liveOptions =
-    typeof toastOptions.description === "function"
-      ? { ...toastOptions, description: resolvedDescription }
-      : toastOptions;
+  const liveOptions = {
+    ...toastOptions,
+    description: level === "error" && recordHistory
+      ? withSessionHistoryLink(resolvedDescription)
+      : resolvedDescription,
+  };
 
   const toastId = sonnerToast[level](resolvedMessage, {
     ...liveOptions,
