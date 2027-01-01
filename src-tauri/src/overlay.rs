@@ -67,7 +67,8 @@ tauri_panel! {
 
 const OVERLAY_HEIGHT: f64 = 36.0;
 const ERROR_OVERLAY_WIDTH: f64 = 340.0;
-const ERROR_OVERLAY_HEIGHT: f64 = 82.0;
+// Reserve a 16px diagnostic chip and its 2px gap above the error title.
+const ERROR_OVERLAY_HEIGHT: f64 = 100.0;
 const RECORDING_OVERLAY_BAR_GAP: f64 = 3.0;
 const RECORDING_OVERLAY_EDGE_MARGIN: f64 = 4.0;
 const RECORDING_OVERLAY_CORNER_INSET: f64 = 5.0;

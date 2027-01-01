@@ -426,6 +426,7 @@ pub struct OverlayErrorEnvelope {
     pub technical_message: Option<String>,
     pub retryable: bool,
     pub display_code: String,
+    pub diagnostic_code: String,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -805,7 +806,11 @@ fn build_display_code(
         }
     }
 
-    let canonical_label = match canonical_code {
+    format!("{} {}", provider.code_prefix(), canonical_label(canonical_code))
+}
+
+fn canonical_label(canonical_code: &OverlayCanonicalErrorCode) -> &'static str {
+    match canonical_code {
         OverlayCanonicalErrorCode::EAuth => "E_AUTH",
         OverlayCanonicalErrorCode::EBadRequest => "E_BADREQ",
         OverlayCanonicalErrorCode::EBilling => "E_BILL",
@@ -818,8 +823,31 @@ fn build_display_code(
         OverlayCanonicalErrorCode::EMicUnavailable => "E_MIC",
         OverlayCanonicalErrorCode::EZeroRetention => "E_ZERO_RETENTION",
         OverlayCanonicalErrorCode::EUnknown => "E_UNKNOWN",
-    };
-    format!("{} {}", provider.code_prefix(), canonical_label)
+    }
+}
+
+// Resolve before the tooltip is shortened. Provider messages often end in
+// "(code: ...)", beyond the tooltip limit. Only show a bounded identifier.
+fn overlay_diagnostic_code(
+    message: &str,
+    status: Option<u16>,
+    provider_code: Option<&str>,
+    fallback: &str,
+) -> String {
+    if let Some(status) = status {
+        return format!("HTTP {status}");
+    }
+    static CODE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(
+            r#"(?i-u)\b(?:error_code|code)"?\s*[:=]\s*"?([a-z0-9][a-z0-9_.-]{0,23})(?:["),}\s]|$)"#,
+        ).expect("valid overlay provider code pattern")
+    });
+    for code in CODE.captures_iter(message) {
+        if !code[1].eq_ignore_ascii_case("null") {
+            return code[1].to_owned();
+        }
+    }
+    provider_code.unwrap_or(fallback).to_owned()
 }
 
 fn sanitize_technical_message(message: &str) -> Option<String> {
@@ -868,6 +896,10 @@ fn build_error_envelope_from_string(err_string: &str) -> OverlayErrorEnvelope {
     );
 
     OverlayErrorEnvelope {
+        diagnostic_code: overlay_diagnostic_code(
+            err_string, status_code, provider_code.as_deref(),
+            canonical_label(&canonical_code),
+        ),
         provider,
         transport,
         canonical_code: canonical_code.clone(),
@@ -925,6 +957,10 @@ fn build_default_envelope_from_category(
     };
 
     OverlayErrorEnvelope {
+        diagnostic_code: overlay_diagnostic_code(
+            error_message, extract_3_digit_status_code(error_message), None,
+            canonical_label(&canonical_code),
+        ),
         provider: provider.clone(),
         transport: transport.clone(),
         canonical_code: canonical_code.clone(),
@@ -1185,6 +1221,9 @@ fn show_send_selected_text_error_overlay_unchecked(
         }
     };
     let envelope = OverlayErrorEnvelope {
+        diagnostic_code: overlay_diagnostic_code(
+            &technical_message, extract_3_digit_status_code(&technical_message), None, "SEND_TEXT",
+        ),
         provider: OverlayErrorProvider::Local,
         transport: OverlayErrorTransport::Local,
         canonical_code: OverlayCanonicalErrorCode::EUnknown,

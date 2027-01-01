@@ -91,38 +91,6 @@ type RecordingOverlayAppearanceState = RecordingOverlayAppearancePayload & {
 
 const windowRef = getCurrentWindow();
 
-const COMPACT_ERROR_CODE_MAP: Record<string, string> = {
-  E_AUTH: "AUTH",
-  E_BADREQ: "BAD_REQ",
-  E_BILL: "BILLING",
-  E_RATE: "RATE",
-  E_TIMEOUT: "TIMEOUT",
-  E_NET: "NET",
-  E_SERVER: "SERVER",
-  E_PARSE: "PARSE",
-  E_EXT: "EXT",
-  E_MIC: "MIC",
-  E_ZERO_RETENTION: "ZRM",
-  E_UNKNOWN: "UNKNOWN",
-};
-
-function compactOverlayErrorCode(rawCode: string): string {
-  const normalized = rawCode.toUpperCase().replace(/\s+/g, " ").trim();
-  const statusMatch = normalized.match(/\b([1-5]\d{2})\b/);
-  if (statusMatch) {
-    return statusMatch[1];
-  }
-
-  const lastToken = normalized.split(" ").pop() ?? normalized;
-  if (COMPACT_ERROR_CODE_MAP[lastToken]) {
-    return COMPACT_ERROR_CODE_MAP[lastToken];
-  }
-  if (lastToken.length <= 8) {
-    return lastToken;
-  }
-  return lastToken.slice(0, 8);
-}
-
 function compactActiveAppName(rawName: string): string {
   return rawName.trim().replace(/\.exe$/i, "");
 }
@@ -1328,14 +1296,14 @@ const RecordingOverlay: React.FC = () => {
               payload.error_category,
               envelope,
             );
-            const rawCode =
-              envelope?.display_code ||
+            const diagnosticCode =
+              envelope?.diagnostic_code ||
               fallbackCodeFromCategory(payload.error_category);
             setErrorMessage(copy.title);
             setErrorModelsTarget(payload.error_category === "ModelDownloading" ? "models"
               : payload.error_category === "LanguageDetectorDownloading" || payload.error_category === "LanguageDetectorMissing" ? "detector" : null);
             setErrorHint(copy.hint);
-            setErrorCode(compactOverlayErrorCode(rawCode));
+            setErrorCode(diagnosticCode);
             setErrorTechnical(
               getOverlayErrorTooltip(t, payload.error_category, envelope),
             );
@@ -2003,6 +1971,9 @@ const RecordingOverlay: React.FC = () => {
         )}
         {state === "error" && (
           <div className="error-copy" title={errorTechnical || undefined}>
+            <span className="error-code-chip" dir="ltr">
+              {errorCode || "E_UNKNOWN"}
+            </span>
             <span className="error-title">
               {errorMessage ||
                 t("overlay.errors.unknown.title", "Transcription failed")}
@@ -2089,14 +2060,7 @@ const RecordingOverlay: React.FC = () => {
               >
                 {errorCopied ? <Check size={12} /> : <Copy size={12} />}
               </button>
-            ) : (
-              <span
-                className="error-code-chip"
-                title={errorTechnical || undefined}
-              >
-                {errorCode || "E_UNKNOWN"}
-              </span>
-            )}
+            ) : null}
             {/* The error overlay has no other way to go away before auto-hide. */}
             <button
               type="button"

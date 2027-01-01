@@ -110,6 +110,7 @@ export interface OverlayErrorEnvelope {
   technical_message?: string;
   retryable: boolean;
   display_code: string;
+  diagnostic_code: string;
 }
 
 export interface OverlayRetryAction {
