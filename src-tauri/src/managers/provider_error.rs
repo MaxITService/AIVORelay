@@ -40,6 +40,7 @@ pub(crate) fn parse_provider_error_value(json: &Value, fallback: &str) -> String
 
 fn provider_details(json: &Value) -> (String, Option<String>) {
     let code = [
+        "/error/type",
         "/error/code",
         "/detail/code",
         "/detail/status",
@@ -49,6 +50,11 @@ fn provider_details(json: &Value) -> (String, Option<String>) {
     ]
     .into_iter()
     .find_map(|pointer| match json.pointer(pointer)? {
+        // Keep the permanent quota signal even when the gateway code is just 429.
+        value if pointer == "/error/type" => value
+            .as_str()
+            .filter(|kind| *kind == "insufficient_quota")
+            .map(str::to_owned),
         Value::Number(number) => Some(number.to_string()).filter(|code| code.len() <= MAX_CODE_BYTES),
         Value::String(value) => {
             let code = safe_text(&redact_secrets(value, None));
@@ -315,6 +321,27 @@ mod tests {
         assert!(text.starts_with("HTTP 502: xi-api-key: [REDACTED] sutkn_[REDACTED]"));
         assert!(text.ends_with("… (code: 401)"));
         assert_eq!(text.chars().count(), 2001);
+    }
+
+    #[test]
+    fn quota_type_survives_http_429_without_exposing_other_metadata() {
+        let status = StatusCode::TOO_MANY_REQUESTS;
+        for body in [
+            r#"{"error":{"type":"insufficient_quota"}}"#,
+            r#"{"error":{"type":"insufficient_quota","metadata":{"raw":"private"}},"code":429}"#,
+        ] {
+            assert_eq!(
+                parse_provider_error(body.as_bytes(), status),
+                "HTTP 429 (code: insufficient_quota)"
+            );
+        }
+        assert_eq!(
+            parse_provider_error(
+                br#"{"error":{"type":"private","code":"rate_limit_exceeded"}}"#,
+                status,
+            ),
+            "HTTP 429 (code: rate_limit_exceeded)"
+        );
     }
 
     #[test]
