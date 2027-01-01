@@ -145,7 +145,11 @@ pub(crate) fn error(app: &AppHandle, payload: &OverlayPayload) {
     let category = payload.error_category.as_ref().unwrap_or(&plus_overlay_state::OverlayErrorCategory::Unknown);
     let key = plus_overlay_state::error_title_key(category, payload.error_envelope.as_ref());
     let message = crate::notices::resolve_native_notice_text(&language, category.display_text(), Some(key));
-    present(app, "error", None, message);
+    // The single-line native pill ellipsizes at the end.
+    let code = payload.error_envelope.as_ref()
+        .map(|envelope| envelope.diagnostic_code.as_str())
+        .unwrap_or("E_UNKNOWN");
+    present(app, "error", None, format!("{code} · {message}"));
 }
 
 #[cfg(windows)]

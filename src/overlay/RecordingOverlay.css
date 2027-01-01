@@ -1096,6 +1096,14 @@ body,
   min-height: 22px;
 }
 
+.recording-overlay .error-code-chip {
+  align-self: flex-start;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  line-height: 12px;
+}
+
 .recording-overlay.recording-overlay-custom .error-code-chip {
   border: 1px solid rgba(255, 122, 122, 0.5);
   background:
