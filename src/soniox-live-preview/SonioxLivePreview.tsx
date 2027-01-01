@@ -1387,7 +1387,7 @@ export default function SonioxLivePreview() {
       </div>
       {workflowState.errorMessage && (
         <div className="soniox-live-preview-error" role="alert">
-          <span>{withDiagnosticCode(workflowState.errorMessage, "E_STT")}</span>
+          <span>{withDiagnosticCode(workflowState.errorMessage, "E_PREVIEW")}</span>
           <button
             type="button"
             style={PREVIEW_ERROR_SETTINGS_LINK_STYLE}
