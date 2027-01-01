@@ -1307,7 +1307,7 @@ async fn transcribe_api(
             let message = parse_provider_error(&body, status);
             if let Some(code) = crate::llm_dispatch::limit_kind(&format!("{status} {}", String::from_utf8_lossy(&body))) {
                 record_failure(code);
-                bail!(crate::llm_dispatch::error_message(label, code));
+                bail!("{} (HTTP {})", crate::llm_dispatch::error_message(label, code), status.as_u16());
             }
             record_failure(CliError::ApiFailed);
             bail!(redact_remote_stt_api_key(
@@ -1542,7 +1542,13 @@ fn provider_message(error: &Value) -> String {
         .and_then(Value::as_str)
         .or_else(|| error.as_str())
         .unwrap_or("unknown error");
-    message.chars().take(300).collect()
+    // A successful HTTP exchange can still carry a provider error in a choice.
+    // Keep the response metadata out of the notice, even when the message is missing.
+    let message: String = message.chars().take(300).collect();
+    super::provider_error::parse_provider_error_value(
+        &json!({ "message": message, "code": error.get("code") }),
+        "unknown error",
+    )
 }
 
 #[cfg(test)]
@@ -1928,6 +1934,17 @@ mod tests {
             "choices": [{ "finish_reason": "error", "error": { "message": "upstream" }, "message": { "content": "" } }]
         });
         assert!(parse_openrouter_response(&choice_error).is_err());
+
+        let upstream = json!({
+            "message": "Provider returned error", "code": 401,
+            "metadata": { "raw": "private upstream details" }
+        });
+        for response in [json!({"error": upstream}), json!({"choices": [{"error": upstream}]})] {
+            let message = parse_openrouter_response(&response).unwrap_err().to_string();
+            assert!(message.contains("401"));
+            assert!(message.contains("Provider returned error"));
+            assert!(!message.contains("private upstream details"));
+        }
 
         assert!(parse_openrouter_response(&json!({ "choices": [] })).is_err());
     }
