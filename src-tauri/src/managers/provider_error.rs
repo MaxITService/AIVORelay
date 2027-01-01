@@ -2,38 +2,71 @@ use reqwest::StatusCode;
 use serde_json::Value;
 
 const MAX_SAFE_ERROR_CHARS: usize = 2_000;
+const MAX_CODE_BYTES: usize = 128;
 
-/// Extract a concise provider message for UI/CLI output while leaving callers
-/// free to retain status, timing, and body snippets in diagnostic logs.
+/// Keep the transport status distinct from a gateway's upstream error code.
 pub(crate) fn parse_provider_error(body: &[u8], status: StatusCode) -> String {
     let body = String::from_utf8_lossy(body);
-    if let Ok(json) = serde_json::from_str::<Value>(&body) {
-        return parse_provider_error_value(&json, &format!("HTTP {}", status.as_u16()));
-    }
-
-    let plain = safe_text(&body);
-    if plain.is_empty() {
-        format!("HTTP {}", status.as_u16())
+    let json = serde_json::from_str::<Value>(&body).ok();
+    let (message, code) = match &json {
+        Some(json) => provider_details(json),
+        // A truncated JSON response can still contain private metadata.
+        None if body.trim_start().starts_with(['{', '[']) => (String::new(), None),
+        None => (safe_text(&redact_secrets(&body, None)), None),
+    };
+    let http = format!("HTTP {}", status.as_u16());
+    let code = code.filter(|code| code != status.as_str());
+    let detail = if message.is_empty() {
+        http
+    } else if contains_code(
+        &bounded_text(&message, message_limit(code.as_deref())),
+        status.as_str(),
+    ) {
+        message
     } else {
-        plain
-    }
+        format!("{http}: {message}")
+    };
+    with_provider_code(detail, code)
 }
 
-/// Extract the standard message/code pair used by HTTP and WebSocket provider
-/// errors. Unknown JSON shapes are still returned in a bounded, safe form.
+/// WebSocket and CLI errors have no transport status.
 pub(crate) fn parse_provider_error_value(json: &Value, fallback: &str) -> String {
-    let provider_code = json
-        .pointer("/error/code")
-        .or_else(|| json.pointer("/detail/code"))
-        .or_else(|| json.pointer("/detail/status"))
-        .or_else(|| json.pointer("/code"))
-        .or_else(|| {
-            json.pointer("/message_type")
-                .filter(|value| value.as_str() != Some("error"))
-        })
-        .and_then(Value::as_str);
+    let (mut message, code) = provider_details(json);
+    if message.is_empty() {
+        message = safe_text(&redact_secrets(fallback, None));
+    }
+    with_provider_code(message, code)
+}
 
-    for pointer in [
+fn provider_details(json: &Value) -> (String, Option<String>) {
+    let code = [
+        "/error/code",
+        "/detail/code",
+        "/detail/status",
+        "/code",
+        "/error_code",
+        "/message_type",
+    ]
+    .into_iter()
+    .find_map(|pointer| match json.pointer(pointer)? {
+        Value::Number(number) => Some(number.to_string()).filter(|code| code.len() <= MAX_CODE_BYTES),
+        Value::String(value) => {
+            let code = safe_text(&redact_secrets(value, None));
+            if code.is_empty()
+                || code.len() > MAX_CODE_BYTES
+                || (pointer == "/message_type" && code == "error")
+                || code.contains(['{', '}', '[', ']', '\n', '\t'])
+            {
+                None
+            } else {
+                Some(code)
+            }
+        }
+        _ => None,
+    });
+
+    // Never stringify an error object: it can include raw gateway metadata.
+    let message = [
         "/error/message",
         "/detail/message",
         "/error_message",
@@ -41,27 +74,38 @@ pub(crate) fn parse_provider_error_value(json: &Value, fallback: &str) -> String
         "/detail",
         "/error",
         "/title",
-    ] {
-        if let Some(value) = json.pointer(pointer) {
-            if let Some(message) = value.as_str() {
-                return safe_text(
-                    &provider_code
-                        .map(|code| format!("{message} (code: {code})"))
-                        .unwrap_or_else(|| message.to_string()),
-                );
-            }
-            if !value.is_null() {
-                return safe_text(&value.to_string());
-            }
-        }
-    }
+        "",
+    ]
+    .into_iter()
+    .filter_map(|pointer| json.pointer(pointer)?.as_str())
+    .map(|text| safe_text(&redact_secrets(text, None)))
+    .find(|text| !text.is_empty())
+    .unwrap_or_default();
+    (message, code)
+}
 
-    let compact = safe_text(&json.to_string());
-    if compact.is_empty() || compact == "{}" {
-        safe_text(fallback)
-    } else {
-        compact
+fn contains_code(message: &str, code: &str) -> bool {
+    let is_identifier = |ch: char| ch.is_ascii_alphanumeric() || ch == '_';
+    message.match_indices(code).any(|(start, _)| {
+        !message[..start].ends_with(is_identifier)
+            && !message[start + code.len()..].starts_with(is_identifier)
+    })
+}
+
+fn message_limit(code: Option<&str>) -> usize {
+    MAX_SAFE_ERROR_CHARS - code.map_or(0, |code| " (code: )".len() + code.chars().count())
+}
+
+fn with_provider_code(message: String, code: Option<String>) -> String {
+    let message = safe_text(&message);
+    let Some(code) = code.filter(|code| !contains_code(&message, code)) else {
+        return message;
+    };
+    if message.is_empty() {
+        return format!("code: {code}");
     }
+    let detail = bounded_text(&message, message_limit(Some(&code)));
+    format!("{detail} (code: {code})")
 }
 
 pub(crate) fn api_key_redaction_marker(api_key: &str) -> String {
@@ -188,14 +232,20 @@ fn redact_xi_api_key_patterns(input: &str) -> String {
 }
 
 pub(crate) fn safe_text(value: &str) -> String {
+    bounded_text(value, MAX_SAFE_ERROR_CHARS)
+}
+
+fn bounded_text(value: &str, limit: usize) -> String {
     let mut output = String::new();
+    let mut count = 0;
     for ch in value.chars() {
-        if output.chars().count() >= MAX_SAFE_ERROR_CHARS {
+        if count >= limit {
             output.push('…');
             break;
         }
         if ch == '\n' || ch == '\t' || !ch.is_control() {
             output.push(ch);
+            count += 1;
         }
     }
     output.trim().to_string()
@@ -208,6 +258,66 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn openrouter_generic_error_keeps_distinct_upstream_and_http_codes() {
+        let body = br#"{"error":{"message":"Provider returned an error","code":401,
+            "metadata":{"raw":"private upstream response"}}}"#;
+        assert_eq!(
+            parse_provider_error(body, StatusCode::UNAUTHORIZED),
+            "HTTP 401: Provider returned an error"
+        );
+        assert_eq!(
+            parse_provider_error(body, StatusCode::BAD_GATEWAY),
+            "HTTP 502: Provider returned an error (code: 401)"
+        );
+    }
+
+    #[test]
+    fn codes_already_visible_are_not_repeated_or_matched_inside_larger_numbers() {
+        assert_eq!(
+            parse_provider_error(br#"{"message":"HTTP 401 Unauthorized","code":"401"}"#, StatusCode::UNAUTHORIZED),
+            "HTTP 401 Unauthorized"
+        );
+        assert_eq!(
+            parse_provider_error(br#"{"message":"Request 14012 failed","code":"401"}"#, StatusCode::BAD_GATEWAY),
+            "HTTP 502: Request 14012 failed (code: 401)"
+        );
+        assert_eq!(
+            parse_provider_error_value(&json!({"message":"Denied (code: invalid_key)", "code":"invalid_key"}), ""),
+            "Denied (code: invalid_key)"
+        );
+    }
+
+    #[test]
+    fn code_only_and_unknown_errors_never_dump_raw_metadata() {
+        let body = br#"{"error":{"code":null,"metadata":{"raw":"private"}},"code":401}"#;
+        assert_eq!(
+            parse_provider_error(body, StatusCode::BAD_GATEWAY),
+            "HTTP 502 (code: 401)"
+        );
+        assert_eq!(
+            parse_provider_error_value(&json!({"error":{"code":-32000}}), "RPC error"),
+            "RPC error (code: -32000)"
+        );
+        assert_eq!(
+            parse_provider_error_value(&json!({"detail":[{"raw":"private"}]}), "Unknown"),
+            "Unknown"
+        );
+        assert_eq!(
+            parse_provider_error(br#"{"metadata":{"raw":"private"#, StatusCode::BAD_GATEWAY),
+            "HTTP 502"
+        );
+    }
+
+    #[test]
+    fn long_messages_keep_codes_and_redact_known_secrets() {
+        let body = json!({"message": format!("xi-api-key: secret sutkn_private {}", "界".repeat(2200)), "code":401});
+        let text = parse_provider_error(body.to_string().as_bytes(), StatusCode::BAD_GATEWAY);
+        assert!(text.starts_with("HTTP 502: xi-api-key: [REDACTED] sutkn_[REDACTED]"));
+        assert!(text.ends_with("… (code: 401)"));
+        assert_eq!(text.chars().count(), 2001);
+    }
+
+    #[test]
     fn extracts_openai_message_and_code() {
         let body = br#"{
             "error": {
@@ -218,7 +328,7 @@ mod tests {
 
         assert_eq!(
             parse_provider_error(body, StatusCode::TOO_MANY_REQUESTS),
-            "You exceeded your current quota. (code: insufficient_quota)"
+            "HTTP 429: You exceeded your current quota. (code: insufficient_quota)"
         );
     }
 
@@ -232,7 +342,7 @@ mod tests {
         }"#;
         assert_eq!(
             parse_provider_error(detail_body, StatusCode::UNAUTHORIZED),
-            "Invalid API key provided. (code: invalid_api_key)"
+            "HTTP 401: Invalid API key provided. (code: invalid_api_key)"
         );
 
         let ws_error = json!({
@@ -264,7 +374,7 @@ mod tests {
     fn preserves_plain_provider_errors() {
         assert_eq!(
             parse_provider_error(b"upstream unavailable", StatusCode::BAD_GATEWAY),
-            "upstream unavailable"
+            "HTTP 502: upstream unavailable"
         );
     }
 
