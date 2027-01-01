@@ -936,6 +936,7 @@ function App() {
         {/* Scrollable content area */}
         <div className="scroll-fade min-h-0 flex-1 flex flex-col overflow-hidden bg-gradient-to-br from-[#121212] via-[#161616] to-[#0f0f0f] multi:bg-(--ground) multi:bg-none">
           <div
+            data-settings-viewport
             ref={settingsScrollRef}
             className="scroll-fade__viewport min-h-0 flex-1 overflow-y-auto"
             onScroll={(event) => {
