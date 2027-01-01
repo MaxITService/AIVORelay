@@ -47,6 +47,7 @@ fn provider_details(json: &Value, api_key: Option<&str>) -> (String, Option<Stri
         "/detail/status",
         "/code",
         "/error_code",
+        "/err_code",
         "/message_type",
     ]
     .into_iter()
@@ -84,6 +85,7 @@ fn provider_details(json: &Value, api_key: Option<&str>) -> (String, Option<Stri
         "/detail",
         "/error",
         "/title",
+        "/err_msg",
         "",
     ]
     .into_iter()
@@ -325,6 +327,15 @@ mod tests {
         assert!(text.starts_with("HTTP 502: xi-api-key: [REDACTED] sutkn_[REDACTED]"));
         assert!(text.ends_with("… (code: 401)"));
         assert_eq!(text.chars().count(), 2001);
+    }
+
+    #[test]
+    fn deepgram_errors_keep_their_message_and_code() {
+        let body = br#"{"err_code":"INVALID_AUTH","err_msg":"Invalid credentials.","request_id":"private"}"#;
+        assert_eq!(
+            parse_provider_error(body, StatusCode::UNAUTHORIZED, ""),
+            "HTTP 401: Invalid credentials. (code: INVALID_AUTH)"
+        );
     }
 
     #[test]
