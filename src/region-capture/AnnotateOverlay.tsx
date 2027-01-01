@@ -1,3 +1,4 @@
+import { withDiagnosticCode } from "@/lib/diagnosticCode";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
@@ -446,7 +447,9 @@ export default function AnnotateOverlay({ data }: { data: AnnotateData }) {
           </button>
         </div>
         <div className="annotate-hint">
-          {error ?? t("annotateOverlay.hint")}
+          {error
+            ? withDiagnosticCode(error, "E_CAPTURE")
+            : t("annotateOverlay.hint")}
         </div>
       </div>
     </div>

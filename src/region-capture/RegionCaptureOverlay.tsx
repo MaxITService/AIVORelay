@@ -1,3 +1,4 @@
+import { withDiagnosticCode } from "@/lib/diagnosticCode";
 import { useEffect, useState, useRef, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 
@@ -293,7 +294,7 @@ export default function RegionCaptureOverlay() {
 
   // Get hint text based on state
   const getHintText = () => {
-    if (error) return `Error: ${error}`;
+    if (error) return withDiagnosticCode(error, "E_CAPTURE");
     if (state === "idle") return "Click and drag to select a region, or double-click for full screen";
     if (state === "creating") return "Release to finish selection";
     if (state === "selected") return "Drag to move, use handles to resize. Enter or double-click to confirm, Escape to cancel";
