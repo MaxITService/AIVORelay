@@ -1,7 +1,7 @@
 import { useWebviewBusy } from "@/hooks/useWebviewBusy";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { KeyRound, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { ChevronRight, KeyRound, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 
 import {
   commands,
@@ -356,15 +356,17 @@ export const SavedApiKeysCard: React.FC = () => {
   const close = () => setEditing(null);
 
   return (
-    <div id={SAVED_API_KEYS_ANCHOR_ID} tabIndex={-1}
-      className="glass-panel-subtle divide-y divide-(--line,#3d3d3d) rounded-xl border border-(--line,#3d3d3d) text-sm text-(--ink,#f5f5f5) outline-none">
-      <div className="flex items-center gap-3 px-4 py-3">
+    <details className="group/keys glass-panel-subtle divide-y divide-(--line,#3d3d3d) rounded-xl border border-(--line,#3d3d3d) text-sm text-(--ink,#f5f5f5)">
+      <summary id={SAVED_API_KEYS_ANCHOR_ID}
+        className="flex cursor-pointer list-none items-center gap-2 rounded-xl px-4 py-2 font-medium hover:bg-mid-gray/10 [&::-webkit-details-marker]:hidden">
         <KeyRound className="h-4 w-4 shrink-0 text-text/60" aria-hidden="true" />
-        <div className="min-w-0 flex-1">
-          <p className="font-medium">{t("settings.apiKeys.title")}</p>
-          <p className="text-xs text-(--ink-3,#a0a0a0)">{t("settings.apiKeys.description")}</p>
-          {failed && <p className="text-xs text-amber-500">{t("settings.apiKeys.failed")}</p>}
-        </div>
+        {t("settings.apiKeys.title")}
+        {providers && <span className="text-xs text-text/60">({rows.length})</span>}
+        {failed && <span className="text-xs text-amber-500">{t("settings.apiKeys.failed")}</span>}
+        <ChevronRight className="ms-auto h-4 w-4 shrink-0 group-open/keys:rotate-90" aria-hidden="true" />
+      </summary>
+      <div className="flex items-center gap-3 px-4 py-2">
+        <p className="min-w-0 flex-1 text-xs text-(--ink-3,#a0a0a0)">{t("settings.apiKeys.description")}</p>
         {adding ? (
           !adding.provider && (
             <Button size="sm" variant="ghost" className="shrink-0" onClick={close}>{t("common.cancel")}</Button>
@@ -471,6 +473,6 @@ export const SavedApiKeysCard: React.FC = () => {
           const providerId = removing!.provider.id;
           void run(async () => unwrap(await commands.sharedApiKeyDelete(providerId, key.number, withoutFallback)));
         }} />
-    </div>
+    </details>
   );
 };
