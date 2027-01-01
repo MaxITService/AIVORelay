@@ -598,7 +598,7 @@ fn sanitize_error_value(value: Option<&Value>) -> String {
     let extracted = if let Some(text) = val.as_str() {
         text.to_string()
     } else {
-        parse_provider_error_value(val, "")
+        parse_provider_error_value(val, "", None)
     };
     sanitize_text(&extracted)
 }

@@ -1810,7 +1810,7 @@ fn parse_server_event(payload: &Value, api_key: &str) -> Result<ServerEvent> {
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .map(|raw| format!("ElevenLabs realtime ({msg_type}): {raw}"))
-                .unwrap_or_else(|| parse_provider_error_value(payload, &fallback));
+                .unwrap_or_else(|| parse_provider_error_value(payload, &fallback, Some(api_key)));
             Err(anyhow!(redact_elevenlabs_secrets(&detail, api_key)))
         }
         other => {

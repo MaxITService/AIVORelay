@@ -1079,7 +1079,7 @@ impl TtsManager {
                     .send()
                     .await
                     .map_err(|error| anyhow!(safe_text(&error.to_string())))?;
-                let json = bounded_catalog_json(response).await?;
+                let json = bounded_catalog_json(response, &api_key).await?;
                 let voices = json
                     .get("tts")
                     .and_then(Value::as_array)
@@ -1105,11 +1105,11 @@ impl TtsManager {
                     .client
                     .get("https://api.soniox.com/v1/voices")
                     .query(&[("limit", "1000")])
-                    .bearer_auth(api_key)
+                    .bearer_auth(&api_key)
                     .send()
                     .await
                     .map_err(|error| anyhow!(safe_text(&error.to_string())))?;
-                let json = bounded_catalog_json(response).await?;
+                let json = bounded_catalog_json(response, &api_key).await?;
                 let voices = json
                     .get("voices")
                     .and_then(Value::as_array)
@@ -4006,16 +4006,16 @@ impl TtsManager {
         };
         let status = response.status();
         let retry_after = parse_retry_after(response.headers().get(RETRY_AFTER));
-        if settings.provider == TtsProvider::Murf && settings.murf_model == "gen2" {
-            return self
-                .decode_murf_gen2_response(operation_id, response, status, retry_after)
-                .await;
-        }
         if !status.is_success() {
             let bytes = self
                 .read_error_body_bounded(operation_id, response)
                 .await?;
-            return decode_cloud_pcm_response(status, retry_after, &bytes);
+            return Err(cloud_response_error(status, retry_after, &bytes, api_key));
+        }
+        if settings.provider == TtsProvider::Murf && settings.murf_model == "gen2" {
+            return self
+                .decode_murf_gen2_response(operation_id, response)
+                .await;
         }
         if response
             .content_length()
@@ -4034,7 +4034,7 @@ impl TtsManager {
                     "The TTS provider audio response is unexpectedly large",
                 )
                 .await?;
-            return decode_cloud_pcm_response(status, retry_after, &bytes);
+            return decode_cloud_pcm_response(status, &bytes);
         }
 
         let initial_capacity = response
@@ -4068,9 +4068,9 @@ impl TtsManager {
             }
         }
 
-        let pcm = decode_cloud_pcm_response(status, retry_after, &bytes)?;
+        let pcm = decode_cloud_pcm_response(status, &bytes)?;
         if emitted_bytes < bytes.len() {
-            let tail = decode_cloud_pcm_response(StatusCode::OK, None, &bytes[emitted_bytes..])?;
+            let tail = decode_cloud_pcm_response(StatusCode::OK, &bytes[emitted_bytes..])?;
             if let Some(callback) = on_pcm_segment.as_deref_mut() {
                 callback(&tail)?;
             }
@@ -4142,15 +4142,7 @@ impl TtsManager {
         &self,
         operation_id: u64,
         response: reqwest::Response,
-        status: StatusCode,
-        retry_after: Option<Duration>,
     ) -> std::result::Result<Vec<i16>, ProviderAttemptError> {
-        if !status.is_success() {
-            let bytes = self
-                .read_error_body_bounded(operation_id, response)
-                .await?;
-            return decode_cloud_pcm_response(status, retry_after, &bytes);
-        }
         let bytes = self
             .read_success_body_bounded(
                 operation_id,
@@ -4189,7 +4181,7 @@ impl TtsManager {
         }
         self.ensure_active(operation_id)
             .map_err(local_attempt_error)?;
-        decode_cloud_pcm_response(StatusCode::OK, None, &decoded)
+        decode_cloud_pcm_response(StatusCode::OK, &decoded)
     }
 
     async fn wait_for_cancellation(&self, operation_id: u64) {
@@ -4199,14 +4191,15 @@ impl TtsManager {
     }
 }
 
-async fn bounded_catalog_json(response: reqwest::Response) -> Result<Value> {
+async fn bounded_catalog_json(response: reqwest::Response, api_key: &str) -> Result<Value> {
     let mut remaining_bytes = MAX_VOICE_CATALOG_BYTES;
-    bounded_catalog_json_with_budget(response, &mut remaining_bytes).await
+    bounded_catalog_json_with_budget(response, &mut remaining_bytes, api_key).await
 }
 
 async fn bounded_catalog_json_with_budget(
     response: reqwest::Response,
     remaining_bytes: &mut usize,
+    api_key: &str,
 ) -> Result<Value> {
     let status = response.status();
     if response
@@ -4228,7 +4221,7 @@ async fn bounded_catalog_json_with_budget(
     if !status.is_success() {
         return Err(anyhow!(
             "Voice catalog refresh failed: {}",
-            parse_provider_error(&bytes, status)
+            parse_provider_error(&bytes, status, api_key)
         ));
     }
     serde_json::from_slice(&bytes).context("The provider returned an invalid voice catalog")
@@ -4258,7 +4251,7 @@ async fn murf_voice_catalog(
         .send()
         .await
         .map_err(|error| anyhow!(safe_text(&error.to_string())))?;
-    let json = bounded_catalog_json(response).await?;
+    let json = bounded_catalog_json(response, api_key).await?;
     let values = json
         .as_array()
         .or_else(|| json.get("voices").and_then(Value::as_array))
@@ -4381,7 +4374,7 @@ async fn elevenlabs_voice_catalog(
             .send()
             .await
             .map_err(|error| anyhow!(safe_text(&error.to_string())))?;
-        let json = bounded_catalog_json_with_budget(response, &mut remaining_bytes).await?;
+        let json = bounded_catalog_json_with_budget(response, &mut remaining_bytes, api_key).await?;
         for value in json
             .get("voices")
             .and_then(Value::as_array)
@@ -4549,7 +4542,7 @@ async fn cartesia_voice_catalog(
             .send()
             .await
             .map_err(|error| anyhow!(safe_text(&error.to_string())))?;
-        let json = bounded_catalog_json_with_budget(response, &mut remaining_bytes).await?;
+        let json = bounded_catalog_json_with_budget(response, &mut remaining_bytes, api_key).await?;
         for value in json
             .get("data")
             .and_then(Value::as_array)
@@ -5291,21 +5284,25 @@ fn try_cancel_operation(
         .is_ok()
 }
 
-fn decode_cloud_pcm_response(
+fn cloud_response_error(
     status: StatusCode,
     retry_after: Option<Duration>,
     bytes: &[u8],
-) -> std::result::Result<Vec<i16>, ProviderAttemptError> {
-    if !status.is_success() {
-        let message = parse_provider_error(bytes, status);
-        return Err(ProviderAttemptError {
-            status: Some(status),
-            transient: is_transient_status(status, &message),
-            safe_message: message,
-            retry_after,
-        });
+    api_key: &str,
+) -> ProviderAttemptError {
+    let message = parse_provider_error(bytes, status, api_key);
+    ProviderAttemptError {
+        status: Some(status),
+        transient: is_transient_status(status, &message),
+        safe_message: message,
+        retry_after,
     }
+}
 
+fn decode_cloud_pcm_response(
+    status: StatusCode,
+    bytes: &[u8],
+) -> std::result::Result<Vec<i16>, ProviderAttemptError> {
     decode_pcm_s16_le(bytes).map_err(|error| ProviderAttemptError {
         status: Some(status),
         safe_message: error.to_string(),
@@ -5323,7 +5320,7 @@ fn publish_complete_pcm_segments(
     debug_assert!(segment_bytes > 0 && segment_bytes % 2 == 0);
     while bytes.len().saturating_sub(*emitted_bytes) >= segment_bytes {
         let end = (*emitted_bytes).saturating_add(segment_bytes);
-        let pcm = decode_cloud_pcm_response(StatusCode::OK, None, &bytes[*emitted_bytes..end])?;
+        let pcm = decode_cloud_pcm_response(StatusCode::OK, &bytes[*emitted_bytes..end])?;
         callback(&pcm)?;
         *emitted_bytes = end;
     }
@@ -7673,10 +7670,10 @@ mod tests {
 
     #[test]
     fn shared_cloud_pcm_decoder_rejects_empty_and_odd_responses() {
-        let empty = decode_cloud_pcm_response(StatusCode::OK, None, &[]).unwrap_err();
+        let empty = decode_cloud_pcm_response(StatusCode::OK, &[]).unwrap_err();
         assert_eq!(empty.safe_message, "Provider returned empty PCM audio");
 
-        let odd = decode_cloud_pcm_response(StatusCode::OK, None, &[0x01]).unwrap_err();
+        let odd = decode_cloud_pcm_response(StatusCode::OK, &[0x01]).unwrap_err();
         assert_eq!(
             odd.safe_message,
             "Provider returned malformed 16-bit PCM audio"
@@ -7684,14 +7681,23 @@ mod tests {
     }
 
     #[test]
-    fn shared_cloud_pcm_decoder_preserves_non_success_error_details_and_retry_after() {
+    fn cloud_response_error_redacts_before_appending_the_provider_code() {
+        let key = "PRIVATE-synthetic-key";
+        let body = serde_json::json!({"message": format!("{}{key}", "x".repeat(1970)), "code": 401});
+        let error = cloud_response_error(StatusCode::BAD_GATEWAY, None, body.to_string().as_bytes(), key);
+        assert!(!error.safe_message.contains("PRIVATE"));
+        assert!(error.safe_message.ends_with("… (code: 401)"));
+    }
+
+    #[test]
+    fn cloud_response_error_preserves_details_and_retry_after() {
         let retry_after = Duration::from_secs(7);
-        let error = decode_cloud_pcm_response(
+        let error = cloud_response_error(
             StatusCode::BAD_GATEWAY,
             Some(retry_after),
             br#"{"error":{"message":"upstream returned invalid audio"}}"#,
-        )
-        .expect_err("non-success provider responses must not be decoded as PCM");
+            "",
+        );
 
         assert_eq!(error.status, Some(StatusCode::BAD_GATEWAY));
         assert_eq!(error.safe_message, "HTTP 502: upstream returned invalid audio");
@@ -7703,7 +7709,6 @@ mod tests {
     fn shared_cloud_pcm_decoder_reads_valid_little_endian_samples() {
         let pcm = decode_cloud_pcm_response(
             StatusCode::OK,
-            None,
             &[
                 0x00, 0x80, // i16::MIN
                 0xff, 0xff, // -1

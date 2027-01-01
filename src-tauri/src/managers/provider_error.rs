@@ -5,14 +5,14 @@ const MAX_SAFE_ERROR_CHARS: usize = 2_000;
 const MAX_CODE_BYTES: usize = 128;
 
 /// Keep the transport status distinct from a gateway's upstream error code.
-pub(crate) fn parse_provider_error(body: &[u8], status: StatusCode) -> String {
+pub(crate) fn parse_provider_error(body: &[u8], status: StatusCode, api_key: &str) -> String {
     let body = String::from_utf8_lossy(body);
     let json = serde_json::from_str::<Value>(&body).ok();
     let (message, code) = match &json {
-        Some(json) => provider_details(json),
+        Some(json) => provider_details(json, Some(api_key)),
         // A truncated JSON response can still contain private metadata.
         None if body.trim_start().starts_with(['{', '[']) => (String::new(), None),
-        None => (safe_text(&redact_secrets(&body, None)), None),
+        None => (safe_text(&redact_secrets(&body, Some(api_key))), None),
     };
     let http = format!("HTTP {}", status.as_u16());
     let code = code.filter(|code| code != status.as_str());
@@ -30,15 +30,16 @@ pub(crate) fn parse_provider_error(body: &[u8], status: StatusCode) -> String {
 }
 
 /// WebSocket and CLI errors have no transport status.
-pub(crate) fn parse_provider_error_value(json: &Value, fallback: &str) -> String {
-    let (mut message, code) = provider_details(json);
+pub(crate) fn parse_provider_error_value(json: &Value, fallback: &str, api_key: Option<&str>) -> String {
+    let (mut message, code) = provider_details(json, api_key);
     if message.is_empty() {
-        message = safe_text(&redact_secrets(fallback, None));
+        message = safe_text(&redact_secrets(fallback, api_key));
     }
     with_provider_code(message, code)
 }
 
-fn provider_details(json: &Value) -> (String, Option<String>) {
+// Redact decoded fields before any limit can split an echoed key.
+fn provider_details(json: &Value, api_key: Option<&str>) -> (String, Option<String>) {
     let code = [
         "/error/type",
         "/error/code",
@@ -55,9 +56,12 @@ fn provider_details(json: &Value) -> (String, Option<String>) {
             .as_str()
             .filter(|kind| *kind == "insufficient_quota")
             .map(str::to_owned),
-        Value::Number(number) => Some(number.to_string()).filter(|code| code.len() <= MAX_CODE_BYTES),
+        Value::Number(number) => {
+            let code = number.to_string();
+            (code.len() <= MAX_CODE_BYTES && redact_secrets(&code, api_key) == code).then_some(code)
+        }
         Value::String(value) => {
-            let code = safe_text(&redact_secrets(value, None));
+            let code = safe_text(&redact_secrets(value, api_key));
             if code.is_empty()
                 || code.len() > MAX_CODE_BYTES
                 || (pointer == "/message_type" && code == "error")
@@ -84,7 +88,7 @@ fn provider_details(json: &Value) -> (String, Option<String>) {
     ]
     .into_iter()
     .filter_map(|pointer| json.pointer(pointer)?.as_str())
-    .map(|text| safe_text(&redact_secrets(text, None)))
+    .map(|text| safe_text(&redact_secrets(text, api_key)))
     .find(|text| !text.is_empty())
     .unwrap_or_default();
     (message, code)
@@ -268,11 +272,11 @@ mod tests {
         let body = br#"{"error":{"message":"Provider returned an error","code":401,
             "metadata":{"raw":"private upstream response"}}}"#;
         assert_eq!(
-            parse_provider_error(body, StatusCode::UNAUTHORIZED),
+            parse_provider_error(body, StatusCode::UNAUTHORIZED, ""),
             "HTTP 401: Provider returned an error"
         );
         assert_eq!(
-            parse_provider_error(body, StatusCode::BAD_GATEWAY),
+            parse_provider_error(body, StatusCode::BAD_GATEWAY, ""),
             "HTTP 502: Provider returned an error (code: 401)"
         );
     }
@@ -280,15 +284,15 @@ mod tests {
     #[test]
     fn codes_already_visible_are_not_repeated_or_matched_inside_larger_numbers() {
         assert_eq!(
-            parse_provider_error(br#"{"message":"HTTP 401 Unauthorized","code":"401"}"#, StatusCode::UNAUTHORIZED),
+            parse_provider_error(br#"{"message":"HTTP 401 Unauthorized","code":"401"}"#, StatusCode::UNAUTHORIZED, ""),
             "HTTP 401 Unauthorized"
         );
         assert_eq!(
-            parse_provider_error(br#"{"message":"Request 14012 failed","code":"401"}"#, StatusCode::BAD_GATEWAY),
+            parse_provider_error(br#"{"message":"Request 14012 failed","code":"401"}"#, StatusCode::BAD_GATEWAY, ""),
             "HTTP 502: Request 14012 failed (code: 401)"
         );
         assert_eq!(
-            parse_provider_error_value(&json!({"message":"Denied (code: invalid_key)", "code":"invalid_key"}), ""),
+            parse_provider_error_value(&json!({"message":"Denied (code: invalid_key)", "code":"invalid_key"}), "", None),
             "Denied (code: invalid_key)"
         );
     }
@@ -297,19 +301,19 @@ mod tests {
     fn code_only_and_unknown_errors_never_dump_raw_metadata() {
         let body = br#"{"error":{"code":null,"metadata":{"raw":"private"}},"code":401}"#;
         assert_eq!(
-            parse_provider_error(body, StatusCode::BAD_GATEWAY),
+            parse_provider_error(body, StatusCode::BAD_GATEWAY, ""),
             "HTTP 502 (code: 401)"
         );
         assert_eq!(
-            parse_provider_error_value(&json!({"error":{"code":-32000}}), "RPC error"),
+            parse_provider_error_value(&json!({"error":{"code":-32000}}), "RPC error", None),
             "RPC error (code: -32000)"
         );
         assert_eq!(
-            parse_provider_error_value(&json!({"detail":[{"raw":"private"}]}), "Unknown"),
+            parse_provider_error_value(&json!({"detail":[{"raw":"private"}]}), "Unknown", None),
             "Unknown"
         );
         assert_eq!(
-            parse_provider_error(br#"{"metadata":{"raw":"private"#, StatusCode::BAD_GATEWAY),
+            parse_provider_error(br#"{"metadata":{"raw":"private"#, StatusCode::BAD_GATEWAY, ""),
             "HTTP 502"
         );
     }
@@ -317,7 +321,7 @@ mod tests {
     #[test]
     fn long_messages_keep_codes_and_redact_known_secrets() {
         let body = json!({"message": format!("xi-api-key: secret sutkn_private {}", "界".repeat(2200)), "code":401});
-        let text = parse_provider_error(body.to_string().as_bytes(), StatusCode::BAD_GATEWAY);
+        let text = parse_provider_error(body.to_string().as_bytes(), StatusCode::BAD_GATEWAY, "");
         assert!(text.starts_with("HTTP 502: xi-api-key: [REDACTED] sutkn_[REDACTED]"));
         assert!(text.ends_with("… (code: 401)"));
         assert_eq!(text.chars().count(), 2001);
@@ -331,7 +335,7 @@ mod tests {
             r#"{"error":{"type":"insufficient_quota","metadata":{"raw":"private"}},"code":429}"#,
         ] {
             assert_eq!(
-                parse_provider_error(body.as_bytes(), status),
+                parse_provider_error(body.as_bytes(), status, ""),
                 "HTTP 429 (code: insufficient_quota)"
             );
         }
@@ -339,9 +343,40 @@ mod tests {
             parse_provider_error(
                 br#"{"error":{"type":"private","code":"rate_limit_exceeded"}}"#,
                 status,
+                "",
             ),
             "HTTP 429 (code: rate_limit_exceeded)"
         );
+    }
+
+    #[test]
+    fn echoed_keys_are_redacted_before_reserving_space_for_codes() {
+        let key = "PRIVATE-\"synthetic-key";
+        let message = format!("{}{key}", "界".repeat(1970));
+        let payload = json!({"error": {"message": message, "code": 401, "metadata": {"raw": "hidden"}}});
+        let http = parse_provider_error(payload.to_string().as_bytes(), StatusCode::BAD_GATEWAY, key);
+        assert!(http.starts_with("HTTP 502: "));
+        let realtime = parse_provider_error_value(&payload, "", Some(key));
+        for text in [http, realtime] {
+            assert!(text.contains("[redact"));
+            assert!(!text.contains("PRIVATE"));
+            assert!(!text.contains("hidden"));
+            assert!(text.ends_with("… (code: 401)"));
+            assert_eq!(text.chars().count(), 2001);
+        }
+    }
+
+    #[test]
+    fn plain_text_and_fallback_redact_before_the_character_limit() {
+        let key = "PRIVATE-synthetic-key";
+        let message = format!("{}{key}", "x".repeat(1982));
+        let http = parse_provider_error(message.as_bytes(), StatusCode::BAD_GATEWAY, key);
+        let fallback = parse_provider_error_value(&json!({"code": key}), &message, Some(key));
+        for text in [http, fallback] {
+            assert!(!text.contains("PRIVATE"));
+            assert!(text.ends_with('…'));
+            assert_eq!(text.chars().count(), 2001);
+        }
     }
 
     #[test]
@@ -354,7 +389,7 @@ mod tests {
         }"#;
 
         assert_eq!(
-            parse_provider_error(body, StatusCode::TOO_MANY_REQUESTS),
+            parse_provider_error(body, StatusCode::TOO_MANY_REQUESTS, ""),
             "HTTP 429: You exceeded your current quota. (code: insufficient_quota)"
         );
     }
@@ -368,7 +403,7 @@ mod tests {
             }
         }"#;
         assert_eq!(
-            parse_provider_error(detail_body, StatusCode::UNAUTHORIZED),
+            parse_provider_error(detail_body, StatusCode::UNAUTHORIZED, ""),
             "HTTP 401: Invalid API key provided. (code: invalid_api_key)"
         );
 
@@ -377,7 +412,7 @@ mod tests {
             "error": "Commit throttled due to insufficient audio."
         });
         assert_eq!(
-            parse_provider_error_value(&ws_error, "ElevenLabs Realtime error"),
+            parse_provider_error_value(&ws_error, "ElevenLabs Realtime error", None),
             "Commit throttled due to insufficient audio. (code: commit_throttled)"
         );
     }
@@ -400,7 +435,7 @@ mod tests {
     #[test]
     fn preserves_plain_provider_errors() {
         assert_eq!(
-            parse_provider_error(b"upstream unavailable", StatusCode::BAD_GATEWAY),
+            parse_provider_error(b"upstream unavailable", StatusCode::BAD_GATEWAY, ""),
             "HTTP 502: upstream unavailable"
         );
     }
@@ -408,11 +443,11 @@ mod tests {
     #[test]
     fn empty_provider_responses_preserve_the_http_status() {
         assert_eq!(
-            parse_provider_error(b" \r\n\t ", StatusCode::UNAUTHORIZED),
+            parse_provider_error(b" \r\n\t ", StatusCode::UNAUTHORIZED, ""),
             "HTTP 401"
         );
         assert_eq!(
-            parse_provider_error(b"{}", StatusCode::SERVICE_UNAVAILABLE),
+            parse_provider_error(b"{}", StatusCode::SERVICE_UNAVAILABLE, ""),
             "HTTP 503"
         );
     }
@@ -426,7 +461,7 @@ mod tests {
         });
 
         assert_eq!(
-            parse_provider_error_value(&payload, "HTTP 502"),
+            parse_provider_error_value(&payload, "HTTP 502", None),
             "Model is unavailable (code: model_not_found)"
         );
     }
@@ -436,7 +471,7 @@ mod tests {
         let payload = json!({ "message": " \u{0000}Retry\u{0007}\n\tafter 30 seconds\r " });
 
         assert_eq!(
-            parse_provider_error_value(&payload, "HTTP 429"),
+            parse_provider_error_value(&payload, "HTTP 429", None),
             "Retry\n\tafter 30 seconds"
         );
     }
@@ -445,13 +480,13 @@ mod tests {
     fn unicode_provider_errors_are_bounded_without_splitting_characters() {
         let message = "界".repeat(2_000);
         assert_eq!(
-            parse_provider_error_value(&json!({ "message": &message }), "HTTP 500"),
+            parse_provider_error_value(&json!({ "message": &message }), "HTTP 500", None),
             message
         );
 
         let oversized = format!("{}界", message);
         assert_eq!(
-            parse_provider_error_value(&json!({ "message": oversized }), "HTTP 500"),
+            parse_provider_error_value(&json!({ "message": oversized }), "HTTP 500", None),
             format!("{}…", message)
         );
     }
@@ -467,7 +502,7 @@ mod tests {
         });
 
         assert_eq!(
-            parse_provider_error_value(&payload, "Provider returned an error"),
+            parse_provider_error_value(&payload, "Provider returned an error", None),
             "Invalid language code. (code: invalid_value)"
         );
     }

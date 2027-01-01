@@ -1304,7 +1304,7 @@ async fn transcribe_api(
             let body = read_bounded(response, MAX_ERROR_BODY_BYTES, "Astra")
                 .await
                 .unwrap_or_default();
-            let message = parse_provider_error(&body, status);
+            let message = parse_provider_error(&body, status, &api_key);
             if let Some(code) = crate::llm_dispatch::limit_kind(&format!("{status} {}", String::from_utf8_lossy(&body))) {
                 record_failure(code);
                 bail!("{} (HTTP {})", crate::llm_dispatch::error_message(label, code), status.as_u16());
@@ -1347,8 +1347,8 @@ async fn transcribe_api(
         .inspect_err(|_| record_failure(CliError::Protocol))
         .map_err(|_| anyhow!("{label} returned an invalid Astra response."))?;
     let parsed = match route {
-        Route::OpenAi => parse_openai_response(&json),
-        _ => parse_openrouter_response(&json),
+        Route::OpenAi => parse_openai_response(&json, &api_key),
+        _ => parse_openrouter_response(&json, &api_key),
     };
     parsed
         .inspect_err(|_| record_failure(CliError::ApiFailed))
@@ -1444,9 +1444,9 @@ fn openrouter_payload(clip: &AudioClip, effort: &str, fast: bool, prompt: &str) 
 }
 
 /// Extracts the text of a completed Responses API answer.
-fn parse_openai_response(json: &Value) -> Result<String> {
+fn parse_openai_response(json: &Value, api_key: &str) -> Result<String> {
     if let Some(error) = json.get("error").filter(|error| !error.is_null()) {
-        bail!("OpenAI Astra error: {}", provider_message(error));
+        bail!("OpenAI Astra error: {}", provider_message(error, api_key));
     }
     match json.get("status").and_then(Value::as_str) {
         Some("completed") => {}
@@ -1494,20 +1494,20 @@ fn parse_openai_response(json: &Value) -> Result<String> {
 }
 
 /// Extracts the text of a fully finished Chat Completions answer.
-fn parse_openrouter_response(json: &Value) -> Result<String> {
-    parse_chat_completion(json, "Astra")
+fn parse_openrouter_response(json: &Value, api_key: &str) -> Result<String> {
+    parse_chat_completion(json, "Astra", api_key)
 }
 
 /// `name` is the model family used in error messages.
-pub(crate) fn parse_chat_completion(json: &Value, name: &str) -> Result<String> {
+pub(crate) fn parse_chat_completion(json: &Value, name: &str, api_key: &str) -> Result<String> {
     if let Some(error) = json.get("error").filter(|error| !error.is_null()) {
-        bail!("OpenRouter {name} error: {}", provider_message(error));
+        bail!("OpenRouter {name} error: {}", provider_message(error, api_key));
     }
     let choice = json
         .pointer("/choices/0")
         .ok_or_else(|| anyhow!("OpenRouter returned an invalid {name} response."))?;
     if let Some(error) = choice.get("error").filter(|error| !error.is_null()) {
-        bail!("OpenRouter {name} error: {}", provider_message(error));
+        bail!("OpenRouter {name} error: {}", provider_message(error, api_key));
     }
     match choice.get("finish_reason").and_then(Value::as_str) {
         Some("stop") => {}
@@ -1536,7 +1536,7 @@ pub(crate) fn parse_chat_completion(json: &Value, name: &str) -> Result<String> 
     Ok(text.trim().to_string())
 }
 
-fn provider_message(error: &Value) -> String {
+fn provider_message(error: &Value, api_key: &str) -> String {
     let message = error
         .get("message")
         .and_then(Value::as_str)
@@ -1544,10 +1544,11 @@ fn provider_message(error: &Value) -> String {
         .unwrap_or("unknown error");
     // A successful HTTP exchange can still carry a provider error in a choice.
     // Keep the response metadata out of the notice, even when the message is missing.
-    let message: String = message.chars().take(300).collect();
+    let message: String = redact_remote_stt_api_key(message, api_key).chars().take(300).collect();
     super::provider_error::parse_provider_error_value(
         &json!({ "message": message, "code": error.get("code") }),
         "unknown error",
+        Some(api_key),
     )
 }
 
@@ -1875,31 +1876,46 @@ mod tests {
                 ]}
             ]
         });
-        assert_eq!(parse_openai_response(&ok).unwrap(), "Hello, world.");
+        assert_eq!(parse_openai_response(&ok, "").unwrap(), "Hello, world.");
 
         let empty = json!({ "status": "completed", "output": [] });
-        assert_eq!(parse_openai_response(&empty).unwrap(), "");
+        assert_eq!(parse_openai_response(&empty, "").unwrap(), "");
 
         let incomplete = json!({
             "status": "incomplete",
             "incomplete_details": { "reason": "max_output_tokens" },
             "output": [{ "type": "message", "content": [{ "type": "output_text", "text": "Hel" }] }]
         });
-        let error = parse_openai_response(&incomplete).unwrap_err().to_string();
+        let error = parse_openai_response(&incomplete, "").unwrap_err().to_string();
         assert!(error.contains("max_output_tokens"));
         assert!(!error.contains("Hel"));
 
         let tool = json!({ "status": "completed", "output": [{ "type": "function_call" }] });
-        assert!(parse_openai_response(&tool).is_err());
+        assert!(parse_openai_response(&tool, "").is_err());
 
         let refusal = json!({
             "status": "completed",
             "output": [{ "type": "message", "content": [{ "type": "refusal", "refusal": "no" }] }]
         });
-        assert!(parse_openai_response(&refusal).is_err());
+        assert!(parse_openai_response(&refusal, "").is_err());
 
         let failed = json!({ "status": "failed", "error": { "message": "bad audio" } });
-        assert!(parse_openai_response(&failed).unwrap_err().to_string().contains("bad audio"));
+        assert!(parse_openai_response(&failed, "").unwrap_err().to_string().contains("bad audio"));
+    }
+
+    #[test]
+    fn choice_error_redacts_before_the_short_message_limit() {
+        let key = "PRIVATE-synthetic-key";
+        let response = json!({"choices": [{"error": {
+            "message": format!("{}{key}", "x".repeat(290)),
+            "code": "denied",
+            "metadata": {"raw": "hidden"}
+        }}]});
+        let message = parse_openrouter_response(&response, key).unwrap_err().to_string();
+        assert!(!message.contains("PRIVATE"));
+        assert!(!message.contains("hidden"));
+        assert!(message.contains("[redacted"));
+        assert!(message.ends_with(" (code: denied)"));
     }
 
     #[test]
@@ -1907,25 +1923,25 @@ mod tests {
         let ok = json!({
             "choices": [{ "finish_reason": "stop", "message": { "content": " Привет. " } }]
         });
-        assert_eq!(parse_openrouter_response(&ok).unwrap(), "Привет.");
+        assert_eq!(parse_openrouter_response(&ok, "").unwrap(), "Привет.");
 
         let parts = json!({
             "choices": [{ "finish_reason": "stop", "message": { "content": [
                 { "type": "text", "text": "A" }, { "type": "text", "text": "B" }
             ]}}]
         });
-        assert_eq!(parse_openrouter_response(&parts).unwrap(), "AB");
+        assert_eq!(parse_openrouter_response(&parts, "").unwrap(), "AB");
 
         let truncated = json!({
             "choices": [{ "finish_reason": "length", "message": { "content": "Partial" } }]
         });
-        assert!(parse_openrouter_response(&truncated).is_err());
+        assert!(parse_openrouter_response(&truncated, "").is_err());
 
         let unfinished = json!({ "choices": [{ "message": { "content": "Partial" } }] });
-        assert!(parse_openrouter_response(&unfinished).is_err());
+        assert!(parse_openrouter_response(&unfinished, "").is_err());
 
         let error = json!({ "error": { "message": "No endpoints found" } });
-        assert!(parse_openrouter_response(&error)
+        assert!(parse_openrouter_response(&error, "")
             .unwrap_err()
             .to_string()
             .contains("No endpoints found"));
@@ -1933,20 +1949,20 @@ mod tests {
         let choice_error = json!({
             "choices": [{ "finish_reason": "error", "error": { "message": "upstream" }, "message": { "content": "" } }]
         });
-        assert!(parse_openrouter_response(&choice_error).is_err());
+        assert!(parse_openrouter_response(&choice_error, "").is_err());
 
         let upstream = json!({
             "message": "Provider returned error", "code": 401,
             "metadata": { "raw": "private upstream details" }
         });
         for response in [json!({"error": upstream}), json!({"choices": [{"error": upstream}]})] {
-            let message = parse_openrouter_response(&response).unwrap_err().to_string();
+            let message = parse_openrouter_response(&response, "").unwrap_err().to_string();
             assert!(message.contains("401"));
             assert!(message.contains("Provider returned error"));
             assert!(!message.contains("private upstream details"));
         }
 
-        assert!(parse_openrouter_response(&json!({ "choices": [] })).is_err());
+        assert!(parse_openrouter_response(&json!({ "choices": [] }), "").is_err());
     }
 
     #[test]

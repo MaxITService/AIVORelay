@@ -990,7 +990,7 @@ fn parse_server_event(payload: &Value, expected_flush_id: &str, api_key: &str) -
         }
         "error" => {
             let raw_message =
-                parse_provider_error_value(payload, "Reson8 realtime returned an error");
+                parse_provider_error_value(payload, "Reson8 realtime returned an error", Some(api_key));
             Err(anyhow!(redact_remote_stt_api_key(&raw_message, api_key)))
         }
         _ => Ok(ServerEvent::Ignore),

@@ -167,7 +167,7 @@ impl OpenAiRealtimeWhisperManager {
         let drive = Self::run_session_loop(
             &mut write, &mut read, audio_rx, control_rx, Arc::clone(&final_text),
             self.app_handle.clone(), super::history_replay::HISTORY_REPLAY_BINDING.to_string(),
-            None, Self::live_commit_interval_ms_for_delay(options.delay), Some(Arc::new(|_| {})), None,
+            None, Self::live_commit_interval_ms_for_delay(options.delay), Some(Arc::new(|_| {})), None, api_key,
         );
         replay.run_audio(
             samples, audio_tx, resample_16khz_f32_to_24khz_pcm16,
@@ -279,6 +279,7 @@ impl OpenAiRealtimeWhisperManager {
                     Self::live_commit_interval_ms_for_delay(options.delay),
                     on_final_chunk,
                     end_word,
+                    &api_key_for_task,
                 )
                 .await
             }
@@ -442,12 +443,12 @@ impl OpenAiRealtimeWhisperManager {
             .await
             .map_err(|e| anyhow!("Failed to flush OpenAI transcription stream: {}", e))?;
 
-        let text = Self::read_flattened(&mut read).await?;
+        let text = Self::read_flattened(&mut read, api_key).await?;
         let _ = write.close().await;
         Ok(text)
     }
 
-    async fn read_flattened<R>(read: &mut R) -> Result<String>
+    async fn read_flattened<R>(read: &mut R, api_key: &str) -> Result<String>
     where
         R: Stream<Item = Result<Message, tokio_tungstenite::tungstenite::Error>> + Unpin,
     {
@@ -486,6 +487,7 @@ impl OpenAiRealtimeWhisperManager {
                 let message = parse_provider_error_value(
                     &payload,
                     "OpenAI Realtime Whisper returned an error",
+                    Some(api_key),
                 );
                 return Err(anyhow!(message));
             }
@@ -624,6 +626,7 @@ impl OpenAiRealtimeWhisperManager {
         live_commit_interval_ms: u64,
         on_final_chunk: Option<FinalChunkCallback>,
         end_word: Option<crate::spoken_end_word::Observer>,
+        api_key: &str,
     ) -> Result<()>
     where
         S: Sink<Message, Error = tokio_tungstenite::tungstenite::Error> + Unpin,
@@ -724,6 +727,7 @@ impl OpenAiRealtimeWhisperManager {
                         let message = parse_provider_error_value(
                             &payload,
                             "OpenAI Realtime Whisper returned an error",
+                            Some(api_key),
                         );
                         return Err(anyhow!(message));
                     }
@@ -845,6 +849,7 @@ impl OpenAiRealtimeWhisperManager {
                             let message = parse_provider_error_value(
                                 &payload,
                                 "OpenAI Realtime Whisper transcription failed",
+                                Some(api_key),
                             );
                             if binding_id != super::history_replay::HISTORY_REPLAY_BINDING
                                 && finish_requested && audio_input_closed && pending_commits == 0
@@ -1167,11 +1172,11 @@ mod tests {
         });
         let read = |events: Vec<Value>| futures::stream::iter(events.into_iter()
             .map(|event| Ok(Message::Text(event.to_string().into()))));
-        let error = OpenAiRealtimeWhisperManager::read_flattened(&mut read(vec![delta.clone(), failed]))
+        let error = OpenAiRealtimeWhisperManager::read_flattened(&mut read(vec![delta.clone(), failed]), "")
             .await.unwrap_err();
         assert!(error.to_string().contains("invalid audio"));
-        assert!(OpenAiRealtimeWhisperManager::read_flattened(&mut read(vec![delta.clone()])).await.is_err());
-        assert_eq!(OpenAiRealtimeWhisperManager::read_flattened(&mut read(vec![delta, completed])).await.unwrap(), "final");
+        assert!(OpenAiRealtimeWhisperManager::read_flattened(&mut read(vec![delta.clone()]), "").await.is_err());
+        assert_eq!(OpenAiRealtimeWhisperManager::read_flattened(&mut read(vec![delta, completed]), "").await.unwrap(), "final");
     }
 
     async fn interrupted_replay(last_event: Option<Message>) {
@@ -1186,7 +1191,7 @@ mod tests {
             &mut write, &mut read, audio_rx, control_rx, Arc::clone(&text),
             crate::test_app_handle().clone(),
             crate::managers::history_replay::HISTORY_REPLAY_BINDING.to_string(),
-            None, 10, Some(Arc::new(|_| {})), None,
+            None, 10, Some(Arc::new(|_| {})), None, "",
         );
         let peer = async move {
             let mut commits = sent.by_ref().filter(|message| futures::future::ready(
@@ -1236,7 +1241,7 @@ mod tests {
             &mut write, &mut read, audio_rx, control_rx, Arc::new(Mutex::new(String::new())),
             crate::test_app_handle().clone(),
             crate::managers::history_replay::HISTORY_REPLAY_BINDING.to_string(),
-            None, 10, Some(Arc::new(|_| {})), None,
+            None, 10, Some(Arc::new(|_| {})), None, "",
         );
         let client = async move {
             audio_tx.send(vec![1; 100]).await.unwrap();
