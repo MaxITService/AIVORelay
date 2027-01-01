@@ -61,7 +61,8 @@ const showTrackedToast = (
   const resolvedDescription = resolveToastNode(toastOptions.description);
   const liveOptions = {
     ...toastOptions,
-    description: level === "error" && recordHistory
+    // Model-load failures can be recorded by the backend instead of this toast.
+    description: level === "error"
       ? withSessionHistoryLink(resolvedDescription)
       : resolvedDescription,
   };
