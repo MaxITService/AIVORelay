@@ -2803,6 +2803,10 @@ fn start_recording_with_feedback_with_settings(
             if model_id.trim().is_empty() {
                 crate::notices::raise(app, "model", None, "error", "No model selected",
                     Some("errors.noModelSelectedTitle"), Some(error.clone()), Some("models"));
+            } else {
+                // This failure bypasses the model loader, which normally records the notice.
+                crate::notices::raise(app, "model", None, "error", "Model load failed",
+                    Some("errors.modelLoadFailedTitle"), Some(error.clone()), Some("models"));
             }
             let _ = app.emit(
                 "model-state-changed",
