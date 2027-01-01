@@ -839,7 +839,7 @@ fn overlay_diagnostic_code(
     }
     static CODE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
         regex::Regex::new(
-            r#"(?i-u)\b(?:error_code|code)"?\s*[:=]\s*"?([a-z0-9][a-z0-9_.-]{0,23})(?:["),}\s]|$)"#,
+            r#"(?i-u)\b(?:error_code|code)"?\s*[:=]\s*"?(-[0-9]{1,23}|[a-z0-9][a-z0-9_.-]{0,23})(?:["),}\s]|$)"#,
         ).expect("valid overlay provider code pattern")
     });
     for code in CODE.captures_iter(message) {
@@ -1456,6 +1456,14 @@ mod tests {
             );
             assert!(!envelope.retryable, "expected non-retryable for {message:?}");
         }
+    }
+
+    #[test]
+    fn overlay_keeps_negative_rpc_codes_without_accepting_arbitrary_flags() {
+        let rpc = build_error_envelope_from_string("RPC error (code: -32000)");
+        assert_eq!(rpc.diagnostic_code, "-32000");
+        assert_eq!(overlay_diagnostic_code("code: -flag", None, None, "E_UNKNOWN"), "E_UNKNOWN");
+        assert_eq!(overlay_diagnostic_code("code: -32000", Some(502), None, "E_UNKNOWN"), "HTTP 502");
     }
 
     #[test]
