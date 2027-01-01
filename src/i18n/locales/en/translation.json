@@ -801,18 +801,17 @@
       }
     },
     "whatsNew": {
-      "since": "Since version 1.0.68",
+      "since": "Since version 1.0.69",
       "title": "What's New",
       "description": "Highlights added since the previous release. Some are still marked Experimental or Beta in the settings.",
       "items": {
-        "fasterGigaam": "GigaAM recognizes speech several times faster on Windows computers with modern processors. The text stays the same.",
-        "aiReplaceProtection": "AI Replace is safer: if you switch windows or change the selection while the AI is answering, the result does not overwrite the wrong text.",
-        "voiceCommandPhrase": "Voice Commands no longer run when you say only a small part of the phrase. You can choose how much of it must be spoken (Windows).",
-        "historyDeletionWarning": "History asks first when a new limit or retention period would delete saved text, and shows how many entries would go.",
-        "keepFileTranscript": "Transcribe File keeps the finished text on screen if the file cannot be saved, so you can copy it.",
-        "sharedPushToTalk": "If two profiles share a shortcut, changing Push to Talk in one offers to change the other too.",
-        "connectorPassword": "The browser connector password is now stored more securely.",
-        "reliableDictation": "More reliable dictation: a lost Deepgram connection no longer inserts cut-off text, and an empty AI answer no longer replaces your words."
+        "clearerErrors": "Clearer errors: messages now show the error code, and clicking one in the main window opens the session history with the details.",
+        "previewRightDictation": "Live Preview is safer: a late AI answer no longer lands in the preview of another dictation.",
+        "cutOffWarning": "With Deepgram, the app now warns you when the end of a live dictation may be missing.",
+        "transcribeFileNewFile": "Transcribe File no longer transcribes the previous file while a new one is still loading.",
+        "promptDraftKept": "A new post-processing prompt stays open if it cannot be saved, so you do not lose its text.",
+        "smartSpacingModifiers": "Smart Spacing checks again that no Ctrl, Alt or Shift key is held before it removes a character (Windows).",
+        "savedKeysCollapsed": "Saved API keys are now collapsed by default, so the Models page is easier to scan."
       }
     },
     "aboutLinkPrefix": "Version, updates, licenses, and project information:"
