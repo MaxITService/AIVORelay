@@ -1,3 +1,4 @@
+import { withDiagnosticCode } from "@/lib/diagnosticCode";
 import { t as uiText } from "i18next";
 import { syncLanguageFromSettings } from "../i18n";
 import { useRecordingModelLoading } from "../hooks/useRecordingModelLoading";
@@ -1386,7 +1387,7 @@ export default function SonioxLivePreview() {
       </div>
       {workflowState.errorMessage && (
         <div className="soniox-live-preview-error" role="alert">
-          <span>{workflowState.errorMessage}</span>
+          <span>{withDiagnosticCode(workflowState.errorMessage, "E_STT")}</span>
           <button
             type="button"
             style={PREVIEW_ERROR_SETTINGS_LINK_STYLE}

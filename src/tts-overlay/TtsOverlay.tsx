@@ -1,3 +1,4 @@
+import { withDiagnosticCode } from "@/lib/diagnosticCode";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -1344,7 +1345,7 @@ export default function TtsOverlay() {
             <strong>
               {t("textToSpeech.overlayPlayer.inputNoticeTitle")}
             </strong>
-            <span>{overlayNotice.message}</span>
+            <span>{withDiagnosticCode(overlayNotice.message, "E_TTS")}</span>
           </div>
           <button
             type="button"
@@ -1386,7 +1387,7 @@ export default function TtsOverlay() {
 
           {queueError && (
             <div className="tts-overlay__queue-error" role="alert">
-              <span>{queueError}</span>
+              <span>{withDiagnosticCode(queueError, "E_TTS")}</span>
               <button
                 type="button"
                 style={TTS_ERROR_SETTINGS_LINK_STYLE}
@@ -1429,7 +1430,10 @@ export default function TtsOverlay() {
                 );
                 const statusLabel = isActive
                   ? item.status === "failed"
-                    ? t("textToSpeech.overlayPlayer.queueFailed")
+                    ? withDiagnosticCode(
+                        t("textToSpeech.overlayPlayer.queueFailed"),
+                        "E_TTS",
+                      )
                     : t("textToSpeech.overlayPlayer.queueActive")
                   : t("textToSpeech.overlayPlayer.queuePending");
                 return (
@@ -1576,7 +1580,11 @@ export default function TtsOverlay() {
           <div className="tts-overlay__identity">
             <span className="tts-overlay__pulse" aria-hidden="true" />
             <div>
-              <div className="tts-overlay__status">{label}</div>
+              <div className="tts-overlay__status">
+                {state.status === "error" && !visibleError
+                  ? withDiagnosticCode(label, "E_TTS")
+                  : label}
+              </div>
               <div className="tts-overlay__provider" title={identityTitle}>
                 <span className="tts-overlay__provider-name">
                   {state.provider || "AivoRelay"}
@@ -1693,7 +1701,7 @@ export default function TtsOverlay() {
 
         {visibleError && (
           <div className="tts-overlay__error" role="alert">
-            <span>{visibleError}</span>
+            <span>{withDiagnosticCode(visibleError, "E_TTS")}</span>
             <button
               type="button"
               style={TTS_ERROR_SETTINGS_LINK_STYLE}

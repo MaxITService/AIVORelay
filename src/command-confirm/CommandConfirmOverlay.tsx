@@ -1,3 +1,4 @@
+import { withDiagnosticCode } from "@/lib/diagnosticCode";
 import { t as uiText } from "i18next";
 import { useCallback, useEffect, useState, useRef } from "react";
 import { listen, emit } from "@tauri-apps/api/event";
@@ -306,10 +307,14 @@ export default function CommandConfirmOverlay() {
     destroyWindow();
   }, [guard]);
 
+  const statusMessage = status?.type === "error"
+    ? withDiagnosticCode(status.message, "E_COMMAND")
+    : status?.message;
+
   const handleCopyOutput = async () => {
-    if (status?.message) {
+    if (statusMessage) {
       try {
-        await navigator.clipboard.writeText(status.message);
+        await navigator.clipboard.writeText(statusMessage);
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
       } catch (err) {
@@ -521,7 +526,7 @@ export default function CommandConfirmOverlay() {
       {status && (
         <div className={`command-confirm-status-container ${status.type}`}>
           <div className={`command-confirm-status ${status.type}`}>
-            {status.message}
+            {statusMessage}
           </div>
           {status.type === "error" && (
             <button
