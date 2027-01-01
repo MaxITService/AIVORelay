@@ -2161,8 +2161,7 @@ pub(crate) fn classify_http_status_error(
     body: &[u8],
     api_key: &str,
 ) -> (ConnectionTestErrorKind, String) {
-    let parsed = parse_provider_error(body, status);
-    let detail = redact_secrets(&parsed, Some(api_key));
+    let detail = parse_provider_error(body, status, api_key);
     let status_code = status.as_u16();
     let default_status_text = format!("HTTP {status_code}");
     // The connection test labels each failure with its own HTTP status.
@@ -4894,6 +4893,20 @@ mod tests {
         .unwrap_err();
         assert_eq!(failure.kind, ConnectionTestErrorKind::Timeout);
         assert!(failure.message.contains("No answer within"));
+    }
+
+    #[test]
+    fn connection_error_prefix_does_not_expose_a_partial_key() {
+        let key = "PRIVATE-synthetic-key";
+        let body = format!("{}{key}", "x".repeat(1980));
+        let (_, message) = classify_http_status_error(
+            reqwest::StatusCode::UNAUTHORIZED,
+            body.as_bytes(),
+            key,
+        );
+        assert!(message.contains("HTTP 401"));
+        assert!(message.contains("[redacted"));
+        assert!(!message.contains("PRIVATE"));
     }
 
     #[test]

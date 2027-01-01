@@ -97,11 +97,11 @@ fn vercel_payload(model: &str, clip: &AudioClip, prompt: &str) -> Value {
 }
 
 /// Extracts the text of a fully finished `generateContent` answer.
-fn parse_google_response(json: &Value, label: &str) -> Result<String> {
+fn parse_google_response(json: &Value, label: &str, api_key: &str) -> Result<String> {
     if json.get("error").is_some_and(|error| !error.is_null()) {
         bail!(
             "{label} Gemini error: {}",
-            parse_provider_error_value(json, "unknown error")
+            parse_provider_error_value(json, "unknown error", Some(api_key))
         );
     }
     if let Some(reason) = json
@@ -373,11 +373,12 @@ fn http_error_message(
     route: GeminiLlmFallbackRoute,
     status: reqwest::StatusCode,
     body: &[u8],
+    api_key: &str,
 ) -> String {
     if route == GeminiLlmFallbackRoute::Vertex && status == reqwest::StatusCode::UNAUTHORIZED {
         return VERTEX_KEY_REJECTED.to_string();
     }
-    format!("{} Gemini error: {}", route.label(), parse_provider_error(body, status))
+    format!("{} Gemini error: {}", route.label(), parse_provider_error(body, status, api_key))
 }
 
 /// One request of an API route with the user's key.
@@ -422,16 +423,16 @@ async fn transcribe_api(
                 .await
                 .unwrap_or_default();
             reason = http_failure_kind(status, &String::from_utf8_lossy(&body));
-            bail!(http_error_message(route, status, &body));
+            bail!(http_error_message(route, status, &body, key));
         }
         let body = read_bounded(response, MAX_RESPONSE_BYTES, NAME).await?;
         let json: Value = serde_json::from_slice(&body)
             .map_err(|_| anyhow!("{label} returned an invalid Gemini response."))?;
         let parsed = match route.wire() {
-            Wire::GenerateContent => parse_google_response(&json, label),
-            Wire::ChatCompletions => parse_chat_completion(&json, NAME),
+            Wire::GenerateContent => parse_google_response(&json, label, key),
+            Wire::ChatCompletions => parse_chat_completion(&json, NAME, key),
             // The shared parser names OpenRouter in its errors.
-            Wire::VercelChat => parse_chat_completion(&json, NAME)
+            Wire::VercelChat => parse_chat_completion(&json, NAME, key)
                 .map_err(|error| anyhow!(error.to_string().replacen("OpenRouter", label, 1))),
         };
         parsed.inspect_err(|error| {
@@ -594,16 +595,16 @@ mod tests {
                 { "text": "world." },
             ] },
         }] });
-        assert_eq!(parse_google_response(&ok, "Google").unwrap(), "Hello world.");
+        assert_eq!(parse_google_response(&ok, "Google", "").unwrap(), "Hello world.");
 
         let blocked = json!({ "promptFeedback": { "blockReason": "SAFETY" } });
         assert_eq!(
-            parse_google_response(&blocked, "Vertex AI").unwrap_err().to_string(),
+            parse_google_response(&blocked, "Vertex AI", "").unwrap_err().to_string(),
             "Vertex AI blocked the transcription request (SAFETY)."
         );
 
         let truncated = json!({ "candidates": [{ "finishReason": "MAX_TOKENS" }] });
-        assert!(parse_google_response(&truncated, "Google")
+        assert!(parse_google_response(&truncated, "Google", "")
             .unwrap_err()
             .to_string()
             .contains("MAX_TOKENS"));
@@ -666,7 +667,7 @@ mod tests {
     fn a_rejected_vertex_key_gets_a_short_message() {
         use reqwest::StatusCode;
         let body = br#"{"error":{"message":"API keys are not supported by this API. Expected OAuth2 access token."}}"#;
-        let message = |route, status| http_error_message(route, status, body);
+        let message = |route, status| http_error_message(route, status, body, "");
         assert_eq!(
             message(GeminiLlmFallbackRoute::Vertex, StatusCode::UNAUTHORIZED),
             VERTEX_KEY_REJECTED
@@ -686,7 +687,7 @@ mod tests {
             "finish_reason": "stop",
             "message": { "content": " Hello. " },
         }] });
-        assert_eq!(parse_chat_completion(&ok, NAME).unwrap(), "Hello.");
+        assert_eq!(parse_chat_completion(&ok, NAME, "").unwrap(), "Hello.");
     }
 
     #[test]

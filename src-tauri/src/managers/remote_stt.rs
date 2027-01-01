@@ -2074,10 +2074,7 @@ impl RemoteSttManager {
                 status, elapsed_ms, snippet
             );
             self.record_error(settings, diagnostic);
-            return Err(anyhow!(redact_remote_stt_api_key(
-                &parse_provider_error(&body, status),
-                &api_key.value,
-            )));
+            return Err(anyhow!(parse_provider_error(&body, status, &api_key.value)));
         }
 
         let parsed: TranscriptionResponse = serde_json::from_slice(&body).map_err(|e| {
@@ -2193,10 +2190,7 @@ impl RemoteSttManager {
                     route, status, elapsed_ms, snippet
                 ),
             );
-            return Err(anyhow!(redact_remote_stt_api_key(
-                &parse_provider_error(&body, status),
-                api_key,
-            )));
+            return Err(anyhow!(parse_provider_error(&body, status, api_key)));
         }
 
         Ok(body.to_vec())
@@ -2388,10 +2382,7 @@ impl RemoteSttManager {
                     status, elapsed_ms, snippet
                 ),
             );
-            return Err(anyhow!(redact_remote_stt_api_key(
-                &parse_provider_error(&body, status),
-                api_key,
-            )));
+            return Err(anyhow!(parse_provider_error(&body, status, api_key)));
         }
 
         let parsed: Reson8PrerecordedResponse = serde_json::from_slice(&body).map_err(|error| {
@@ -2525,7 +2516,7 @@ impl RemoteSttManager {
                 ),
             );
             let message = with_elevenlabs_zero_retention_hint(
-                parse_provider_error(&body, status),
+                parse_provider_error(&body, status, api_key),
                 &body,
                 options.zero_retention,
             );
@@ -2710,7 +2701,7 @@ impl RemoteSttManager {
 
             if msg_type == "error" {
                 let raw_message =
-                    parse_provider_error_value(&payload, "OpenAI Realtime returned an error");
+                    parse_provider_error_value(&payload, "OpenAI Realtime returned an error", Some(api_key));
                 self.record_error(
                     settings,
                     remote_stt_log_value(
@@ -2922,6 +2913,7 @@ impl RemoteSttManager {
                 let raw_message = parse_provider_error_value(
                     &payload,
                     "OpenAI Realtime Translate returned an error",
+                    Some(api_key),
                 );
                 self.record_error(
                     settings,
@@ -3017,7 +3009,7 @@ impl RemoteSttManager {
             }
             if msg_type == "error" {
                 let raw_message =
-                    parse_provider_error_value(&payload, "OpenAI Realtime returned an error");
+                    parse_provider_error_value(&payload, "OpenAI Realtime returned an error", Some(api_key));
                 self.record_error(
                     settings,
                     remote_stt_log_value(
@@ -3138,10 +3130,7 @@ impl RemoteSttManager {
             {
                 return Err(anyhow!(super::gemini_llm_stt::VERTEX_KEY_REJECTED));
             }
-            return Err(anyhow!(redact_remote_stt_api_key(
-                &parse_provider_error(&body, status),
-                &api_key.value,
-            )));
+            return Err(anyhow!(parse_provider_error(&body, status, &api_key.value)));
         }
 
         Ok(())
