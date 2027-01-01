@@ -831,18 +831,17 @@
       }
     },
     "whatsNew": {
-      "since": "自 1.0.68 版本以来",
+      "since": "自 1.0.69 版本以来",
       "title": "更新亮点",
       "description": "自上一版本以来新增的主要功能。其中部分功能在设置中仍标记为实验性或测试版。",
       "items": {
-        "fasterGigaam": "在配备较新处理器的 Windows 电脑上，GigaAM 的语音识别速度提升数倍，识别文本保持不变。",
-        "aiReplaceProtection": "AI 替换更安全：如果在 AI 回答期间切换窗口或更改选区，结果不会覆盖错误的文本。",
-        "voiceCommandPhrase": "只说出短语的一小部分时，语音命令不再执行。您可以设置必须说出的比例（Windows）。",
-        "historyDeletionWarning": "当新的数量上限或保留期限会删除已保存的文本时，历史记录会先询问，并显示将删除的条目数。",
-        "keepFileTranscript": "如果文件无法保存，“转录文件”会将完成的文本保留在屏幕上，方便您复制。",
-        "sharedPushToTalk": "如果两个配置共用一个快捷键，更改其中一个的按键通话设置时，应用会询问是否同时更改另一个。",
-        "connectorPassword": "浏览器连接器的密码现在以更安全的方式存储。",
-        "reliableDictation": "听写更可靠：Deepgram 连接中断时不再插入被截断的文本，空白的 AI 回答也不再替换您的原话。"
+        "clearerErrors": "错误信息更清晰：消息中会显示错误代码，在主窗口中点击错误即可打开会话历史查看详情。",
+        "previewRightDictation": "实时预览更可靠：迟到的 AI 回答不会再进入另一次听写的预览。",
+        "cutOffWarning": "使用 Deepgram 时，如果实时听写的结尾可能缺失，应用会发出警告。",
+        "transcribeFileNewFile": "新文件仍在加载时，“转录文件”不会再转录上一个文件。",
+        "promptDraftKept": "新的后处理提示词如果无法保存，会保持打开状态，您的文本不会丢失。",
+        "smartSpacingModifiers": "“智能空格”在删除字符前会再次检查是否按住了 Ctrl、Alt 或 Shift（Windows）。",
+        "savedKeysCollapsed": "已保存的 API 密钥现在默认折叠，模型页面更易浏览。"
       }
     },
     "aboutLinkPrefix": "版本、更新、许可证及项目信息："

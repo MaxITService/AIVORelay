@@ -33,14 +33,13 @@ export interface HelpSectionDefinition {
 
 // A settings search entry opens the exact setting the same way settings search does.
 export const WHATS_NEW_ITEMS: readonly HelpWhatsNewItem[] = [
-  { key: "help.whatsNew.items.fasterGigaam", destination: "models", searchEntryId: "models" },
-  { key: "help.whatsNew.items.aiReplaceProtection", destination: "aiReplace", searchEntryId: "ai-replace" },
-  { key: "help.whatsNew.items.voiceCommandPhrase", destination: "voiceCommands", searchEntryId: "voice-commands" },
-  { key: "help.whatsNew.items.historyDeletionWarning", destination: "history", searchEntryId: "recording-retention" },
-  { key: "help.whatsNew.items.keepFileTranscript", destination: "transcribeFile", searchEntryId: "file-transcription-result" },
-  { key: "help.whatsNew.items.sharedPushToTalk", destination: "general", searchEntryId: "active-profile-shortcut" },
-  { key: "help.whatsNew.items.connectorPassword", destination: "browserConnector", searchEntryId: "connector-password" },
-  { key: "help.whatsNew.items.reliableDictation", destination: "history", searchEntryId: "history" },
+  { key: "help.whatsNew.items.clearerErrors", destination: "history", searchEntryId: "history" },
+  { key: "help.whatsNew.items.previewRightDictation", destination: "userInterface", searchEntryId: "live-preview" },
+  { key: "help.whatsNew.items.cutOffWarning", destination: "history", searchEntryId: "history" },
+  { key: "help.whatsNew.items.transcribeFileNewFile", destination: "transcribeFile", searchEntryId: "file-transcription-input" },
+  { key: "help.whatsNew.items.promptDraftKept", destination: "postprocessing", searchEntryId: "postprocess-prompts" },
+  { key: "help.whatsNew.items.smartSpacingModifiers", destination: "textReplacement", searchEntryId: "smart-spacing" },
+  { key: "help.whatsNew.items.savedKeysCollapsed", destination: "models", searchEntryId: "saved-api-keys" },
 ] as const;
 
 export const HELP_SECTIONS: readonly HelpSectionDefinition[] = [

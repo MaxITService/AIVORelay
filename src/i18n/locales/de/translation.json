@@ -801,18 +801,17 @@
       }
     },
     "whatsNew": {
-      "since": "Seit Version 1.0.68",
+      "since": "Seit Version 1.0.69",
       "title": "Was ist neu?",
       "description": "Die wichtigsten Neuerungen seit der vorherigen Version. Einige sind in den Einstellungen noch als experimentell oder Beta gekennzeichnet.",
       "items": {
-        "fasterGigaam": "GigaAM erkennt Sprache auf Windows-Computern mit modernem Prozessor um ein Mehrfaches schneller. Der Text bleibt gleich.",
-        "aiReplaceProtection": "KI-Ersetzung ist sicherer: Wenn Sie während der KI-Antwort das Fenster wechseln oder die Auswahl ändern, wird kein falscher Text überschrieben.",
-        "voiceCommandPhrase": "Sprachbefehle starten nicht mehr, wenn nur ein kleiner Teil der Phrase gesprochen wird. Der nötige Anteil ist einstellbar (Windows).",
-        "historyDeletionWarning": "Der Verlauf fragt nach, wenn ein neues Limit oder eine neue Aufbewahrungsdauer gespeicherten Text löschen würde, und nennt die Anzahl der Einträge.",
-        "keepFileTranscript": "„Datei transkribieren“ zeigt den fertigen Text weiter an, wenn die Datei nicht gespeichert werden kann. So lässt er sich kopieren.",
-        "sharedPushToTalk": "Teilen sich zwei Profile ein Tastenkürzel, bietet die App beim Ändern von Push-to-Talk an, auch das andere Profil umzustellen.",
-        "connectorPassword": "Das Passwort der Browser-Verbindung wird jetzt sicherer gespeichert.",
-        "reliableDictation": "Zuverlässigeres Diktieren: Bricht die Deepgram-Verbindung ab, wird kein abgeschnittener Text eingefügt, und eine leere KI-Antwort ersetzt Ihre Worte nicht mehr."
+        "clearerErrors": "Klarere Fehler: Meldungen zeigen jetzt den Fehlercode, und ein Klick darauf im Hauptfenster öffnet den Sitzungsverlauf mit den Details.",
+        "previewRightDictation": "Die Live-Vorschau ist sicherer: Eine verspätete KI-Antwort landet nicht mehr in der Vorschau eines anderen Diktats.",
+        "cutOffWarning": "Bei Deepgram warnt die App jetzt, wenn das Ende eines Live-Diktats fehlen könnte.",
+        "transcribeFileNewFile": "„Datei transkribieren“ verarbeitet nicht mehr die vorherige Datei, während eine neue noch geladen wird.",
+        "promptDraftKept": "Ein neuer Prompt für die Nachbearbeitung bleibt geöffnet, wenn er nicht gespeichert werden kann. So geht der Text nicht verloren.",
+        "smartSpacingModifiers": "„Intelligente Leerzeichen“ prüft erneut, ob Strg, Alt oder Umschalt gedrückt ist, bevor ein Zeichen gelöscht wird (Windows).",
+        "savedKeysCollapsed": "Gespeicherte API-Schlüssel sind jetzt standardmäßig eingeklappt, damit die Modellseite übersichtlicher ist."
       }
     },
     "aboutLinkPrefix": "Version, Updates, Lizenzen und Projektinformationen:"
