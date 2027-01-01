@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { connectActiveNotices, noticeDetail } from "@/lib/activeNotices";
+import { connectActiveNotices, noticeDetail, noticeTitle } from "@/lib/activeNotices";
 import { useActiveNoticeStore } from "@/stores/activeNoticeStore";
 import { navigateToSettingsAnchor } from "@/lib/anchorNavigation";
 import { useNavigationStore } from "@/stores/navigationStore";
@@ -61,7 +61,7 @@ export const SessionNoticeChip: React.FC = () => {
       {!notices.length && <p className="text-mid-gray">{t("notices.empty")}</p>}
       {notices.map(notice => <div key={notice.id} className="flex gap-2 border-t border-mid-gray/20 py-3">
         <AlertTriangle className={`mt-1 h-4 w-4 shrink-0 ${notice.level === "error" ? "text-red-400" : "text-amber-300"}`} aria-hidden="true" />
-        <div className="min-w-0 flex-1 select-text break-words"><p className="font-medium">{notice.title_key ? t(notice.title_key, { defaultValue: notice.title }) : notice.title}</p>
+        <div className="min-w-0 flex-1 select-text break-words"><p className="font-medium">{noticeTitle(notice)}</p>
           {notice.detail && <p className="mt-1 whitespace-pre-wrap text-xs text-mid-gray">{noticeDetail(notice.detail)}</p>}
           {actions[notice.source] && <button type="button" className="mt-2 underline" onClick={event => {
             if (!useActiveNoticeStore.getState().notices.some(n => n.id === notice.id)) return;

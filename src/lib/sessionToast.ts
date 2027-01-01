@@ -1,5 +1,6 @@
-import { isValidElement, type ReactNode } from "react";
+import { createElement, Fragment, isValidElement, type ReactNode } from "react";
 import { withSessionHistoryLink } from "./sessionHistoryNavigation";
+import { noticePrefix } from "./diagnosticCode";
 import { publishUiNotice } from "./activeNotices";
 import { useActiveNoticeStore } from "@/stores/activeNoticeStore";
 import { toast as sonnerToast, type ExternalToast } from "sonner";
@@ -64,8 +65,14 @@ const showTrackedToast = (
       ? withSessionHistoryLink(resolvedDescription)
       : resolvedDescription,
   };
+  const title = getNodeText(resolvedMessage) ?? "";
+  const description = getNodeText(resolvedDescription);
+  const prefix = noticePrefix(level, title, description);
+  const liveMessage = !prefix ? resolvedMessage : typeof resolvedMessage === "string"
+    ? prefix + resolvedMessage
+    : createElement(Fragment, null, prefix, resolvedMessage);
 
-  const toastId = sonnerToast[level](resolvedMessage, {
+  const toastId = sonnerToast[level](liveMessage, {
     ...liveOptions,
     // Sonner restarts its numeric IDs on every page, but notices outlive it.
     ...(liveOptions.id == null && typeof window !== "undefined" && "__AIVORELAY_RESUME_SECTION__" in window
@@ -81,8 +88,8 @@ const showTrackedToast = (
 
   if (recordHistory) useSessionToastStore.getState().addToast({
     level,
-    message: getNodeText(resolvedMessage) ?? "",
-    description: getNodeText(resolvedDescription),
+    message: prefix + title,
+    description,
     actionLabel: getActionLabel(options?.action),
   });
 
@@ -92,7 +99,7 @@ const showTrackedToast = (
   useActiveNoticeStore.getState().setAction(`ui:${source}`,
     action && typeof action === "object" && "onClick" in action && typeof action.onClick === "function"
       ? { label: getActionLabel(action) ?? "", onClick: action.onClick } : undefined);
-  publishUiNotice(source, level, getNodeText(resolvedMessage) ?? "", getNodeText(resolvedDescription));
+  publishUiNotice(source, level, prefix + title, description);
   return toastId;
 };
 
