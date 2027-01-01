@@ -18,7 +18,10 @@ pub(crate) fn parse_provider_error(body: &[u8], status: StatusCode, api_key: &st
     let code = code.filter(|code| code != status.as_str());
     let detail = if message.is_empty() {
         http
-    } else if contains_code(
+    } else if message.starts_with(&status.to_string()) {
+        // A bare status line such as "401 Unauthorized" already has the number.
+        format!("HTTP {message}")
+    } else if contains_http_status(
         &bounded_text(&message, message_limit(code.as_deref())),
         status.as_str(),
     ) {
@@ -94,6 +97,15 @@ fn provider_details(json: &Value, api_key: Option<&str>) -> (String, Option<Stri
     .find(|text| !text.is_empty())
     .unwrap_or_default();
     (message, code)
+}
+
+// A count such as "max 500 characters" doesn't identify the HTTP status.
+fn contains_http_status(message: &str, status: &str) -> bool {
+    static STATUS: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"(?i)\b(?:http(?:/\d(?:\.\d)?)?|status(?: code)?)\s*[:=]?\s*([0-9]{3})\b")
+            .expect("valid HTTP status pattern")
+    });
+    STATUS.captures_iter(message).any(|found| &found[1] == status)
 }
 
 fn contains_code(message: &str, code: &str) -> bool {
@@ -281,6 +293,22 @@ mod tests {
             parse_provider_error(body, StatusCode::BAD_GATEWAY, ""),
             "HTTP 502: Provider returned an error (code: 401)"
         );
+    }
+
+    #[test]
+    fn unrelated_counts_do_not_hide_the_http_status() {
+        let status = StatusCode::INTERNAL_SERVER_ERROR;
+        assert_eq!(
+            parse_provider_error(b"max 500 characters", status, ""),
+            "HTTP 500: max 500 characters"
+        );
+        assert_eq!(
+            parse_provider_error(b"401 Unauthorized", StatusCode::UNAUTHORIZED, ""),
+            "HTTP 401 Unauthorized"
+        );
+        for message in ["HTTP 500", "server status=500", "HTTP/1.1 500 Server Error"] {
+            assert_eq!(parse_provider_error(message.as_bytes(), status, ""), message);
+        }
     }
 
     #[test]
