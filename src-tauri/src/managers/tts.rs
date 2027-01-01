@@ -7694,7 +7694,7 @@ mod tests {
         .expect_err("non-success provider responses must not be decoded as PCM");
 
         assert_eq!(error.status, Some(StatusCode::BAD_GATEWAY));
-        assert_eq!(error.safe_message, "upstream returned invalid audio");
+        assert_eq!(error.safe_message, "HTTP 502: upstream returned invalid audio");
         assert!(error.transient);
         assert_eq!(error.retry_after, Some(retry_after));
     }

@@ -2165,6 +2165,10 @@ pub(crate) fn classify_http_status_error(
     let detail = redact_secrets(&parsed, Some(api_key));
     let status_code = status.as_u16();
     let default_status_text = format!("HTTP {status_code}");
+    // The connection test labels each failure with its own HTTP status.
+    let detail = detail.strip_prefix(&default_status_text)
+        .and_then(|rest| rest.strip_prefix(": ").or_else(|| rest.strip_prefix(' ')))
+        .unwrap_or(&detail);
     let has_detail = !detail.is_empty() && detail != default_status_text;
 
     let format_msg = |prefix: &str, fallback: &str| {
@@ -2201,7 +2205,7 @@ pub(crate) fn classify_http_status_error(
                 "Model or endpoint not found (HTTP 404). Verify the model ID and Base URL.",
             ),
         ),
-        429 => match crate::llm_dispatch::limit_kind(&detail) {
+        429 => match crate::llm_dispatch::limit_kind(detail) {
             Some(
                 crate::managers::subscription_cli::catalog::CliError::QuotaExceeded
                 | crate::managers::subscription_cli::catalog::CliError::SpendLimit,
@@ -2221,7 +2225,7 @@ pub(crate) fn classify_http_status_error(
             ),
         },
         400 | 422 => {
-            let kind = if looks_like_model_not_found(&detail) {
+            let kind = if looks_like_model_not_found(detail) {
                 ConnectionTestErrorKind::NotFound
             } else {
                 ConnectionTestErrorKind::ProviderError
